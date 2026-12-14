@@ -4,11 +4,13 @@
 //! (a homage to a classic effect of a top-rated demo) with a flash or a wipe.
 //! Scenes pulse on the beat and on each voice's notes.
 
-use super::{ramp, ramp_dither, Viz, BAYER, H, PEPTO, RAMP_BLUE, RAMP_CYAN, RAMP_FIRE, RAMP_GREEN, RAMP_GREY, RAMP_PURPLE, RAMP_RED, W};
+use super::{
+    ramp, ramp_dither, Viz, BAYER, BORDER_H, BORDER_TOP, H, OPEN_H, PEPTO, RAMP_BLUE, RAMP_CYAN, RAMP_FIRE, RAMP_GREEN, RAMP_GREY, RAMP_PURPLE, RAMP_RED, W,
+};
 use std::f64::consts::TAU;
 
-/// The scenes, in the order the page names them (demo.js SCENES).
-pub const SCENES: usize = 22;
+/// The scenes, in the order the page names them (viz.js SCENES).
+pub const SCENES: usize = 24;
 /// The scenes of Zoner3d (the portrait, the orange juice, the beer): spread
 /// out over the run, never one after another
 const ZONER_SCENES: [usize; 3] = [15, 18, 19];
@@ -20,10 +22,39 @@ const CHUNK: usize = 44;
 /// how many letters a second a scroller brings on: slow enough to read
 const READ_CHARS: f64 = 3.2;
 const RAMPS: [&[u8]; 7] = [RAMP_BLUE, RAMP_RED, RAMP_GREEN, RAMP_FIRE, RAMP_CYAN, RAMP_PURPLE, RAMP_GREY];
-/// Per scene: hard-hitting (for the loud stretches) or calm, and whether it
-/// has text of its own (else a scroller may run over it).
-const INTENSE: [bool; SCENES] = [true, false, true, true, true, true, false, false, true, false, false, true, false, false, false, false, false, true, false, false, false, false];
-const HAS_TEXT: [bool; SCENES] = [true, true, false, false, true, true, true, true, false, true, false, true, true, true, true, true, true, false, true, true, true, true];
+/// Per-scene energy tier for the energy-aware director:
+/// 0 = atmospheric / breakdown, 1 = balanced groove, 2 = high-energy drop.
+const ENERGY: [u8; SCENES] = [
+    2, // 0: raster_dycp
+    0, // 1: starfield
+    2, // 2: rotozoom
+    2, // 3: tunnel
+    2, // 4: kefrens
+    2, // 5: twister
+    0, // 6: vectors (Gouraud showoff)
+    1, // 7: plasma
+    2, // 8: glenz
+    0, // 9: dot_sphere
+    1, // 10: metaballs
+    2, // 11: fire
+    1, // 12: tech_tech
+    1, // 13: bobs
+    0, // 14: credits (AI mainframe)
+    1, // 15: zoner
+    0, // 16: unicorns
+    1, // 17: Copenhagen voxel flyover
+    0, // 18: orange juice
+    0, // 19: beer
+    0, // 20: vscode
+    0, // 21: geo (Utah teapot -> Copenhagen)
+    0, // 22: Copenhagen parallax skyline
+    2, // 23: Raytraced Boing Ball + reflective floor
+];
+/// Whether a scene has text/framing of its own (else an overlay scroller may run over it).
+const HAS_TEXT: [bool; SCENES] = [
+    true, true, false, false, true, true, true, true, false, true, false, true, true, true, true, true, true, false, true, true, true, true, true,
+    true,
+];
 /// The text in pieces of up to CHUNK letters, cut between its parts (" - "):
 /// each scene's scroller carries the next piece, so one passes whole in a scene.
 fn chunk(text: &str, k: usize) -> String {
@@ -72,13 +103,19 @@ pub struct Demo {
     last_drum: f64,
     /// the tunnel's table: distance (x16) and angle per pixel of a double-size field
     tunnel: Vec<(u16, u16)>,
-    /// the voxel landscape: height and colour per spot of a 256×256 map that wraps
-    voxel: Vec<(u8, u8)>,
+    /// the 512×512 Greater Copenhagen & Øresund voxel elevation + material map
+    voxel: Vec<VoxelCell>,
     /// the Utah teapot's 3D mesh (cached once for the coordinates scene)
     teapot: Vec<TeapotTri>,
     /// the music's energy: lately (about a second) against the long run (about 20 s)
     fast: f64,
     slow: f64,
+    /// energy-aware song-section tracker: 0 = breakdown/calm, 1 = groove, 2 = drop/peak
+    section: u8,
+    /// transient pulse (0..1) fired when the tune breaks into a drop
+    drop_pulse: f64,
+    /// rolling history of recently shown scene indices so energy picks never ping-pong
+    recent: Vec<usize>,
     /// a scroller over this showing of a text-less scene
     overlay: bool,
     /// the wipe in use: blinds, dither dissolve or iris
@@ -215,19 +252,52 @@ impl Viz {
             d.start = t;
             d.pal = (d.rand() % RAMPS.len() as u64) as usize;
         }
-        // cut on the downbeat of a new phrase, sooner when the music drops in hard
+        // Energy-aware director: tracks composite musical energy (level, active SID
+        // voices, percussion & filter cutoff) to classify Breakdown / Groove / Drop.
         let held = d.beat_no - d.scene_beat;
-        let drop = self.level > self.avg * 2.2 && self.level > 0.3 && held >= 8;
-        d.fast = d.fast * 0.97 + self.level * 0.03;
-        d.slow = d.slow * 0.999 + self.level * 0.001;
+        let active_v = self.gates.iter().filter(|&&g| g).count() as f64 / 3.0;
+        let inst_energy = (self.level * 0.45 + active_v * 0.25 + self.kick.max(self.snare) * 0.18 + self.filter * 0.12).clamp(0.0, 1.0);
+        d.fast = if d.fast == 0.0 { inst_energy } else { d.fast * 0.96 + inst_energy * 0.04 };
+        d.slow = if d.slow == 0.0 { inst_energy } else { d.slow * 0.997 + inst_energy * 0.003 };
+        let prev_section = d.section;
+        d.section = if d.fast > d.slow * 1.16 && inst_energy > 0.30 {
+            2
+        } else if d.fast < d.slow * 0.85 || (active_v < 0.35 && self.level < 0.20) {
+            0
+        } else {
+            1
+        };
+        if prev_section < 2 && d.section == 2 && !d.calm && t - d.start > 2.5 {
+            d.drop_pulse = 1.0;
+        } else {
+            d.drop_pulse = (d.drop_pulse - 0.045).max(0.0);
+        }
+        let drop = ((self.level > self.avg * 2.1 && self.level > 0.3) || (prev_section == 0 && d.section == 2)) && held >= 10;
         // (and never while a scroller or the credits still have text to show)
         let phrase = if d.featured == Some(d.order[d.scene]) { PHRASE * 3 } else { PHRASE };
         let drop = drop && phrase == PHRASE;
         if std::mem::take(&mut d.skip) || (new_beat && t >= d.min_end && ((held >= phrase && d.beat_no % 4 == 0) || drop)) {
-            // the next scene in the run order whose temper suits the music now
-            let hot = d.fast > d.slow * 1.1;
-            let k = (1..=4).find(|k| INTENSE[d.order[(d.scene + k) % SCENES]] == hot).unwrap_or(1);
+            // Pick the next scene matching the current song section (breakdown / groove / drop),
+            // avoiding scenes shown recently so every scene still gets screen time.
+            let target = d.section;
+            let k = (1..=6)
+                .find(|&k| {
+                    let s = d.order[(d.scene + k) % SCENES];
+                    ENERGY[s] == target && !d.recent.contains(&s)
+                })
+                .or_else(|| {
+                    (1..=6).find(|&k| {
+                        let s = d.order[(d.scene + k) % SCENES];
+                        ENERGY[s].abs_diff(target) <= 1 && !d.recent.contains(&s)
+                    })
+                })
+                .unwrap_or(1);
             d.scene = (d.scene + k) % SCENES;
+            let picked = d.order[d.scene];
+            d.recent.push(picked);
+            if d.recent.len() > 6 {
+                d.recent.remove(0);
+            }
             d.overlay = d.rand().is_multiple_of(2);
             d.scene_beat = d.beat_no;
             d.scene_t = t;
@@ -274,15 +344,30 @@ impl Viz {
             18 => self.photo(ORANGE, "Orange juice is cool", RAMP_FIRE, t),
             19 => self.photo(BEER, "Beer is better", RAMP_BEER, t),
             20 => self.vscode(t, st),
-            _ => self.geo(t, st),
+            21 => self.geo(t, st),
+            22 => self.cph_skyline(text, t, st),
+            _ => self.boing_ball(t),
         }
         if self.demo_state.overlay && !HAS_TEXT[scene] {
             let r = self.ramp_at(t + 3.0, 6.0);
             self.framed_scroller(text, t, 174.0, 2, 4.0, r);
         }
+        // Subtle neon oscilloscope burst when the tune hits a musical drop
+        if self.demo_state.drop_pulse > 0.25 && !self.demo_state.calm {
+            let amp = (self.demo_state.drop_pulse - 0.25) * 34.0;
+            self.draw_scope_ribbon(100.0, amp, RAMP_CYAN, t);
+        }
         self.build_up(t);
-        self.title_card(text, t - self.demo_state.start);
+        let age = t - self.demo_state.start;
+        let decrunching = self.decruncher_intro(age);
+        if !decrunching {
+            self.title_card(text, age);
+        }
         self.transition();
+        if !decrunching {
+            self.render_border_lines(scene, t);
+            self.render_open_border(scene, t, st, age);
+        }
     }
 
     /// This tune's colour ramp for the stretch of 'secs' seconds holding 't'.
@@ -324,11 +409,303 @@ impl Viz {
         }
     }
 
+    /// Authentic C64 fastloader + Exomizer/ByteBoozer decruncher intro (`SYS 2064`)
+    /// with frantically flashing $D020 multicolor border stripes and sweeping PETSCII
+    /// memory-unpack flicker. Skipped automatically when reduced motion (`calm`) is active.
+    fn decruncher_intro(&mut self, age: f64) -> bool {
+        if self.demo_state.calm || !(0.0..1.55).contains(&age) {
+            return false;
+        }
+        let frame = (age * 50.0) as u64;
+        if age < 0.48 {
+            // C64 BASIC V2 fastloader boot screen
+            self.fb.fill(PEPTO[6]);
+            self.border_lines.fill(PEPTO[14]);
+            // Subtle fastloader horizontal loader-bar shimmer near top border when loading
+            if age > 0.22 {
+                for y in 0..BORDER_H {
+                    let h = hash(frame * 131 + (y / 3) as u64 * 17);
+                    if h.is_multiple_of(5) {
+                        self.border_lines[y] = PEPTO[[6, 14, 3, 1][((h >> 8) % 4) as usize]];
+                    }
+                }
+            }
+            let lines = [
+                (0.00, 16.0, "  **** COMMODORE 64 BASIC V2 ****"),
+                (0.03, 32.0, " 64K RAM SYSTEM  38911 BASIC BYTES FREE"),
+                (0.08, 52.0, "READY."),
+                (0.14, 64.0, "LOAD\"BREADBIN\",8,1"),
+                (0.22, 80.0, "SEARCHING FOR BREADBIN"),
+                (0.28, 92.0, "LOADING"),
+                (0.36, 108.0, "READY."),
+                (0.40, 120.0, "SYS 2064"),
+            ];
+            for (show_at, y, s) in lines {
+                if age >= show_at {
+                    self.text(4.0, y, s, |_| PEPTO[14]);
+                }
+            }
+            if age < 0.44 {
+                // Blinking C64 cursor block aligned cleanly beside active BASIC line
+                let (cx, cy) = if age < 0.14 {
+                    (4.0, 56)
+                } else if age < 0.40 {
+                    (4.0, 112)
+                } else {
+                    (68.0, 113)
+                };
+                for dy in 0..8 {
+                    self.span(cy + dy, cx, cx + 8.0, PEPTO[14]);
+                }
+            }
+            return true;
+        }
+        if age < 1.42 {
+            // Exomizer / ByteBoozer decrunch burst: frantic $D020 multicolor border bars +
+            // top-to-bottom 8×8 character RAM decompression sweep over the emerging scene!
+            let p = ((age - 0.48) / 0.94).clamp(0.0, 1.0);
+            let sweep_row = (p * 26.0) as usize;
+            let decrunch_cols: [usize; 10] = [0, 1, 2, 3, 4, 5, 6, 7, 10, 14];
+            let mut by = 0;
+            while by < BORDER_H {
+                let h = hash(frame * 997 + by as u64 * 37 + 11);
+                let thick = 1 + (h % 5) as usize;
+                let col = PEPTO[decrunch_cols[((h >> 12) as usize) % decrunch_cols.len()]];
+                for dy in 0..thick {
+                    if by + dy < BORDER_H {
+                        self.border_lines[by + dy] = col;
+                    }
+                }
+                by += thick;
+            }
+            // Character-cell (8×8) color-RAM & PETSCII decompression frontier
+            for cy in 0..25 {
+                if cy + 2 < sweep_row {
+                    continue; // Already unpacked — reveal real scene underneath!
+                }
+                for cx in 0..40 {
+                    let h = hash(frame * 419 + (cy * 40 + cx) as u64 * 19);
+                    let active_frontier = cy <= sweep_row + 1;
+                    let bg = PEPTO[if active_frontier { decrunch_cols[(h % 10) as usize] } else { [0, 6, 11, 2, 4][(h % 5) as usize] }];
+                    let fg = PEPTO[decrunch_cols[((h >> 8) % 10) as usize]];
+                    let pat = (h >> 16) as u8;
+                    for py in 0..8 {
+                        let y = cy * 8 + py;
+                        let bits = pat.rotate_left((py as u32) ^ ((h >> 24) as u32 & 7));
+                        for px in 0..8 {
+                            let x = cx * 8 + px;
+                            self.fb[y * W + x] = if (bits >> px) & 1 != 0 { fg } else { bg };
+                        }
+                    }
+                }
+            }
+            return true;
+        }
+        // 1.42..1.55s: crisp white raster snap as the decrunched demo launches
+        let k = ((1.55 - age) / 0.13).clamp(0.0, 1.0);
+        let flash_col = ramp(RAMP_GREY, (0.45 + k * 0.55).min(0.99));
+        self.border_lines.fill(flash_col);
+        for y in 0..H {
+            if ((y as f64 * 0.25 + age * 40.0).sin() * 0.5 + 0.5) < k {
+                self.fb[y * W..y * W + W].fill(flash_col);
+            }
+        }
+        true
+    }
+
+    /// Per-scanline $D020 raster border (240 lines: 20 top + 200 screen + 20 bottom).
+    /// Extends scene raster bars and sky gradients seamlessly out into the CRT border!
+    fn render_border_lines(&mut self, scene: usize, t: f64) {
+        let d = &self.demo_state;
+        if d.calm {
+            let base = ramp(self.ramp_at(t, 6.0), 0.22);
+            self.border_lines.fill(base);
+            return;
+        }
+        let strobe = d.buildup > 0.0 && d.phase(t) < 0.25;
+        if strobe {
+            self.border_lines.fill(PEPTO[1]);
+            return;
+        }
+        // Scenes whose scanline background naturally bleeds seamlessly into $D020 border:
+        // 0 = raster_dycp, 4 = kefrens: copy center-free raster bands
+        // 17 = Copenhagen voxel flyover, 22 = Copenhagen skyline: silky sunset + harbour blue raster gradient
+        if matches!(scene, 17 | 22) {
+            const SKY: &[u8] = &[0, 6, 4, 2, 8, 10, 7];
+            const SEA_BORDER: &[u8] = &[0, 6, 6, 4, 14];
+            let hor = if scene == 17 { 74 } else { 146 };
+            for y in 0..BORDER_TOP {
+                self.border_lines[y] = PEPTO[0];
+            }
+            for y in 0..H {
+                self.border_lines[BORDER_TOP + y] = if y < hor {
+                    let f = y as f64 / hor as f64;
+                    ramp(SKY, f.powf(1.38) * 0.92)
+                } else {
+                    let d = (y - hor) as f64 / (H - hor) as f64;
+                    ramp(SEA_BORDER, (0.68 - d * 0.45 + self.kick * 0.12).clamp(0.15, 0.92))
+                };
+            }
+            for y in BORDER_TOP + H..BORDER_H {
+                self.border_lines[y] = PEPTO[0];
+            }
+            let pulse = (0.48 + self.beat * 0.35 + self.kick * 0.17).min(0.99);
+            let accent = ramp(RAMP_FIRE, pulse);
+            self.border_lines[BORDER_TOP - 1] = accent;
+            self.border_lines[BORDER_TOP + H] = accent;
+        } else if matches!(scene, 0 | 4) {
+            let top_c = PEPTO[6];
+            let bot_c = PEPTO[0];
+            for y in 0..BORDER_TOP {
+                self.border_lines[y] = top_c;
+            }
+            for y in 0..H {
+                // Sample clean scanline colour avoiding 1-pixel Bayer checker toggle on edge col 0
+                let c0 = self.fb[y * W];
+                let c1 = self.fb[y * W + 1];
+                self.border_lines[BORDER_TOP + y] = if c0 == c1 { c0 } else { c1 };
+            }
+            for y in BORDER_TOP + H..BORDER_H {
+                self.border_lines[y] = bot_c;
+            }
+            let pulse = (0.45 + self.beat * 0.35 + self.kick * 0.2).min(0.99);
+            let accent = ramp(self.ramp_at(t, 6.0), pulse);
+            self.border_lines[BORDER_TOP - 1] = accent;
+            self.border_lines[BORDER_TOP + H] = accent;
+        } else if scene == 21 {
+            // Coordinates / Utah teapot scene: deep C64 blue border with gentle horizon glow
+            let pulse = (self.beat * 0.22 + self.kick * 0.15).min(0.45);
+            for y in 0..BORDER_H {
+                let f = y as f64 / BORDER_H as f64;
+                let glow = (1.0 - (f - 0.5).abs() * 2.0).max(0.0).powf(2.0);
+                self.border_lines[y] = ramp(RAMP_BLUE, (0.14 + glow * 0.24 + pulse * 0.4).min(0.85));
+            }
+        } else {
+            // Classic C64 $D020 raster bars undulating in the border, driven by the 3 SID voices
+            let r = self.ramp_at(t, 6.0);
+            let r2 = RAMPS[((t / 6.0) as usize + d.pal + 2) % RAMPS.len()];
+            let base_v = (0.14 + self.beat * 0.18 + self.kick * 0.16 + d.downbeat * 0.10).min(0.55);
+            for y in 0..BORDER_H {
+                self.border_lines[y] = ramp(r, base_v);
+            }
+            for v in 0..3 {
+                let cy = (BORDER_H as f64 * 0.5)
+                    + (t * (1.35 + v as f64 * 0.45) + v as f64 * 2.1).sin() * (86.0 + self.voices[v] * 22.0);
+                let half = 7.0 + self.voices[v] * 6.0 + self.kick * 3.0;
+                let bar_r = if v == 1 { r2 } else { r };
+                let y0 = (cy - half).max(0.0) as usize;
+                let y1 = ((cy + half) as usize).min(BORDER_H - 1);
+                for y in y0..=y1 {
+                    let s = (1.0 - (y as f64 - cy).abs() / half).max(0.0);
+                    self.border_lines[y] = ramp(bar_r, (0.28 + s * (0.55 + self.voices[v] * 0.16)).min(0.95));
+                }
+            }
+        }
+        // Drop shockwave racing down all 240 border lines when the music drops!
+        if d.drop_pulse > 0.05 {
+            let wave_y = ((1.0 - d.drop_pulse) * BORDER_H as f64) as i32;
+            for dy in -6..=6 {
+                let yy = wave_y + dy;
+                if (0..BORDER_H as i32).contains(&yy) {
+                    let s = 1.0 - (dy.abs() as f64 / 7.0);
+                    self.border_lines[yy as usize] = ramp(RAMP_CYAN, (0.45 + s * 0.54).min(0.99));
+                }
+            }
+        }
+    }
+
+    /// Open top & bottom border sprites and scroller ($D011 RSEL hardware trick).
+    /// Top border: 8 bobbing multicolor C64 hardware sprites pulsing to the 3 SID voices.
+    /// Bottom border: crisp outlined 1× open-border mini-scroller + live audio edge meters.
+    fn render_open_border(&mut self, scene: usize, t: f64, st: f64, age: f64) {
+        if !self.demo_state.calm && age < 1.55 {
+            return;
+        }
+        // Keep the final CRT power-off blackout of the Coordinates scene totally dark
+        if scene == 21 && st > GEO_END - 1.3 {
+            return;
+        }
+        let r = self.ramp_at(t, 6.0);
+        let beat = self.beat;
+        let kick = self.kick;
+        let voices = self.voices;
+
+        // ── Top open border: 8 classic C64 multicolor sprites (9×9 glowing diamonds/stars)
+        const SPRITE: [&str; 9] = [
+            "....#....",
+            "...#W#...",
+            "..#WWW#..",
+            ".#WW1WW#.",
+            "#WW111WW#",
+            ".#WW1WW#.",
+            "..#WWW#..",
+            "...#W#...",
+            "....#....",
+        ];
+        for i in 0..8 {
+            let phase = t * 1.45 + i as f64 * (TAU / 8.0);
+            let cx = 160.0 + phase.sin() * 136.0 + (phase * 0.5).cos() * 14.0;
+            let v = voices[i % 3];
+            let cy = 7.5 + (t * 2.8 + i as f64 * 0.9).sin() * (2.6 + v * 1.1);
+            let x0 = cx.round() as i32 - 4;
+            let y0 = cy.round() as i32 - 4;
+            let c_mid = ramp(r, (0.58 + v * 0.35).min(0.96));
+            let c_core = if kick > 0.55 || beat > 0.7 { PEPTO[1] } else { ramp(RAMP_CYAN, 0.85) };
+            for (sy, row) in SPRITE.iter().enumerate() {
+                for (sx, ch) in row.bytes().enumerate() {
+                    let col = match ch {
+                        b'#' => PEPTO[0],
+                        b'W' => c_mid,
+                        b'1' => c_core,
+                        _ => continue,
+                    };
+                    self.open_pixel(false, x0 + sx as i32, y0 + sy as i32, col);
+                }
+            }
+        }
+
+        // ── Bottom open border: authentic $D011 open-border mini-scroller + live scope meters
+        const OPEN_MSG: &str =
+            "$D011 OPEN BORDER  *  BREADBIN C64 DEMO  *  GREETS TO AKLT & KODEKUNSTNER  *  COPENHAGEN  *  ";
+        let span = OPEN_MSG.len() as f64 * 8.0;
+        let speed = 38.0;
+        let scroll_x = -((t * speed).rem_euclid(span));
+        for rep in 0..2 {
+            let bx = scroll_x + rep as f64 * span;
+            if bx < W as f64 && bx + span > 0.0 {
+                self.open_text(true, bx, 3, (25, W as i32 - 25), OPEN_MSG, |gx, gy| {
+                    let sheen = 1.0 - ((gy as f64 - 4.0) / 4.8).abs();
+                    ramp(r, (0.45 + sheen * 0.45 + (gx * 0.02 + t * 2.0).sin() * 0.1 + beat * 0.12).clamp(0.3, 0.99))
+                });
+            }
+        }
+        // Compact live audio oscilloscope edge bars on left & right of bottom open border
+        for side in 0..2 {
+            let x_start = if side == 0 { 2 } else { W as i32 - 22 };
+            for dx in 0..20 {
+                let u = if side == 0 { dx as f64 / 20.0 } else { 0.5 + dx as f64 / 40.0 };
+                let s = self.scope_at(u, t).abs();
+                let h_bar = ((s * 12.0 + kick * 2.0).clamp(1.0, 12.0)) as i32;
+                let col = ramp(RAMP_CYAN, (0.48 + s * 0.5).min(0.99));
+                // Clear small dark backing behind edge meter so scroller never collides
+                for y in 1..OPEN_H as i32 - 1 {
+                    self.open_pixel(true, x_start + dx, y, PEPTO[0]);
+                }
+                let cy = OPEN_H as i32 / 2;
+                for dy in -(h_bar / 2)..=(h_bar / 2) {
+                    self.open_pixel(true, x_start + dx, cy + dy, col);
+                }
+            }
+        }
+    }
+
     /// The tune's name, composer and year, framed cleanly between glowing copper
     /// rails: rolls open, holds with subtle animated stars and metallic type, then closes.
     fn title_card(&mut self, text: &str, age: f64) {
-        const SHOW: f64 = 5.6;
-        if age > SHOW {
+        let offset = if self.demo_state.calm { 0.0 } else { 1.45 };
+        let age = age - offset;
+        const SHOW: f64 = 4.6;
+        if !(0.0..=SHOW).contains(&age) {
             return;
         }
         // smooth ease-out open and ease-in close
@@ -567,9 +944,10 @@ impl Viz {
     /// the text, and holds the scene until that has passed.
     fn big_scroller(&mut self, text: &str, t: f64, top: f64, scale: usize, bounce: f64, r: &'static [u8]) {
         let d = &mut self.demo_state;
-        // Wait for the opening title card (5.6 s) to close so the first scene's
+        // Wait for the opening decruncher + title card to close so the first scene's
         // scroller never bleeds behind or above the title card.
-        let scroll_from = d.scene_t.max(d.start + 5.6);
+        let card_done = if d.calm { 5.6 } else { 6.1 };
+        let scroll_from = d.scene_t.max(d.start + card_done);
         let msg = format!("{}  ***  ", chunk(text, d.shown).to_uppercase());
         let span = msg.chars().count() as f64 * 8.0 * scale as f64;
         let speed = READ_CHARS * 8.0 * scale as f64;
@@ -644,21 +1022,22 @@ impl Viz {
         }
         // bold outlined 3x DYCP scroller cutting cleanly across the copper bars
         self.big_scroller(text, t, 72.0, 3, 22.0, RAMP_FIRE);
-        // bottom SID voice equalizer strip + beat-jumping copper split line
-        for y in H - 18..H {
+        // bottom SID voice equalizer strip + live glowing audio oscilloscope ribbon
+        for y in H - 22..H {
             self.row(y as i32, PEPTO[0]);
         }
-        let split_y = 181 - ((1.0 - ph) * (beat * 5.0 + kick * 3.0)) as i32;
+        let split_y = 177 - ((1.0 - ph) * (beat * 4.0 + kick * 3.0)) as i32;
         self.row_dither(split_y, RAMP_FIRE, 0.85 + beat * 0.14);
         self.row_dither(split_y + 1, RAMP_RED, 0.45 + beat * 0.35);
         for (v, r) in [RAMP_FIRE, RAMP_CYAN, RAMP_GREEN].iter().enumerate() {
             let cx = 56.0 + v as f64 * 104.0;
             let hw = (voices[v] * 44.0 + kick * 4.0).clamp(4.0, 46.0);
-            for dy in 0..5 {
-                let lit = 1.0 - (dy as f64 - 2.0).abs() / 2.6;
-                self.span_dither(188 + dy, cx - hw, cx + hw, r, (0.35 + lit * 0.62).min(0.99));
+            for dy in 0..4 {
+                let lit = 1.0 - (dy as f64 - 1.5).abs() / 2.2;
+                self.span_dither(194 + dy, cx - hw, cx + hw, r, (0.35 + lit * 0.62).min(0.99));
             }
         }
+        self.draw_scope_ribbon(186.0, 7.5 + beat * 2.5, RAMP_CYAN, t);
     }
 
     // ── The Lab (Elysium): a 3D starfield and a swinging logo ─────────────
@@ -750,6 +1129,8 @@ impl Viz {
                 ramp(RAMP_FIRE, (0.38 + gy as f64 / 10.0 * 0.52 + glint + beat * 0.08).min(0.99))
             },
         );
+        // live audio oscilloscope horizon ribbon pulsing across deep space
+        self.draw_scope_ribbon(146.0, 14.0 + beat * 6.0 + kick * 5.0, RAMP_CYAN, t);
         self.framed_scroller(text, t, 173.0, 2, 3.0, RAMP_CYAN);
     }
 
@@ -838,6 +1219,11 @@ impl Viz {
             }
         }
         self.demo_state.tunnel = lut;
+        // Luminous live X-Y Lissajous phase oscilloscope locked onto the tunnel's vanishing vortex
+        let vx = 160.0 + (t * 0.72).sin() * 42.0;
+        let vy = 100.0 + (t * 0.92).cos() * 26.0;
+        let rad = 24.0 + beat * 9.0 + kick * 7.0 + self.bass * 6.0;
+        self.draw_lissajous(vx, vy, rad * 1.15, rad, RAMP_CYAN, t);
     }
 
     // ── Mojo (Bonzai & Pretzel Logic): Kefrens metallic copper bars ──────────
@@ -1963,96 +2349,494 @@ impl Viz {
     }
 }
 
-// ── Second Reality (Future Crew, 1993): a voxel landscape flight ────────
-// The Finnish PC demo every 90s teenager copied: a height map flown over
-// column by column, front to back, each column drawn only above what is
-// already there. Water, beach, grass, rock and snow, lit from one side;
-// the far land fades into a dithered sunset.
+// ── Copenhagen & Øresund Elevation Voxel Flyover (Second Reality tribute) ───
+// High-resolution 512×512 elevation & land-cover map of Greater Copenhagen and
+// Øresund: Valby Bakke, Bellahøj, Dyrehaven, The Lakes (Søerne), Kastellet
+// 5-pointed star fortress, Slotsholmen & Indre By terracotta blocks + spires,
+// Operaen, CopenHill, Amager Strandpark & lagoon, Saltholm, Peberholm, the
+// Øresund Bridge with cable-stayed H-pylons & traffic, rotating Middelgrunden
+// offshore wind turbines, and Malmö / Turning Torso — flown along a sweeping
+// 36-second cinematic tour with bilinear terrain, architectural facade shading,
+// animated Øresund sun-glint water, and depth-occluded 3D details.
+
+const VOX_N: usize = 512;
+const VOX_WATER: f64 = 36.0;
+
+#[derive(Clone, Copy)]
+struct VoxelCell {
+    h: u8,
+    top: u8,
+    side: u8,
+    /// 0=water, 1=terrain/park, 2=urban building, 3=beach/sand,
+    /// 4=copper spire/dome, 5=white bridge/pylon/torso, 6=gold spire, 7=road/quay/runway
+    kind: u8,
+}
+
+/// Closed Catmull-Rom spline over `(x, z, alt_bias)` aerial tour waypoints.
+fn vox_tour(phase: f64) -> (f64, f64, f64) {
+    const WP: [(f64, f64, f64); 8] = [
+        (362.0, 214.0, 126.0), // Fly south over Øresund with Saltholm & Øresund Bridge dead ahead
+        (388.0, 140.0, 120.0), // Sweep closely past Øresund Bridge pylons, open-water arch & Peberholm
+        (348.0, 166.0, 120.0), // Bank northwest over Amager Strandpark beach, lagoon & skyline ahead
+        (304.0, 226.0, 120.0), // Approach Copenhagen Harbour framing Vor Frelsers, CopenHill & Indre By
+        (274.0, 274.0, 124.0), // Glide above Harbour past Operaen, Marmorkirken dome & Kastellet star fort
+        (244.0, 314.0, 130.0), // Bank tightly over Kastellet & Søerne lakes looking back across Harbour
+        (292.0, 352.0, 122.0), // Curve east past Trekroner Fort along the 12 Middelgrunden wind turbines
+        (360.0, 294.0, 126.0), // Soar south over sparkling Øresund sunset water toward Malmö & Bridge
+    ];
+    let n = WP.len();
+    let u = phase.rem_euclid(n as f64);
+    let i1 = u.floor() as usize % n;
+    let i0 = (i1 + n - 1) % n;
+    let i2 = (i1 + 1) % n;
+    let i3 = (i1 + 2) % n;
+    let s = u.fract();
+    let s2 = s * s;
+    let s3 = s2 * s;
+    let cr = |a: f64, b: f64, c: f64, d: f64| {
+        0.5 * ((2.0 * b) + (-a + c) * s + (2.0 * a - 5.0 * b + 4.0 * c - d) * s2 + (-a + 3.0 * b - 3.0 * c + d) * s3)
+    };
+    (
+        cr(WP[i0].0, WP[i1].0, WP[i2].0, WP[i3].0),
+        cr(WP[i0].1, WP[i1].1, WP[i2].1, WP[i3].1),
+        cr(WP[i0].2, WP[i1].2, WP[i2].2, WP[i3].2),
+    )
+}
+
+/// Middelgrunden offshore wind turbine hub coordinates `(x, z, hub_h)` on the 512×512 map.
+fn middelgrunden_turbines() -> [(f64, f64, f64); 12] {
+    let mut out = [(0.0, 0.0, 0.0); 12];
+    for (i, slot) in out.iter_mut().enumerate() {
+        let a = -0.62 + i as f64 * 0.115;
+        *slot = (314.0 + a.cos() * 34.0, 324.0 + a.sin() * 52.0, 88.0);
+    }
+    out
+}
 
 impl Viz {
     fn voxels(&mut self, t: f64) {
-        let (beat, kick, bass, level) = (self.beat, self.kick, self.bass, self.level);
+        let (beat, kick, snare, bass, level, filter) = (self.beat, self.kick, self.snare, self.bass, self.level, self.filter);
         if self.demo_state.voxel.is_empty() {
             self.demo_state.voxel = voxel_map();
         }
         let map = std::mem::take(&mut self.demo_state.voxel);
-        let at = |x: f64, z: f64| map[((z as i64 & 255) * 256 + (x as i64 & 255)) as usize];
-        // silky Bayer-dithered sunset sky + twinkling dusk stars + glowing synthwave horizon sun
+        let cell_at = |xi: usize, zi: usize| map[zi.min(VOX_N - 1) * VOX_N + xi.min(VOX_N - 1)];
+
+        // 1) Silky Nordic sunset sky (y = 0..HORIZON) with stars, layered twilight clouds & retro sun
         const DUSK: &[u8] = &[0, 6, 4, 2, 8, 10, 7];
-        let horizon = 72.0;
+        const HORIZON: f64 = 74.0;
+        const PROJ_Y: f64 = 104.0;
         for y in 0..H {
-            let k = (y as f64 / (horizon + 10.0)).clamp(0.0, 1.0);
-            self.row_dither(y as i32, DUSK, k.powf(1.35) * 0.92);
+            if y < HORIZON as usize {
+                let k = (y as f64 / HORIZON).clamp(0.0, 1.0);
+                self.row_dither(y as i32, DUSK, (k.powf(1.42) * 0.94 + filter * 0.04 * k).min(0.99));
+            } else {
+                // Warm twilight sea mist blending directly from sunset horizon into deep Øresund blue
+                let d = ((y as f64 - HORIZON) / (H as f64 - HORIZON)).clamp(0.0, 1.0);
+                self.row_dither(y as i32, &[10, 4, 6, 6], (0.12 + d * 0.85).min(0.98));
+            }
         }
-        for i in 0..28u64 {
+        // Twinkling upper-sky stars
+        for i in 0..32u64 {
             let h = hash(i * 211 + 5);
             let sx = (h % W as u64) as usize;
-            let sy = ((h >> 16) % 34) as usize;
+            let sy = (2 + (h >> 16) % 28) as usize;
             self.fb[sy * W + sx] = PEPTO[if i % 3 == 0 { 1 } else { 15 }];
         }
-        // glowing retro sun sitting behind the far mountain ranges, pulsing with bass & kick
-        let sun_x = 160.0 - (t * 0.25).sin() * 48.0;
-        let sun_y = horizon - 14.0;
-        let sun_r = 22.0 + bass * 3.0 + kick * 2.5;
-        for dy in -(sun_r as i32)..=(sun_r as i32) {
-            let py = sun_y as i32 + dy;
-            if !(0..horizon as i32 + 12).contains(&py) {
-                continue;
-            }
-            // classic retro horizontal sunset stripes slicing the lower half of the sun
-            if dy > 4 && (dy % 4 == 0 || (dy > 11 && dy % 4 == 1)) {
-                continue;
-            }
-            let hw = (sun_r * sun_r - (dy * dy) as f64).max(0.0).sqrt();
-            let grad = 1.0 - ((dy as f64 + sun_r) / (2.0 * sun_r)).clamp(0.0, 1.0);
-            self.span_dither(py, sun_x - hw, sun_x + hw, RAMP_FIRE, (0.48 + grad * 0.5).min(0.99));
+
+        // 2) Cinematic 36-second closed aerial tour across Greater Copenhagen & Øresund
+        let tour_rate = 8.0 / 36.0; // 8 waypoints in 36s
+        let phase = t * tour_rate;
+        let (cx, cz, alt_target) = vox_tour(phase);
+        let (nx, nz, _) = vox_tour(phase + 0.06);
+        let (nx2, nz2, _) = vox_tour(phase + 0.12);
+        let heading = (nx - cx).atan2(nz - cz);
+        let heading2 = (nx2 - nx).atan2(nz2 - nz);
+        let mut dhead = heading2 - heading;
+        while dhead > std::f64::consts::PI {
+            dhead -= TAU;
         }
-        // the camera flies on, weaving, banking into turns, and surging subtly on kicks
-        let (cx, cz) = ((t * 0.4).sin() * 70.0 + t * 6.0, t * (40.0 + level * 28.0) + kick * 2.0);
-        let turn = (t * 0.4).cos() * 0.5;
-        let heading = (t * 0.25).sin() * 0.6;
+        while dhead < -std::f64::consts::PI {
+            dhead += TAU;
+        }
+        let turn = (dhead * 7.5).clamp(-0.55, 0.55);
         let (sh, chd) = (heading.sin(), heading.cos());
-        let ground = [0.0, 8.0, 16.0, 32.0, 48.0].iter().map(|d| at(cx + d * sh, cz + d * chd).0 as f64).fold(0.0, f64::max);
-        let ch = ground + 30.0 + beat * 5.0 + kick * 3.0;
+
+        // Sun positioned in the west-northwest sky, scrolling naturally with camera heading
+        let mut sun_ang = -1.15 - heading;
+        while sun_ang > std::f64::consts::PI {
+            sun_ang -= TAU;
+        }
+        while sun_ang < -std::f64::consts::PI {
+            sun_ang += TAU;
+        }
+        let sun_x = 160.0 + sun_ang * 145.0;
+        let sun_y = HORIZON - 15.0;
+        let sun_r = 19.0 + bass * 2.2 + kick * 1.8;
+
+        // Soft drifting sunset clouds in the sky (parallax-shifted by heading)
+        for c in 0..5 {
+            let base = c as f64 * 96.0 - heading * 145.0 + t * (2.8 + (c % 2) as f64);
+            let clx = base.rem_euclid(W as f64 + 120.0) - 60.0;
+            let cly = 24.0 + (c % 3) as f64 * 12.0;
+            for puff in 0..4 {
+                let px = clx + puff as f64 * 13.0 - 18.0;
+                let py = cly + if puff == 1 || puff == 2 { -2.5 } else { 1.0 };
+                let rx = 14.0 + if puff == 1 { 4.0 } else { 0.0 };
+                let ry = 4.2 + if puff == 1 || puff == 2 { 1.4 } else { 0.0 };
+                for dy in -(ry as i32)..=(ry as i32) {
+                    let y = py as i32 + dy;
+                    if !(2..HORIZON as i32 - 4).contains(&y) {
+                        continue;
+                    }
+                    let hw = rx * (1.0 - (dy as f64 / ry).powi(2)).max(0.0).sqrt();
+                    let col = if dy >= ry as i32 - 1 {
+                        PEPTO[10]
+                    } else if dy <= -(ry as i32 - 1) {
+                        PEPTO[6]
+                    } else {
+                        PEPTO[4]
+                    };
+                    self.span(y, px - hw, px + hw, col);
+                }
+            }
+        }
+
+        // Retro sliced sunset sun
+        if (-36.0..W as f64 + 36.0).contains(&sun_x) {
+            for dy in -(sun_r as i32)..=(sun_r as i32) {
+                let py = sun_y as i32 + dy;
+                if !(0..HORIZON as i32 + 4).contains(&py) {
+                    continue;
+                }
+                if dy > 4 && (dy % 4 == 0 || (dy > 10 && dy % 4 == 1)) {
+                    continue;
+                }
+                let hw = (sun_r * sun_r - (dy * dy) as f64).max(0.0).sqrt();
+                let grad = 1.0 - ((dy as f64 + sun_r) / (2.0 * sun_r)).clamp(0.0, 1.0);
+                self.span_dither(py, sun_x - hw, sun_x + hw, RAMP_FIRE, (0.50 + grad * 0.48).min(0.99));
+            }
+        }
+
+        // Camera altitude clears terrain & towers smoothly while staying dramatic and low enough
+        // to appreciate the city skyline, Øresund Bridge, Kastellet and coastal relief!
+        let ground_ahead = [0.0, 10.0, 24.0, 42.0]
+            .iter()
+            .map(|d| {
+                let px = (cx + d * sh).clamp(0.0, (VOX_N - 1) as f64) as usize;
+                let pz = (cz + d * chd).clamp(0.0, (VOX_N - 1) as f64) as usize;
+                cell_at(px, pz).h as f64
+            })
+            .fold(VOX_WATER, f64::max);
+        let ch = alt_target.max(ground_ahead + 22.0) + beat * 2.8 + kick * 1.6;
+
+        // 3) Front-to-back Voxel Space Pass with bilinear terrain smoothing, vertical facade
+        //    shading, animated Øresund water + sunset sun-glint path, and full per-pixel zbuf!
         let mut ybuf = [H as f64; W];
-        let mut z = 2.0;
-        while z < 200.0 {
-            // the row of the map at this distance, from left to right
-            // (the view's corners, (-z, z) and (z, z), turned by the heading)
+        let mut zbuf = [1e9f32; W * H];
+        let mut z = 2.5;
+        let water_phase = t * 2.6;
+        let has_sun_glint = (-80.0..W as f64 + 80.0).contains(&sun_x);
+
+        while z < 1200.0 {
             let (lx, lz) = (z * (sh - chd), z * (sh + chd));
             let (rx, rz) = (z * (chd + sh), z * (chd - sh));
             let (dx, dz) = ((rx - lx) / W as f64, (rz - lz) / W as f64);
-            let fog = ((z - 80.0) / 70.0).clamp(0.0, 1.0);
+            let fog = ((z - 180.0) / 170.0).clamp(0.0, 1.0);
+            let far_fog = ((z - 310.0) / 260.0).clamp(0.0, 1.0);
+            let zf32 = z as f32;
+            let z_bay = (z as usize) & 3;
+
             for (i, yb) in ybuf.iter_mut().enumerate() {
-                let (h, c) = at(cx + lx + dx * i as f64, cz + lz + dz * i as f64);
-                let roll = (i as f64 - W as f64 / 2.0) * turn * 0.25;
-                let y = (ch - h as f64) / z * 120.0 + horizon + roll;
+                let wx = cx + lx + dx * i as f64;
+                let wz = cz + lz + dz * i as f64;
+                let roll = (i as f64 - W as f64 * 0.5) * turn * 0.17;
+
+                // Sample height & material: bilinear height for smooth terrain/beaches,
+                // crisp edges for urban blocks, spires, and bridge piers!
+                let (h, top_c, side_c, kind) = if wx >= 1.0 && wx < (VOX_N - 2) as f64 && wz >= 1.0 && wz < (VOX_N - 2) as f64 {
+                    let x0 = wx as usize;
+                    let z0 = wz as usize;
+                    let c00 = cell_at(x0, z0);
+                    if c00.kind == 1 || c00.kind == 3 {
+                        let fx = wx - x0 as f64;
+                        let fz = wz - z0 as f64;
+                        let c10 = cell_at(x0 + 1, z0);
+                        let c01 = cell_at(x0, z0 + 1);
+                        let c11 = cell_at(x0 + 1, z0 + 1);
+                        let ok = |c: VoxelCell| c.kind == 0 || c.kind == 1 || c.kind == 3;
+                        let h = if ok(c10) && ok(c01) && ok(c11) {
+                            let h0 = c00.h as f64 + (c10.h as f64 - c00.h as f64) * fx;
+                            let h1 = c01.h as f64 + (c11.h as f64 - c01.h as f64) * fx;
+                            h0 + (h1 - h0) * fz
+                        } else {
+                            c00.h as f64
+                        };
+                        (h, c00.top, c00.side, c00.kind)
+                    } else {
+                        (c00.h as f64, c00.top, c00.side, c00.kind)
+                    }
+                } else {
+                    (VOX_WATER, 6, 6, 0)
+                };
+
+                let y = (ch - h) / z * PROJ_Y + HORIZON + roll;
                 if y < *yb {
-                    // far away, the land fades into the dusk: the ranges behind in silhouette
-                    let far = (BAYER[(i % 4) * 4 + (z as usize % 4)] as f64) < fog * 16.0;
-                    let col = PEPTO[if far { 11 } else { c as usize }];
-                    for yy in y.max(0.0) as usize..(*yb as usize).min(H) {
-                        self.fb[yy * W + i] = col;
+                    let y_top = y.max(0.0) as usize;
+                    let y_bot = (*yb as usize).min(H);
+                    let bay = BAYER[(i & 3) * 4 + z_bay] as f64;
+                    let in_fog = bay < fog * 16.0;
+                    let in_far = bay < far_fog * 16.0;
+
+                    if kind == 0 {
+                        // Fine, realistic Nordic sea swells (elongated horizontal ripples, NO black polka-dots!)
+                        let sw1 = (wz * 0.92 + wx * 0.14 + water_phase).sin();
+                        let sw2 = (wz * 1.75 - wx * 0.28 - water_phase * 1.25).sin();
+                        let micro = (wx * 0.72 + wz * 0.54 + water_phase * 0.8).cos();
+                        let wave = sw1 * 0.45 + sw2 * 0.35 + micro * 0.20;
+                        let glint = if has_sun_glint {
+                            let sx_dist = ((i as f64 - sun_x) / (24.0 + z * 0.11)).abs();
+                            ((1.0 - sx_dist).max(0.0).powi(2) * (0.76 + wave * 0.38 + snare * 0.18)).clamp(0.0, 1.0)
+                        } else {
+                            0.0
+                        };
+                        let water_col = if z > 520.0 {
+                            // Ultra-far ocean dissolves seamlessly into warm purple-coral sunset horizon!
+                            let hz = ((z - 520.0) / 550.0).clamp(0.0, 1.0);
+                            if bay < hz * 14.0 { PEPTO[10] } else { PEPTO[4] }
+                        } else if in_far {
+                            let hz = ((z - 310.0) / 220.0).clamp(0.0, 1.0);
+                            if bay < hz * 14.0 { PEPTO[4] } else { PEPTO[6] }
+                        } else if glint > 0.48 && bay < glint * 15.0 {
+                            PEPTO[if glint > 0.78 && wave > 0.10 { 1 } else if glint > 0.62 { 7 } else { 10 }]
+                        } else if top_c == 3 && z < 175.0 {
+                            PEPTO[if wave > 0.52 { 1 } else if wave > -0.05 { 3 } else { 14 }]
+                        } else if wave > 0.62 - snare * 0.12 && z < 210.0 {
+                            PEPTO[if wave > 0.82 && z < 120.0 { 1 } else { 3 }]
+                        } else {
+                            let sea_l = (0.34 + wave * 0.28 - fog * 0.14).clamp(0.0, 0.95);
+                            if bay < sea_l * 16.0 { PEPTO[14] } else { PEPTO[6] }
+                        };
+                        for yy in y_top..y_bot {
+                            self.fb[yy * W + i] = water_col;
+                            zbuf[yy * W + i] = zf32;
+                        }
+                    } else if in_far {
+                        let col = PEPTO[if bay < 8.0 { 4 } else { 6 }];
+                        for yy in y_top..y_bot {
+                            self.fb[yy * W + i] = col;
+                            zbuf[yy * W + i] = zf32;
+                        }
+                    } else if in_fog {
+                        let col = PEPTO[if kind == 5 || kind == 6 { 15 } else if kind == 4 { 14 } else { 4 }];
+                        for yy in y_top..y_bot {
+                            self.fb[yy * W + i] = col;
+                            zbuf[yy * W + i] = zf32;
+                        }
+                    } else {
+                        let col_top = PEPTO[top_c as usize];
+                        let col_side = PEPTO[side_c as usize];
+                        // Rolling terrain shows velvety top foliage across gentle slopes; buildings show crisp roof + brick facade
+                        let roof_px = if kind == 1 || kind == 3 { 7 } else if kind == 2 || kind == 5 { 2 } else { 1 };
+                        for yy in y_top..y_bot {
+                            let dy = yy - y_top;
+                            let col = if dy < roof_px {
+                                col_top
+                            } else if kind == 2 && z < 130.0 && (dy + 1).is_multiple_of(4) && (((wx as usize + wz as usize) & 1) == 0) {
+                                PEPTO[if (wx as usize ^ wz as usize).is_multiple_of(3) { 7 } else { 8 }]
+                            } else if kind == 6 && (dy + (wx as usize)).is_multiple_of(3) {
+                                PEPTO[7]
+                            } else {
+                                col_side
+                            };
+                            self.fb[yy * W + i] = col;
+                            zbuf[yy * W + i] = zf32;
+                        }
                     }
                     *yb = y.max(0.0);
                 }
             }
-            z += 1.0 + z * 0.012;
+            z += if z < 110.0 {
+                0.72 + z * 0.011
+            } else if z < 280.0 {
+                1.4 + z * 0.014
+            } else {
+                z * 0.09
+            };
         }
+
+        // 4) Depth-Occluded 3D Aerial Landmarks (using exact inverse projection & zbuf!):
+        //    - Rotating 3-blade white rotors on all 12 Middelgrunden offshore wind turbines
+        //    - Diagonal steel stay-cables, H-pylon crossbeams & moving traffic on Øresund Bridge
+        //    - Blinking red aviation beacons atop pylons, Turning Torso, CopenHill & Vor Frelsers
+        //    - White sailboats with trailing foam wakes on Øresund & Copenhagen Harbour
+        let project = |wx: f64, wy: f64, wz: f64| -> Option<(f64, f64, f32)> {
+            let (rx, rz) = (wx - cx, wz - cz);
+            let depth = rx * sh + rz * chd;
+            if !(3.0..340.0).contains(&depth) {
+                return None;
+            }
+            let lat = rx * chd - rz * sh;
+            let sx = (lat / depth + 1.0) * 0.5 * W as f64;
+            if !(-24.0..W as f64 + 24.0).contains(&sx) {
+                return None;
+            }
+            let roll = (sx - W as f64 * 0.5) * turn * 0.19;
+            let sy = (ch - wy) / depth * PROJ_Y + HORIZON + roll;
+            if !(-24.0..H as f64 + 24.0).contains(&sy) {
+                return None;
+            }
+            Some((sx, sy, depth as f32))
+        };
+
+        let fb = &mut self.fb;
+        let put_3d = |fb: &mut [u32], x: i32, y: i32, d: f32, col: u32| {
+            if (0..W as i32).contains(&x) && (0..H as i32).contains(&y) {
+                let idx = y as usize * W + x as usize;
+                if d <= zbuf[idx] + 2.8 {
+                    fb[idx] = col;
+                }
+            }
+        };
+        let line_3d = |fb: &mut [u32], a: (f64, f64, f32), b: (f64, f64, f32), col: u32| {
+            let steps = ((b.0 - a.0).abs().max((b.1 - a.1).abs()) as i32).clamp(1, 220);
+            for k in 0..=steps {
+                let f = k as f64 / steps as f64;
+                let x = (a.0 + (b.0 - a.0) * f).round() as i32;
+                let y = (a.1 + (b.1 - a.1) * f).round() as i32;
+                let d = a.2 + (b.2 - a.2) * f as f32;
+                put_3d(fb, x, y, d, col);
+            }
+        };
+
+        // (a) Øresund Bridge: TRUE FLOATING 3D ARCHED DECK (with open sparkling blue Øresund
+        //     water visible underneath between spaced piers!), H-pylon crossbeams & stay-cables!
+        let deck_h = |bx: f64| -> f64 {
+            let arch = ((bx - 384.0) / 84.0 * std::f64::consts::PI).clamp(0.0, std::f64::consts::PI).sin();
+            VOX_WATER + 20.0 + arch * 28.0
+        };
+        // Draw floating two-level arched bridge box-girder across x = 384..468
+        const BRIDGE_SEGS: usize = 28;
+        for seg in 0..BRIDGE_SEGS {
+            let x0 = 384.0 + seg as f64 * (84.0 / BRIDGE_SEGS as f64);
+            let x1 = 384.0 + (seg + 1) as f64 * (84.0 / BRIDGE_SEGS as f64);
+            let y0 = deck_h(x0);
+            let y1 = deck_h(x1);
+            // Roadway upper deck + dark steel lower truss girder so it reads as a true floating 3D span!
+            for &(dy_off, dz_off, col) in &[
+                (1.2, 130.0, PEPTO[1]),
+                (1.2, 134.0, PEPTO[1]),
+                (0.0, 132.0, PEPTO[15]),
+                (-1.6, 130.0, PEPTO[12]),
+                (-1.6, 134.0, PEPTO[12]),
+                (-3.0, 132.0, PEPTO[11]),
+            ] {
+                if let (Some(a), Some(b)) = (project(x0, y0 + dy_off, dz_off), project(x1, y1 + dy_off, dz_off)) {
+                    line_3d(fb, a, b, col);
+                }
+            }
+        }
+        for &px in &[414.0, 438.0] {
+            // Two horizontal H-crossbeams connecting north & south pylon legs
+            for &cy in &[108.0, 134.0] {
+                if let (Some(a), Some(b)) = (project(px, cy, 128.0), project(px, cy, 136.0)) {
+                    line_3d(fb, a, b, PEPTO[1]);
+                }
+            }
+            // Fan of 5 sunlit stay-cables on each side of each pylon leg
+            for &pz in &[128.5, 135.5] {
+                for s in 1..=5 {
+                    let top_y = 144.0 - s as f64 * 4.5;
+                    let span_off = s as f64 * 4.2;
+                    for dir in [-1.0, 1.0] {
+                        let dx_end = px + dir * span_off;
+                        if let (Some(a), Some(b)) = (project(px, top_y, pz), project(dx_end, deck_h(dx_end) + 1.0, pz)) {
+                            line_3d(fb, a, b, PEPTO[if s % 2 == 0 { 15 } else { 1 }]);
+                        }
+                    }
+                }
+            }
+        }
+        // Moving golden headlights & red taillights gliding across the Øresund Bridge deck!
+        for car in 0..10 {
+            let eastbound = car % 2 == 0;
+            let p = ((t * 0.08 + car as f64 * 0.11).rem_euclid(1.0)) * if eastbound { 1.0 } else { -1.0 };
+            let cx_car = if eastbound { 384.0 + p * 84.0 } else { 468.0 + p * 84.0 };
+            let cz_car = if eastbound { 131.0 } else { 133.0 };
+            if let Some((sx, sy, d)) = project(cx_car, deck_h(cx_car) + 2.5, cz_car) {
+                let col = PEPTO[if eastbound { 7 } else { 10 }];
+                put_3d(fb, sx as i32, sy as i32, d - 1.5, col);
+                put_3d(fb, sx as i32 + 1, sy as i32, d - 1.5, PEPTO[1]);
+            }
+        }
+
+        // (b) Middelgrunden offshore wind turbines: animated rotating 3-blade white rotors!
+        for (idx, (tx, tz, hub_y)) in middelgrunden_turbines().into_iter().enumerate() {
+            if let Some(hub) = project(tx, hub_y, tz) {
+                let rot = t * (1.7 + level * 0.6) + idx as f64 * 0.72;
+                let blade_r = 9.5;
+                for b in 0..3 {
+                    let a = rot + b as f64 * (TAU / 3.0);
+                    // Blades rotate in the vertical plane facing west-northwest across Øresund
+                    let bx = tx + a.cos() * blade_r * 0.35;
+                    let bz = tz + a.cos() * blade_r * 0.94;
+                    let by = hub_y + a.sin() * blade_r;
+                    if let Some(tip) = project(bx, by, bz) {
+                        line_3d(fb, hub, tip, PEPTO[1]);
+                    }
+                }
+                put_3d(fb, hub.0 as i32, hub.1 as i32, hub.2 - 1.0, PEPTO[15]);
+            }
+        }
+
+        // (c) Blinking red/white aviation beacons atop signature towers & bridge pylons
+        let beacons: [(f64, f64, f64); 8] = [
+            (414.0, 150.0, 128.0),
+            (414.0, 150.0, 136.0),
+            (438.0, 150.0, 128.0),
+            (438.0, 150.0, 136.0),
+            (462.0, 154.0, 224.0), // Turning Torso
+            (296.0, 128.0, 294.0), // CopenHill chimney
+            (272.0, 142.0, 258.0), // Vor Frelsers golden globe
+            (248.0, 146.0, 255.0), // Christiansborg crown
+        ];
+        for (i, (bx, by, bz)) in beacons.into_iter().enumerate() {
+            let blink = ((t * 2.4 + i as f64 * 0.6).sin()) > 0.1 || beat > 0.7;
+            if let Some((sx, sy, d)) = project(bx, by, bz) {
+                let col = PEPTO[if i >= 6 { 7 } else if blink { 1 } else { 2 }];
+                put_3d(fb, sx as i32, sy as i32, d - 1.5, col);
+                if blink {
+                    put_3d(fb, sx as i32 + 1, sy as i32, d - 1.5, PEPTO[if i >= 6 { 1 } else { 10 }]);
+                }
+            }
+        }
+
+        // (d) Tiny white sailboats with foam wakes gliding along Øresund & Copenhagen Harbour
+        for s in 0..6 {
+            let sail_z = (160.0 + s as f64 * 36.0 + t * (2.5 + (s % 2) as f64)).rem_euclid(220.0) + 120.0;
+            let sail_x = if s < 2 { 258.0 + (sail_z * 0.016 - 2.2).sin() * 9.0 } else { 346.0 + (s as f64 - 2.0) * 16.0 };
+            if let (Some(base), Some(top)) = (project(sail_x, VOX_WATER + 1.0, sail_z), project(sail_x, VOX_WATER + 9.0, sail_z)) {
+                line_3d(fb, base, top, PEPTO[1]);
+                put_3d(fb, base.0 as i32 + 1, base.1 as i32 - 2, base.2, PEPTO[15]);
+                // Trailing white V-wake behind sailboat
+                if let Some(wake) = project(sail_x, VOX_WATER + 0.5, sail_z - 7.0) {
+                    line_3d(fb, base, wake, PEPTO[3]);
+                }
+            }
+        }
+
         self.demo_state.voxel = map;
     }
 }
 
-/// The voxel map, made once: ridged fractal noise that wraps round 256 (sharp
-/// ridges, soft valleys, the big shapes from the first octaves), lakes in the
-/// low ground. Each cell is lit by the sun from the left (its slope against the
-/// light) and coloured by what it is: water, sand, grass, bare rock on the steep
-/// faces, snow on the high flat ground; the shade dithered between the C64's
-/// colours of each.
-fn voxel_map() -> Vec<(u8, u8)> {
-    // smooth value noise on a grid of 'p' cells (dividing 256, so it wraps)
+/// Build the 512×512 Greater Copenhagen & Øresund elevation + material voxel map:
+/// Sjælland (Valby Bakke, Bellahøj, Dyrehaven, The Lakes / Søerne, Kastellet 5-pointed
+/// star fortress, Slotsholmen & Indre By), Copenhagen Harbour + bridges, Amager
+/// (Christianshavn, Operaen, CopenHill, Amager Fælled, Strandpark & lagoon, Kastrup),
+/// Øresund (Trekroner, Middelgrunden, Saltholm, Peberholm, Øresund Bridge) & Malmö.
+fn voxel_map() -> Vec<VoxelCell> {
     let noise = |x: f64, z: f64, p: usize, o: u64| {
-        let n = 256 / p;
+        let n = (VOX_N / p).max(1);
         let (gx, gz) = (x / p as f64, z / p as f64);
         let (ix, iz) = (gx.floor() as usize, gz.floor() as usize);
         let (fx, fz) = (gx - ix as f64, gz - iz as f64);
@@ -2062,48 +2846,357 @@ fn voxel_map() -> Vec<(u8, u8)> {
         let bottom = at(ix, iz + 1) + (at(ix + 1, iz + 1) - at(ix, iz + 1)) * sx;
         top + (bottom - top) * sz
     };
-    let mut height = vec![0.0f64; 256 * 256];
-    for z in 0..256 {
-        for x in 0..256 {
-            let (xf, zf) = (x as f64, z as f64);
-            // where the mountains rise: a slow swell over the land
-            let lift = noise(xf, zf, 128, 1) * 0.6 + noise(xf, zf, 64, 2) * 0.4;
-            // the ridges: each octave folded at its middle, sharp where it folds
-            let mut ridges = 0.0;
-            for (o, (p, amp)) in [(64, 0.55), (32, 0.28), (16, 0.12), (8, 0.04)].into_iter().enumerate() {
-                let r = 1.0 - (noise(xf, zf, p, 10 + o as u64) * 2.0 - 1.0).abs();
-                ridges += r * r * amp;
+
+    let mut height = vec![VOX_WATER; VOX_N * VOX_N];
+    let mut kind = vec![0u8; VOX_N * VOX_N];
+
+    for z in 0..VOX_N {
+        let zf = z as f64;
+        // Sjælland east coastline curving from Kalveboderne up through Nordhavn & Hellerup
+        let sjaelland_x = 248.0
+            + (zf * 0.0125).sin() * 14.0
+            + if (224.0..364.0).contains(&zf) { ((zf - 224.0) / 140.0 * std::f64::consts::PI).sin() * 18.0 } else { 0.0 }
+            - if zf > 376.0 { (zf - 376.0) * 0.14 } else { 0.0 };
+        // Copenhagen Harbour channel between Sjælland and Amager
+        let harbor_cx = 258.0 + (zf * 0.016 - 2.2).sin() * 9.0;
+        // Skåne / Malmö western coastline on the east shore of Øresund
+        let malmo_x = 452.0 - (zf * 0.015 + 0.8).sin() * 16.0 + if zf > 350.0 { (zf - 350.0) * 0.18 } else { 0.0 };
+
+        for x in 0..VOX_N {
+            let xf = x as f64;
+            let idx = z * VOX_N + x;
+            let n1 = noise(xf, zf, 64, 1);
+            let n2 = noise(xf, zf, 32, 2);
+            let n3 = noise(xf, zf, 16, 3);
+            let n4 = noise(xf, zf, 8, 4);
+            // Rich sculpted Nordic moraine relief
+            let ridge = 1.0 - (n2 * 2.0 - 1.0).abs();
+            let gentle = n1 * 22.0 + ridge * ridge * 14.0 + n3 * 7.0 + n4 * 3.0;
+
+            let in_sjaelland = xf < sjaelland_x;
+            // Amager island
+            let dx_am = (xf - 302.0) / 43.0;
+            let dz_am = (zf - 176.0) / 114.0;
+            let in_amager = dx_am * dx_am + dz_am * dz_am < 1.0 + (n1 - 0.5) * 0.22 && xf > harbor_cx + 8.5;
+            // Refshaleøen / Holmen peninsula
+            let in_holmen = (268.0..302.0).contains(&xf) && (268.0..318.0).contains(&zf);
+            // Amager Strandpark barrier sand island separated by a calm blue lagoon!
+            let dx_bar = (xf - 338.0) / 6.5;
+            let dz_bar = (zf - 220.0) / 46.0;
+            let in_strand_bar = dx_bar * dx_bar + dz_bar * dz_bar < 1.0;
+            // Saltholm island in Øresund
+            let dx_sa = (xf - 388.0) / 18.0;
+            let dz_sa = (zf - 214.0) / 36.0;
+            let in_saltholm = dx_sa * dx_sa + dz_sa * dz_sa < 1.0 + (n2 - 0.5) * 0.18;
+            // Peberholm artificial island (bridge-tunnel transition)
+            let dx_pe = (xf - 384.0) / 18.0;
+            let dz_pe = (zf - 132.0) / 7.5;
+            let in_peberholm = dx_pe * dx_pe + dz_pe * dz_pe < 1.0;
+            // Trekroner octagonal sea fort guarding the harbour entrance
+            let in_trekroner = (xf - 294.0).powi(2) + (zf - 336.0).powi(2) < 30.0;
+            // Malmö / Skåne eastern shore
+            let in_malmo = xf > malmo_x;
+
+            let mut h = VOX_WATER;
+            let mut k = 0u8;
+
+            if in_sjaelland {
+                // Smooth coastal slope from water's edge up into gentle Danish moraine hills
+                let coast_ease = ((sjaelland_x - xf) / 22.0).clamp(0.0, 1.0);
+                let coast_s = coast_ease * coast_ease * (3.0 - 2.0 * coast_ease);
+                let valby = (-(((xf - 168.0).powi(2) + (zf - 236.0).powi(2)) / 2600.0)).exp() * 44.0;
+                let bellahoj = (-(((xf - 152.0).powi(2) + (zf - 336.0).powi(2)) / 3200.0)).exp() * 48.0;
+                let dyrehaven = (-(((xf - 208.0).powi(2) + (zf - 448.0).powi(2)) / 3800.0)).exp() * 42.0;
+                let inland = ((sjaelland_x - xf) / 120.0).clamp(0.0, 1.0) * 14.0;
+                h = VOX_WATER + 3.0 + (gentle * 0.72 + valby + bellahoj + dyrehaven + inland) * coast_s;
+                k = 1;
+
+                // Indre By / Vesterbro / Nørrebro / Østerbro urban grid with varied terracotta rooftops
+                let in_city = (190.0..sjaelland_x - 2.0).contains(&xf) && (214.0..324.0).contains(&zf);
+                if in_city {
+                    let gx = x % 6;
+                    let gz = z % 6;
+                    let street = gx == 0 || gz == 0 || (x % 18 == 1) || (z % 18 == 1);
+                    let courtyard = gx == 3 && gz == 3;
+                    if street {
+                        h = VOX_WATER + 11.0 + valby * 0.35;
+                        k = 7;
+                    } else if courtyard {
+                        h = VOX_WATER + 12.0 + valby * 0.35;
+                        k = 1;
+                    } else {
+                        let bh = 14.0 + ((hash((x / 6) as u64 * 97 + (z / 6) as u64 * 31) % 100) as f64 / 100.0) * 16.0;
+                        h = VOX_WATER + 11.0 + valby * 0.35 + bh;
+                        k = 2;
+                    }
+                }
+
+                // The Lakes (Søerne): 3 parallel-sided blue basins + bridges (Dronning Louises Bro)
+                let lake_axis = 216.0 + (zf - 244.0) * 0.25;
+                if (238.0..312.0).contains(&zf)
+                    && (xf - lake_axis).abs() < 6.5
+                    && !((261.0..264.0).contains(&zf) || (285.0..288.0).contains(&zf))
+                {
+                    h = VOX_WATER;
+                    k = 0;
+                }
+
+                // Slotsholmen horseshoe canal around Christiansborg Slot
+                let sd = ((xf - 248.0).powi(2) + (zf - 255.0).powi(2)).sqrt();
+                if (9.0..11.5).contains(&sd) && xf < 254.0 {
+                    h = VOX_WATER;
+                    k = 0;
+                }
+
+                // Fælledparken, Kongens Have & Frederiksberg Have green parks
+                if ((xf - 228.0).powi(2) + (zf - 324.0).powi(2) < 420.0)
+                    || ((xf - 184.0).powi(2) + (zf - 248.0).powi(2) < 380.0)
+                    || ((xf - 246.0).powi(2) + (zf - 284.0).powi(2) < 95.0)
+                {
+                    k = 1;
+                    h = (h - 10.0).max(VOX_WATER + 10.0 + n3 * 8.0);
+                }
+
+                // Kastellet: iconic 5-pointed star fortress (blue moat + green star ramparts + red barracks)!
+                let (kx, kz) = (xf - 262.0, zf - 304.0);
+                let kr = (kx * kx + kz * kz).sqrt();
+                let ka = kz.atan2(kx);
+                let star_r = 12.0 + 4.4 * (5.0 * ka).cos();
+                if kr < star_r + 3.2 {
+                    if kr > star_r {
+                        h = VOX_WATER;
+                        k = 0; // star moat
+                    } else if kr > star_r - 3.2 {
+                        h = VOX_WATER + 20.0;
+                        k = 1; // green star rampart earthworks
+                    } else if (kx.abs() < 5.5 && kz.abs() < 5.5) && (kx.abs() > 2.0 || kz.abs() > 2.0) {
+                        h = VOX_WATER + 22.0;
+                        k = 2; // classic red-brick barracks
+                    } else {
+                        h = VOX_WATER + 11.0;
+                        k = 1;
+                    }
+                }
+            } else if in_strand_bar {
+                // Amager Strandpark golden sand barrier island
+                h = VOX_WATER + 5.0 + n4 * 4.0;
+                k = 3;
+            } else if in_amager || in_holmen {
+                let r_am = (dx_am * dx_am + dz_am * dz_am).sqrt();
+                let am_ease = ((1.05 - r_am) / 0.25).clamp(0.0, 1.0);
+                h = VOX_WATER + 3.0 + gentle * 0.36 * am_ease;
+                k = 1;
+                // Carve Amager Strandpark turquoise lagoon between Amager and barrier island
+                if in_amager && (324.0..333.0).contains(&xf) && (180.0..260.0).contains(&zf) {
+                    h = VOX_WATER;
+                    k = 0;
+                }
+                // Christianshavn urban blocks + central canal + zigzag ramparts
+                if (266.0..290.0).contains(&xf) && (244.0..280.0).contains(&zf) {
+                    if (xf - 277.0).abs() < 2.2 {
+                        h = VOX_WATER;
+                        k = 0;
+                    } else {
+                        let street = x % 6 == 0 || z % 6 == 0;
+                        h = VOX_WATER + 10.0 + if street { 1.0 } else { 14.0 + n4 * 10.0 };
+                        k = if street { 7 } else { 2 };
+                    }
+                }
+                // CopenHill (Amager Bakke): iconic sloped green ski-slope roof on Refshaleøen!
+                if (284.0..301.0).contains(&xf) && (286.0..300.0).contains(&zf) {
+                    let slope = ((xf - 284.0) / 17.0).clamp(0.0, 1.0);
+                    h = VOX_WATER + 18.0 + slope * 58.0;
+                    k = if slope > 0.85 { 5 } else { 1 };
+                }
+                // Operaen (Copenhagen Opera House) flat gleaming canopy right on Holmen quay!
+                if (269.0..280.0).contains(&xf) && (277.0..287.0).contains(&zf) {
+                    h = VOX_WATER + 42.0;
+                    k = 5;
+                }
+                // Kastrup / CPH Airport runways
+                if in_amager && (298.0..336.0).contains(&xf) && (94.0..150.0).contains(&zf) {
+                    let rw = (xf - zf * 0.55 - 246.0).abs() < 2.5 || (zf - 122.0).abs() < 2.5;
+                    k = if rw { 5 } else { 7 };
+                    h = VOX_WATER + 7.5;
+                }
+            } else if in_saltholm {
+                h = VOX_WATER + 4.5 + n3 * 5.0;
+                k = 1;
+            } else if in_peberholm {
+                h = VOX_WATER + 7.0 + n4 * 4.0;
+                k = 3;
+            } else if in_trekroner {
+                h = VOX_WATER + 14.0;
+                k = 7;
+            } else if in_malmo {
+                let m_ease = ((xf - malmo_x) / 24.0).clamp(0.0, 1.0);
+                let m_s = m_ease * m_ease * (3.0 - 2.0 * m_ease);
+                let rise = ((xf - malmo_x) / 70.0).clamp(0.0, 1.0) * 26.0;
+                h = VOX_WATER + 3.0 + (gentle * 0.7 + rise) * m_s;
+                k = if (188.0..264.0).contains(&zf) && xf > malmo_x + 4.0 && xf < malmo_x + 28.0 && (x % 6 != 0 && z % 6 != 0) {
+                    2
+                } else {
+                    1
+                };
             }
-            height[z * 256 + x] = 50.0 + lift * 70.0 + ridges * lift * 120.0;
+
+            // Carve Copenhagen Harbour channel cleanly between Sjælland and Amager
+            if (68.0..338.0).contains(&zf) && (xf - harbor_cx).abs() < 7.2 {
+                h = VOX_WATER;
+                k = 0;
+            }
+            // Harbour bridges: Langebro (z=232), Knippelsbro (z=256), Inderhavnsbroen (z=274)
+            if (xf - harbor_cx).abs() < 9.0 && ((zf - 232.0).abs() < 1.6 || (zf - 256.0).abs() < 1.6 || (zf - 274.0).abs() < 1.3) {
+                h = VOX_WATER + 12.0;
+                k = 5;
+            }
+
+            // Øresund Bridge spaced concrete support piers (leaving open sparkling blue water
+            // underneath the floating 3D arched deck drawn in the depth-occluded overlay pass!)
+            if (388.0..464.0).contains(&xf) && (zf - 132.0).abs() < 2.2 {
+                let on_pier = [392.0, 400.0, 408.0, 446.0, 454.0, 462.0].iter().any(|&p| (xf - p).abs() < 1.1);
+                if on_pier {
+                    let arch = ((xf - 384.0) / 84.0 * std::f64::consts::PI).sin();
+                    h = VOX_WATER + 19.0 + arch * 27.0;
+                    k = 5;
+                }
+            }
+            // Amager–Peberholm Drogden approach embankment
+            if (336.0..372.0).contains(&xf) && (zf - 132.0).abs() < 2.2 {
+                h = VOX_WATER + 10.0;
+                k = 7;
+            }
+
+            height[idx] = h;
+            kind[idx] = k;
         }
     }
-    const WATER: f64 = 92.0;
-    let h = |x: usize, z: usize| height[(z % 256) * 256 + x % 256];
-    let mut out = Vec::with_capacity(256 * 256);
-    for z in 0..256 {
-        for x in 0..256 {
-            let here = h(x, z);
-            // the slope, and the light on it: a sun low on the left, a little behind
-            // (over a few cells, so the light follows the ridges, not the grain)
-            let (dx, dz) = ((h(x + 3, z) - h(x + 253, z)) / 3.0, (h(x, z + 3) - h(x, z + 253)) / 3.0);
-            let steep = (dx * dx + dz * dz).sqrt();
-            let mut light = (0.5 + (dx * 0.8 - dz * 0.35) * 0.09).clamp(0.0, 1.0);
-            // what the ground is, dark to light
-            let ramp: &[u8] = if here < WATER {
-                light = 0.35 + 0.3 * ((x as f64 * 0.7 + z as f64 * 0.3).sin() * 0.5 + 0.5);
-                &[6, 6, 14]
-            } else if here < WATER + 3.0 {
-                &[9, 8, 15]
-            } else if here > 150.0 + steep * 4.0 {
-                &[12, 15, 1]
-            } else if steep > 3.5 || here > 140.0 {
-                &[9, 11, 12, 15]
-            } else {
-                &[11, 5, 13]
+
+    // Marmorkirken: true smooth hemispherical turquoise copper dome
+    for dz in -6i32..=6 {
+        for dx in -6i32..=6 {
+            let d = ((dx * dx + dz * dz) as f64).sqrt();
+            if d <= 6.2 {
+                let f = (d / 6.2).min(1.0);
+                let h = 58.0 + 36.0 * (1.0 - f * f).sqrt();
+                let idx = (286 + dz) as usize * VOX_N + (258 + dx) as usize;
+                height[idx] = height[idx].max(h);
+                kind[idx] = 4;
+            }
+        }
+    }
+
+    // Stamp signature 3D architectural spires, domes, bridge H-pylons & offshore wind towers
+    let mut stamp_tower = |cx: usize, cz: usize, r: usize, top: f64, base: f64, col_kind: u8, taper: bool| {
+        for dz in -(r as i32)..=(r as i32) {
+            for dx in -(r as i32)..=(r as i32) {
+                let (px, pz) = (cx as i32 + dx, cz as i32 + dz);
+                if !(0..VOX_N as i32).contains(&px) || !(0..VOX_N as i32).contains(&pz) {
+                    continue;
+                }
+                let d = ((dx * dx + dz * dz) as f64).sqrt();
+                if d <= r as f64 + 0.35 {
+                    let h = if taper { top - d / (r as f64 + 0.45) * (top - base) } else { top };
+                    let idx = pz as usize * VOX_N + px as usize;
+                    if h > height[idx] {
+                        height[idx] = h;
+                        kind[idx] = col_kind;
+                    }
+                }
+            }
+        }
+    };
+    // Rådhustårnet (City Hall), Christiansborg, Vor Frelsers golden spiral spire,
+    // Marmorkirken golden lantern, Rundetårn, CopenHill chimney, Carlsberg Bohrs Tårn
+    stamp_tower(232, 252, 3, 128.0, 72.0, 4, true);
+    stamp_tower(248, 255, 3, 136.0, 74.0, 4, true);
+    stamp_tower(272, 258, 3, 134.0, 70.0, 6, true);
+    stamp_tower(258, 286, 1, 106.0, 94.0, 6, true);
+    stamp_tower(242, 272, 3, 102.0, 96.0, 2, false);
+    stamp_tower(296, 294, 2, 122.0, 94.0, 5, false);
+    stamp_tower(194, 236, 3, 114.0, 106.0, 5, false);
+    // Øresund Bridge twin pairs of white cable-stayed H-pylons!
+    for &(px, pz) in &[(414, 128), (414, 136), (438, 128), (438, 136)] {
+        stamp_tower(px, pz, 2, 148.0, 88.0, 5, true);
+    }
+    // Turning Torso in Malmö
+    stamp_tower(462, 224, 3, 152.0, 86.0, 5, true);
+    // Middelgrunden 12 offshore wind turbine masts
+    for (tx, tz, hub_y) in middelgrunden_turbines() {
+        stamp_tower(tx as usize, tz as usize, 1, hub_y, 64.0, 5, true);
+    }
+
+    // Bake directional sunset lighting + distinct top & vertical side-wall colors per cell
+    let h_at = |x: usize, z: usize| height[z.min(VOX_N - 1) * VOX_N + x.min(VOX_N - 1)];
+    let mut out = Vec::with_capacity(VOX_N * VOX_N);
+    for z in 0..VOX_N {
+        for x in 0..VOX_N {
+            let idx = z * VOX_N + x;
+            let here = height[idx];
+            let k = kind[idx];
+            let (dx, dz) = (
+                (h_at((x + 3).min(VOX_N - 1), z) - h_at(x.saturating_sub(3), z)) * 0.28,
+                (h_at(x, (z + 3).min(VOX_N - 1)) - h_at(x, z.saturating_sub(3))) * 0.28,
+            );
+            // Dramatic low-angle Nordic sunset light from west-northwest
+            let light = (0.48 + (dx * 0.85 - dz * 0.45) * 0.14).clamp(0.0, 1.0);
+            let bay = BAYER[(z & 3) * 4 + (x & 3)] as f64;
+            let pick_ramp = |r: &[u8], l: f64| -> u8 {
+                let s = l.clamp(0.0, 0.999) * (r.len() - 1) as f64;
+                let i = s as usize + usize::from(bay < s.fract() * 16.0);
+                r[i.min(r.len() - 1)]
             };
-            let k = light * (ramp.len() - 1) as f64;
-            let i = k as usize + usize::from((BAYER[(z % 4) * 4 + x % 4] as f64) < k.fract() * 16.0);
-            out.push((here.clamp(WATER, 255.0) as u8, ramp[i.min(ramp.len() - 1)]));
+
+            let (top, side) = match k {
+                0 => {
+                    // Mark coastal shallows (within 3 cells of land) with turquoise `3`
+                    let near_land = h_at((x + 3).min(VOX_N - 1), z) > VOX_WATER + 1.0
+                        || h_at(x.saturating_sub(3), z) > VOX_WATER + 1.0
+                        || h_at(x, (z + 3).min(VOX_N - 1)) > VOX_WATER + 1.0
+                        || h_at(x, z.saturating_sub(3)) > VOX_WATER + 1.0;
+                    if near_land { (3, 6) } else { (6, 6) }
+                }
+                1 => {
+                    // Sculpted Danish green hills: dark pine valleys -> lush forest green -> sunlit lime crests
+                    let elev_lift = ((here - VOX_WATER) / 85.0).clamp(0.0, 0.30);
+                    let t = pick_ramp(&[11, 5, 5, 13, 7], (0.20 + light * 0.66 + elev_lift).min(0.99));
+                    let s = pick_ramp(&[11, 5, 5, 5, 13], (0.22 + light * 0.56).min(0.92));
+                    (t, s)
+                }
+                2 => {
+                    // Copenhagen urban blocks: terracotta / brick rooftops on top, warm shaded brick sides
+                    let t = pick_ramp(&[2, 8, 10, 7], (0.25 + light * 0.7).min(0.95));
+                    let s = pick_ramp(&[9, 2, 11, 8], (0.20 + light * 0.55).min(0.85));
+                    (t, s)
+                }
+                3 => {
+                    // Amager Strandpark golden sand dunes
+                    let t = pick_ramp(&[8, 15, 7, 1], (0.35 + light * 0.6).min(0.98));
+                    (t, 8)
+                }
+                4 => {
+                    // Patinated green/turquoise copper domes & royal spires
+                    let t = pick_ramp(&[5, 3, 13, 1], (0.35 + light * 0.65).min(0.98));
+                    let s = pick_ramp(&[6, 5, 3], (0.25 + light * 0.6).min(0.95));
+                    (t, s)
+                }
+                5 => {
+                    // Gleaming white/silver Øresund Bridge, H-pylons, Operaen & Turning Torso
+                    let t = pick_ramp(&[12, 15, 1], (0.45 + light * 0.55).min(0.99));
+                    let s = pick_ramp(&[11, 12, 15], (0.30 + light * 0.5).min(0.95));
+                    (t, s)
+                }
+                6 => {
+                    // Vor Frelsers Kirke dark tower + bright golden spiral spire
+                    (pick_ramp(&[8, 7, 1], (0.45 + light * 0.55).min(0.99)), 11)
+                }
+                _ => {
+                    // Streets, harbour quays, Trekroner & Kastrup tarmac
+                    let t = pick_ramp(&[11, 12, 15], (0.25 + light * 0.55).min(0.9));
+                    (t, 11)
+                }
+            };
+            out.push(VoxelCell { h: here.clamp(VOX_WATER, 255.0) as u8, top, side, kind: k });
         }
     }
     out
@@ -3467,6 +4560,547 @@ fn fill_id(buf: &mut [u8], mut p: [(f64, f64); 3], id: u8) {
     }
 }
 
+// ── Copenhagen Parallax Skyline: sunset over the harbour ────────────────────
+// Multi-layer C64 parallax panorama of København: Middelgrunden rotating wind
+// turbines & Øresund Bridge on the far horizon; Rådhuset, Tivoli Ferris wheel,
+// Rundetårn, Christiansborg, Marmorkirken & Vor Frelsers golden spiral spire
+// in mid-ground; Nyhavn's colourful gabled townhouses with SID-reactive windows
+// along the quay; and a rippling harbour reflection driven by the live audio wave.
+
+impl Viz {
+    fn cph_skyline(&mut self, _text: &str, t: f64, _st: f64) {
+        let (voices, beat, kick, snare, bass, filter) = (self.voices, self.beat, self.kick, self.snare, self.bass, self.filter);
+        const HORIZON: i32 = 146;
+
+        // 1) Twilight / golden-hour Bayer-dithered C64 sky (y = 0..HORIZON)
+        const SKY: &[u8] = &[0, 6, 4, 2, 8, 10, 7];
+        let warm = (filter * 0.08 + bass * 0.05).min(0.12);
+        for y in 0..HORIZON {
+            let f = y as f64 / HORIZON as f64;
+            self.row_dither(y, SKY, (f.powf(1.38) * 0.92 + warm * f).min(0.99));
+        }
+
+        // Twinkling evening stars in the dark upper sky
+        for i in 0..38u64 {
+            let h = hash(i * 353 + 19);
+            let sx = ((h % W as u64) as f64 - t * 1.4).rem_euclid(W as f64) as usize;
+            let sy = (4 + ((h >> 16) % 44)) as usize;
+            let tw = ((t * 3.0 + i as f64 * 1.7).sin() * 0.5 + 0.5) > 0.35;
+            self.fb[sy * W + sx] = PEPTO[if tw && i % 3 == 0 { 1 } else if tw { 15 } else { 14 }];
+        }
+
+        // Crisp crescent moon upper-right (true spherical shadow cut)
+        let (mx, my, mr) = (274.0, 26.0, 9.0);
+        for dy in -10..=10 {
+            for dx in -10..=10 {
+                let d1 = ((dx * dx + dy * dy) as f64).sqrt();
+                let d2 = (((dx - 4) * (dx - 4) + (dy + 2) * (dy + 2)) as f64).sqrt();
+                if d1 <= mr && d2 >= mr - 1.2 {
+                    let px = (mx as i32 + dx) as usize;
+                    let py = (my as i32 + dy) as usize;
+                    if px < W && py < H {
+                        self.fb[py * W + px] = PEPTO[if d1 < mr - 1.2 { 1 } else { 7 }];
+                    }
+                }
+            }
+        }
+
+        // Glowing low setting sun dipping over western Copenhagen
+        let sun_x = 76.0;
+        let sun_y = 128.0;
+        let sun_r = 22.0 + bass * 2.5 + kick * 2.0;
+        for dy in -(sun_r as i32)..=(sun_r as i32) {
+            let py = sun_y as i32 + dy;
+            if !(0..HORIZON).contains(&py) {
+                continue;
+            }
+            if dy > 5 && (dy % 4 == 0 || (dy > 12 && dy % 4 == 1)) {
+                continue;
+            }
+            let hw = (sun_r * sun_r - (dy * dy) as f64).max(0.0).sqrt();
+            let grad = 1.0 - ((dy as f64 + sun_r) / (2.0 * sun_r)).clamp(0.0, 1.0);
+            self.span_dither(py, sun_x - hw, sun_x + hw, RAMP_FIRE, (0.50 + grad * 0.48).min(0.99));
+        }
+
+        // Drifting layered twilight clouds with warm rim-lit undersides
+        for c in 0..5 {
+            let cx = ((c as f64 * 78.0 + 30.0) - t * (3.5 + (c % 2) as f64 * 1.5)).rem_euclid(W as f64 + 80.0) - 40.0;
+            let cy = 34.0 + (c % 3) as f64 * 18.0;
+            for puff in 0..4 {
+                let px = cx + puff as f64 * 13.0 - 18.0;
+                let py = cy + if puff == 1 || puff == 2 { -3.0 } else { 1.0 };
+                let rx = 14.0 + if puff == 1 { 4.0 } else { 0.0 };
+                let ry = 5.5 + if puff == 1 || puff == 2 { 2.0 } else { 0.0 };
+                for dy in -(ry as i32)..=(ry as i32) {
+                    let y = py as i32 + dy;
+                    if !(0..HORIZON).contains(&y) {
+                        continue;
+                    }
+                    let hw = rx * (1.0 - (dy as f64 / ry).powi(2)).max(0.0).sqrt();
+                    let col = if dy >= (ry as i32 - 1) { PEPTO[10] } else if dy <= -(ry as i32 - 1) { PEPTO[6] } else { PEPTO[4] };
+                    self.span(y, px - hw, px + hw, col);
+                }
+            }
+        }
+
+        // Helpers for crisp filled rectangles & lines clamped above the harbour horizon
+        fn rect(fb: &mut [u32], x0: i32, y0: i32, x1: i32, y1: i32, col: u32) {
+            let ya = y0.max(0);
+            let yb = y1.min(HORIZON);
+            let xa = x0.max(0);
+            let xb = x1.min(W as i32);
+            if xa < xb && ya < yb {
+                for y in ya..yb {
+                    fb[y as usize * W + xa as usize..y as usize * W + xb as usize].fill(col);
+                }
+            }
+        }
+        fn line_above(fb: &mut [u32], x0: f64, y0: f64, x1: f64, y1: f64, col: u32) {
+            let steps = ((x1 - x0).abs().max((y1 - y0).abs()) as i32).max(1);
+            for k in 0..=steps {
+                let f = k as f64 / steps as f64;
+                let x = (x0 + (x1 - x0) * f).round() as i32;
+                let y = (y0 + (y1 - y0) * f).round() as i32;
+                if (0..W as i32).contains(&x) && (0..HORIZON).contains(&y) {
+                    fb[y as usize * W + x as usize] = col;
+                }
+            }
+        }
+        let fb = &mut self.fb;
+
+        // 2) Far Parallax Layer (0.25x): Øresund Bridge silhouette + Middelgrunden rotating wind turbines
+        let far_off = (t * 5.0).rem_euclid(320.0);
+        for rep in 0..2 {
+            let ox = rep as f64 * 320.0 - far_off;
+            // Distant Øresund Bridge span + twin tall cable-stayed pylons
+            let bx = ox + 178.0;
+            rect(fb, bx as i32 - 48, HORIZON - 12, bx as i32 + 54, HORIZON - 10, PEPTO[6]);
+            for &px in &[bx - 16.0, bx + 18.0] {
+                rect(fb, px as i32 - 1, HORIZON - 40, px as i32 + 2, HORIZON, PEPTO[6]);
+                for c in 1..=5 {
+                    let dy = c as f64 * 5.0;
+                    line_above(fb, px, HORIZON as f64 - 38.0 + dy * 0.4, px - dy * 1.35, HORIZON as f64 - 11.0, PEPTO[4]);
+                    line_above(fb, px, HORIZON as f64 - 38.0 + dy * 0.4, px + dy * 1.35, HORIZON as f64 - 11.0, PEPTO[4]);
+                }
+                // Blinking red aviation beacon atop each pylon
+                if ((t * 2.0 + px * 0.1).sin()) > 0.0 {
+                    rect(fb, px as i32, HORIZON - 42, px as i32 + 1, HORIZON - 40, PEPTO[10]);
+                }
+            }
+            // Middelgrunden offshore wind turbines (rotating 3-blade rotors!)
+            for i in 0..5 {
+                let tx = ox + 22.0 + i as f64 * 24.0;
+                let hub_y = HORIZON as f64 - 24.0 - (i % 2) as f64 * 4.0;
+                rect(fb, tx as i32, hub_y as i32, tx as i32 + 1, HORIZON, PEPTO[11]);
+                let rot = t * 1.45 + i as f64 * 0.85;
+                for b in 0..3 {
+                    let a = rot + b as f64 * (TAU / 3.0);
+                    line_above(fb, tx, hub_y, tx + a.cos() * 11.0, hub_y + a.sin() * 11.0, PEPTO[15]);
+                }
+                if ((t * 2.6 + i as f64).sin()) > 0.2 {
+                    rect(fb, tx as i32, hub_y as i32 - 1, tx as i32 + 1, hub_y as i32, PEPTO[2]);
+                }
+            }
+        }
+
+        // 3) Mid Parallax Layer (0.6x): Iconic Copenhagen landmarks!
+        const MID_W: f64 = 520.0;
+        let mid_off = (t * 14.0).rem_euclid(MID_W);
+        for rep in 0..2 {
+            let ox = rep as f64 * MID_W - mid_off;
+
+            // (a) Københavns Rådhus (City Hall — Rådhuspladsen)
+            let rx = (ox + 38.0) as i32;
+            rect(fb, rx - 22, HORIZON - 34, rx + 24, HORIZON, PEPTO[9]);
+            rect(fb, rx - 20, HORIZON - 38, rx + 22, HORIZON - 34, PEPTO[5]); // green copper roof
+            // Tall City Hall clock tower + spire
+            rect(fb, rx + 4, HORIZON - 76, rx + 16, HORIZON, PEPTO[2]);
+            rect(fb, rx + 6, HORIZON - 82, rx + 14, HORIZON - 76, PEPTO[5]);
+            for dy in 0..22 {
+                let hw = ((22 - dy) / 5).max(0);
+                rect(fb, rx + 10 - hw, HORIZON - 82 - dy, rx + 11 + hw, HORIZON - 81 - dy, PEPTO[5]);
+            }
+            // Glowing golden City Hall clock face!
+            rect(fb, rx + 8, HORIZON - 69, rx + 13, HORIZON - 64, PEPTO[7]);
+            rect(fb, rx + 10, HORIZON - 68, rx + 11, HORIZON - 66, PEPTO[0]);
+            // Warm lit facade windows
+            for wy in (HORIZON - 30..HORIZON - 8).step_by(6) {
+                for wx in (rx - 18..rx + 2).step_by(5) {
+                    if (wx + wy) % 3 != 0 {
+                        rect(fb, wx, wy, wx + 2, wy + 3, PEPTO[7]);
+                    }
+                }
+            }
+
+            // (b) Tivoli Gardens: spinning Ferris wheel + illuminated pagoda!
+            let tx = ox + 124.0;
+            let ty = HORIZON as f64 - 44.0;
+            let fr = 22.0;
+            // Support A-frame legs
+            line_above(fb, tx, ty, tx - 14.0, HORIZON as f64, PEPTO[11]);
+            line_above(fb, tx, ty, tx + 14.0, HORIZON as f64, PEPTO[11]);
+            // Ferris wheel rim & rotating spokes + voice-lit gondolas
+            for s in 0..24 {
+                let a0 = s as f64 * (TAU / 24.0) + t * 0.45;
+                let a1 = (s + 1) as f64 * (TAU / 24.0) + t * 0.45;
+                line_above(fb, tx + a0.cos() * fr, ty + a0.sin() * fr, tx + a1.cos() * fr, ty + a1.sin() * fr, PEPTO[15]);
+            }
+            let gond_cols = [PEPTO[7], PEPTO[3], PEPTO[10], PEPTO[13]];
+            for s in 0..8 {
+                let a = s as f64 * (TAU / 8.0) + t * 0.45;
+                let gx = tx + a.cos() * fr;
+                let gy = ty + a.sin() * fr;
+                line_above(fb, tx, ty, gx, gy, PEPTO[12]);
+                let lit = voices[s % 3] > 0.35 || beat > 0.5;
+                let c = if lit { PEPTO[1] } else { gond_cols[s % gond_cols.len()] };
+                rect(fb, gx as i32 - 1, gy as i32 - 1, gx as i32 + 2, gy as i32 + 2, c);
+            }
+            // Tivoli Pagoda beside the wheel
+            let px = (ox + 162.0) as i32;
+            for tier in 0..3 {
+                let y = HORIZON - 14 - tier * 11;
+                let hw = 14 - tier * 3;
+                rect(fb, px - hw + 3, y, px + hw - 3, y + 10, PEPTO[2]);
+                rect(fb, px - hw - 1, y - 2, px + hw + 1, y + 1, PEPTO[7]);
+            }
+
+            // (c) Rundetårn (Round Tower — wide red-brick cylinder + white observatory dome!)
+            let rdx = (ox + 210.0) as i32;
+            rect(fb, rdx - 10, HORIZON - 56, rdx + 10, HORIZON, PEPTO[2]);
+            rect(fb, rdx - 6, HORIZON - 56, rdx - 2, HORIZON, PEPTO[10]); // sunlit cylindrical curve
+            rect(fb, rdx - 11, HORIZON - 59, rdx + 11, HORIZON - 56, PEPTO[15]); // viewing gallery rim
+            // Rounded observatory dome on top
+            for dy in 0..6 {
+                let hw = (5 - dy).max(1);
+                rect(fb, rdx - hw, HORIZON - 60 - dy, rdx + hw, HORIZON - 59 - dy, PEPTO[1]);
+            }
+            for wy in (HORIZON - 50..HORIZON - 12).step_by(8) {
+                rect(fb, rdx - 2, wy, rdx + 2, wy + 3, PEPTO[7]);
+            }
+
+            // (d) Christiansborg Slot (broad granite palace + tall copper-green central tower)
+            let chx = (ox + 280.0) as i32;
+            rect(fb, chx - 28, HORIZON - 32, chx + 28, HORIZON, PEPTO[11]);
+            rect(fb, chx - 26, HORIZON - 36, chx + 26, HORIZON - 32, PEPTO[5]);
+            rect(fb, chx - 6, HORIZON - 64, chx + 7, HORIZON - 32, PEPTO[12]);
+            // Tiered copper crown spire
+            for dy in 0..28 {
+                let hw = if dy < 10 { 5 } else if dy < 18 { 3 } else { 1 };
+                rect(fb, chx - hw, HORIZON - 64 - dy, chx + hw + 1, HORIZON - 63 - dy, PEPTO[3]);
+            }
+            rect(fb, chx, HORIZON - 94, chx + 1, HORIZON - 90, PEPTO[7]); // golden weathervane
+
+            // (e) Marmorkirken (Frederik's Church — grand turquoise-green ribbed copper dome!)
+            let mmx = (ox + 362.0) as i32;
+            rect(fb, mmx - 22, HORIZON - 30, mmx + 22, HORIZON, PEPTO[15]);
+            rect(fb, mmx - 20, HORIZON - 36, mmx + 20, HORIZON - 30, PEPTO[12]);
+            for dy in 0..22 {
+                let f = dy as f64 / 22.0;
+                let hw = (19.0 * (1.0 - f * f).max(0.0).sqrt()) as i32;
+                let col = if dy % 4 == 0 { PEPTO[3] } else { PEPTO[5] };
+                rect(fb, mmx - hw, HORIZON - 36 - dy, mmx + hw, HORIZON - 35 - dy, col);
+            }
+            // Golden lantern cupola atop the dome
+            rect(fb, mmx - 3, HORIZON - 66, mmx + 4, HORIZON - 58, PEPTO[7]);
+            rect(fb, mmx - 1, HORIZON - 72, mmx + 2, HORIZON - 66, PEPTO[1]);
+
+            // (f) Vor Frelsers Kirke (Church of Our Saviour — iconic helical golden spiral spire!)
+            let vfx = (ox + 448.0) as i32;
+            rect(fb, vfx - 12, HORIZON - 46, vfx + 12, HORIZON, PEPTO[9]);
+            rect(fb, vfx - 10, HORIZON - 54, vfx + 10, HORIZON - 46, PEPTO[0]);
+            for dy in 0..48 {
+                let f = dy as f64 / 48.0;
+                let hw = ((1.0 - f) * 9.0) as i32;
+                let y = HORIZON - 54 - dy;
+                // Dark spiral body with twisting bright gold exterior staircase band!
+                rect(fb, vfx - hw, y, vfx + hw + 1, y + 1, PEPTO[11]);
+                let spiral_x = vfx + ((dy as f64 * 0.42).sin() * hw as f64) as i32;
+                rect(fb, spiral_x - 1, y, spiral_x + 2, y + 1, PEPTO[7]);
+            }
+            // Golden globe atop the spiral
+            rect(fb, vfx - 2, HORIZON - 105, vfx + 3, HORIZON - 101, PEPTO[7]);
+            rect(fb, vfx, HORIZON - 104, vfx + 1, HORIZON - 103, PEPTO[1]);
+        }
+
+        // 4) Near Parallax Layer (1.25x): Nyhavn colourful gabled townhouses + SID-reactive windows!
+        const NEAR_W: f64 = 320.0;
+        let near_off = (t * 28.0).rem_euclid(NEAR_W);
+        let house_cols = [PEPTO[8], PEPTO[2], PEPTO[3], PEPTO[7], PEPTO[10], PEPTO[15], PEPTO[2], PEPTO[8], PEPTO[3], PEPTO[7]];
+        for rep in 0..2 {
+            let ox = rep as f64 * NEAR_W - near_off;
+            for h_idx in 0..10 {
+                let hx = (ox + h_idx as f64 * 32.0) as i32;
+                let hh = 24 + ((h_idx * 7) % 13) as i32;
+                let top_y = HORIZON - hh;
+                let col = house_cols[h_idx % house_cols.len()];
+                // Facade & dark outline divider between houses
+                rect(fb, hx + 1, top_y, hx + 31, HORIZON - 3, col);
+                rect(fb, hx, top_y, hx + 1, HORIZON - 3, PEPTO[0]);
+                // Pitched triangular gable roof
+                for gy in 0..9 {
+                    let inset = gy * 3 / 2;
+                    rect(fb, hx + 1 + inset, top_y - gy, hx + 31 - inset, top_y - gy + 1, if gy < 2 { PEPTO[0] } else { col });
+                }
+                // Warm lit windows dancing to the 3 SID voices!
+                let v = voices[h_idx % 3];
+                let rows_lit = ((v * 3.5 + beat * 0.9) as i32).clamp(1, 3);
+                for row in 0..3 {
+                    let wy = HORIZON - 9 - row * 7;
+                    if wy < top_y + 3 {
+                        continue;
+                    }
+                    let is_lit = row < rows_lit;
+                    let wcol = if is_lit && (kick > 0.5 || row == 0) {
+                        PEPTO[1]
+                    } else if is_lit {
+                        PEPTO[7]
+                    } else {
+                        PEPTO[0]
+                    };
+                    for c in 0..3 {
+                        let wx = hx + 5 + c * 9;
+                        rect(fb, wx, wy, wx + 4, wy + 4, wcol);
+                    }
+                }
+            }
+            // Occasional tall sailboat masts silhouetted along the Nyhavn quay
+            for m in 0..3 {
+                let mx = (ox + 48.0 + m as f64 * 108.0) as i32;
+                rect(fb, mx, HORIZON - 46, mx + 1, HORIZON - 2, PEPTO[0]);
+                line_above(fb, mx as f64, HORIZON as f64 - 44.0, mx as f64 + 12.0, HORIZON as f64 - 14.0, PEPTO[15]);
+            }
+        }
+        // Dark timber harbor quay edge + warm quay lanterns
+        rect(fb, 0, HORIZON - 3, W as i32, HORIZON, PEPTO[0]);
+        for l in 0..8 {
+            let lx = ((l as f64 * 40.0 + 16.0) - near_off).rem_euclid(W as f64) as i32;
+            rect(fb, lx, HORIZON - 5, lx + 2, HORIZON - 3, PEPTO[1]);
+        }
+
+        // 5) Harbour Water Reflection (y = HORIZON..H), rippled by sine + LIVE audio waveform!
+        for y in HORIZON as usize..H {
+            let dy = (y - HORIZON as usize) as f64;
+            let depth = dy / (H - HORIZON as usize) as f64;
+            let src_y = (HORIZON as usize).saturating_sub(1 + (dy * 1.65) as usize);
+            let wave = (dy * 0.55 - t * 4.2).sin() * (1.2 + depth * 3.5);
+            for x in 0..W {
+                let scope_rip = self.scope_at(x as f64 / (W - 1) as f64, t) * (2.5 + depth * 5.0 + kick * 3.5);
+                let sx = ((x as f64 + wave + scope_rip).round() as i32).clamp(0, W as i32 - 1) as usize;
+                let src = self.fb[src_y * W + sx];
+                // Blend bright reflected windows/sun/lights into deep Copenhagen harbour blue
+                let is_bright = src == PEPTO[1] || src == PEPTO[7] || src == PEPTO[10] || src == PEPTO[8] || src == PEPTO[3];
+                let dither_hit = (BAYER[(y & 3) * 4 + (x & 3)] as f64) < ((1.0 - depth * 0.65) * 14.0);
+                let col = if is_bright && dither_hit {
+                    if src == PEPTO[1] && depth > 0.35 { PEPTO[7] } else { src }
+                } else {
+                    let shimmer = ((x as f64 * 0.08 + dy * 0.4 + t * 3.0).sin() * 0.5 + 0.5) * (0.28 + snare * 0.25 + kick * 0.15);
+                    ramp_dither(RAMP_BLUE, (0.08 + (1.0 - depth) * 0.24 + shimmer).min(0.88), x, y)
+                };
+                self.fb[y * W + x] = col;
+            }
+        }
+        // Crisp glowing audio-wave harbour glint line along the water surface
+        self.draw_scope_ribbon(HORIZON as f64 + 26.0, 5.5 + beat * 3.0 + kick * 2.5, RAMP_CYAN, t);
+
+        // Clean minimal coordinate header high in the starry sky (never touches any spire)
+        self.text_shadow(76.0, 12.0, "KOBENHAVN  55.676N 12.568E", |x| {
+            ramp(RAMP_FIRE, 0.58 + (x * 0.02 + t * 1.8).sin() * 0.25 + beat * 0.12)
+        });
+    }
+
+    // ── Raytraced Checkered Boing Ball + Reflective Floor (1984 Amiga/C64 homage) ─
+    // Real per-pixel analytical raytracing: tilted spinning red/white checkered
+    // sphere with Blinn-Phong glossy highlights, soft cast shadow on a receding
+    // checkerboard floor, true mirror-reflected secondary ray hitting the sphere,
+    // wall-to-wall ricochet reversing spin, and beat-synced gravity bounces.
+
+    fn boing_ball(&mut self, t: f64) {
+        let (beat, kick, bass, voices) = (self.beat, self.kick, self.bass, self.voices);
+        let d = &self.demo_state;
+        let beat_f = d.beat_no as f64 + d.phase(t);
+
+        // Classic Boing! wall-to-wall triangle wave + spin reversal on each bounce
+        let wall_cyc = (t * 0.28).rem_euclid(2.0);
+        let going_right = wall_cyc < 1.0;
+        let tri = if going_right { wall_cyc } else { 2.0 - wall_cyc };
+        let bx = (tri * 2.0 - 1.0) * 1.38;
+        let bz = 3.95 + (t * 0.45).sin() * 0.42;
+
+        // Parabolic gravity bounce locked to every 2 beats (with gentle squash on impact)
+        let b_ph = (beat_f * 0.5).rem_euclid(1.0);
+        let bounce_h = 4.0 * b_ph * (1.0 - b_ph); // 0 at floor, 1 at apex
+        let impact = (1.0 - bounce_h * 4.5).clamp(0.0, 1.0);
+        let r_base = 1.02 + bass * 0.04;
+        let ry = r_base * (1.0 - impact * 0.14);
+        let rxz = r_base * (1.0 + impact * 0.08);
+        let by = ry + bounce_h * (1.55 + kick * 0.18);
+
+        // Tilted spin axis (~16 deg, just like the iconic 1984 Boing Ball!)
+        let spin = t * 2.4 * if going_right { 1.0 } else { -1.0 };
+        let tilt: f64 = 0.28 * if going_right { 1.0 } else { -1.0 };
+        let (ct, st) = (tilt.cos(), tilt.sin());
+
+        // Orbiting key light above & front-left for glossy Blinn-Phong highlights + sliding shadow
+        let lx = -2.2 + (t * 0.55).sin() * 1.1;
+        let ly = 4.4;
+        let lz = 1.6;
+        let l_len = (lx * lx + ly * ly + lz * lz).sqrt();
+        let (ldx, ldy, ldz) = (lx / l_len, ly / l_len, lz / l_len);
+
+        // Camera slightly elevated looking across the shiny floor toward the Boing Ball
+        let (cam_x, cam_y, cam_z) = ((t * 0.35).sin() * 0.22, 1.72, -0.35);
+        let pitch: f64 = -0.14;
+        let (cp, sp) = (pitch.cos(), pitch.sin());
+
+        // Analytical ray-ellipsoid (squashed sphere) intersection returning hit (t, hit_pos, normal)
+        let hit_sphere = |ox: f64, oy: f64, oz: f64, dx: f64, dy: f64, dz: f64| -> Option<(f64, [f64; 3], [f64; 3])> {
+            let (sx, sy, sz) = ((ox - bx) / rxz, (oy - by) / ry, (oz - bz) / rxz);
+            let (vx, vy, vz) = (dx / rxz, dy / ry, dz / rxz);
+            let a = vx * vx + vy * vy + vz * vz;
+            let b = sx * vx + sy * vy + sz * vz;
+            let c = sx * sx + sy * sy + sz * sz - 1.0;
+            let disc = b * b - a * c;
+            if disc <= 0.0 {
+                return None;
+            }
+            let t_hit = (-b - disc.sqrt()) / a;
+            if t_hit <= 0.001 {
+                return None;
+            }
+            let hx = ox + dx * t_hit;
+            let hy = oy + dy * t_hit;
+            let hz = oz + dz * t_hit;
+            let nx = (hx - bx) / (rxz * rxz);
+            let ny = (hy - by) / (ry * ry);
+            let nz = (hz - bz) / (rxz * rxz);
+            let nl = (nx * nx + ny * ny + nz * nz).sqrt().max(1e-6);
+            Some((t_hit, [hx, hy, hz], [nx / nl, ny / nl, nz / nl]))
+        };
+
+        // Shade a hit point on the tilted checkered Boing Ball (used for BOTH primary & reflected rays!)
+        let shade_ball = |n: [f64; 3], v_dir: [f64; 3], x: usize, y: usize, refl_dim: f64| -> u32 {
+            // Rotate normal into the ball's tilted local coordinate frame
+            let tx = n[0] * ct + n[1] * st;
+            let ty = (-n[0] * st + n[1] * ct).clamp(-1.0, 1.0);
+            let tz = n[2];
+            let lon = tz.atan2(tx) + spin;
+            let lat = ty.asin(); // -PI/2 .. PI/2
+            // Classic 16-column × 8-row red/white Boing Ball checkerboard!
+            let iu = (lon / TAU * 16.0).floor() as i32;
+            let iv = ((lat / std::f64::consts::PI + 0.5) * 8.0).floor() as i32;
+            let is_red = ((iu + iv) & 1) == 0;
+
+            let ndl = (n[0] * ldx + n[1] * ldy + n[2] * ldz).max(0.0);
+            // Blinn-Phong specular highlight
+            let hx = ldx - v_dir[0];
+            let hy = ldy - v_dir[1];
+            let hz = ldz - v_dir[2];
+            let hl = (hx * hx + hy * hy + hz * hz).sqrt().max(1e-6);
+            let spec = ((n[0] * hx + n[1] * hy + n[2] * hz) / hl).max(0.0).powi(28);
+            // Subtle warm/purple floor bounce light on lower hemisphere
+            let floor_bounce = (-n[1]).max(0.0) * 0.18;
+            let rim = (1.0 - (-(n[0] * v_dir[0] + n[1] * v_dir[1] + n[2] * v_dir[2])).max(0.0)).powi(3) * 0.16;
+
+            const RAMP_BOING_RED: &[u8] = &[0, 2, 2, 10, 10, 1];
+            if is_red {
+                let lit = ((0.22 + ndl * 0.58 + floor_bounce + rim + spec * 0.65) * refl_dim).clamp(0.06, 0.99);
+                if spec > 0.40 && refl_dim > 0.7 {
+                    PEPTO[1]
+                } else {
+                    ramp_dither(RAMP_BOING_RED, lit, x, y)
+                }
+            } else {
+                let lit = ((0.40 + ndl * 0.58 + floor_bounce + rim + spec * 0.45) * refl_dim).clamp(0.12, 0.99);
+                ramp_dither(RAMP_GREY, lit, x, y)
+            }
+        };
+
+        // Shockwave ripple expanding across the reflective floor right after each bounce!
+        let ring_r = (b_ph * 4.2).min(4.0);
+        let ring_str = ((1.0 - b_ph * 2.4).clamp(0.0, 1.0)) * (0.55 + kick * 0.45);
+        const RAMP_WALL: &[u8] = &[0, 6, 4, 14, 10];
+        let grid_glow = 0.48 + voices[1] * 0.28 + beat * 0.18;
+
+        for y in 0..H {
+            // NDC y (+up)
+            let ndc_y = (100.0 - y as f64) / 118.0;
+            for x in 0..W {
+                let ndc_x = (x as f64 - 160.0) / 118.0;
+                // Camera ray rotated by pitch
+                let ry_raw = ndc_y * cp + sp;
+                let rz_raw = cp - ndc_y * sp;
+                let len = (ndc_x * ndc_x + ry_raw * ry_raw + rz_raw * rz_raw).sqrt();
+                let (dx, dy, dz) = (ndc_x / len, ry_raw / len, rz_raw / len);
+
+                // 1) Primary ray vs Boing Ball sphere
+                if let Some((_t_ball, _p, n)) = hit_sphere(cam_x, cam_y, cam_z, dx, dy, dz) {
+                    self.fb[y * W + x] = shade_ball(n, [dx, dy, dz], x, y, 1.0);
+                    continue;
+                }
+
+                // 2) Primary ray vs Reflective Floor plane (y = 0)
+                if dy < -0.002 {
+                    let tf = -cam_y / dy;
+                    if tf > 0.0 && tf < 32.0 {
+                        let fx = cam_x + dx * tf;
+                        let fz = cam_z + dz * tf;
+                        let fog = (1.0 - ((tf - 3.5) / 16.0).clamp(0.0, 1.0)).powf(1.3);
+
+                        // True mirror-reflected ray off floor normal (0, 1, 0): R = (dx, -dy, dz)
+                        if let Some((_tr, _rp, rn)) = hit_sphere(fx, 0.001, fz, dx, -dy, dz) {
+                            // Fresnel reflectivity: stronger at grazing angles + subtle floor ripple
+                            let fresnel = (0.48 + (1.0 + dy).clamp(0.0, 1.0) * 0.34) * fog.max(0.25);
+                            self.fb[y * W + x] = shade_ball(rn, [dx, -dy, dz], x, y, fresnel);
+                            continue;
+                        }
+
+                        // Soft analytical cast shadow ray from floor point toward key light
+                        let (to_bx, to_by, to_bz) = (bx - fx, by, bz - fz);
+                        let proj = (to_bx * ldx + to_by * ldy + to_bz * ldz).max(0.0);
+                        let (px, py, pz) = (to_bx - proj * ldx, to_by - proj * ldy, to_bz - proj * ldz);
+                        let dist_ray = (px * px + py * py + pz * pz).sqrt();
+                        let shadow = ((dist_ray - r_base * 0.78) / (0.36 + by * 0.14)).clamp(0.22, 1.0);
+
+                        // Receding reflective checkerboard tiles + expanding impact ripple ring
+                        let scroll_z = fz - t * 0.55;
+                        let tile = (((fx * 1.15).floor() as i32 + (scroll_z * 1.15).floor() as i32) & 1) == 0;
+                        let dist_b = ((fx - bx).powi(2) + (fz - bz).powi(2)).sqrt();
+                        let ring = if ring_str > 0.02 {
+                            (1.0 - ((dist_b - ring_r).abs() / 0.22).min(1.0)) * ring_str
+                        } else {
+                            0.0
+                        };
+                        let tile_v = if tile { 0.52 } else { 0.18 };
+                        let val = ((tile_v * shadow + ring * 0.65) * fog).clamp(0.02, 0.99);
+                        self.fb[y * W + x] = if ring > 0.28 {
+                            ramp_dither(RAMP_CYAN, (0.45 + ring * 0.52).min(0.99), x, y)
+                        } else {
+                            ramp_dither(if tile { RAMP_PURPLE } else { RAMP_BLUE }, val, x, y)
+                        };
+                        continue;
+                    }
+                }
+
+                // 3) Classic 1984 Amiga Boing! magenta/purple wire-grid back wall + horizon glow
+                let wall_z = 9.5;
+                let tw = (wall_z - cam_z) / dz.max(0.05);
+                let wx = cam_x + dx * tw;
+                let wy = cam_y + dy * tw;
+                let gx = (wx * 1.15).rem_euclid(1.0);
+                let gy = (wy * 1.15).rem_euclid(1.0);
+                let on_grid = (gx < 0.065 || gy < 0.065) && wy > -0.1;
+                let horizon_glow = (1.0 - (dy.abs() * 7.0).min(1.0)).powi(2) * (0.42 + beat * 0.25 + kick * 0.18);
+                if on_grid {
+                    self.fb[y * W + x] = ramp_dither(RAMP_WALL, (grid_glow * 0.85 + horizon_glow * 0.4).min(0.98), x, y);
+                } else {
+                    let sky_v = (0.06 + horizon_glow * 0.55).clamp(0.03, 0.72);
+                    self.fb[y * W + x] = ramp_dither(RAMP_BLUE, sky_v, x, y);
+                }
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -3604,5 +5238,41 @@ mod tests {
         v.update(Some(0.18), &regs, 0.08);
         assert_ne!(v.pitch_hits & (1 << 2), 0, "legato pitch jump should flag pitch_hits");
         assert!(v.lead > 0.7, "high-pitched note should lift lead envelope: {}", v.lead);
+    }
+
+    /// True C64 hardware tricks: decruncher fires multicolor $D020 border stripes
+    /// (unless calm), open-border sprites/scrollers populate top/bottom strips, and
+    /// live audio scope + Copenhagen skyline/voxel scenes render cleanly.
+    #[test]
+    fn c64_hardware_tricks_scope_and_copenhagen_scenes() {
+        // 1) Decruncher intro produces varied multicolor $D020 border stripes at age ~0.9s
+        let mut v = Viz::default();
+        v.set_font(&vec![1u8; 96 * 80]);
+        let regs = [0x41u8; 25];
+        v.update(Some(0.2), &regs, 0.0);
+        v.draw(100, "Test - Composer", 0.0);
+        v.update(Some(0.2), &regs, 0.9);
+        v.draw(100, "Test - Composer", 0.9);
+        let distinct_border: std::collections::HashSet<u32> = v.border_lines.iter().copied().collect();
+        assert!(distinct_border.len() >= 4, "decruncher should paint multicolor $D020 border stripes");
+
+        // 2) After decruncher (>1.55s), $D011 open top & bottom border strips render active pixels
+        let wave: Vec<f32> = (0..160).map(|i| (i as f32 * 0.2).sin() * 0.8).collect();
+        v.set_scope(&wave);
+        v.update(Some(0.22), &regs, 2.0);
+        v.draw(100, "Test - Composer", 2.0);
+        assert!(v.open_top.iter().any(|&p| p != 0), "open_top should contain C64 border sprites");
+        assert!(v.open_bot.iter().any(|&p| p != 0), "open_bot should contain open-border scroller");
+
+        // 3) Copenhagen Parallax Skyline (22), Copenhagen Voxel Flyover (17) & Raytraced Boing Ball (23)
+        for scene_idx in [17usize, 22usize, 23usize] {
+            v.demo_reset(Some(scene_idx));
+            v.update(Some(0.25), &regs, 0.0);
+            v.draw(100, "Copenhagen - Test", 0.0);
+            v.update(Some(0.25), &regs, 3.0);
+            v.draw(100, "Copenhagen - Test", 3.0);
+            let distinct_fb: std::collections::HashSet<u32> = v.fb.iter().copied().collect();
+            assert!(distinct_fb.len() >= 6, "scene {scene_idx} should render rich multi-colour art");
+        }
     }
 }
