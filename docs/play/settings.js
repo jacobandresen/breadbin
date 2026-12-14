@@ -1,38 +1,22 @@
-// settings - the look, sound, touch pad, the user's own ROMs and the CSDb
+// settings - the screen, sound, touch pad, the user's own ROMs and the CSDb
 // relay. Changes to the sound are announced with a 'breadbin:sound' event.
 
 import * as store from './store.js';
-import { $, h, toast, closeButton, copyLink } from './ui.js';
-import { THEMES, applyTheme, linkLook, currentLook, withLook } from './themes/themes.js';
+import { $, h, toast, closeButton } from './ui.js';
 
-const DEFAULTS = { theme: 'bakery', scanlines: true, hq: true, width: 0.35, volume: 0.9, relay: '', viz: 0, pad: matchMedia('(pointer: coarse)').matches };
+const DEFAULTS = { scanlines: true, hq: true, width: 0.35, volume: 0.9, relay: '', viz: 0, pad: matchMedia('(pointer: coarse)').matches };
 export const settings = { ...DEFAULTS, ...store.load('settings', {}) };
 
 export function save(patch) {
   Object.assign(settings, patch);
-  // a look chosen here outlasts the one a link brought: the link's ?look leaves the address
-  if (patch.theme && linkLook()) {
-    const u = new URL(location.href);
-    u.searchParams.delete('look');
-    history.replaceState(history.state, '', u.href);
-  }
   store.save('settings', settings);
 }
 
-applyTheme(linkLook() || settings.theme); // (a shared link's look for this visit, without changing the saved one)
+// the look: pictures redrawn in the C64's 16 colours
+import('./themes/pixelate.js').then((m) => m.start('c64'));
 /** Classic's CRT scan lines, on or off (classic.css reads the attribute). */
 const scanlines = (on) => document.documentElement.toggleAttribute('data-no-scanlines', !on);
 scanlines(settings.scanlines);
-
-/** The looks, side by side, each a small picture of itself: pick one and the page changes at once. */
-function themePicker() {
-  return h('div.theme-picker', { role: 'radiogroup', 'aria-label': 'Look' }, THEMES.map((t) =>
-    h('label.theme-choice', { 'data-look': t.id },
-      h('input', { type: 'radio', name: 'theme', value: t.id, checked: currentLook() === t.id, onchange: () => save({ theme: applyTheme(t.id) }) }),
-      h('span.theme-swatch', { 'aria-hidden': 'true' }, h('i'), h('i'), h('i')),
-      h('b', {}, t.name),
-      h('span', {}, t.about))));
-}
 
 const ROMS = [
   ['kernal', 'KERNAL (8 KB)', 8192],
@@ -100,8 +84,8 @@ const CREDITS = [
   ['CSDb', 'https://csdb.dk/', 'the scene database: ratings, groups and parties.'],
   ['High Voltage SID Collection', 'https://www.hvsc.de/', 'the music.'],
   ['libretro-thumbnails', 'https://github.com/libretro-thumbnails/Commodore_-_64', 'the box art.'],
-  ['Pixelify Sans, Silkscreen, Figtree, Micro 5, VT323, Noto Emoji, Arimo, Cousine', 'https://fonts.google.com/', 'the type (SIL Open Font License; Arimo and Cousine, Apache 2.0).'],
-  ['PXL font', 'https://github.com/MEGA65/open-roms', 'by Retrofan, from the MEGA65 Open ROMs: the Classic theme\'s type (LGPL-3.0).'],
+  ['Noto Emoji', 'https://fonts.google.com/noto/specimen/Noto+Emoji', 'the emoji (SIL Open Font License).'],
+  ['PXL font', 'https://github.com/MEGA65/open-roms', 'by Retrofan, from the MEGA65 Open ROMs: breadbin\'s type (LGPL-3.0).'],
 ];
 
 export function openSettings() {
@@ -117,11 +101,8 @@ export function openSettings() {
   };
   dlg.replaceChildren(closeButton(dlg), h('div.sheet-body', {},
     h('h2', {}, 'Settings'),
-    h('h3', {}, 'Look'),
-    themePicker(),
-    // (the Share buttons' links carry the look as well: this is the page you're on)
-    h('p.theme-link', {}, h('button.key.pill.small', { type: 'button', onclick: () => copyLink(withLook(location.href), `🔗 Link to this page in ${THEMES.find((t) => t.id === currentLook()).name} copied.`) }, '🔗 Copy a link to this page in this look')),
-    h('label.check', {}, h('input', { type: 'checkbox', checked: settings.scanlines, onchange: (e) => { save({ scanlines: e.target.checked }); scanlines(e.target.checked); } }), 'Scan lines on the Classic screen (off reads more crisply)'),
+    h('h3', {}, 'Screen'),
+    h('label.check', {}, h('input', { type: 'checkbox', checked: settings.scanlines, onchange: (e) => { save({ scanlines: e.target.checked }); scanlines(e.target.checked); } }), 'Scan lines on the screen (off reads more crisply)'),
     h('h3', {}, 'Sound'),
     h('label.check', {}, hq, 'High-quality resampling (reSID band-limited; uses more CPU)'),
     h('label.field', {}, 'Stereo width', slider('width', 1)),

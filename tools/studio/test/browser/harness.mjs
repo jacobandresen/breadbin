@@ -8,7 +8,16 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { after, afterEach } from 'node:test';
 import puppeteer from 'puppeteer-core';
+
+// every Studio page runs the full code editor (a whole workbench): each test's pages are closed when it
+// ends, or they pile up and the C64 in the next test starves
+const opened = new Set();
+afterEach(async () => {
+  for (const ctx of opened) await ctx.close().catch(() => {});
+  opened.clear();
+});
 
 // STUDIO_DOCS: another copy to serve, e.g. a deploy stamped by tools/stamp.mjs
 // BLIP_DECK: a local build of blip-deck (its dist/blip-deck.js) to use in place of the
@@ -33,10 +42,10 @@ export function serve() {
   return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve({ url: `http://127.0.0.1:${server.address().port}/play/`, close: () => server.close() })));
 }
 
-/** Is vc64web (the emulator, on the internet) reachable? Tests that run a game skip without it. */
+/** Are the MEGA65 Open ROMs (the emulator's charset, on the internet) reachable? Tests that run a game skip without them. */
 export async function online() {
   try {
-    const r = await fetch('https://vc64web.github.io/', { method: 'HEAD', signal: AbortSignal.timeout(5000) });
+    const r = await fetch('https://mega65.github.io/open-roms/bin/chargen_openroms.rom', { method: 'HEAD', signal: AbortSignal.timeout(5000) });
     return r.ok;
   } catch {
     return false;
@@ -53,12 +62,46 @@ export async function launch() {
 }
 
 /**
+ * Open breadbin (the player site, docs/play) at `hash` in a new, empty profile,
+ * the network cut off but for the test server (and the fonts): no game, cover or
+ * tune is downloaded in a test (no commercial software, and no flakes from out
+ * there). `page.errors` collects the page's errors; `page.blocked` what it
+ * tried to fetch from outside.
+ */
+export async function openSite(browser, base, { hash = '', width = 1500, height = 920, touch = false, missing = null, fake = [], allow = [], slow = null } = {}) {
+  const ctx = await browser.createBrowserContext();
+  opened.add(ctx);
+  const page = await ctx.newPage();
+  page.errors = [];
+  page.blocked = [];
+  page.on('pageerror', (e) => page.errors.push(e.message));
+  await page.setViewport({ width, height, hasTouch: touch, isMobile: touch });
+  await page.setRequestInterception(true);
+  page.on('request', async (r) => {
+    const u = new URL(r.url());
+    // `slow`: [pattern, ms], a local file that takes its time (a slow line)
+    if (slow && slow[0].test(u.pathname)) await sleep(slow[1]);
+    // `missing`: local files that are not there (a deploy without them, a server hiccup)
+    if (missing && missing.test(u.pathname)) return r.respond({ status: 404, body: '' });
+    // `fake`: [pattern, bytes] pairs answering for the internet (a tune for HVSC, a program for archive.org)
+    const f = fake.find(([re]) => re.test(r.url()));
+    if (f) return r.respond({ status: 200, contentType: 'application/octet-stream', headers: { 'access-control-allow-origin': '*' }, body: Buffer.from(f[1]) });
+    if (u.hostname === '127.0.0.1' || allow.includes(u.hostname) || /^fonts\.(googleapis|gstatic)\.com$/.test(u.hostname) || u.protocol === 'data:' || u.protocol === 'blob:') return r.continue();
+    page.blocked.push(r.url());
+    r.abort();
+  });
+  await page.goto(`${base}${hash ? `#${hash}` : ''}`);
+  return page;
+}
+
+/**
  * Open the Studio in a new page (a new, empty profile each browser). Errors
  * on the page are collected in `page.errors`. With `folder`, the folder
  * picker returns an OPFS directory instead of asking.
  */
-export async function openStudio(browser, base, { folder = true, width = 1500, height = 920, keepPlace = false } = {}) {
-  const ctx = await browser.createBrowserContext();
+export async function openStudio(browser, base, { folder = true, width = 1500, height = 920, keepPlace = false, ctx = null } = {}) {
+  ctx ??= await browser.createBrowserContext();
+  opened.add(ctx);
   const page = await ctx.newPage();
   page.errors = [];
   page.on('pageerror', (e) => page.errors.push(e.message));
@@ -84,7 +127,6 @@ export async function openStudio(browser, base, { folder = true, width = 1500, h
   }
   await page.goto(`${base}#hack`, { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => window.breadbinStudio?.files?.['project.json'], { timeout: 30000 });
-  await page.waitForSelector('.cm-content');
   return page;
 }
 
@@ -103,7 +145,7 @@ export async function built(page) {
 
 /** The vc64web frame in the Studio's C64 panel (or, with `where`, another stage), once the emulator runs. */
 export async function c64(page, where = '.studio-stage') {
-  await page.waitForFunction((w) => document.querySelector(`${w} iframe`), { timeout: 30000 }, where);
+  await page.waitForFunction((w) => document.querySelector(`${w} iframe`), { timeout: 60000 }, where); // (60 s: a busy machine, a whole suite running)
   let frame;
   for (let i = 0; i < 120 && !frame; i++) {
     frame = page.frames().find((f) => f.url().includes('vc64web'));
@@ -187,10 +229,37 @@ export async function sharedLink(page, base) {
   return link.replace(/^https?:\/\/[^/]+/, new URL(base).origin);
 }
 
-/** Type into the code editor, replacing its whole text. */
+/** The open file's whole text replaced, as an edit in the code editor would. */
 export async function setCode(page, text) {
-  await page.evaluate((t) => {
-    const v = window.breadbinStudio.code.view;
-    v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: t } });
-  }, text);
+  await page.evaluate((t) => window.breadbinStudio.applyFiles({ [window.breadbinStudio.path]: t }), text);
+}
+
+/** A test file's server and browser, both closed after its tests. */
+export async function setup() {
+  const server = await serve();
+  const browser = await launch();
+  after(async () => {
+    await browser.close();
+    server.close();
+  });
+  return { server, browser };
+}
+
+/** What the C64 fetches from outside (scripts, the MEGA65 project's free Open ROMs): openSite's `allow` for a test that runs one. */
+export const EMULATOR = ['cdn.jsdelivr.net', 'mega65.github.io'];
+
+/** archive.org, for openSite's `fake`: every game's metadata lists `files` (name: bytes), and each file downloads as its bytes. */
+export function fakeArchive(files) {
+  const names = Object.keys(files);
+  return [
+    [/archive\.org\/metadata\//, new TextEncoder().encode(JSON.stringify({ files: names.map((name) => ({ name })), metadata: {} }))],
+    ...names.map((n) => [new RegExp(`archive\\.org/cors/[^/]+/${n.replace(/\./g, '\\.')}$`), files[n]]),
+  ];
+}
+
+/** Where `text` is on the C64's text screen ($0400), or -1. */
+export async function onScreen(c, text) {
+  const codes = [...text].map((ch) => (ch === ' ' ? 32 : ch.charCodeAt(0) - 64)); // (screen codes: A is 1)
+  const screen = await c.peek(0x0400, 1000);
+  return screen.findIndex((_, i) => codes.every((v, j) => screen[i + j] === v));
 }

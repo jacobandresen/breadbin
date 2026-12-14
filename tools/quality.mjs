@@ -12,7 +12,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const HISTORY = path.join(ROOT, 'tools/quality-history.jsonl');
-const SKIP = /node_modules|\/vendor\/|\/cc65\/|\/examples\/|acme\.mjs$|\/target\//;
+const SKIP = /node_modules|\/vendor\/|\/cc65\/|\/vc64web\/|\/examples\/|acme\.mjs$|\/target\//;
 
 const walk = (dir) => fs.readdirSync(path.join(ROOT, dir), { withFileTypes: true }).flatMap((e) => {
   const p = `${dir}/${e.name}`;

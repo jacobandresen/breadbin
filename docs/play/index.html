@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="classic">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -8,22 +8,18 @@
 <link rel="icon" type="image/svg+xml" href="../images/breadbin.svg">
 <link rel="apple-touch-icon" href="../images/apple-touch-icon.png">
 <meta name="apple-mobile-web-app-title" content="breadbin">
-<meta name="theme-color" content="#120f1c">
-<!-- the saved look, before anything paints (themes/themes.js keeps it after) -->
-<script>try { const s = JSON.parse(localStorage.getItem('breadbin.settings') || '{}'); const look = new URLSearchParams(location.search).get('look') || s.theme; if (/^(classic|geos|chicago|cupertino)$/.test(look)) document.documentElement.dataset.theme = look; if (s.scanlines === false) document.documentElement.toggleAttribute('data-no-scanlines', true); } catch {}</script>
+<meta name="theme-color" content="#6c5eb5">
+<!-- breadbin has one look, Classic (data-theme above); the scan lines, as saved, before anything paints -->
+<script>try { const s = JSON.parse(localStorage.getItem('breadbin.settings') || '{}'); if (s.scanlines === false) document.documentElement.toggleAttribute('data-no-scanlines', true); } catch {}</script>
 <!-- on a phone, "Add to Home Screen" opens breadbin full screen, without the browser around it -->
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="preconnect" href="https://archive.org">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&family=JetBrains+Mono:wght@400;600;700&family=Pixelify+Sans:wght@500;700&family=Silkscreen&family=Micro+5&family=VT323&family=Noto+Emoji&family=Arimo:wght@400;700&family=Cousine&display=swap">
-<link rel="stylesheet" href="themes/bakery.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Emoji&display=swap">
+<link rel="stylesheet" href="themes/classic.css">
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="studio/studio.css">
-<link rel="stylesheet" href="themes/classic.css">
-<link rel="stylesheet" href="themes/geos.css">
-<link rel="stylesheet" href="themes/chicago.css">
-<link rel="stylesheet" href="themes/cupertino.css">
 </head>
 <body>
 

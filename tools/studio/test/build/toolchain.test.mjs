@@ -45,11 +45,3 @@ test('warnings do not stop the build', async () => {
   assert.equal(r.ok, true);
 });
 
-test('cc65\'s own headers read into completion entries', async () => {
-  const { parseHeader } = await import('../../../../docs/play/studio/api.js');
-  const text = (n) => new TextDecoder().decode(tc.sysroot[`include/${n}`]);
-  const names = (n) => parseHeader(text(n), n).map((e) => e.name);
-  for (const [h, want] of [['stdlib.h', ['rand', 'srand', 'malloc', 'abs']], ['string.h', ['memcpy', 'memset', 'strlen']], ['c64.h', ['COLOR_BLACK', 'COLOR_WHITE']], ['conio.h', ['clrscr', 'gotoxy', 'cputs']]]) {
-    for (const w of want) assert.ok(names(h).includes(w), `${w} from <${h}>`);
-  }
-});

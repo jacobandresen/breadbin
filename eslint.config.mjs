@@ -18,6 +18,9 @@ export default [
       'docs/play/acme.mjs', // ACME, compiled by emscripten
       'docs/play/studio/vendor/**', // the CodeMirror bundle
       'docs/play/studio/cc65/**', // cc65, compiled by emscripten
+      'docs/play/code/vscode/**', // VS Code for the Web, the upstream build (tools/vscode.sh)
+      'docs/play/vc64web/**', // vc64web, its site as it is (make vc64web)
+      'docs/play/code/ext/**', // (a copy of tools/vscode-ext)
       'docs/play/studio/examples/**',
       'tools/studio/node_modules/**',
       'tools/studio/examples/**',

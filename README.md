@@ -5,10 +5,11 @@ or make your own game. Nothing to install, no Commodore ROMs needed.
 
 ### [▶ Play now](https://jacobandresen.github.io/breadbin/play/)
 
-[![The Games shelf: box art on a midnight-plum page](docs/images/shots/shelf.png)](https://jacobandresen.github.io/breadbin/play/)
+[![The Games shelf: box art redrawn in the C64's 16 colours, on its blue screen](docs/images/shots/shelf.png)](https://jacobandresen.github.io/breadbin/play/)
 
-Named after the case that sat on a million bedroom desks, Breadbin dresses the
-C64 as a midnight bakery: plum-ink night, warm toast, pixel type.
+Named after the case that sat on a million bedroom desks, Breadbin looks the
+way a C64 draws: the light blue border round the blue screen, its 8x8 type,
+box art redrawn in its 16 colours. Type anywhere and it searches.
 
 ## Play
 
@@ -16,14 +17,10 @@ C64 as a midnight bakery: plum-ink night, warm toast, pixel type.
 Edge of Disgrace, running on a free 1541 DOS. Click a card and it starts, or
 click a picture below.
 
-| | |
-|:---:|:---:|
-| [![The Great Giana Sisters, mid-jump](docs/images/shots/game-giana-sisters.png)](https://jacobandresen.github.io/breadbin/play/#games/gb64%3Ag2%2FGIANA1_03275_02.zip/play) | [![Out Run on the start line](docs/images/shots/game-out-run.png)](https://jacobandresen.github.io/breadbin/play/#games/gb64%3Ao%2FOUTRUN-E_05482_01.zip/play) |
-| *The Great Giana Sisters* | *Out Run* |
-| [![Edge of Disgrace by Booze Design](docs/images/shots/demo-edge-of-disgrace.png)](https://jacobandresen.github.io/breadbin/play/#demos/Edge_of_Disgrace_2008_Booze_Design_Side_A/play) | [![Lunatico's title screen](docs/images/shots/demo-lunatico.png)](https://jacobandresen.github.io/breadbin/play/#demos/Lunatico_2016-10-29_Lft_Side_A/play) |
-| *Edge of Disgrace*, Booze Design | *Lunatico* |
+[![The Demos shelf: handpicked greats and trackmos on the free 1541](docs/images/shots/demos.png)](https://jacobandresen.github.io/breadbin/play/#demos)
 
-On a phone the player grows an arcade stick and a big red button.
+A game starts full screen. On a phone the player grows an arcade stick and a
+big red button.
 
 **🔧 Tools** opens a drawer beside the C64, the way an Action Replay cartridge
 did it:
@@ -34,30 +31,7 @@ did it:
 - a **monitor**: memory as hex or code, Pause, one-instruction Step,
   breakpoints at addresses, and the CPU's registers.
 
-[![Giana Sisters in landscape on a phone, between the stick and the fire button](docs/images/shots/phone.png)](https://jacobandresen.github.io/breadbin/play/#games/gb64%3Ag2%2FGIANA1_03275_02.zip/play)
-
-**Five looks**, under Settings → Look:
-- **Midnight bakery**, breadbin's own;
-- **Classic**, breadbin as a C64 would draw it: the light blue border round the
-  blue screen, the C64's 8x8 type on its grid of big pixels, and the box art
-  redrawn in its 16 colours; type anywhere and it searches, as a C64 puts what
-  you type on the screen;
-- **GEOS**, the 1986 desktop: grey dither, striped title bars, bitmap type,
-  and its first menu, with the info box, a note pad, a puzzle and BASIC (out
-  to Classic);
-- **Chicago**, a tribute to the desktop of 1995: teal, grey bevels, navy title
-  bars and a taskbar. Its Tunes are a 1997 MP3 player's, spectrum and all; its
-  code looks as a free editor of the time showed C; and in the Studio the key
-  under Esc drops a console down from the top. Its Start menu opens (Ctrl+Esc
-  too), with Documents (what you played last), a Run box, Shut Down, a Notepad
-  that keeps your level codes, and Dial-Up Networking, which dials, sings the
-  modem's song and never gets online; the desk's icons go where you drag them,
-  windows drag by their title bars (in Cupertino and GEOS too), and a
-  window's × closes it down to the taskbar;
-- **Cupertino**, a tribute to the first desktops of 1984: black on white, a
-  grey desk of dots, pinstriped title bars, a bold bitmap system type of its
-  own, the box art in dots as the first paint program drew them (Atkinson's
-  dither), and desk accessories under the toast at the left of the menu bar.
+[![Bubbler, made in the Studio, in landscape on a phone between the stick and the fire button](docs/images/shots/phone.png)](https://jacobandresen.github.io/breadbin/play/#hack)
 
 ## Listen
 
@@ -65,7 +39,7 @@ did it:
 and 3SID tunes, with visualisers that tip their hat to Comaland, Edge of
 Disgrace and Deus Ex Machina.
 
-[![Sanxion playing in the Tunes tab, with a twister visualiser](docs/images/shots/tunes.png)](https://jacobandresen.github.io/breadbin/play/#tunes/%2FMUSICIANS%2FH%2FHubbard_Rob%2FSanxion.sid/play)
+[![The Tunes tab: the all-time greats and the SID player](docs/images/shots/tunes.png)](https://jacobandresen.github.io/breadbin/play/#tunes)
 
 ## Make
 
@@ -73,7 +47,7 @@ The **Hack** tab is a game studio for the C64. Write C, paint sprites and
 tiles, lay out rooms, compose for the SID, and press **▶ Run**: the game
 starts on the C64 beside the code, built in a third of a second.
 
-[![The Studio: Bubbler's C beside the game, with its variables live](docs/images/shots/studio.png)](https://jacobandresen.github.io/breadbin/play/#hack)
+[![The Studio: Bubbler's C in the code editor, the game running beside it](docs/images/shots/studio.png)](https://jacobandresen.github.io/breadbin/play/#hack)
 
 | | |
 |:---:|:---:|
@@ -82,19 +56,22 @@ starts on the C64 beside the code, built in a third of a second.
 | [![A round of Bubbler in the map editor](docs/images/shots/studio-map.png)](https://jacobandresen.github.io/breadbin/play/#hack) | [![The SID tracker](docs/images/shots/studio-music.png)](https://jacobandresen.github.io/breadbin/play/#hack) |
 | *Rooms* | *Music* |
 
-- **Real tools**: the cc65 C compiler, compiled to WebAssembly, in an editor in
-  Neovim's retrobox colours with completion, go to definition and errors on the line.
+- **Real tools**: the cc65 C compiler, compiled to WebAssembly.
 - **Your disk**: work in a folder, edit in your own editor, commit to git; a
   native `make` builds the same program, byte for byte.
 - **Two games to start from**, after blip's Bubbler and Bouncer, at a full 50
   frames a second, and **Pixels**, a tour of lines, circles and blits.
 - **Peek, poke and pixels**: a 320x200 bitmap with blits thirty times faster
   than plotting.
-- **Tune it while it plays**: the code shows the game's variables, live; drag
-  one to change it in the running game, click its name to graph it.
-- **On a phone too**: code and game take turns on the screen, a row of code keys
-  sits above the keyboard (the symbols, Tab, arrows, undo, complete), and the
+- **Tune it while it plays**: sliders under the C64 change the game's
+  settings while it runs.
+- **On a phone too**: code and game take turns on the screen, and the
   editors' canvases fit a finger.
+- **The code editor is VS Code for the Web**, from
+  [breadbin's fork](https://github.com/jacobandresen/vscode) (Code - OSS, MIT;
+  `make vscode` downloads its prebuilt release), in the Classic colours, with a
+  Danish keyboard by default: Ctrl+Enter runs the game beside it, the build's
+  errors show as squiggles.
 - **Share** a link with the whole game inside it, or **export** it: a web page
   that plays offline in any browser, with breadbin's own small C64 inside.
 
@@ -104,9 +81,7 @@ and how it all works.
 ## Share
 
 Every game, demo and tune has a **Share** link that starts it for whoever
-opens it: the phone's share sheet, or copied on a computer. The link keeps
-the look you're in (`?look=chicago`), so your friend sees it as you do, for
-that visit; Settings can copy a link to any page in the look showing.
+opens it: the phone's share sheet, or copied on a computer.
 
 ## Playtested, honestly
 
@@ -114,8 +89,9 @@ A robot plays everything before you do. `tools/playtest` runs each title in
 headless Chromium, gets past the menus, then checks that the stick moves the
 player, demos move and make sound, and tunes stay audible. Anything not yet
 passing stays on the shelf with a **WIP** badge and the reason. The Studio has
-its own 100-odd tests, from the SID player's registers to robots playing its
-games (`make test-studio`, `make test-studio-browser`).
+its own tests, from the SID player's registers to robots playing its games,
+and browser tests for the whole site (`make test-studio`,
+`make test-studio-browser`).
 
 ```sh
 make serve-web &               # build everything, serve docs/ on :8064
@@ -131,7 +107,7 @@ Node. See [`tools/playtest`](tools/playtest/README.md) for how a pass is decided
 ## How it works
 
 - **Emulator**: [vc64web](https://vc64web.github.io/) (VirtualC64 in
-  WebAssembly) on the free [MEGA65 Open ROMs](https://github.com/MEGA65/open-roms).
+  WebAssembly; breadbin serves a pinned copy, `make vc64web`) on the free [MEGA65 Open ROMs](https://github.com/MEGA65/open-roms).
   Own the Commodore ROMs? Add them under Settings; they stay in your browser.
 - **Disks**: a virtual drive answers the KERNAL's LOAD straight from the D64.
   Trackmos, whose loaders run code in the drive, get an emulated 1541 with
@@ -141,13 +117,10 @@ Node. See [`tools/playtest`](tools/playtest/README.md) for how a pass is decided
   on a small cycle-counted C64) are Rust compiled to WebAssembly
   (`crates/breadbin`). JavaScript (`docs/play`) does the page.
 - **Studio**: cc65, ca65 and ld65 built to WebAssembly (`tools/studio`),
-  CodeMirror 6, and a small C64 runtime with a SID player
+  VS Code for the Web (`tools/vscode.sh`, `docs/play/code`), and a small C64 runtime with a SID player
   (`docs/play/studio/runtime`).
-- **Looks**: each theme is a sheet of tokens (`docs/play/themes`) in CSS
-  cascade layers, so a theme can recolour everything and restyle any part
-  without `!important`. Classic's type is built from a free C64 font by
-  `tools/pxlfont.py`; Cupertino's, Pumpernickel, a bold bitmap face, is drawn
-  pixel by pixel in `tools/pumpernickel.py`.
+- **Look**: `docs/play/themes/classic.css`; its type is built from a free C64
+  font by `tools/pxlfont.py`.
 - **Data**: nothing is bundled. Shelves load as they scroll into view, from
   GameBase64 and the Internet Archive, the Archive's copy of HVSC 79, and
   libretro-thumbnails. The only ROM breadbin ships is its own build of the free
@@ -162,7 +135,7 @@ Breadbin runs on free software, each under its own licence:
 
 - [vc64web](https://github.com/vc64web/virtualc64web) by mithrendal, on
   [VirtualC64](https://github.com/dirkwhoffmann/virtualc64) by Dirk W. Hoffmann:
-  the emulator (GPL-3.0), loaded from vc64web.github.io.
+  the emulator (GPL-3.0), served by breadbin at a pinned commit of its site.
 - [MEGA65 Open ROMs](https://github.com/MEGA65/open-roms): the free KERNAL,
   BASIC and character set (LGPL-3.0), patched in the browser
   (`crates/breadbin/src/rom.rs`).
@@ -180,13 +153,12 @@ Breadbin runs on free software, each under its own licence:
   library of the Studio (zlib licence).
 - [ACME](https://github.com/meonwax/acme) by Marco Baye: the Studio's assembler
   for the classic intros (GPL-2.0).
-- [CodeMirror](https://codemirror.net/) by Marijn Haverbeke: the code editor
-  (MIT). Its colours follow Neovim's retrobox (after gruvbox by morhetz).
+- [VS Code](https://github.com/microsoft/vscode) (Code - OSS) by Microsoft: the
+  code editor (MIT), as [breadbin's fork](https://github.com/jacobandresen/vscode).
 - [blip-deck](https://github.com/jacobandresen/blip-deck): the touch pad's
   arcade stick and FIRE button (MIT), loaded from jsDelivr at a pinned tag.
-- Pixelify Sans, Silkscreen, Figtree, JetBrains Mono, Micro 5, VT323 and Noto
-  Emoji from Google Fonts (SIL Open Font License); Arimo and Cousine (Apache
-  License 2.0).
+- [Noto Emoji](https://fonts.google.com/noto/specimen/Noto+Emoji) from Google
+  Fonts: the emoji (SIL Open Font License).
 
 The games, demos and music are the work of their coders, musicians,
 graphicians and crackers, credited on every card from the scene's own records:

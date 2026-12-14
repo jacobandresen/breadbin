@@ -7,7 +7,12 @@
    takes, and every size here is a whole number of them, so the type always
    lands on the grid the way it did on a 320x200 screen.
 
-   On with <html data-theme="classic"> (themes/themes.js). */
+   On with <html data-theme="classic"> (index.html).
+
+   The look is a set of tokens: every sheet (style.css, studio/studio.css)
+   paints with these names only; the `theme` layer below restyles whole
+   components. The layers, last wins: */
+@layer tokens, base, studio, theme;
 
 @font-face {
   font-family: "PXL 64";
@@ -35,6 +40,13 @@
 }
 
 @layer tokens {
+  /* (what Classic doesn't set for itself: the editor's syntax colours) */
+  :root {
+    color-scheme: dark;
+    --code-function: var(--code-green);
+    --code-operator: var(--code-aqua);
+    --code-gutter: var(--code-bg);
+  }
   :root[data-theme="classic"] {
     color-scheme: dark;
 
@@ -124,10 +136,7 @@
     --ui-font: "PXL 64 Text", "Noto Emoji", monospace;
     --code-font: var(--pixel-font);
     --c64-font: var(--pixel-font);
-    --code-step: 8px; /* the code's size (A- A+) snaps to whole C64 cells */
-    --code-min: var(--char); /* and is never under one: the code as a C64 shows it */
-    --studio-turns: 1; /* the Studio shows the code or the C64, taking turns, as a C64 shows one thing at a time */
-    --type-to-search: 1; /* what you type goes straight to the screen, as on a C64: here, into the search (app.js) */
+    --code-min: var(--char); /* and is never under one: the code as a C64 shows it */    --type-to-search: 1; /* what you type goes straight to the screen, as on a C64: here, into the search (app.js) */
 
     /* the border round the screen */
     --page: var(--c64-blue);
@@ -154,8 +163,6 @@
     backdrop-filter: none;
     transition: none;
   }
-  /* the code editor keeps its own size (A- A+), snapped to whole cells by --code-step */
-  & .cm-editor * { font-size: inherit; line-height: inherit; }
   & body {
     margin: var(--border);
     height: calc(100% - 2 * var(--border));
@@ -330,18 +337,12 @@
   & dialog[open] { animation: none; }
   /* a dialog is a C64 screen: forty columns wide */
   & dialog.sheet:not(.studio-picker, .studio-help) { width: min(calc(var(--char) * 40 + 2 * var(--char)), calc(100vw - 2 * var(--border) - 2 * var(--char))); }
-  & .theme-picker { grid-template-columns: 1fr; }
-  & .theme-choice { background: none; box-shadow: none; border: var(--px) solid var(--c64-lightblue); padding: var(--px) var(--char);
-    &:has(:checked) { background: var(--c64-glow); color: var(--c64-blue); box-shadow: none; > span:last-child { color: var(--c64-blue); } }
-    b { text-transform: uppercase; }
-  }
-  & .theme-swatch { width: calc(var(--char) * 2); height: calc(var(--char) * 2); box-shadow: 0 0 0 var(--px) var(--c64-glow); }
   & .sheet h2 { color: var(--c64-white); text-transform: uppercase; }
   & .sheet .close { color: var(--c64-blue); }
   & .settings h3 { color: var(--c64-white); text-transform: uppercase; }
   & .settings .credits a { color: var(--c64-white); }
   & .settings .credits li { border-bottom: 0; }
-  @media (width > 900px) { /* (the sheet's label column is sized for Figtree; a phone stacks them) */
+  @media (width > 900px) { /* (a phone stacks the labels) */
     & .field { grid-template-columns: max-content 1fr; }
     & .rom-row { grid-template-columns: max-content 1fr auto; }
   }
@@ -451,7 +452,3 @@
 @keyframes tape-stripes { to { background-position: 0 calc(var(--px) * 37); } }
 @media (prefers-reduced-motion: reduce) { :root[data-theme="classic"], :root[data-theme="classic"] * { animation: none !important; } }
 
-/* the look's swatch in Settings (style.css draws the picker) */
-@layer tokens {
-  .theme-choice[data-look="classic"] { --swatch-1: #352879; --swatch-2: #6c5eb5; --swatch-3: #fff; }
-}

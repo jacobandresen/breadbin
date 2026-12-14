@@ -232,7 +232,7 @@ function sidArt(header) {
   x.fillRect(0, 0, 320, 200);
   x.fillStyle = '#c4622d';
   x.fillRect(0, 186, 320, 14);
-  x.font = '8px Silkscreen';
+  x.font = '8px "PXL 64"';
   const lines = [['#ffd36b', header.name], ['#f4ead8', header.author], ['#b2a8c6', header.released], ['', ''], ['#f2a23c', `${header.model || 'SID'} ${header.clock}`.trim()]];
   lines.forEach(([c, l], i) => ((x.fillStyle = c || '#000'), x.fillText(l.slice(0, 38), 12, 40 + i * 18)));
   return c;

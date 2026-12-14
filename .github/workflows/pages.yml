@@ -12,6 +12,8 @@ on:
       - "crates/**"
       - "Makefile"
       - "tools/studio/**"
+      - "tools/vscode.sh"
+      - "tools/vscode-ext/**"
       - ".github/workflows/pages.yml"
   workflow_dispatch:
 
@@ -43,6 +45,10 @@ jobs:
       - name: Build the assembler for the browser
         run: make acme
 
+      # the C64 (vc64web), at the commit the Makefile pins
+      - name: Get the emulator
+        run: make vc64web
+
       # 26: the code uses the built-in base64 of Uint8Array (toBase64, fromBase64), which Node has from 25
       - uses: actions/setup-node@v4
         with:
@@ -50,6 +56,11 @@ jobs:
 
       - name: Build the Studio (cc65 in WebAssembly, the code editor)
         run: make studio
+
+      # the Hack tab's code editor: breadbin's build of VS Code for the Web, downloaded from
+      # its release (pinned, SHA-256 checked) and unpacked into docs/play/code; not built here
+      - name: Get the code editor (VS Code for the Web, breadbin's branch)
+        run: tools/vscode.sh
 
       # ESLint's mistakes fail the build; its measures (long, deep, branchy functions) are warnings
       # (make quality prints them all, with lines of code and clippy)

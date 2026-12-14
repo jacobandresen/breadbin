@@ -29,7 +29,7 @@ test('the Studio works in Firefox', { skip, timeout: 120000 }, async () => {
       await sleep(300);
       assert.equal(await page.evaluate((m) => document.querySelector(`.studio-pane[data-mode=${m}]`).hidden, m), false, `${m} shows`);
     }
-    assert.ok(await page.$('.cm-editor .cm-line'), 'the code editor');
+    assert.ok(await page.$('.studio-vscode-frame'), 'the code editor');
     assert.deepEqual(errors, []);
   } finally {
     await browser.close();

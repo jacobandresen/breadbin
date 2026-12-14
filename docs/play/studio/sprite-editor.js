@@ -76,7 +76,7 @@ export class SpriteEditor {
     u.anim = h('canvas.studio-preview.studio-anim', { width: 144, height: 84 });
 
     this.el = h('div.studio-sprites.studio-editor', { tabIndex: -1 },
-      h('aside.studio-assetlist', {}, h('div.studio-files-head', {}, 'Sprites', h('span.studio-count')), u.list, u.listTools),
+      h('aside.studio-assetlist', {}, h('div.studio-listhead', {}, 'Sprites', h('span.studio-count')), u.list, u.listTools),
       h('div.studio-canvasarea', {}, h('div.studio-canvasbar', {}, u.tools, u.slots), h('div.studio-canvasbox', {}, this.canvas.el, u.where), h('div.studio-canvasfoot', {}, u.ops)),
       h('aside.studio-props', {},
         h('label.studio-field', {}, h('span', {}, 'Name'), u.name), u.const,

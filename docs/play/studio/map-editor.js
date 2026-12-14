@@ -63,7 +63,7 @@ export class MapEditor {
     u.legend = h('div.studio-legendkey');
 
     this.el = h('div.studio-map.studio-editor', { tabIndex: -1 },
-      h('aside.studio-assetlist', {}, h('div.studio-files-head', {}, 'Rooms', h('span.studio-count')), u.list, u.listTools),
+      h('aside.studio-assetlist', {}, h('div.studio-listhead', {}, 'Rooms', h('span.studio-count')), u.list, u.listTools),
       h('div.studio-canvasarea', {},
         h('div.studio-canvasbar', {}, u.tools, h('label.studio-field.inline', {}, h('span', {}, 'Name'), u.name), u.const),
         h('div.studio-canvasbox.studio-roombox', {}, u.canvas, u.where),
