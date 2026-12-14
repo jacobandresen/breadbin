@@ -95,7 +95,6 @@ const b64 = (bytes) => bytes.toBase64();
 export function swapScript(disk) {
   return `(() => {
     const w = window.breadbinDrive, disk = Uint8Array.fromBase64(${JSON.stringify(b64(disk))});
-    if (!w) return; // the drive isn't attached yet
     const p = w.bb_alloc(disk.length);
     new Uint8Array(w.memory.buffer, p, disk.length).set(disk);
     w.bb_drive_swap(p, disk.length);

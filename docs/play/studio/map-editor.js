@@ -40,11 +40,13 @@ export class MapEditor {
     const u = (this.ui = {});
     u.list = h('div.studio-assetitems');
     u.listTools = h('div.studio-listtools', {},
+      h('span.studio-group', {},
       h('button.studio-tool', { onclick: () => this.addRoom(), title: 'A new, empty room' }, '+ new'),
-      h('button.studio-tool', { onclick: () => this.copyRoom(), title: 'A copy of this room' }, 'copy'),
+      h('button.studio-tool', { onclick: () => this.copyRoom(), title: 'A copy of this room' }, 'copy')),
+      h('span.studio-group', {},
       h('button.studio-tool', { onclick: () => this.moveRoom(-1), title: 'Move up' }, '↑'),
       h('button.studio-tool', { onclick: () => this.moveRoom(1), title: 'Move down' }, '↓'),
-      h('button.studio-tool.danger', { onclick: () => this.removeRoom(), title: 'Delete this room' }, '×'));
+      h('button.studio-tool.danger', { onclick: () => this.removeRoom(), title: 'Delete this room' }, '×')));
     u.name = h('input.studio-input', { type: 'text', spellcheck: false, onchange: (e) => this.rename(e.target.value) });
     u.const = h('code.studio-constname');
     u.tools = h('div.studio-tools');
@@ -54,12 +56,13 @@ export class MapEditor {
     u.picked = h('div.studio-picked');
     u.fontToggle = h('label.studio-check', {}, h('input', { type: 'checkbox', onchange: (e) => ((this.showFont = e.target.checked), this.renderPalette()) }), ' the font too');
     u.foot = h('div.studio-ops', {},
+      h('span.studio-group', {},
       h('label.studio-check', {}, h('input', { type: 'checkbox', onchange: (e) => ((this.grid = e.target.checked), this.draw()) }), ' grid (G)'),
-      h('label.studio-check', { title: 'Tint tiles by their flags: solid, ladder...' }, h('input', { type: 'checkbox', onchange: (e) => ((this.overlay = e.target.checked), this.draw()) }), ' flags'),
-      h('span.studio-sep'),
+      h('label.studio-check', { title: 'Tint tiles by their flags: solid, ladder...' }, h('input', { type: 'checkbox', onchange: (e) => ((this.overlay = e.target.checked), this.draw()) }), ' flags')),
+      h('span.studio-group', {},
       h('button.studio-tool', { onclick: () => this.undo(), title: 'Undo (Ctrl+Z)' }, '↶ undo'),
       h('button.studio-tool', { onclick: () => this.redo(), title: 'Redo (Ctrl+Y)' }, '↷ redo'),
-      h('button.studio-tool', { onclick: () => this.clearRoom(), title: 'Fill the room with spaces' }, 'clear'));
+      h('button.studio-tool', { onclick: () => this.clearRoom(), title: 'Fill the room with spaces' }, 'clear')));
     u.legend = h('div.studio-legendkey');
 
     this.el = h('div.studio-map.studio-editor', { tabIndex: -1 },
@@ -262,7 +265,7 @@ export class MapEditor {
     const parent = this.ui.canvas.parentElement;
     if (!parent.clientWidth) return;
     // room for the canvas and its 10-pixel border, inside the box's padding
-    const scale = Math.max(1, Math.min((parent.clientWidth - 48) / 320, (parent.clientHeight - 48) / 200));
+    const scale = Math.max(0.5, Math.min((parent.clientWidth - 48) / 320, (parent.clientHeight - 48) / 200));
     const s = scale >= 2 ? Math.floor(scale) : scale; // whole pixels when there is room
     this.scale = s;
     const dpr = devicePixelRatio || 1;
