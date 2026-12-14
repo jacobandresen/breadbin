@@ -68,8 +68,7 @@ test('Skip plays the next row; a filter limits Skip to what shows; Radio says it
   await page.click('#btn-skip');
   await page.waitForFunction((r) => r.classList.contains('current'), {}, rows[1]);
   // filtered: Skip only lands on rows that show
-  await page.click('#search');
-  await page.keyboard.type('hubbard');
+  await page.type('.tune-search', 'hubbard');
   await page.waitForFunction(() => [...document.querySelectorAll('#tunes .tune')].some((r) => r.hidden));
   for (let i = 0; i < 3; i++) {
     await page.click('#btn-skip');
@@ -77,7 +76,7 @@ test('Skip plays the next row; a filter limits Skip to what shows; Radio says it
     const cur = await page.$eval('#tunes .tune.current', (r) => ({ hidden: r.hidden, text: r.textContent }));
     assert.ok(!cur.hidden && /hubbard/i.test(cur.text), `skip stays in the filter: ${cur.text}`);
   }
-  await page.click('#search', { count: 3 });
+  await page.click('.tune-search', { count: 3 });
   await page.keyboard.press('Backspace');
   await page.click('#btn-stop');
   await page.click('#btn-radio');
@@ -93,7 +92,8 @@ test('Share gives a link to the tune; the link plays it (after a tap where the b
   const row = (await page.$$('#tunes .tune'))[2];
   const name = await row.evaluate((r) => r.querySelector('.tune-name').textContent);
   await row.click();
-  await page.waitForFunction(() => !document.querySelector('#btn-share').disabled, { timeout: 10000 });
+  // (playing, not just picked: the card above renders then, moving the buttons)
+  await page.waitForFunction(() => !document.querySelector('#btn-pause').disabled && !document.querySelector('#tunes .tune.loading'), { timeout: 10000 });
   await page.click('#btn-share');
   await page.waitForFunction(() => window.__copied || document.querySelector('dialog[open]'), { timeout: 5000 });
   const link = await page.evaluate(() => window.__copied || document.querySelector('dialog[open] input')?.value || '');
@@ -125,5 +125,56 @@ test('a tune that can\'t be fetched (offline): it says so, nothing is left half-
   await sleep(500);
   assert.ok(await page.$eval('#btn-pause', (b) => b.disabled), 'nothing playing');
   assert.equal(await page.$('#tunes .tune.loading'), null, 'no row left loading');
+  assert.deepEqual(page.errors, []);
+});
+
+test('✦ Demo: the visualiser takes the screen, Radio starts, the demo draws and captions its scene; Esc gives the page back', async () => {
+  const page = await open();
+  await page.click('#btn-demo');
+  await page.waitForFunction(() => !document.querySelector('#btn-pause').disabled, { timeout: 10000 });
+  const s = await page.evaluate(() => {
+    const r = document.querySelector('#viz').getBoundingClientRect();
+    return { w: r.width, h: r.height, vw: innerWidth, vh: innerHeight, radio: document.querySelector('#btn-radio').getAttribute('aria-pressed'), demo: document.querySelector('#btn-demo').getAttribute('aria-pressed') };
+  });
+  assert.ok(s.w === s.vw && s.h === s.vh, `the visualiser fills the window: ${JSON.stringify(s)}`);
+  assert.equal(s.radio, 'true');
+  assert.equal(s.demo, 'true');
+  await page.waitForFunction(() => /\S · \S/.test(document.querySelector('#demo-hud .demo-scene').textContent), { timeout: 5000 });
+  // the demo draws: many colours on the screen
+  await sleep(1500);
+  const colours = await page.evaluate(() => {
+    const c = document.querySelector('#viz');
+    const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+    const seen = new Set();
+    for (let i = 0; i < d.length; i += 4 * 97) seen.add((d[i] << 16) | (d[i + 1] << 8) | d[i + 2]);
+    return seen.size;
+  });
+  assert.ok(colours >= 4, `colours on screen: ${colours}`);
+  await page.screenshot({ path: process.env.DEMO_SHOT || '/dev/null' }).catch(() => {});
+  // S cuts to another scene, captioned
+  const before = await page.$eval('#demo-hud .demo-scene', (e) => e.textContent);
+  await page.keyboard.press('s');
+  await page.waitForFunction((b) => document.querySelector('#demo-hud .demo-scene').textContent !== b, { timeout: 3000 }, before);
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => !document.querySelector('#viz-stage').classList.contains('demo'));
+  assert.deepEqual(page.errors, []);
+});
+
+test('a #tunes/demo link opens straight into Demo mode, on Radio', async () => {
+  const page = await openSite(browser, server.url, { hash: 'tunes/demo', fake });
+  await page.waitForFunction(() => document.querySelector('#viz-stage').classList.contains('demo') && document.querySelector('#tunes .tune.current'), { timeout: 10000 });
+  assert.equal(await page.$eval('#btn-radio', (b) => b.getAttribute('aria-pressed')), 'true');
+  assert.deepEqual(page.errors, []);
+});
+
+test('Demo mode on a touch screen: a tap brings the caption with ⏭ and ✕; ✕ leaves', async () => {
+  const page = await openSite(browser, server.url, { hash: 'tunes', fake, width: 390, height: 844, touch: true });
+  await page.waitForSelector('#tunes .tune', { visible: true });
+  await page.tap('#btn-demo');
+  await page.waitForFunction(() => document.querySelector('#tunes .tune.current'), { timeout: 10000 });
+  await page.tap('#viz');
+  await page.waitForSelector('#demo-exit', { visible: true });
+  await page.tap('#demo-exit');
+  await page.waitForFunction(() => !document.querySelector('#viz-stage').classList.contains('demo'));
   assert.deepEqual(page.errors, []);
 });

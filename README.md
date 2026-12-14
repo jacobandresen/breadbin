@@ -35,9 +35,25 @@ did it:
 
 ## Listen
 
-**20 SID classics** by Hubbard, Galway, Hülsbeck and friends, stereo for 2SID
-and 3SID tunes, with visualisers that tip their hat to Comaland, Edge of
-Disgrace and Deus Ex Machina.
+**834 SID tunes** on shelves: the game classics by Hubbard, Galway, Daglish,
+Hülsbeck, Follin and friends, and CSDb's top rated scene music. Each one
+playtested in breadbin's own SID player.
+
+**✦ Demo** turns the Tunes tab into a demo that follows the music, full screen
+and on Radio: it hears the beat in the SID's notes and drums, and cuts on the
+phrase between 22 effects, most a salute to a top demo on CSDb (Next Level,
+The Lab, Coma Light 13, Edge of Disgrace, Mojo, 13:37, The Hat, The Violators,
+Breadbin of Horror, Codeboys & Endians, Comaland, Deus Ex Machina), with vector
+bobs, and an end part where the credits roll, Zoner3d's portrait turned meme
+gif, unicorns dragging a sled of servers through the snow, a voxel landscape flight
+for Future Crew's Second Reality, two photos pixelised on the beat
+(orange juice is cool; beer is better), and a modern VS Code that warps back
+into a 1985 C64 assembler, which types the border-raster loop and runs it,
+and the Earth: a globe that dives into Copenhagen, unrolls into WGS 84 and
+warps into Web Mercator (Tissot's circles, Greenland as big as Africa), then
+dives home and pulls back out of a 1702 monitor on a breadbin.
+Demo mode was released at the Septima offices in Copenhagen, late 2026. Share it
+as [#tunes/demo](https://jacobandresen.github.io/breadbin/play/#tunes/demo).
 
 [![The Tunes tab: the all-time greats and the SID player](docs/images/shots/tunes.png)](https://jacobandresen.github.io/breadbin/play/#tunes)
 

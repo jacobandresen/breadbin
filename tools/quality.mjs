@@ -14,12 +14,9 @@ const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..')
 const HISTORY = path.join(ROOT, 'tools/quality-history.jsonl');
 const SKIP = /node_modules|\/vendor\/|\/cc65\/|\/vc64web\/|\/examples\/|acme\.mjs$|\/target\//;
 
-const walk = (dir) => fs.readdirSync(path.join(ROOT, dir), { withFileTypes: true }).flatMap((e) => {
-  const p = `${dir}/${e.name}`;
-  if (SKIP.test(`/${p}`)) return [];
-  return e.isDirectory() ? walk(p) : [p];
-});
-const files = [...walk('docs'), ...walk('tools'), ...walk('crates')];
+// the files git tracks: what is built locally (VS Code, vc64web, wasm) never counts
+const files = execFileSync('git', ['ls-files', 'docs', 'tools', 'crates'], { cwd: ROOT, encoding: 'utf8' })
+  .trim().split('\n').filter((p) => !SKIP.test(`/${p}`));
 const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
 
 // the parts, and the files in each

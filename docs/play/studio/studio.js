@@ -114,6 +114,7 @@ export class Studio {
     this.mode = 'code';
     this.path = '';
     this.pending = {}; // path -> data, not yet written
+    this.writing = {}; // path -> data, being written
     this.saveTimer = 0;
     this.saving = Promise.resolve();
     this.diagnostics = [];
@@ -788,7 +789,11 @@ export class Studio {
     this.pending = {};
     if (Object.keys(changed).length && this.store) {
       this.showSaved('saving');
-      this.saving = this.saving.then(() => this.store.write(changed)).then(
+      // (being written: the disk poll leaves these alone, or it could read one half
+      // made, empty, and take that for a change on disk)
+      Object.assign(this.writing, changed);
+      const done = () => Object.keys(changed).forEach((p) => this.writing[p] === changed[p] && delete this.writing[p]);
+      this.saving = this.saving.then(() => this.store.write(changed)).finally(done).then(
         () => this.showSaved(),
         (e) => {
           Object.assign(this.pending, changed, this.pending);
@@ -818,7 +823,7 @@ export class Studio {
     try {
       if (!(await this.store.allow(false))) return;
       const changed = await this.store.changes();
-      const paths = Object.keys(changed).filter((p) => !(p in this.pending));
+      const paths = Object.keys(changed).filter((p) => !(p in this.pending) && !(p in this.writing));
       if (!paths.length) return;
       for (const p of paths) {
         if (changed[p] == null) delete this.files[p];

@@ -73,7 +73,17 @@ const listed = (file) => fs.readFileSync(path.join(HERE, file), 'utf8').split('\
   .map((l) => l.split(' = ').map((x) => x.trim()));
 // "[1541]" after a demo's id: a trackmo, run on the emulated drive (tools/drive)
 const DEMO_PICKS = listed('demos.txt').map(([title, id]) => ({ title, csdb: Number(id.replace(/\s*\[1541\]$/, '')), ...(/\[1541\]$/.test(id) && { rom1541: 1 }) }));
-const TUNE_PICKS = listed('tunes.txt').map(([name, hvsc]) => ({ name, hvsc }));
+// tunes.txt: "## Shelf" starts a shelf (the Tunes tab's groups); "[csdb 123]" after a path: the scene release it is
+const TUNE_PICKS = [];
+for (let shelf = '', lines = fs.readFileSync(path.join(HERE, 'tunes.txt'), 'utf8').split('\n'), i = 0; i < lines.length; i++) {
+  const l = lines[i];
+  if (l.startsWith('## ')) shelf = l.slice(3).trim();
+  else if (l.includes(' = ') && !l.startsWith('#')) {
+    const [name, where] = l.split(' = ').map((x) => x.trim());
+    const csdb = /\[csdb (\d+)\]$/.exec(where)?.[1];
+    TUNE_PICKS.push({ name, hvsc: where.replace(/\s*\[csdb \d+\]$/, ''), shelf, ...(csdb && { csdb: Number(csdb) }) });
+  }
+}
 const WORKERS = Number(flag('workers', 2));
 const RETEST = rest.includes('--retest');
 const IDS = flag('ids', '') ? String(flag('ids')).split(',') : null;
@@ -899,10 +909,15 @@ async function writeVerified() {
       .sort((a, b) => DEMO_PICKS.findIndex((p) => p.csdb === a.csdb) - DEMO_PICKS.findIndex((p) => p.csdb === b.csdb))
       .map(({ id, title, group, rating, party, year, csdb, onefile, rom1541, parts, wip }) =>
         compact({ id, title, group, rating, party, year, csdb, onefile, rom1541, parts, wip })),
-    tunes: ok('tunes')
-      .filter((t) => TUNE_PICKS.some((p) => p.hvsc === t.hvsc))
+    // one per tune: a scene tune's older result (under its CSDb id: party, rating) and newer one (composer) merged
+    tunes: [...Map.groupBy(ok('tunes').filter((t) => TUNE_PICKS.some((p) => p.hvsc === t.hvsc)), (t) => t.hvsc).values()]
+      .map((same) => Object.assign({}, ...same.toSorted((a, b) => Number(!!a.composer) - Number(!!b.composer)), ...same.map((t) => compact({ party: t.party, rating: t.rating }))))
       .sort((a, b) => TUNE_PICKS.findIndex((p) => p.hvsc === a.hvsc) - TUNE_PICKS.findIndex((p) => p.hvsc === b.hvsc))
-      .map(({ id, name, composer, group, rating, year, party, hvsc }) => ({ id, name, composer, group, rating, year, party, hvsc })),
+      .map(({ name, composer, group, rating, year, party, hvsc }) => {
+        const pick = TUNE_PICKS.find((p) => p.hvsc === hvsc);
+        // a scene release's CSDb id is its id (the card fetches its details); else the HVSC path
+        return compact({ id: pick.csdb ?? hvsc, name, composer, group, rating, year, party, hvsc, shelf: pick.shelf });
+      }),
   };
   // each demo's card shows its most telling capture
   for (const d of out.demos) {

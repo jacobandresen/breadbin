@@ -5,6 +5,8 @@
 
 use std::f64::consts::PI;
 
+mod demo;
+
 pub const W: usize = 320;
 pub const H: usize = 200;
 
@@ -58,6 +60,11 @@ pub struct Viz {
     voices: [f64; 3],
     gates: [bool; 3],
     last_t: f64,
+    /// voices whose gate rose this frame (bits 0..2), for the demo's tempo;
+    /// drums: those of them playing noise, how SID tunes play their drums
+    onsets: u8,
+    drums: u8,
+    demo_state: demo::Demo,
 }
 
 impl Default for Viz {
@@ -73,6 +80,9 @@ impl Default for Viz {
             voices: [0.0; 3],
             gates: [false; 3],
             last_t: 0.0,
+            onsets: 0,
+            drums: 0,
+            demo_state: demo::Demo::default(),
         }
     }
 }
@@ -102,10 +112,16 @@ impl Viz {
         }
         self.beat *= (-dt * 6.0).exp();
         // per-voice envelopes: a new note (gate rising) kicks the voice to full
+        self.onsets = 0;
+        self.drums = 0;
         for v in 0..3 {
             let gate = regs.get(v * 7 + 4).is_some_and(|c| c & 1 != 0);
             if gate && !self.gates[v] {
                 self.voices[v] = 1.0;
+                self.onsets |= 1 << v;
+                if regs.get(v * 7 + 4).is_some_and(|c| c & 0x80 != 0) {
+                    self.drums |= 1 << v;
+                }
             }
             self.gates[v] = gate;
             let floor = if gate { (regs.get(v * 7 + 6).copied().unwrap_or(0) >> 4) as f64 / 15.0 * 0.6 } else { 0.0 };
@@ -119,6 +135,7 @@ impl Viz {
             self.ready_screen(t);
         } else {
             match kind {
+                100 => self.demo(title, t),
                 0 => self.twister(title, t),
                 1 => self.vectors(t),
                 _ => self.plasma(title, t),
@@ -128,6 +145,9 @@ impl Viz {
 
     /// The border colour for this frame, as 0xRRGGBB.
     pub fn border(&self) -> u32 {
+        if let Some(c) = self.demo_border() {
+            return ((c & 0xff) << 16) | (c & 0xff00) | ((c >> 16) & 0xff);
+        }
         // warm: a red ramp flashing on the beat, brown at rest
         let c = if self.playing { PEPTO[ramp_index(RAMP_RED, 0.55 + self.beat * 0.45) as usize] } else { PEPTO[0] };
         ((c & 0xff) << 16) | (c & 0xff00) | ((c >> 16) & 0xff)
@@ -215,7 +235,7 @@ impl Viz {
         }
     }
 
-    // ── 1. Twister, for Oxyron's Comaland ───────────────────────────────────
+    // ── 1. Twister, for Censor Design & Oxyron's Comaland ───────────────────
 
     fn twister(&mut self, title: &str, t: f64) {
         let (level, beat, voices) = (self.level, self.beat, self.voices);
