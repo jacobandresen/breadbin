@@ -29,14 +29,14 @@ export const SCENES = [
   "Toaster fire · for Breadbin of Horror (Pretzel Logic & friends)",
   "Tech-tech logo · for Booze Design's Codeboys & Endians",
   'Vector bobs · a scene staple since the 80s',
-  'End part · the credits roll',
+  'End part · robotic AI mainframe & credits roll',
   'Zoner3d · the portrait turned meme gif',
   'Unicorn sled · the servers ride in style',
   "Voxel landscape · for Future Crew's Second Reality",
   'Orange juice · pixels sharpening on the beat',
   'Beer · the answer, bubbles and all',
   'VS Code to 1985 · the editor warps back',
-  'Coordinates · from the globe to Web Mercator, home to Copenhagen',
+  'Coordinates · globe, Web Mercator, Utah teapot, home to Copenhagen',
 ];
 
 /** The visualisers' type: the C64's. */
