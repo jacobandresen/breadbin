@@ -7,9 +7,36 @@
 import { visualiser } from './engine.js';
 
 export const NAMES = [
-  "Twister · for Oxyron's Comaland",
+  "Twister · for Censor Design & Oxyron's Comaland",
   "Filled Vectors · for Booze Design's Edge of Disgrace",
   "Char Plasma · for Crest & Oxyron's Deus Ex Machina",
+];
+
+/** Demo mode's kind, and its scenes (crates/breadbin/src/viz/demo.rs), each for the demo it salutes. */
+export const DEMO = 100;
+export const SCENES = [
+  "Raster bars & DYCP · for Performers' Next Level",
+  "Starfield & logo swing · for Elysium's The Lab",
+  "Rotozoomer · for Oxyron's Coma Light 13",
+  "Tunnel · for Booze Design's Edge of Disgrace",
+  "Kefrens bars · for Bonzai & Pretzel Logic's Mojo",
+  "Twister · for Censor Design & Oxyron's Comaland",
+  "Filled vectors · for Booze Design's Edge of Disgrace",
+  "Char plasma · for Crest & Oxyron's Deus Ex Machina",
+  "Glenz vector · for Fairlight's 13:37",
+  "Dot sphere · for Fairlight & Genesis Project's The Hat",
+  "Metaballs · for Censor Design's The Violators",
+  "Toaster fire · for Breadbin of Horror (Pretzel Logic & friends)",
+  "Tech-tech logo · for Booze Design's Codeboys & Endians",
+  'Vector bobs · a scene staple since the 80s',
+  'End part · the credits roll',
+  'Zoner3d · the portrait turned meme gif',
+  'Unicorn sled · the servers ride in style',
+  "Voxel landscape · for Future Crew's Second Reality",
+  'Orange juice · pixels sharpening on the beat',
+  'Beer · the answer, bubbles and all',
+  'VS Code to 1985 · the editor warps back',
+  'Coordinates · from the globe to Web Mercator, home to Copenhagen',
 ];
 
 /** The visualisers' type: the C64's. */
@@ -69,7 +96,7 @@ export class Viz {
 
   draw(t) {
     if (!this.engine) return;
-    const { pixels, border } = this.engine.frame(this.kind, t, this.rms, this.regs, this.title);
+    const { pixels, border } = this.engine.frame(this.kind, t, this.rms, this.regs, this.kind === DEMO ? this.demoText || this.title : this.title);
     this.image.data.set(pixels);
     this.fb.getContext('2d').putImageData(this.image, 0, 0);
 
@@ -85,7 +112,9 @@ export class Viz {
     if (scale >= 1) {
       // whole screen pixels to a C64 pixel, as big as the look's own where they fit
       const px = (parseFloat(getComputedStyle(c).getPropertyValue('--px')) || 1) * dpr;
-      scale = Math.floor(Math.min(scale, px));
+      // (the demo: as big as whole pixels fit, or the whole width on a small screen,
+      // where whole pixels would leave much of it empty)
+      scale = this.kind === DEMO ? (Math.floor(scale) / scale > 0.85 ? Math.floor(scale) : scale) : Math.floor(Math.min(scale, px));
     }
     if (scale <= 0) return;
     ctx.imageSmoothingEnabled = false;

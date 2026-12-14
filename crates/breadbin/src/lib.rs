@@ -272,6 +272,32 @@ pub unsafe extern "C" fn bb_viz_frame(kind: u32, t: f64, rms: f64, regs: *const 
     })
 }
 
+/// Demo mode (kind 100): the scene showing, and a fresh start for a new tune.
+#[no_mangle]
+pub extern "C" fn bb_demo_scene() -> u32 {
+    with_viz(|v| v.demo_scene())
+}
+
+#[no_mangle]
+pub extern "C" fn bb_demo_bpm() -> u32 {
+    with_viz(|v| v.demo_bpm())
+}
+
+#[no_mangle]
+pub extern "C" fn bb_demo_calm(on: u32) {
+    with_viz(|v| v.demo_calm(on != 0))
+}
+
+#[no_mangle]
+pub extern "C" fn bb_demo_skip() {
+    with_viz(|v| v.demo_skip())
+}
+
+#[no_mangle]
+pub extern "C" fn bb_demo_reset(featured: i32) {
+    with_viz(|v| v.demo_reset(usize::try_from(featured).ok()))
+}
+
 /// This frame's border colour as 0xRRGGBB.
 #[no_mangle]
 pub extern "C" fn bb_viz_border() -> u32 {

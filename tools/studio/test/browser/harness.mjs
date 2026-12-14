@@ -140,7 +140,11 @@ export async function run(page) {
 /** Wait until the Studio's last build finished; resolves to its info line. */
 export async function built(page) {
   await page.waitForFunction(() => /^(Built|Didn't build|The build failed)/.test(document.querySelector('.studio-buildinfo')?.textContent || ''), { timeout: 60000 });
-  return page.$eval('.studio-buildinfo', (e) => e.textContent);
+  // a failed build brings its problems along, so a failing assert says why
+  return page.evaluate(() => {
+    const info = document.querySelector('.studio-buildinfo').textContent;
+    return /^Built/.test(info) ? info : `${info} — ${document.querySelector('.studio-problems')?.textContent.trim().slice(0, 400)}`;
+  });
 }
 
 /** The vc64web frame in the Studio's C64 panel (or, with `where`, another stage), once the emulator runs. */

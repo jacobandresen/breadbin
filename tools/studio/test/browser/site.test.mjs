@@ -2,6 +2,7 @@
 // and their addresses, Back, search, the cards, at a phone's, a tablet's and a
 // desktop's width. Offline: openSite cuts the network but for the test server,
 // so the covers fall back to their pictures and nothing is downloaded.
+import fs from 'node:fs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { openSite, sleep, setup } from './harness.mjs';
@@ -169,21 +170,41 @@ test('without the playtested list (verified.json not there) the shelves say so, 
   assert.ok(!/undefined|NaN|\[object/.test(text), `no garbage on the shelf: ${text.slice(0, 200)}`);
 });
 
-test('Tunes: the playtested tunes in rows by party; the filter narrows them as you type and gives them all back', async () => {
+test('Tunes: the playtested tunes on shelves; words, a shelf and a decade narrow them, the count says how many, and Clear gives them all back', async () => {
   const page = await openSite(browser, server.url, { hash: 'tunes' });
   await page.waitForSelector('#tunes .tune', { visible: true, timeout: 10000 });
-  const visible = () => page.$$eval('#tunes .tune', (l) => l.filter((r) => !r.hidden).length);
-  const all = await visible();
-  assert.equal(all, 20, 'the 20 playtested tunes');
-  assert.equal((await state(page)).placeholder, 'Filter tunes…');
-  await page.click('#search');
-  await page.keyboard.type('hubbard');
-  await page.waitForFunction((n) => [...document.querySelectorAll('#tunes .tune')].filter((r) => !r.hidden).length < n, {}, all);
-  const names = await page.$$eval('#tunes .tune', (l) => l.filter((r) => !r.hidden).map((r) => r.textContent));
-  assert.ok(names.length > 0 && names.every((t) => /hubbard/i.test(t)), `only Rob Hubbard's: ${names.length}`);
-  await page.click('#search', { count: 3 });
-  await page.keyboard.press('Backspace');
-  await page.waitForFunction((n) => [...document.querySelectorAll('#tunes .tune')].filter((r) => !r.hidden).length === n, {}, all);
+  const visible = () => page.$$eval('#tunes .tune', (l) => l.filter((r) => !r.hidden).map((r) => r.textContent));
+  const count = () => page.$eval('.tune-count', (e) => e.textContent);
+  const { tunes } = JSON.parse(fs.readFileSync(new URL('../../../../docs/play/verified.json', import.meta.url), 'utf8'));
+  assert.equal((await visible()).length, tunes.length, 'every playtested tune');
+  assert.equal(await count(), `${tunes.length} tunes`);
+  assert.equal(await page.$eval('.search', (e) => getComputedStyle(e).display), 'none', 'one search on the Tunes tab: its own');
+  // a shelf: an option each (and All), and only its tunes then
+  const shelves = [...new Set(tunes.map((t) => t.shelf))];
+  assert.equal(await page.$$eval('.tune-shelf option', (o) => o.length), shelves.length + 1, 'an option per shelf, and All');
+  await page.select('.tune-shelf', shelves.at(-1));
+  const onShelf = tunes.filter((t) => t.shelf === shelves.at(-1)).length;
+  await page.waitForFunction((n) => [...document.querySelectorAll('#tunes .tune')].filter((r) => !r.hidden).length === n, {}, onShelf);
+  assert.equal(await count(), `${onShelf} of ${tunes.length} tunes`);
+  assert.equal(await page.$$eval('.tune-section', (h) => h.filter((e) => !e.hidden).length), 1, 'the other shelves fold away');
+  await page.select('.tune-shelf', '');
+  // words: every one must match; a decade narrows them more, and pressed again lets go
+  await page.type('.tune-search', 'hubbard');
+  await page.waitForFunction((n) => [...document.querySelectorAll('#tunes .tune')].filter((r) => !r.hidden).length < n, {}, tunes.length);
+  // (the party counts too: "Was that Rob Hubbard? Compo" finds its tunes)
+  const hubbard = tunes.filter((t) => [t.name, t.composer, t.group, t.year, t.party, t.shelf].join(' ').toLowerCase().includes('hubbard'));
+  assert.equal((await visible()).length, hubbard.length, 'the tunes that say Hubbard somewhere');
+  await page.$$eval('.tune-chip', (c) => c.find((e) => e.textContent === '80s').click());
+  assert.equal(await page.$eval('.tune-chip[aria-pressed=true]', (e) => e.textContent), '80s');
+  const eighties = hubbard.filter((t) => /^198/.test(String(t.year)));
+  assert.equal((await visible()).length, eighties.length, 'only the 80s');
+  // nothing matches: it says so, and Clear gives every tune back
+  await page.type('.tune-search', ' zzzz');
+  await page.waitForSelector('.tune-empty:not([hidden])');
+  await page.click('.tune-empty button');
+  await page.waitForFunction((n) => [...document.querySelectorAll('#tunes .tune')].filter((r) => !r.hidden).length === n, {}, tunes.length);
+  assert.equal(await page.$eval('.tune-search', (e) => e.value), '');
+  assert.equal(await page.$$eval('.tune-chip[aria-pressed=true]', (c) => c.length), 0);
   assert.deepEqual(page.errors, []);
 });
 

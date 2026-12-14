@@ -300,6 +300,18 @@ main { flex: 1; min-height: 0; position: relative; }
   border-left: 5px solid var(--accent);
   box-shadow: 0 1px 0 var(--edge);
 }
+/* the Tunes tab finds tunes in its own bar, by the list: the header's search would be a second one */
+body:has(#tunes:not([hidden])) .search { display: none; }
+/* finding a tune: words, then a shelf and a decade as chips that wrap (all in sight), the count beside the words */
+.tune-filter { display: grid; gap: 8px; padding: 10px 12px 12px; border-bottom: 1px solid var(--edge); }
+.tune-search { min-width: 0; padding: 8px 10px; font: inherit; color: var(--text); background: var(--bg-deep); border: 1px solid var(--edge); border-radius: var(--radius); }
+.tune-search::placeholder { color: var(--text-dim); }
+.tune-count { margin-left: auto; white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--text); }
+.tune-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.tune-chip { white-space: nowrap; }
+.tune-empty { margin: 4px 0 0; color: var(--text); }
+.tune-empty .key { margin-left: 8px; }
+.tune-section .count { white-space: nowrap; }
 .tune-section .count { margin-left: auto; font: 11px var(--ui-font); color: var(--text-dim); letter-spacing: 0; text-transform: none; }
 .tune-section button { margin-left: auto; }
 .tune {
@@ -359,6 +371,29 @@ main { flex: 1; min-height: 0; position: relative; }
   display: flex;
 }
 #viz { width: 100%; height: 100%; min-height: 220px; border-radius: var(--radius-s); display: block; }
+/* Demo mode: the stage fills the screen (or the window, outside full screen) */
+.screen-bezel { position: relative; }
+/* (important: over every look's bezel, which the looks style outside this sheet's layer) */
+#viz-stage.demo { position: fixed !important; inset: 0; z-index: 50; padding: 0 !important; border: 0 !important; aspect-ratio: auto !important; border-radius: 0; background: #000; }
+.screen-bezel.demo #viz { border-radius: 0; min-height: 0; }
+.demo-hud { display: none; }
+.demo .demo-hud { display: block; position: absolute; inset: auto 0 0; padding: 24px 32px; font: 16px var(--ui-font); color: #fff; text-shadow: 0 2px 0 #000; background: linear-gradient(transparent, #000c); opacity: 0; transition: opacity 0.8s; pointer-events: none; }
+.demo .demo-hud.shown { opacity: 1; }
+.demo-now { font-size: 22px; }
+.demo-scene { color: #ffd36b; margin-top: 4px; }
+.demo-keys { margin-top: 10px; font-size: 12px; opacity: 0.7; }
+/* touch screens have no keys: a tap shows the caption with these */
+.demo-touch { display: none; gap: 10px; margin-top: 12px; }
+@media (pointer: coarse) {
+  .demo-keys { display: none; }
+  .demo-touch { display: flex; }
+  .demo .demo-hud.shown { pointer-events: auto; }
+}
+@media (max-height: 500px) {
+  .demo .demo-hud { padding: 10px 16px; font-size: 13px; }
+  .demo-now { font-size: 16px; }
+}
+.demo { cursor: none; }
 
 .player-controls { display: grid; gap: 10px; }
 .select {

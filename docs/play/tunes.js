@@ -8,10 +8,11 @@ import { sid } from './hvsc.js';
 import { verified } from './catalogue.js';
 import { settings, save } from './settings.js';
 import { SidPlayer, sidHeader } from './sid.js';
-import { Viz, NAMES } from './viz.js';
+import { Viz, NAMES, DEMO, SCENES } from './viz.js';
 import { $, h, toast, fmt, nextChip, pixel, share } from './ui.js';
 
 const RADIO_MAX_MS = 4 * 60e3;
+const FADE_MS = 3000;
 let player;
 let viz;
 let rows = [];
@@ -19,22 +20,33 @@ let current = null;
 let radio = false;
 let radioTimer = 0;
 let playToken = 0;
+let demo = false;
+let hudTimer = 0;
 
-/** Group tunes by party (year dropped); lone ones go last. */
-function byParty(tunes) {
-  const groups = new Map();
-  for (const t of tunes) {
-    const party = (t.party || '').replace(/\s*\d{4}$/, '');
-    groups.set(party, [...(groups.get(party) || []), t]);
-  }
-  const sections = [];
-  const loners = [];
-  for (const [party, list] of groups) (party && list.length > 1 ? sections.push([party, list]) : loners.push(...list));
-  sections.sort((a, b) => b[1][0].rating - a[1][0].rating || b[1].length - a[1].length);
-  // the handpicked list keeps its order (sort is stable: unrated tunes stay put)
-  if (loners.length) sections.push([sections.length ? 'Released outside parties' : 'All-time greats', loners.sort((a, b) => b.rating - a.rating)]);
-  return sections;
+/** A tune's own demo scene, which opens Demo mode and rides long: Fairlight's
+ *  GoatLight gets the orange juice; a game's sound rip (off the composer and
+ *  game shelves) the unicorn sled; the rest none (-1). */
+function featured(t) {
+  const scene = (name) => SCENES.findIndex((s) => s.startsWith(name));
+  if (t.id === 137495) return scene('Orange juice');
+  return /^(Scene|Demo)/.test(t.shelf || '') ? -1 : scene('Unicorn sled');
 }
+
+/** What Demo mode's scrollers and credits say, in parts (" - "): the tune
+ *  first, with where it was released when CSDb knows (a scene tune), then the
+ *  demo mode's own release and greetings, worded so neither is taken for the other's. */
+function demoText(t, author, info) {
+  const compo = info?.compo?.place ? `#${info.compo.place} in the ${info.compo.name} compo` : '';
+  return [
+    t.name, t.composer || author, t.group, t.year || '',
+    info?.event && `released at ${info.event}`, compo, info?.rating && `rated ${info.rating.toFixed(1)} on CSDb`,
+    'this demo mode was released at the Septima offices in Copenhagen, late 2026',
+    'greetings to every coder, musician and graphician on the scene',
+  ].filter(Boolean).join(' - ');
+}
+
+/** The shelves of tools/playtest/tunes.txt, in its order. */
+const byShelf = (tunes) => [...Map.groupBy(tunes, (t) => t.shelf || 'Tunes')];
 
 function tuneRow(t) {
   const row = h('button.tune', { onclick: () => playRow(row) },
@@ -51,9 +63,16 @@ export async function initTunes() {
   await viz.ready;
   viz.kind = settings.viz;
   const sel = $('#viz-kind');
-  sel.append(...NAMES.map((n, i) => h('option', { value: i }, n)));
+  // (the effect and the demo it salutes, short enough to show whole; who made that demo in the tooltip)
+  sel.append(...NAMES.map((n, i) => h('option', { value: i, title: n }, n.replace(/ · for .*'s /, ' · '))));
   sel.value = settings.viz;
   sel.addEventListener('change', () => save({ viz: (viz.kind = Number(sel.value)) }));
+  $('#btn-demo').addEventListener('click', () => setDemo(!demo));
+  $('#demo-next').addEventListener('click', next);
+  $('#demo-exit').addEventListener('click', () => setDemo(false));
+  // a tap on the demo brings the caption (and, on a touch screen, its buttons) back
+  $('#viz').addEventListener('pointerdown', showHud);
+  addEventListener('keydown', demoKeys);
   $('#btn-pause').addEventListener('click', () => player.setPaused(!player.paused));
   $('#btn-stop').addEventListener('click', stop);
   $('#btn-skip').addEventListener('click', next);
@@ -77,21 +96,96 @@ export async function initTunes() {
 
   const { tunes } = await verified();
   const list = $('#tune-list');
-  for (const [party, items] of byParty(tunes)) {
+  for (const [shelf, items] of byShelf(tunes)) {
     const section = items.map(tuneRow);
+    const head = h('h3.tune-section', { style: { borderLeftColor: nextChip() } }, pixel(shelf), h('span.count', {}, `${items.length} tunes`));
+    head.rows = section;
+    heads.push(head);
     rows.push(...section);
-    list.append(h('h3.tune-section', { style: { borderLeftColor: nextChip() } }, pixel(party), h('span.count', {}, `${items.length} tunes`)), ...section);
+    list.append(head, ...section);
   }
+  list.prepend(filterBar(tunes));
   if (!rows.length) list.append(h('p.banner', {}, 'No playtested tunes yet: run tools/playtest to build verified.json.'));
+  apply();
 }
 
-/** A shared link (#tunes/<id>/play): play that tune. Most browsers let a page
- *  make sound only after a tap or a key, so if the audio is held back the
- *  visitor is asked for one, and the tune starts with it. */
+// ── finding a tune: words, a shelf, a decade ──────────────────────────────
+// Every word typed must be somewhere in the tune's name, composer, group,
+// year, party or shelf; a shelf (picked) and a decade (a chip, let go when
+// pressed again) narrow it further. Skip and Radio play only what shows.
+
+const filter = { term: '', shelf: '', era: '' };
+const heads = [];
+let bar;
+const decade = (year) => (parseInt(year) ? `${String(Math.floor(parseInt(year) / 10) * 10).slice(2)}s` : '');
+
+function filterBar(tunes) {
+  const chip = (value, n) =>
+    h('button.key.pill.tune-chip', { type: 'button', 'aria-pressed': 'false', 'data-value': value, title: `${n} tunes from the ${value}`, onclick: () => {
+      filter.era = filter.era === value ? '' : value;
+      apply();
+    } }, value);
+  const count = (pick) => Map.groupBy(tunes, pick);
+  const shelves = count((t) => t.shelf || 'Tunes');
+  const eras = count((t) => decade(t.year));
+  const search = h('input.tune-search', { type: 'search', placeholder: 'Name, composer, year…', 'aria-label': 'Find a tune', oninput: () => {
+    filter.term = search.value;
+    apply();
+  } });
+  const shelf = h('select.select.tune-shelf', { 'aria-label': 'Shelf', onchange: () => {
+    filter.shelf = shelf.value;
+    apply();
+  } }, h('option', { value: '' }, `All shelves · ${tunes.length}`), ...[...shelves].map(([s, items]) => h('option', { value: s }, `${s.replace(/:.*/, '')} · ${items.length}`)));
+  bar = h('div.tune-filter', {},
+    search,
+    shelf,
+    h('div.tune-chips', { role: 'group', 'aria-label': 'Decades' }, ...['80s', '90s', '00s', '10s', '20s'].filter((e) => eras.has(e)).map((e) => chip(e, eras.get(e).length)), h('output.tune-count', { 'aria-live': 'polite' })),
+    h('p.tune-empty', { hidden: true }, 'No tune matches all of that. ', h('button.key.pill', { type: 'button', onclick: clearFilter }, 'Clear the filters')));
+  Object.assign(bar, { search, shelf });
+  return bar;
+}
+
+function clearFilter() {
+  Object.assign(filter, { term: '', shelf: '', era: '' });
+  apply();
+}
+
+/** Show the rows that match the filter; the shelves, the chips and the count follow. */
+function apply() {
+  if (!bar) return;
+  const words = filter.term.toLowerCase().split(/\s+/).filter(Boolean);
+  for (const r of rows) {
+    const t = r.tune;
+    r.haystack ??= [t.name, t.composer, t.group, t.year, t.party, t.shelf].join(' ').toLowerCase();
+    r.hidden = (filter.shelf && t.shelf !== filter.shelf) || (filter.era && decade(t.year) !== filter.era) || !words.every((w) => r.haystack.includes(w));
+  }
+  for (const head of heads) {
+    const shown = head.rows.filter((r) => !r.hidden).length;
+    head.hidden = !shown;
+    head.querySelector('.count').textContent = shown === head.rows.length ? `${shown} tunes` : `${shown} of ${head.rows.length}`;
+  }
+  const shown = rows.filter((r) => !r.hidden).length;
+  bar.querySelector('.tune-count').textContent = shown === rows.length ? `${shown} tunes` : `${shown} of ${rows.length} tunes`;
+  bar.querySelector('.tune-empty').hidden = shown > 0;
+  if (bar.search.value !== filter.term) bar.search.value = filter.term;
+  bar.shelf.value = filter.shelf;
+  for (const c of bar.querySelectorAll('.tune-chip')) c.setAttribute('aria-pressed', String(filter.era === c.dataset.value));
+}
+
+/** A shared link (#tunes/<id>/play): play that tune; #tunes/demo: Demo mode.
+ *  Most browsers let a page make sound (and go full screen) only after a tap or
+ *  a key, so if the audio is held back the visitor is asked for one, and the
+ *  tune starts with it. */
 export function playTune(id) {
-  const row = rows.find((r) => String(r.tune.id) === id);
-  if (!row) return toast(`That tune isn't on the list: ${id}`);
-  playRow(row); // creates the player's AudioContext on its first run
+  let row;
+  if (id === 'demo') {
+    setDemo(true); // starts Radio, so a tune is current
+    row = current;
+  } else {
+    row = rows.find((r) => String(r.tune.id) === id);
+    if (!row) return toast(`That tune isn't on the list: ${id}`);
+    playRow(row); // creates the player's AudioContext on its first run
+  }
   // a context the browser allowed is running by now; a held one stays suspended
   setTimeout(() => {
     if (player.ctx?.state !== 'suspended' || current !== row) return;
@@ -100,6 +194,7 @@ export function playTune(id) {
       removeEventListener('pointerdown', go, true);
       removeEventListener('keydown', go, true);
       player.ctx.resume();
+      if (demo) $('#viz-stage').requestFullscreen?.().catch(() => {});
       $('#toast').classList.remove('show');
     };
     addEventListener('pointerdown', go, true);
@@ -107,10 +202,10 @@ export function playTune(id) {
   }, 500);
 }
 
-/** Show only rows matching `term`. */
+/** The header's search, on the Tunes tab: the same words as the list's own. */
 export function filterTunes(term) {
-  const needle = term.toLowerCase();
-  for (const r of rows) r.hidden = needle && !r.textContent.toLowerCase().includes(needle);
+  filter.term = term;
+  apply();
 }
 
 /** The tune on a phone's lock screen and in its media controls, with pause and skip. */
@@ -143,11 +238,18 @@ async function playRow(row, song = 0) {
     const header = sidHeader(bytes);
     row.song = song || header.startSong;
     viz.title = row.tune.name;
+    viz.demoText = demoText(row.tune, header.author);
+    viz.engine.reset(featured(row.tune));
+    showHud();
     renderNowPlaying(row, null, header);
     showOnLockScreen(row.tune);
     // CSDb details exist for scene releases (numeric ids), not for game tunes (HVSC paths)
-    if (typeof row.tune.id === 'number') csdb.release(row.tune.id).then((info) => token === playToken && renderNowPlaying(row, info, header)).catch(() => {});
-    if (radio) radioTimer = setTimeout(next, RADIO_MAX_MS);
+    if (typeof row.tune.id === 'number') csdb.release(row.tune.id).then((info) => {
+      if (token !== playToken) return;
+      renderNowPlaying(row, info, header);
+      viz.demoText = demoText(row.tune, header.author, info);
+    }).catch(() => {});
+    if (radio) radioTimer = setTimeout(fadeToNext, RADIO_MAX_MS - FADE_MS);
     const following = nextRow();
     if (following && !radio) sid(following.tune.hvsc).catch(() => {}); // warm the cache
   } catch (e) {
@@ -163,6 +265,19 @@ function nextRow() {
   if (!live.length) return null;
   if (radio) return live[Math.floor(Math.random() * live.length)];
   return live[(live.indexOf(current) + 1) % live.length];
+}
+
+/** Radio's time is up: the tune fades out, then the next starts (at full volume, playRow). */
+function fadeToNext() {
+  const from = settings.volume;
+  const start = performance.now();
+  const step = () => {
+    const k = (performance.now() - start) / FADE_MS;
+    if (k >= 1) return next();
+    player.setVolume(from * (1 - k));
+    radioTimer = setTimeout(step, 50);
+  };
+  step();
 }
 
 function next() {
@@ -238,12 +353,62 @@ function sidArt(header) {
   return c;
 }
 
+/** Demo mode: the visualiser full screen, a demo directed by the music, Radio on. */
+function setDemo(on) {
+  demo = on;
+  const stage = $('#viz-stage');
+  stage.classList.toggle('demo', on);
+  $('#btn-demo').setAttribute('aria-pressed', String(on));
+  viz.kind = on ? DEMO : settings.viz;
+  // no flashing for those who ask their system for less motion
+  viz.engine.calm(matchMedia('(prefers-reduced-motion: reduce)').matches);
+  if (on) {
+    stage.requestFullscreen?.().catch(() => {}); // (the stage fills the window anyway)
+    if (!radio) $('#btn-radio').click();
+    else if (!player.playing) next();
+    showHud();
+  } else if (document.fullscreenElement) document.exitFullscreen();
+}
+
+function demoKeys(e) {
+  if (!demo || e.ctrlKey || e.metaKey || e.altKey) return;
+  const act = {
+    // (in full screen the browser takes the first Esc for itself: the demo goes on in the window)
+    Escape: () => setDemo(false),
+    f: () => (document.fullscreenElement ? document.exitFullscreen() : $('#viz-stage').requestFullscreen?.().catch(() => {})),
+    n: next,
+    s: () => viz.engine.skip(),
+    ' ': () => player.setPaused(!player.paused),
+  }[e.key.length === 1 ? e.key.toLowerCase() : e.key];
+  if (!act) return;
+  e.preventDefault();
+  act();
+  showHud();
+}
+
+/** The demo's caption: the tune and the scene, shown for a while after each change. */
+function showHud() {
+  if (!demo) return;
+  const t = current?.tune;
+  $('#demo-hud .demo-now').textContent = t ? [t.name, t.composer, t.year].filter(Boolean).join(' · ') : 'Tuning in…';
+  const bpm = viz.engine.bpm();
+  $('#demo-hud .demo-scene').textContent = [SCENES[viz.engine.scene()], bpm && `♩ ${bpm} bpm`].filter(Boolean).join(' · ');
+  $('#demo-hud').classList.add('shown');
+  clearTimeout(hudTimer);
+  hudTimer = setTimeout(() => $('#demo-hud').classList.remove('shown'), 4000);
+}
+
 function animate() {
+  let scene = -1;
   const tick = (ms) => {
     if (!$('#tunes').hidden && !document.hidden) {
       viz.update(player.playing && !player.paused ? player.analyser : null, player.regs);
       viz.elapsed = player.playing ? player.elapsed : -1;
       viz.draw(ms / 1000);
+      if (demo && viz.engine.scene() !== scene) {
+        scene = viz.engine.scene();
+        showHud();
+      }
     }
     requestAnimationFrame(tick);
   };

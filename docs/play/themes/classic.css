@@ -84,7 +84,7 @@
     --checker-b: var(--c64-blue);
 
     --text: var(--c64-glow);
-    --text-dim: #9a8fe8; /* 4.3:1 */
+    --text-dim: var(--c64-glow); /* (#9a8fe8 was 4.3:1 on the blue: under the 4.5 the small type needs) */
 
     --accent: var(--c64-white);
     --accent-deep: var(--c64-glow);
@@ -306,7 +306,15 @@
   }
   & .tune.current:not(.loading) .play { --bar: var(--c64-blue); }
   & .tune-sub, & .tune-rating { color: var(--text-dim); }
-  & .tune-sub { white-space: normal; font-family: "PXL 80", monospace; color: var(--c64-glow); } /* (wrapped, not cut, and in the half-width cut: the composer and the year are what you look for) */
+  & .tune-sub { white-space: normal; color: var(--c64-glow); } /* (wrapped, not cut, in the reading type: the composer and the year are what you look for) */
+  /* finding a tune: the C64's input line, a READY-style count, chips in reverse video when pressed */
+  & .tune-filter { padding: var(--char) 0; gap: var(--char); border-bottom: var(--px) solid var(--c64-lightblue); }
+  & .tune-search { border: var(--px) solid var(--c64-lightblue); border-radius: 0; background: var(--c64-blue); color: var(--c64-white); text-transform: uppercase; padding: var(--px) calc(var(--px) * 2); }
+  & .tune-search::placeholder { color: var(--c64-glow); }
+  & .tune-search:focus { outline: 0; border-color: var(--c64-white); }
+  & .tune-count, & .tune-empty { color: var(--c64-white); text-transform: uppercase; }
+  & .tune-chips { gap: var(--px); }
+  & .tune-chip { padding: var(--px) calc(var(--px) * 2); }
   & .tune-name { white-space: normal; }
   & .tune .play { color: var(--c64-white); }
   & .now-playing { background: none; box-shadow: none; border: var(--px) solid var(--c64-lightblue); }
@@ -373,6 +381,7 @@
     & .tabs { order: 2; }
     & .search { order: 3; flex: 1 0 100%; min-width: 0; input { width: 100%; } }
     &:has(#hack:not([hidden])) .search { display: none; }
+    & .tune-list { border-right: 0; } /* (stacked under the player, it has nothing to its right) */
   }
   @media (width < 600px) {
     & .emu-bar { --pixel-font: "PXL 80", monospace; flex-wrap: wrap; gap: 0 var(--char); }

@@ -119,6 +119,12 @@ export async function visualiser() {
       w.bb_viz_font(p, n);
       free();
     },
+    /** Demo mode (kind 100): the scene showing; reset for a new tune. */
+    scene: () => w.bb_demo_scene(),
+    reset: (featured = -1) => w.bb_demo_reset(featured),
+    skip: () => w.bb_demo_skip(),
+    calm: (on) => w.bb_demo_calm(on ? 1 : 0),
+    bpm: () => w.bb_demo_bpm(),
     /** Render a frame; `rms` < 0 when idle. Returns { pixels, border }. */
     frame(kind, t, rms, sidRegs, title) {
       new Uint8Array(w.memory.buffer, regs, 32).set(sidRegs.subarray(0, 32));
