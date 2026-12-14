@@ -9,6 +9,14 @@ mod demo;
 
 pub const W: usize = 320;
 pub const H: usize = 200;
+/// Full CRT raster border height: 20 top lines + 200 screen-aligned lines + 20 bottom lines.
+pub const BORDER_TOP: usize = 20;
+pub const BORDER_BOT: usize = 20;
+pub const BORDER_H: usize = BORDER_TOP + H + BORDER_BOT;
+/// Height of the C64 $D011 open-border sprite/scroller strips above and below the 320×200 bitmap.
+pub const OPEN_H: usize = 16;
+/// Live audio oscilloscope buffer length (downsampled from Web Audio AnalyserNode).
+pub const SCOPE_N: usize = 160;
 
 /// The Pepto VIC-II palette as RGBA bytes read little-endian (0xAABBGGRR).
 const PEPTO: [u32; 16] = {
@@ -66,7 +74,15 @@ const GH: usize = 10;
 
 pub struct Viz {
     pub fb: Vec<u32>,
+    /// Per-scanline $D020 raster border colours (20 top + 200 screen + 20 bottom, RGBA).
+    pub border_lines: Vec<u32>,
+    /// Open top/bottom border overlays ($D011 RSEL trick, 320×16 RGBA; 0 = transparent).
+    pub open_top: Vec<u32>,
+    pub open_bot: Vec<u32>,
     font: Vec<u8>,
+    /// Live triggered audio waveform (-1..1) fed from the Web Audio analyser.
+    scope: [f32; SCOPE_N],
+    has_scope: bool,
     playing: bool,
     level: f64,
     avg: f64,
@@ -102,7 +118,12 @@ impl Default for Viz {
     fn default() -> Self {
         Viz {
             fb: vec![PEPTO[0]; W * H],
+            border_lines: vec![PEPTO[0]; BORDER_H],
+            open_top: vec![0; W * OPEN_H],
+            open_bot: vec![0; W * OPEN_H],
             font: vec![0; 96 * GW * GH],
+            scope: [0.0; SCOPE_N],
+            has_scope: false,
             playing: false,
             level: 0.0,
             avg: 0.0,
@@ -134,6 +155,67 @@ impl Viz {
     pub fn set_font(&mut self, masks: &[u8]) {
         let n = masks.len().min(self.font.len());
         self.font[..n].copy_from_slice(&masks[..n]);
+    }
+
+    /// Feed a triggered live audio waveform (-1..1) for oscilloscope & water effects.
+    pub fn set_scope(&mut self, samples: &[f32]) {
+        if samples.is_empty() {
+            self.has_scope = false;
+            self.scope.fill(0.0);
+            return;
+        }
+        let n = samples.len().min(SCOPE_N);
+        self.scope[..n].copy_from_slice(&samples[..n]);
+        if n < SCOPE_N {
+            self.scope[n..].fill(0.0);
+        }
+        self.has_scope = true;
+    }
+
+    /// Sample the live audio waveform at normalized position `u` (0..1), falling back
+    /// to a SID-synthesized 3-voice waveform when running headless without Web Audio.
+    pub(super) fn scope_at(&self, u: f64, t: f64) -> f64 {
+        if self.has_scope {
+            let pos = u.clamp(0.0, 0.9999) * (SCOPE_N - 1) as f64;
+            let i = pos as usize;
+            let f = pos.fract();
+            let a = self.scope[i] as f64;
+            let b = self.scope[(i + 1).min(SCOPE_N - 1)] as f64;
+            return (a + (b - a) * f).clamp(-1.0, 1.0);
+        }
+        // Synthesize a realistic 3-voice SID wave from frequency, pulse width & waveform bits
+        let mut sum = 0.0;
+        let mut weight = 0.0;
+        for v in 0..3 {
+            let amp = self.voices[v] * 0.75 + if self.gates[v] { 0.15 } else { 0.0 };
+            if amp < 0.02 {
+                continue;
+            }
+            let cycles = 1.5 + self.voice_freq[v] * 6.5;
+            let ph = (u * cycles + t * (2.2 + v as f64 * 1.1) * (0.5 + self.voice_freq[v])).rem_euclid(1.0);
+            let ctrl = self.voice_wave[v];
+            let s = if ctrl & 0x80 != 0 {
+                // SID LFSR noise grit
+                let h = ((u * 80.0 + t * 120.0) as u64).wrapping_mul(6364136223846793005);
+                ((h >> 33) as f64 / (u32::MAX as f64)) * 2.0 - 1.0
+            } else if ctrl & 0x40 != 0 {
+                // Pulse with real $D402/$D403 duty cycle
+                if ph < self.voice_pw[v].clamp(0.12, 0.88) { 0.85 } else { -0.85 }
+            } else if ctrl & 0x20 != 0 {
+                // Sawtooth
+                ph * 2.0 - 1.0
+            } else {
+                // Triangle / sine
+                1.0 - 4.0 * (ph - 0.5).abs()
+            };
+            sum += s * amp;
+            weight += amp;
+        }
+        if weight > 0.01 {
+            (sum / weight.max(1.0) * (0.45 + self.level * 0.65)).clamp(-1.0, 1.0)
+        } else {
+            ((u * 4.0 * PI + t * 5.0).sin() * self.level * 0.5).clamp(-1.0, 1.0)
+        }
     }
 
     /// Feed one video frame: `rms` of the output audio (None when idle) and the
@@ -257,16 +339,33 @@ impl Viz {
 
     /// Render effect `kind` (or the READY screen when idle).
     pub fn draw(&mut self, kind: u32, title: &str, t: f64) {
+        self.open_top.fill(0);
+        self.open_bot.fill(0);
         if !self.playing {
             self.ready_screen(t);
+            self.border_lines.fill(PEPTO[0]);
         } else {
             match kind {
                 100 => self.demo(title, t),
-                0 => self.twister(title, t),
-                1 => self.vectors(t),
-                _ => self.plasma(title, t),
+                0 => {
+                    self.twister(title, t);
+                    self.fill_solid_border();
+                }
+                1 => {
+                    self.vectors(t);
+                    self.fill_solid_border();
+                }
+                _ => {
+                    self.plasma(title, t);
+                    self.fill_solid_border();
+                }
             }
         }
+    }
+
+    fn fill_solid_border(&mut self) {
+        let c = PEPTO[ramp_index(RAMP_RED, 0.55 + self.beat * 0.45) as usize];
+        self.border_lines.fill(c);
     }
 
     /// The border colour for this frame, as 0xRRGGBB.
@@ -363,6 +462,110 @@ impl Viz {
                 }
             }
             x += GW as i32;
+        }
+    }
+
+    /// Plot a pixel into the $D011 open top or bottom border strip (320×16).
+    fn open_pixel(&mut self, bot: bool, x: i32, y: i32, c: u32) {
+        if (0..W as i32).contains(&x) && (0..OPEN_H as i32).contains(&y) {
+            let buf = if bot { &mut self.open_bot } else { &mut self.open_top };
+            buf[y as usize * W + x as usize] = c;
+        }
+    }
+
+    /// Draw crisp outlined 8×10 text directly inside the $D011 open border strip,
+    /// clipped cleanly to `clip = (min_x, max_x)` so it never collides with edge meters.
+    fn open_text(&mut self, bot: bool, x: f64, top_y: i32, clip: (i32, i32), s: &str, color: impl Fn(f64, usize) -> u32) {
+        let mut x0 = x.round() as i32;
+        let (min_x, max_x) = clip;
+        let font = &self.font;
+        let buf = if bot { &mut self.open_bot } else { &mut self.open_top };
+        let put = |buf: &mut [u32], px: i32, py: i32, c: u32| {
+            if px >= min_x && px < max_x && (0..W as i32).contains(&px) && (0..OPEN_H as i32).contains(&py) {
+                buf[py as usize * W + px as usize] = c;
+            }
+        };
+        for ch in s.chars() {
+            let code = ch.to_ascii_uppercase() as usize;
+            if (33..128).contains(&code) && x0 > -(GW as i32) && x0 < W as i32 {
+                let g = &font[(code - 32) * GW * GH..][..GW * GH];
+                for gy in 0..GH {
+                    let y = top_y + gy as i32;
+                    for gx in 0..GW {
+                        if g[gy * GW + gx] == 0 {
+                            continue;
+                        }
+                        let px = x0 + gx as i32;
+                        for &(ox, oy) in &[(1, 1), (-1, 0), (1, 0), (0, -1), (0, 1)] {
+                            put(buf, px + ox, y + oy, PEPTO[0]);
+                        }
+                    }
+                }
+                for gy in 0..GH {
+                    let y = top_y + gy as i32;
+                    let c = color(x0 as f64, gy);
+                    for gx in 0..GW {
+                        if g[gy * GW + gx] != 0 {
+                            put(buf, x0 + gx as i32, y, c);
+                        }
+                    }
+                }
+            }
+            x0 += GW as i32;
+        }
+    }
+
+    /// Draw a glowing live audio oscilloscope ribbon across the screen (`W` pixels wide).
+    fn draw_scope_ribbon(&mut self, cy: f64, amp: f64, r: &[u8], t: f64) {
+        let mut prev_y: Option<i32> = None;
+        let boost = 0.72 + self.beat * 0.25 + self.kick * 0.2;
+        for x in 0..W {
+            let u = x as f64 / (W - 1) as f64;
+            let s = self.scope_at(u, t);
+            let y = (cy - s * amp).round() as i32;
+            let y0 = prev_y.unwrap_or(y).min(y);
+            let y1 = prev_y.unwrap_or(y).max(y);
+            // outer glow halo
+            let halo = ramp(r, (0.42 + s.abs() * 0.3).min(0.85));
+            let core = ramp(r, (0.78 + s.abs() * 0.22 * boost).min(0.99));
+            for yy in (y0 - 1)..=(y1 + 1) {
+                if (0..H as i32).contains(&yy) {
+                    self.fb[yy as usize * W + x] = halo;
+                }
+            }
+            for yy in y0..=y1 {
+                if (0..H as i32).contains(&yy) {
+                    self.fb[yy as usize * W + x] = if s.abs() > 0.55 { PEPTO[1] } else { core };
+                }
+            }
+            prev_y = Some(y);
+        }
+    }
+
+    /// Draw a glowing X-Y Lissajous phase oscilloscope using quadrature taps of the audio waveform.
+    fn draw_lissajous(&mut self, cx: f64, cy: f64, rx: f64, ry: f64, r: &[u8], t: f64) {
+        const STEPS: usize = 96;
+        let mut prev: Option<(i32, i32)> = None;
+        for i in 0..=STEPS {
+            let u = i as f64 / STEPS as f64;
+            let sx = self.scope_at(u, t);
+            let sy = self.scope_at((u + 0.25).rem_euclid(1.0), t);
+            // blend gentle circular orbit so quiet passages still read as a glowing CRT ring
+            let ang = u * 2.0 * PI + t * 2.4;
+            let px = (cx + (sx * 0.85 + ang.cos() * 0.22) * rx).round() as i32;
+            let py = (cy + (sy * 0.85 + ang.sin() * 0.22) * ry).round() as i32;
+            let c = ramp(r, (0.55 + (sx * sx + sy * sy).sqrt() * 0.45).min(0.99));
+            if let Some((x0, y0)) = prev {
+                let steps = (px - x0).abs().max((py - y0).abs()).max(1);
+                for k in 0..=steps {
+                    let x = x0 + (px - x0) * k / steps;
+                    let y = y0 + (py - y0) * k / steps;
+                    if (0..W as i32).contains(&x) && (0..H as i32).contains(&y) {
+                        self.fb[y as usize * W + x as usize] = c;
+                    }
+                }
+            }
+            prev = Some((px, py));
         }
     }
 
@@ -771,6 +974,8 @@ impl Viz {
                 }
             }
         }
+        // glowing live oscilloscope beam slicing smoothly across the plasma field
+        self.draw_scope_ribbon(104.0, 18.0 + beat * 8.0 + kick * 6.0, RAMP_CYAN, t);
         // sleek copper top title bar & bottom voice-reactive meter bar (keeps the plasma unobstructed)
         self.fb[..13 * W].fill(PEPTO[0]);
         self.row_dither(13, RAMP_FIRE, 0.72 + beat * 0.26);

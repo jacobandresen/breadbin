@@ -32,11 +32,13 @@ export const SCENES = [
   'End part · robotic AI mainframe & credits roll',
   'Zoner3d · the portrait turned meme gif',
   'Unicorn sled · the servers ride in style',
-  "Voxel landscape · for Future Crew's Second Reality",
+  "Copenhagen voxel flyover · Øresund, harbour & spires",
   'Orange juice · pixels sharpening on the beat',
   'Beer · the answer, bubbles and all',
   'VS Code to 1985 · the editor warps back',
   'Coordinates · globe, Web Mercator, Utah teapot, home to Copenhagen',
+  'Copenhagen skyline · parallax sunset over the harbour',
+  'Boing ball · raytraced checkered sphere & reflective floor',
 ];
 
 /** The visualisers' type: the C64's. */
@@ -65,10 +67,17 @@ export class Viz {
     this.ctx = canvas.getContext('2d');
     this.fb = new OffscreenCanvas(320, 200);
     this.image = new ImageData(320, 200);
+    this.borderFb = new OffscreenCanvas(1, 240);
+    this.borderImage = new ImageData(1, 240);
+    this.topFb = new OffscreenCanvas(320, 16);
+    this.topImage = new ImageData(320, 16);
+    this.botFb = new OffscreenCanvas(320, 16);
+    this.botImage = new ImageData(320, 16);
     this.kind = 0;
     this.title = '';
     this.rms = -1;
     this.scope = new Float32Array(1024);
+    this.scope160 = new Float32Array(160);
     const glyphs = async () => {
       this.engine.font(glyphMasks());
       await document.fonts?.load(FONT);
@@ -86,17 +95,37 @@ export class Viz {
     this.analyser = analyser;
     if (!analyser) {
       this.rms = -1;
+      this.engine?.scope(null);
       return;
     }
     analyser.getFloatTimeDomainData(this.scope);
     let sum = 0;
     for (const s of this.scope) sum += s * s;
     this.rms = Math.sqrt(sum / this.scope.length);
+    // Rising zero-crossing trigger so the oscilloscope trace locks cleanly
+    let start = 0;
+    for (let i = 1; i < 512; i++) {
+      if (this.scope[i - 1] <= 0 && this.scope[i] > 0) {
+        start = i;
+        break;
+      }
+    }
+    const stride = (this.scope.length - start) / 160;
+    for (let i = 0; i < 160; i++) {
+      this.scope160[i] = this.scope[start + Math.floor(i * stride)] || 0;
+    }
+    this.engine?.scope(this.scope160);
   }
 
   draw(t) {
     if (!this.engine) return;
-    const { pixels, border } = this.engine.frame(this.kind, t, this.rms, this.regs, this.kind === DEMO ? this.demoText || this.title : this.title);
+    const { pixels, border, borderLines, openTop, openBot } = this.engine.frame(
+      this.kind,
+      t,
+      this.rms,
+      this.regs,
+      this.kind === DEMO ? this.demoText || this.title : this.title,
+    );
     this.image.data.set(pixels);
     this.fb.getContext('2d').putImageData(this.image, 0, 0);
 
@@ -107,18 +136,54 @@ export class Viz {
     const ctx = this.ctx;
     ctx.fillStyle = `#${border.toString(16).padStart(6, '0')}`;
     ctx.fillRect(0, 0, w, h);
-    // (no margin: what the screen leaves is the border)
-    let scale = Math.min(w / 320, h / 200);
+
+    // Demo mode frames authentic C64 overscan borders (20 top/bot, 16 side C64 px)
+    // so $D020 raster bars and $D011 open-border sprites/scrollers are always visible.
+    let scale = this.kind === DEMO ? Math.min(w / 352, h / 236) : Math.min(w / 320, h / 200);
     if (scale >= 1) {
-      // whole screen pixels to a C64 pixel, as big as the look's own where they fit
       const px = (parseFloat(getComputedStyle(c).getPropertyValue('--px')) || 1) * dpr;
-      // (the demo: as big as whole pixels fit, or the whole width on a small screen,
-      // where whole pixels would leave much of it empty)
       scale = this.kind === DEMO ? (Math.floor(scale) / scale > 0.85 ? Math.floor(scale) : scale) : Math.floor(Math.min(scale, px));
     }
     if (scale <= 0) return;
     ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(this.fb, Math.round((w - 320 * scale) / 2), Math.round((h - 200 * scale) / 2), 320 * scale, 200 * scale);
+    const sw = Math.round(320 * scale);
+    const sh = Math.round(200 * scale);
+    const ox = Math.round((w - sw) / 2);
+    const oy = Math.round((h - sh) / 2);
+
+    if (this.kind === DEMO && borderLines) {
+      // Paint per-scanline $D020 raster border aligned to the 320×200 inner screen
+      this.borderImage.data.set(borderLines);
+      this.borderFb.getContext('2d').putImageData(this.borderImage, 0, 0);
+      const topH = Math.round(20 * scale);
+      const botH = Math.round(20 * scale);
+      const by0 = oy - topH;
+      const bh = topH + sh + botH;
+      // Extend top/bottom edge raster colors into any extra outer canvas margin
+      if (by0 > 0) {
+        ctx.fillStyle = `rgb(${borderLines[0]},${borderLines[1]},${borderLines[2]})`;
+        ctx.fillRect(0, 0, w, by0 + 1);
+      }
+      if (by0 + bh < h) {
+        const last = 239 * 4;
+        ctx.fillStyle = `rgb(${borderLines[last]},${borderLines[last + 1]},${borderLines[last + 2]})`;
+        ctx.fillRect(0, by0 + bh - 1, w, h - (by0 + bh) + 1);
+      }
+      ctx.drawImage(this.borderFb, 0, by0, w, bh);
+    }
+
+    ctx.drawImage(this.fb, ox, oy, sw, sh);
+
+    if (this.kind === DEMO && openTop && openBot) {
+      const oh = Math.round(16 * scale);
+      this.topImage.data.set(openTop);
+      this.topFb.getContext('2d').putImageData(this.topImage, 0, 0);
+      ctx.drawImage(this.topFb, ox, oy - oh, sw, oh);
+
+      this.botImage.data.set(openBot);
+      this.botFb.getContext('2d').putImageData(this.botImage, 0, 0);
+      ctx.drawImage(this.botFb, ox, oy + sh, sw, oh);
+    }
   }
 
 }

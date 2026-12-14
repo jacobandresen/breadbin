@@ -40,7 +40,7 @@ function demoText(t, author, info) {
   return [
     t.name, t.composer || author, t.group, t.year || '',
     info?.event && `released at ${info.event}`, compo, info?.rating && `rated ${info.rating.toFixed(1)} on CSDb`,
-    'this demo mode was released at the Septima offices in Copenhagen, late 2026',
+    'this demo mode was released in Copenhagen, late 2026',
     'greetings to aklt, kodekunstner, and every coder, musician and graphician on the scene',
   ].filter(Boolean).join(' - ');
 }

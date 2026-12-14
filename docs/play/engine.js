@@ -113,11 +113,22 @@ export async function pick(names, start = '') {
 export async function visualiser() {
   const w = await engine();
   const regs = w.bb_alloc(32);
+  const scopeBuf = w.bb_alloc(160 * 4);
   return {
     font(masks) {
       const [p, n, free] = put(w, masks);
       w.bb_viz_font(p, n);
       free();
+    },
+    /** Feed a 160-sample triggered waveform (-1..1), or null when idle. */
+    scope(samples) {
+      if (!samples || !samples.length) {
+        w.bb_viz_scope(0, 0);
+        return;
+      }
+      const n = Math.min(samples.length, 160);
+      new Float32Array(w.memory.buffer, scopeBuf, n).set(samples.subarray(0, n));
+      w.bb_viz_scope(scopeBuf, n);
     },
     /** Demo mode (kind 100): the scene showing; reset for a new tune. */
     scene: () => w.bb_demo_scene(),
@@ -125,13 +136,20 @@ export async function visualiser() {
     skip: () => w.bb_demo_skip(),
     calm: (on) => w.bb_demo_calm(on ? 1 : 0),
     bpm: () => w.bb_demo_bpm(),
-    /** Render a frame; `rms` < 0 when idle. Returns { pixels, border }. */
+    /** Render a frame; `rms` < 0 when idle. Returns framebuffer, border raster & open-border strips. */
     frame(kind, t, rms, sidRegs, title) {
       new Uint8Array(w.memory.buffer, regs, 32).set(sidRegs.subarray(0, 32));
       const [tp, tn, free] = put(w, title);
       const fb = w.bb_viz_frame(kind, t, rms, regs, tp, tn);
       free();
-      return { pixels: new Uint8ClampedArray(w.memory.buffer, fb, 320 * 200 * 4), border: w.bb_viz_border() };
+      const buf = w.memory.buffer;
+      return {
+        pixels: new Uint8ClampedArray(buf, fb, 320 * 200 * 4),
+        border: w.bb_viz_border(),
+        borderLines: new Uint8ClampedArray(buf, w.bb_viz_border_lines(), 240 * 4),
+        openTop: new Uint8ClampedArray(buf, w.bb_viz_open_top(), 320 * 16 * 4),
+        openBot: new Uint8ClampedArray(buf, w.bb_viz_open_bot(), 320 * 16 * 4),
+      };
     },
   };
 }
