@@ -8,7 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { serve, launch, openStudio, run, setCode, sleep, online, sharedLink } from './harness.mjs';
 
-// (the tests that run the C64 need vc64web, on the internet)
+// (the tests that run the C64 need the Open ROMs, on the internet)
 const offline = !(await online()) && 'the Open ROMs (on the internet) are not reachable';
 const server = await serve();
 const browser = await launch();
@@ -507,4 +507,75 @@ test('the editors fit a narrower window: Music\'s transport over its columns, th
     assert.deepEqual(page.errors, []);
     await page.close();
   }
+});
+
+test('a phone held sideways: the editor starting up leaves the Studio\'s bar in sight', async () => {
+  const page = await openStudio(browser, server.url, { width: 844, height: 390 });
+  // the workbench takes the focus a few seconds in (that used to scroll the view to it)
+  await page.waitForFunction(() => document.activeElement?.classList.contains('studio-vscode-frame'), { timeout: 30000 });
+  await sleep(1500);
+  assert.equal(await page.$eval('#hack', (v) => v.scrollTop), 0);
+  const bar = await page.$eval('.studio-modes', (e) => e.getBoundingClientRect().top);
+  assert.ok(bar >= 0 && bar < 390, `the mode tabs at y ${bar}`);
+});
+
+test('every editor reads: its text at 4.5:1 or more on its background, no smaller than 11px, no button cutting its label (1100 and 1400 wide)', async () => {
+  const problems = [];
+  for (const width of [1100, 1400]) {
+    const page = await openStudio(browser, server.url, { width, height: 820 });
+    for (const mode of ['code', 'sprites', 'tiles', 'map', 'music']) {
+      await page.evaluate((m) => window.breadbinStudio.setMode(m), mode);
+      await sleep(500);
+      problems.push(...(await page.evaluate((where) => {
+        const lum = (c) => c.match(/[\d.]+/g).slice(0, 3).map((v) => v / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i], 0);
+        const opaque = (c) => (c.match(/[\d.]+/g)[3] ?? 1) > 0.5;
+        const under = (e) => { for (; e; e = e.parentElement) { const c = getComputedStyle(e).backgroundColor; if (opaque(c)) return c; } return 'rgb(0, 0, 0)'; };
+        const shown = (e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.top < innerHeight && r.bottom > 0 && r.left < innerWidth && r.right > 0 && !e.closest('[hidden], [disabled], :disabled'); };
+        const out = [];
+        const studio = document.querySelector('.studio');
+        const texts = document.createTreeWalker(studio, NodeFilter.SHOW_TEXT, { acceptNode: (n) => (n.textContent.trim() ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT) });
+        for (let n; (n = texts.nextNode());) {
+          const e = n.parentElement;
+          // (a tracker's empty cell is a faint placeholder, on purpose)
+          if (!shown(e) || e.closest('.studio-mconly, .studio-help, dialog, .studio-files, .studio-cell.empty')) continue;
+          const s = getComputedStyle(e);
+          if (s.opacity < 1 || e.closest('[style*="opacity"]')) continue;
+          const a = lum(s.color), b = lum(under(e)), ratio = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+          const label = `${where} "${n.textContent.trim().slice(0, 24)}"`;
+          if (ratio < 4.5) out.push(`${label}: contrast ${ratio.toFixed(1)}`);
+          if (parseFloat(s.fontSize) < 11) out.push(`${label}: ${s.fontSize}`);
+        }
+        for (const b of studio.querySelectorAll('button, .studio-mode')) if (shown(b) && b.textContent.trim() && b.scrollWidth > b.clientWidth + 1) out.push(`${where} "${b.textContent.trim()}": its label cut`);
+        return out;
+      }, `${width} ${mode}`)));
+    }
+  }
+  assert.deepEqual([...new Set(problems)], []);
+});
+
+test('⛶ Full screen: the code editor takes the whole screen, the bar over it; again, Esc or another mode comes back', async () => {
+  const page = await openStudio(browser, server.url, { width: 1400, height: 860 });
+  const box = () => page.$eval('.studio-vscode-frame', (f) => { const r = f.getBoundingClientRect(); return { w: r.width, h: r.height, side: !!document.querySelector('.studio-side')?.offsetParent }; });
+  const before = await box();
+  await page.click('.studio-codefull');
+  await page.waitForFunction(() => document.querySelector('.studio').hasAttribute('data-codefull'));
+  const full = await box();
+  assert.ok(full.w > 1300 && full.h > before.h, `the editor ${before.w}x${before.h} -> ${full.w}x${full.h}`);
+  assert.equal(full.side, false, 'the C64 panel is out of the way');
+  assert.ok(await page.$eval('.studio-run', (b) => b.getBoundingClientRect().height > 0), 'Run is still there');
+  assert.equal(await page.$eval('.studio-codefull', (b) => b.getAttribute('aria-pressed')), 'true');
+  // again: back as it was
+  await page.click('.studio-codefull');
+  assert.deepEqual(await box(), before);
+  // another mode leaves it too
+  await page.click('.studio-codefull');
+  await page.evaluate(() => window.breadbinStudio.setMode('sprites'));
+  assert.equal(await page.$eval('.studio', (s) => s.hasAttribute('data-codefull')), false);
+  // and the browser's own way out (Esc ends its full screen)
+  await page.evaluate(() => window.breadbinStudio.setMode('code'));
+  await page.click('.studio-codefull');
+  await page.waitForFunction(() => document.fullscreenElement === document.querySelector('.studio'), { timeout: 5000 });
+  await page.evaluate(() => document.exitFullscreen());
+  await page.waitForFunction(() => !document.querySelector('.studio').hasAttribute('data-codefull'), { timeout: 5000 });
+  assert.deepEqual(page.errors, []);
 });

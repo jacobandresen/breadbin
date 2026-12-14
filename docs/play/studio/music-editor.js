@@ -44,11 +44,13 @@ export class MusicEditor {
     u.octave = h('span.studio-octave');
     u.stepIn = h('input.studio-num', { type: 'number', min: 0, max: 16, value: 1, title: 'Rows to move down after entering a note', onchange: (e) => (this.step = Number(e.target.value) || 0) });
     u.pos = h('span.studio-playpos');
-    const transport = h('div.studio-transport', {}, u.playSong, u.playPat, u.stop,
-      h('span.studio-sep'),
-      h('span.studio-small', {}, 'octave'), h('button.studio-tool', { onclick: () => this.setOctave(this.octave - 1), title: 'Octave down' }, '−'), u.octave,
-      h('button.studio-tool', { onclick: () => this.setOctave(this.octave + 1), title: 'Octave up' }, '+'),
-      h('span.studio-small', {}, ' step'), u.stepIn, h('span.studio-sep'), u.pos,
+    // in groups: a narrow transport wraps between them, never inside one
+    const transport = h('div.studio-transport', {},
+      h('span.studio-group', {}, u.playSong, u.playPat, u.stop),
+      h('span.studio-group', {},
+        h('span.studio-small', {}, 'octave'), h('button.studio-tool', { onclick: () => this.setOctave(this.octave - 1), title: 'Octave down' }, '−'), u.octave,
+        h('button.studio-tool', { onclick: () => this.setOctave(this.octave + 1), title: 'Octave up' }, '+')),
+      h('span.studio-group', {}, h('span.studio-small', {}, 'step'), u.stepIn), u.pos,
       h('button.studio-tool.studio-sidout', { onclick: () => this.studio.downloadSid(), title: 'The music as a .sid file (each song a sub-tune), for any SID player' }, '⇩ .sid'));
 
     u.insList = h('div.studio-musiclist');

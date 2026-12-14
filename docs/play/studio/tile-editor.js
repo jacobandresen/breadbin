@@ -44,18 +44,21 @@ export class TileEditor {
     u.tools = toolbar(this.canvas);
     u.slots = h('div.studio-slots');
     u.ops = h('div.studio-ops', {},
+      h('span.studio-group', {},
       h('button.studio-tool', { onclick: () => this.edit(flipH), title: 'Mirror (H)' }, '⇋ flip'),
-      h('button.studio-tool', { onclick: () => this.edit(flipV), title: 'Upside down (V)' }, '⇅ flip'),
+      h('button.studio-tool', { onclick: () => this.edit(flipV), title: 'Upside down (V)' }, '⇅ flip')),
+      h('span.studio-group', {},
       h('button.studio-tool', { onclick: () => this.edit((r) => shift(r, -1, 0)), title: 'Shift left' }, '←'),
       h('button.studio-tool', { onclick: () => this.edit((r) => shift(r, 1, 0)), title: 'Shift right' }, '→'),
       h('button.studio-tool', { onclick: () => this.edit((r) => shift(r, 0, -1)), title: 'Shift up' }, '↑'),
-      h('button.studio-tool', { onclick: () => this.edit((r) => shift(r, 0, 1)), title: 'Shift down' }, '↓'),
+      h('button.studio-tool', { onclick: () => this.edit((r) => shift(r, 0, 1)), title: 'Shift down' }, '↓')),
+      h('span.studio-group', {},
       h('button.studio-tool', { onclick: () => this.copyTile(), title: 'Copy this tile (Ctrl+C)' }, 'copy'),
       h('button.studio-tool', { onclick: () => this.pasteTile(), title: 'Paste onto this tile (Ctrl+V)' }, 'paste'),
-      h('button.studio-tool', { onclick: () => this.clearTile(), title: 'Empty this slot' }, 'clear'),
-      h('span.studio-sep'),
+      h('button.studio-tool', { onclick: () => this.clearTile(), title: 'Empty this slot' }, 'clear')),
+      h('span.studio-group', {},
       h('button.studio-tool', { onclick: () => this.undo(), title: 'Undo (Ctrl+Z)' }, '↶ undo'),
-      h('button.studio-tool', { onclick: () => this.redo(), title: 'Redo (Ctrl+Y)' }, '↷ redo'));
+      h('button.studio-tool', { onclick: () => this.redo(), title: 'Redo (Ctrl+Y)' }, '↷ redo')));
     u.name = h('input.studio-input', { type: 'text', spellcheck: false, placeholder: 'name it to get a TILE_ constant', onchange: (e) => this.change((t) => (t.name = e.target.value.trim())) });
     u.const = h('code.studio-constname');
     u.mode = h('div.studio-seg', {},

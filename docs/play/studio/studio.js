@@ -166,7 +166,8 @@ export class Studio {
     u.run = h('button.key.pill.primary.studio-run', { onclick: () => this.run(), title: 'Build and run (Ctrl+Enter)' }, '▶ Run');
     u.stop = h('button.key.pill.studio-stop', { onclick: () => this.stop(), title: 'Stop the C64', disabled: true }, '■');
     u.help = h('button.key.pill.studio-helpbtn', { onclick: () => this.openHelp(), title: 'The bb.h cheat sheet (F1)' }, '?');
-    const bar = h('header.studio-bar', {}, u.project, u.saved, u.modes, h('div.studio-actions', {}, u.run, u.stop, u.help));
+    u.codeFull = h('button.key.pill.studio-codefull', { onclick: () => this.codeFullscreen(), title: 'The code editor on the whole screen (again, or Esc, to come back)', 'aria-pressed': 'false' }, '⛶ Full screen');
+    const bar = h('header.studio-bar', {}, u.project, u.saved, u.modes, h('div.studio-actions', {}, u.codeFull, u.run, u.stop, u.help));
 
     const code = this.buildCode();
 
@@ -253,7 +254,11 @@ export class Studio {
     u.deck = h('div.studio-deck', { hidden: true });
     u.toolsBtn = h('button.key.pill.studio-toolsbtn', { onclick: () => this.tools.toggle(), title: 'Tools: a monitor (memory as hex or code, Pause, Step, breakpoints at addresses) and a cheat finder', 'aria-pressed': 'false' }, '🔧 Tools');
     this.tools.onToggle = (on) => u.toolsBtn.setAttribute('aria-pressed', String(on));
-    u.padBtn = h('button.key.pill.studio-padbtn', { onclick: () => this.setPad(!prefs.get('pad', TOUCH)), title: 'A control deck under the C64: a stick, FIRE and keys (for a phone or tablet, or a mouse)', 'aria-pressed': 'false' }, '🕹 Pad');
+    u.padBtn = h('button.key.pill.studio-padbtn', { onclick: () => {
+        this.setPad(!prefs.get('pad', TOUCH));
+        // the side panel scrolls: switched on, the deck comes into sight
+        if (!u.deck.hidden) u.deck.scrollIntoView({ block: 'nearest' });
+      }, title: 'A control deck under the C64: a stick, FIRE and keys (for a phone or tablet, or a mouse)', 'aria-pressed': 'false' }, '🕹 Pad');
     // the debugger's bar: pause and the steps, where the CPU stopped, its registers
     const dbtn = (cls, label, title, fn) => h(`button.studio-dbtn.${cls}`, { onclick: fn, title }, label);
     u.dbgPause = dbtn('pause', '⏸', 'Pause at the next line of your code (F6)', () => this.debugToggle());
@@ -343,11 +348,31 @@ export class Studio {
     const show = on && !!this.session;
     this.ui.deck.hidden = !show;
     if (show && !this.pad) {
-      this.pad = createPad(this.ui.deck, (m) => this.session?.send(m), { port: 2 });
-    } else if (!show && this.pad) {
+      this.pad = createPad(this.ui.deck, (m) => this.session?.send(m), { port: 2 });    } else if (!show && this.pad) {
       this.pad.destroy();
       this.pad = null;
     }
+  }
+
+  /**
+   * The code editor on the whole screen, `on` or else the other way: only the
+   * Studio's bar (Run in reach) over it, the C64 and the site's header gone, the
+   * browser full screen where it can be (else the Studio fills the window).
+   * Esc, the button again, or another mode comes back.
+   */
+  async codeFullscreen(on = !this.root.hasAttribute('data-codefull')) {
+    this.root.toggleAttribute('data-codefull', on);
+    if (on) this.setView('work');
+    this.ui.codeFull.setAttribute('aria-pressed', String(on));
+    this.ui.codeFull.textContent = on ? '⛶ Exit full screen' : '⛶ Full screen';
+    if (on && !document.fullscreenElement) await this.root.requestFullscreen?.().catch(() => {});
+    else if (!on && document.fullscreenElement === this.root) await document.exitFullscreen().catch(() => {});
+    if (!this.fullscreenWatch) {
+      // the browser's own way out (Esc) leaves the code's full screen too
+      this.fullscreenWatch = () => !document.fullscreenElement && this.root.hasAttribute('data-codefull') && this.codeFullscreen(false);
+      document.addEventListener('fullscreenchange', this.fullscreenWatch);
+    }
+    this.focusCode();
   }
 
   /** The C64 full screen (Esc, or the button again, comes back). */
@@ -372,6 +397,21 @@ export class Studio {
     }
     u.vscodeFrame = h('iframe.studio-vscode-frame', { src: new URL('code/', document.baseURI).href, title: 'Code', allow: 'clipboard-read; clipboard-write' });
     u.vscode.replaceChildren(u.vscodeFrame);
+    // The workbench focuses its editor as it starts, and the browser scrolls the
+    // view to the frame: on a short screen (a phone held sideways) the Studio's
+    // bar went out of sight. Until the first touch, click, wheel or key (or 20 s),
+    // such a scroll is undone.
+    const view = this.root.closest('.view') || document.scrollingElement;
+    const top = view.scrollTop;
+    const keep = () => (view.scrollTop = top);
+    const INPUT = ['pointerdown', 'touchstart', 'wheel', 'keydown'];
+    const done = () => {
+      view.removeEventListener('scroll', keep);
+      for (const t of INPUT) removeEventListener(t, done, true);
+    };
+    view.addEventListener('scroll', keep);
+    for (const t of INPUT) addEventListener(t, done, true);
+    setTimeout(done, 20000);
   }
 
   /** The keys to the code: the full editor (its frame, then its own focus) or, before it is up, nowhere else. */
@@ -425,6 +465,7 @@ export class Studio {
       toast('Assembly projects have code only: the editors are for C projects.');
       return;
     }
+    if (mode !== 'code' && this.root.hasAttribute('data-codefull')) this.codeFullscreen(false);
     this.mode = mode;
     for (const b of this.ui.modes.children) b.setAttribute('aria-selected', String(b.dataset.mode === mode));
     for (const p of this.root.querySelectorAll('.studio-pane')) p.hidden = p.dataset.mode !== mode;

@@ -175,6 +175,10 @@ function setDisks(file, sides) {
     show();
     const side = sides[at];
     const bytes = side.bytes || (await prepare(...side.zip, { canMount: true, prefer: side.name })).bytes;
+    // pressed early: the side goes in once the first is in (and breadbin's drive with it)
+    const own = session;
+    while (own && own === session && !own.started) await new Promise((r) => setTimeout(r, 200));
+    if (at !== sides.indexOf(side) || own !== session) return; // turned again meanwhile, or closed
     if (file.vdrive) session?.send({ cmd: 'script', script: swapScript(bytes) });
     else session?.send({ cmd: 'load', file_name: side.name, file: bytes });
   };

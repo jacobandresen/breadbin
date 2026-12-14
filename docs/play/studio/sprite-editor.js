@@ -36,29 +36,35 @@ export class SpriteEditor {
     const u = (this.ui = {});
     u.list = h('div.studio-assetitems');
     u.listTools = h('div.studio-listtools', {},
-      h('button.studio-tool', { onclick: () => this.add(), title: 'A new sprite' }, '+ new'),
-      h('button.studio-tool', { onclick: () => this.duplicate(), title: 'A copy of this sprite (for the next animation frame)' }, 'copy'),
+      h('span.studio-group', {},
+        h('button.studio-tool', { onclick: () => this.add(), title: 'A new sprite' }, '+ new'),
+        h('button.studio-tool', { onclick: () => this.duplicate(), title: 'A copy of this sprite (for the next animation frame)' }, 'copy')),
+      h('span.studio-group', {},
       h('button.studio-tool', { onclick: () => this.move(-1), title: 'Move up' }, '↑'),
       h('button.studio-tool', { onclick: () => this.move(1), title: 'Move down' }, '↓'),
-      h('button.studio-tool.danger', { onclick: () => this.remove(), title: 'Delete this sprite' }, '×'),
+      h('button.studio-tool.danger', { onclick: () => this.remove(), title: 'Delete this sprite' }, '×')),
+      h('span.studio-group', {},
       h('button.studio-tool', { onclick: () => this.importPng(), title: 'Sprites from a picture: a 24x21 image, or a sheet of them' }, '⇧ PNG'),
-      h('button.studio-tool', { onclick: () => this.exportPng(), title: 'All the sprites as one picture, 8 to a row: edit it elsewhere and import it back' }, '⇩ PNG'));
+      h('button.studio-tool', { onclick: () => this.exportPng(), title: 'All the sprites as one picture, 8 to a row: edit it elsewhere and import it back' }, '⇩ PNG')));
     u.tools = toolbar(this.canvas);
     u.slots = h('div.studio-slots');
     u.ops = h('div.studio-ops', {},
+      h('span.studio-group', {},
       h('button.studio-tool', { onclick: () => this.edit((r) => flipH(r)), title: 'Mirror left-right (H)' }, '⇋ flip'),
-      h('button.studio-tool', { onclick: () => this.edit((r) => flipV(r)), title: 'Upside down (V)' }, '⇅ flip'),
+      h('button.studio-tool', { onclick: () => this.edit((r) => flipV(r)), title: 'Upside down (V)' }, '⇅ flip')),
+      h('span.studio-group', {},
       h('button.studio-tool', { onclick: () => this.edit((r) => shift(r, -1, 0)), title: 'Shift left (←)' }, '←'),
       h('button.studio-tool', { onclick: () => this.edit((r) => shift(r, 1, 0)), title: 'Shift right (→)' }, '→'),
       h('button.studio-tool', { onclick: () => this.edit((r) => shift(r, 0, -1)), title: 'Shift up (↑)' }, '↑'),
       h('button.studio-tool', { onclick: () => this.edit((r) => shift(r, 0, 1)), title: 'Shift down (↓)' }, '↓'),
-      h('button.studio-tool', { onclick: () => this.edit((r) => r.map((x) => '.'.repeat(x.length))), title: 'Clear' }, 'clear'),
-      h('span.studio-sep'),
+      h('button.studio-tool', { onclick: () => this.edit((r) => r.map((x) => '.'.repeat(x.length))), title: 'Clear' }, 'clear')),
+      h('span.studio-group', {},
       h('button.studio-tool', { onclick: () => this.undo(), title: 'Undo (Ctrl+Z)' }, '↶ undo'),
-      h('button.studio-tool', { onclick: () => this.redo(), title: 'Redo (Ctrl+Y)' }, '↷ redo'),
+      h('button.studio-tool', { onclick: () => this.redo(), title: 'Redo (Ctrl+Y)' }, '↷ redo')),
+      h('span.studio-group', {},
       h('label.studio-check', {}, h('input', { type: 'checkbox', checked: true, onchange: (e) => ((this.canvas.grid = e.target.checked), this.canvas.draw()) }), ' grid'),
       h('label.studio-check', { title: 'Show the sprite before this one faintly underneath: for drawing the next frame of an animation (O)' },
-        (u.onion = h('input', { type: 'checkbox', onchange: () => this.select(this.index) })), ' onion skin'));
+        (u.onion = h('input', { type: 'checkbox', onchange: () => this.select(this.index) })), ' onion skin')));
     u.where = h('span.studio-where');
     u.name = h('input.studio-input', { type: 'text', spellcheck: false, onchange: (e) => this.rename(e.target.value) });
     u.mode = h('div.studio-seg', {},
