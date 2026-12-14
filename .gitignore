@@ -1,7 +1,8 @@
 /target
 
-# built by `make web` and `make acme` / the Pages workflow
+# built by `make web`, `make acme` and `make vc64web` / the Pages workflow
 docs/play/breadbin.wasm
+docs/play/vc64web/
 docs/play/acme.mjs
 docs/play/acme.wasm
 
@@ -12,3 +13,7 @@ tools/studio/node_modules/
 
 # Python bytecode (tools/pxlfont.py)
 __pycache__/
+
+# VS Code for the Web, built by tools/vscode.sh (the extension is copied from tools/vscode-ext)
+docs/play/code/vscode/
+docs/play/code/ext/

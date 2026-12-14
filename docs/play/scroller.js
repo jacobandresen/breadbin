@@ -13,7 +13,7 @@ export function scroller(text) {
   canvas.setAttribute('aria-label', text);
   const g = canvas.getContext('2d');
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const font = '700 16px "Pixelify Sans", ui-monospace, monospace';
+  const font = '16px "PXL 64", monospace';
   let x = null, raf = 0, last = 0;
 
   const frame = (now) => {

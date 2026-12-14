@@ -3,7 +3,6 @@
 //
 //   { id, type: 'build', files }          -> { id, result }  (toolchain.js build())
 //   { id, type: 'psid', music, meta }     -> { id, bytes }   (psid.js musicPsid())
-//   { id, type: 'headers', names }        -> { id, headers } (cc65's headers' text, by name)
 //   any failure                           -> { id, error }
 
 import { Toolchain } from './toolchain.js';
@@ -21,14 +20,6 @@ self.onmessage = async ({ data: m }) => {
     } else if (m.type === 'psid') {
       const bytes = await musicPsid(t, m.music, m.meta);
       self.postMessage({ id: m.id, bytes }, [bytes.buffer]);
-    } else if (m.type === 'headers') {
-      // the text of cc65's headers named in m.names, for the editor's completion
-      const headers = {};
-      for (const n of m.names) {
-        const b = t.sysroot[`include/${n}`];
-        if (b) headers[n] = new TextDecoder().decode(b);
-      }
-      self.postMessage({ id: m.id, headers });
     } else if (m.type === 'warm') {
       self.postMessage({ id: m.id, ok: true });
     }

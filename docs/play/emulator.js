@@ -95,6 +95,9 @@ export async function launch(kind, item) {
   stage.replaceChildren(h('div.emu-loading', {}, label, h('div.bar', {}, bar)));
   opener = document.activeElement?.closest?.('.card, .tune, a, button') || opener; // (to give the focus back to on closing)
   $('#emu').hidden = false;
+  // a game or a demo starts in fullscreen: the click that started it is the gesture the browser
+  // asks for (a link opened cold has none: it starts in the page; ⛶ or Alt+Enter goes full)
+  if (!document.fullscreenElement && navigator.userActivation?.isActive !== false) Promise.resolve(goFull?.()).catch(() => {});
   if (!history.state?.emu) history.pushState({ emu: true }, '');
   const progress = (got, total) => {
     label.textContent = 'LOADING';
@@ -148,7 +151,7 @@ export async function launch(kind, item) {
         ? 'A trackmo loads from the emulated 1541 at real-drive speed: the screen can stay dark for a minute while it does.'
         : 'Sit back: demos run by themselves. SPACE often skips to the next part.';
     }
-    setPad(settings.pad && kind === 'game'); // a demo is watched: the Pad button brings it back
+    setPad(settings.pad && kind === 'game'); // a demo is watched: no pad, and no Pad or Port button for one
     if (item.wip) toast('🚧 Work in progress: this one may not start or play right.');
   } catch (e) {
     stage.replaceChildren(h('div.emu-error', {}, h('b', {}, '?LOAD ERROR'), loadError(e),

@@ -1,0 +1,96 @@
+{
+  "name": "breadbin",
+  "displayName": "breadbin Studio",
+  "publisher": "breadbin",
+  "version": "0.1.0",
+  "license": "MIT",
+  "description": "breadbin's Studio inside VS Code for the Web: the Hack tab's project as files, Run on breadbin's C64, the Classic look.",
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "browser": "./extension.js",
+  "activationEvents": [
+    "onStartupFinished",
+    "onFileSystem:breadbin"
+  ],
+  "contributes": {
+    "themes": [
+      {
+        "label": "breadbin Classic",
+        "uiTheme": "vs-dark",
+        "path": "./themes/classic-color-theme.json"
+      }
+    ],
+    "commands": [
+      {
+        "command": "breadbin.run",
+        "title": "Run on Breadbin",
+        "category": "breadbin",
+        "icon": "$(play)"
+      },
+      {
+        "command": "breadbin.build",
+        "title": "Build",
+        "category": "breadbin"
+      },
+      {
+        "command": "breadbin.stop",
+        "title": "Stop",
+        "category": "breadbin",
+        "icon": "$(debug-stop)"
+      }
+    ],
+    "keybindings": [
+      {
+        "command": "breadbin.run",
+        "key": "ctrl+enter",
+        "mac": "cmd+enter"
+      },
+      {
+        "command": "breadbin.stop",
+        "key": "shift+f5"
+      }
+    ],
+    "menus": {
+      "editor/title": [
+        {
+          "command": "breadbin.run",
+          "group": "navigation"
+        }
+      ]
+    },
+    "configurationDefaults": {
+      "workbench.colorTheme": "breadbin Classic",
+      "workbench.startupEditor": "none",
+      "workbench.tips.enabled": false,
+      "workbench.layoutControl.enabled": false,
+      "window.commandCenter": false,
+      "editor.fontFamily": "'PXL 64', monospace",
+      "editor.fontSize": 16,
+      "editor.lineHeight": 24,
+      "editor.fontLigatures": false,
+      "editor.cursorStyle": "block",
+      "editor.cursorBlinking": "phase",
+      "editor.minimap.enabled": false,
+      "editor.renderLineHighlight": "line",
+      "editor.roundedSelection": false,
+      "terminal.integrated.fontFamily": "'PXL 64', monospace",
+      "files.autoSave": "afterDelay",
+      "files.autoSaveDelay": 500
+    },
+    "debuggers": [
+      {
+        "type": "breadbin",
+        "label": "breadbin (the Studio's debugger, beside the C64)",
+        "languages": [
+          "c"
+        ]
+      }
+    ],
+    "breakpoints": [
+      {
+        "language": "c"
+      }
+    ]
+  }
+}

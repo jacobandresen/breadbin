@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { parseApi, parseAssetNames } from '../../../../docs/play/studio/api.js';
+import { parseApi } from '../../../../docs/play/studio/api.js';
 import { pretty } from '../../../../docs/play/studio/project.js';
 import { parseLabels, memoryUse } from '../../../../docs/play/studio/toolchain.js';
 import { parseAcme } from '../../../../docs/play/studio/acme-diag.js';
@@ -29,15 +29,6 @@ test('the API help names every function bb.h declares, each with its comment', (
   assert.equal(api.filter((e) => / \(a C64 colour\)$/.test(e.signature)).length, 16);
   assert.equal(api.find((e) => e.name === 'BB_FIRE').signature, 'BB_FIRE = 0x10');
   assert.match(api.find((e) => e.name === 'BB_STOP').doc, /stops the music/);
-});
-
-test('asset names come from gen/assets.h, grouped', () => {
-  const names = parseAssetNames('/* sprite images, for bb_spr() */\n#define SPR_HERO 0\n#define SPR_COUNT 1\n/* rooms, for bb_room() */\n#define ROOM_START 0\n');
-  assert.deepEqual(names, [
-    { name: 'SPR_HERO', value: '0', group: 'sprite images' },
-    { name: 'SPR_COUNT', value: '1', group: 'sprite images' },
-    { name: 'ROOM_START', value: '0', group: 'rooms' },
-  ]);
 });
 
 test('asset JSON: rows one per line, numbers inline, small objects on a line, nulls together', () => {
@@ -142,38 +133,6 @@ test('C variables\' sizes, from cc65\'s assembly', async () => {
   const memory = { segments: [{ name: 'BSS', start: 0x2000, size: 0x40 }] };
   assert.deepEqual(globals({ _lives: 0x2000, _far: 0x2010 }, memory, sizes)[0], { name: 'lives', addr: 0x2000, size: 1, unit: 1, signed: false });
   assert.equal(format([1, 0, 2, 0, 0xff, 0xff], 6, 2), '[1, 2, 65535]');
-});
-
-test('C headers: functions and constants for completion, with their comments', async () => {
-  const { parseHeader, systemIncludes } = await import('../../../../docs/play/studio/api.js');
-  const header = `/*****************************************/
-/* Copyright notice                       */
-/*****************************************/
-#ifndef _THING_H
-#define _THING_H
-
-/* The biggest thing */
-#define THING_MAX 255
-#define COLOR_RED 2  /* a colour */
-
-/* Copy n bytes */
-void* __fastcall__ memcpy (void* dest, const void* src,
-                           size_t count);
-int _internal (void);
-typedef unsigned char thing_t;
-unsigned char thing_count (void);   /* how many */
-#define thing_first() (0)
-#endif
-`;
-  const e = parseHeader(header, 'thing.h');
-  assert.deepEqual(e.map((x) => [x.name, x.kind]), [['THING_MAX', 'constant'], ['COLOR_RED', 'constant'], ['memcpy', 'function'], ['thing_count', 'function'], ['thing_first', 'function']]);
-  assert.equal(e[0].doc, 'The biggest thing');
-  assert.equal(e[1].doc, 'a colour');
-  assert.equal(e[2].signature, 'void* memcpy(void* dest, const void* src, size_t count)');
-  assert.equal(e[2].doc, 'Copy n bytes');
-  assert.equal(e[3].doc, 'how many');
-  assert.equal(e[2].from, 'thing.h');
-  assert.deepEqual(systemIncludes('#include <stdlib.h>\n#include "bb.h"\n  # include <c64.h>\n'), ['stdlib.h', 'c64.h']);
 });
 
 test('cc65\'s commonest messages explained in plain words', async () => {

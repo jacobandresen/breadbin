@@ -1,7 +1,6 @@
 // ui - shared page pieces: an element builder, toasts, the shelves of keycap
 // cards and their cover art.
 
-import { withLook } from './themes/themes.js';
 
 export const $ = (sel, el = document) => el.querySelector(sel);
 /** Text for the pixel fonts, which have no accented letters ("Fjälldata" -> "Fjalldata"). */
@@ -46,8 +45,7 @@ export function toast(msg, ms = 3500) {
 
 /** The link that starts `id` from the `tab` shelf ('games', 'demos' or 'tunes') for whoever opens it. */
 // (a Studio game's id is already link words and base64url: #play/<Title>/<data>, cart.js)
-// It carries the look showing (?look=chicago), so the friend sees it as you do; the plain look adds nothing.
-const shareUrl = (tab, id) => withLook(`${location.origin}${location.pathname}#${tab === 'play' ? `play/${id}` : `${tab}/${encodeURIComponent(id)}/play`}`);
+const shareUrl = (tab, id) => `${location.origin}${location.pathname}#${tab === 'play' ? `play/${id}` : `${tab}/${encodeURIComponent(id)}/play`}`;
 
 /** Share the link to `id`: a phone's share sheet (Messages, WhatsApp...), or
  *  elsewhere the clipboard, saying so. */
@@ -64,7 +62,7 @@ export async function share(tab, id, title) {
 }
 
 /** `url` to the clipboard, a toast saying `said` (or, with no clipboard at all, a box to copy it from). */
-export async function copyLink(url, said) {
+async function copyLink(url, said) {
   try {
     await navigator.clipboard.writeText(url);
   } catch {

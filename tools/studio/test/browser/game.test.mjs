@@ -1,11 +1,11 @@
 // The example games, built in the Studio and played on vc64web (the C64
-// emulator the page uses, on the internet: these tests skip when it can't be
-// reached). A robot reads the C64's screen and sprites and works the joystick.
+// emulator the page uses; make vc64web). Its ROMs come from the internet:
+// these tests skip when they can't be reached. A robot reads the C64's screen and sprites and works the joystick.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { serve, launch, openStudio, run, c64, online, sleep, sharedLink } from './harness.mjs';
 
-const skip = !(await online()) && 'vc64web is not reachable';
+const skip = !(await online()) && 'the Open ROMs (on the internet) are not reachable';
 const server = await serve();
 const browser = await launch();
 test.after(async () => {
@@ -53,6 +53,10 @@ test('Bubbler: title, a round, running, jumping and blowing a bubble', { skip, t
   assert.equal(vars.round_no, '1');
   assert.match(vars.ekind, /^\[[0-9, ]+\]$/, 'an array of six bytes');
   assert.ok('score' in vars && 'px' in vars, Object.keys(vars).join(' '));
+  // a click on one graphs it under the C64, a line drawn as the game runs
+  await page.evaluate(() => [...document.querySelectorAll('.studio-var')].find((v) => v.firstChild.textContent === 'px').click());
+  await page.waitForFunction(() => /\d/.test(document.querySelector('.studio-graph-value')?.textContent || ''), { timeout: 10000 });
+  assert.equal(await page.$eval('.studio-graph-head b', (b) => b.textContent), 'px');
   assert.deepEqual(page.errors, []);
 });
 
@@ -109,7 +113,7 @@ test('a shared link plays the game for whoever opens it', { skip, timeout: 12000
   await friend.close();
 });
 
-test('while the C64 has the keyboard, Ctrl+Enter still runs and Escape goes back to the code', { skip, timeout: 120000 }, async () => {
+test('while the C64 has the keyboard, Ctrl+Enter still runs and Escape goes back to the code (the full editor)', { skip, timeout: 120000 }, async () => {
   const page = await openStudio(browser, server.url);
   await page.evaluate(() => window.breadbinStudio.openExample('blank'));
   assert.match(await run(page), /^Built in/);
@@ -120,7 +124,7 @@ test('while the C64 has the keyboard, Ctrl+Enter still runs and Escape goes back
   await key({ key: 'Enter', ctrlKey: true });
   await page.waitForFunction(() => /^Built in/.test(document.querySelector('.studio-buildinfo').textContent), { timeout: 20000 });
   await key({ key: 'Escape' });
-  await page.waitForFunction(() => document.activeElement?.classList.contains('cm-content'), { timeout: 5000 });
+  await page.waitForFunction(() => document.activeElement?.classList.contains('studio-vscode-frame'), { timeout: 5000 });
 });
 
 test('the control deck under the C64 plays: its FIRE starts Bubbler', { skip, timeout: 120000 }, async () => {
@@ -155,13 +159,12 @@ test('the debugger: a breakpoint stops Bubbler on its line; step over, into, out
     if (step) await st((s) => window.breadbinStudio.dbg[s](), step);
     await page.waitForFunction(() => document.querySelector('.studio-debug.stopped') && !/…/.test(document.querySelector('.studio-dbg-where').textContent), { timeout: 60000 });
     const where = await page.$eval('.studio-dbg-where', (e) => e.textContent);
-    return { where, exec: await st(() => window.breadbinStudio.code.exec), file: await st(() => window.breadbinStudio.path) };
+    return { where, exec: await st(() => window.breadbinStudio.execLine), file: await st(() => window.breadbinStudio.path) };
   };
   let s = await stop();
   assert.equal(s.where, `title() src/main.c:${loop + 1}`);
   assert.equal(s.exec, loop + 1);
   assert.match(await page.$eval('.studio-dbg-regs', (e) => e.textContent), /^PC [0-9A-F]{4} {2}A [0-9A-F]{2} {2}X [0-9A-F]{2} {2}Y [0-9A-F]{2} {2}SP [0-9A-F]{2}$/);
-  assert.equal(await page.$$eval('.cm-exec-line', (e) => e.length), 1);
   s = await stop('over');
   assert.equal(s.where, `title() src/main.c:${loop + 2}`);
   // round the loop to bb_frame(); and into it: the runtime's C, in gen/bb.c
@@ -214,10 +217,7 @@ test('Run again after an edit starts the new program in the running C64', { skip
   const frame = await page.$('.studio-stage iframe');
   await page.evaluate(() => {
     const s = window.breadbinStudio;
-    s.openFile('src/main.c');
-    const v = s.code.view;
-    const at = v.state.doc.toString().indexOf('HELLO FROM THE STUDIO!');
-    v.dispatch({ changes: { from: at, to: at + 22, insert: 'EDITED AND RUN AGAIN!' } });
+    s.applyFiles({ 'src/main.c': s.files['src/main.c'].replace('HELLO FROM THE STUDIO!', 'EDITED AND RUN AGAIN!') });
   });
   assert.match(await run(page), /^Built in/);
   await c.until(async () => /EDITED AND RUN AGAIN!/.test(await c.row(1)), 20000);
@@ -355,49 +355,6 @@ test('Bouncer: serve the ball, move the bat', { skip, timeout: 120000 }, async (
   assert.ok(flying && flying[1] < onBat[1] - 8, `the ball flies: ${onBat} -> ${flying}`);
 });
 
-test('live values: the code shows the running game\'s variables; a drag changes the game, and on its declaration the code', { skip, timeout: 120000 }, async () => {
-  const page = await openStudio(browser, server.url);
-  await page.evaluate(() => window.breadbinStudio.openFile('src/main.c'));
-  assert.match(await run(page), /^Built in/);
-  const c = await c64(page);
-  // (0 until the program is in the C64's memory)
-  await page.waitForFunction(() => [...document.querySelectorAll('.cm-live-item')].some((x) => x.textContent === 'gravity3'), { timeout: 60000 });
-  const chip = async (name) => page.evaluate((name) => {
-    const el = [...document.querySelectorAll('.cm-live-item')].find((x) => x.firstChild.textContent === name).lastChild;
-    el.scrollIntoView({ block: 'center' });
-    const r = el.getBoundingClientRect();
-    return { x: r.x + r.width / 2, y: r.y + r.height / 2, text: el.textContent, keep: el.classList.contains('keep') };
-  }, name);
-  const g = await chip('gravity');
-  assert.equal(g.text, '3');
-  assert.ok(g.keep, 'gravity = 3 is its declaration: a tweak is kept in the code');
-  // drag right: 4 steps of 5 pixels
-  await page.mouse.move(g.x, g.y);
-  await page.mouse.down();
-  for (let i = 1; i <= 4; i++) {
-    await page.mouse.move(g.x + i * 5 + 1, g.y);
-    await sleep(40);
-  }
-  await page.mouse.up();
-  const v = await page.evaluate(() => window.breadbinStudio.vars.find((x) => x.name === 'gravity'));
-  await c.until(async () => (await c.peek(v.addr))[0] === 7, 3000);
-  assert.match(await page.evaluate(() => window.breadbinStudio.files['src/main.c']), /^unsigned char gravity = 7;/m);
-  // the Tuning panel: Bubbler's three knobs; a slider moved changes the game, let go the code
-  assert.deepEqual(await page.$$eval('.studio-tuning-name', (e) => e.map((x) => x.textContent)), ['jump', 'gravity', 'max_fall']);
-  await page.$eval('.studio-tuning input[aria-label=jump]', (i) => {
-    i.value = -40;
-    i.dispatchEvent(new Event('input'));
-    i.dispatchEvent(new Event('change'));
-  });
-  const j = await page.evaluate(() => window.breadbinStudio.vars.find((x) => x.name === 'jump'));
-  await c.until(async () => (await c.peek(j.addr))[0] === 256 - 40, 3000);
-  assert.match(await page.evaluate(() => window.breadbinStudio.files['src/main.c']), /^signed char jump = -40;/m);
-  // a graph of another, from its name
-  await page.evaluate(() => [...document.querySelectorAll('.cm-live-name')].find((x) => x.textContent === 'tick').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 })));
-  await page.waitForFunction(() => /tick\s*\d+/.test(document.querySelector('.studio-graph-head')?.textContent || ''), { timeout: 10000 });
-  assert.deepEqual(page.errors, []);
-});
-
 test('slow motion: the speed button runs the C64 at half and a quarter of its speed, and back', { skip, timeout: 120000 }, async (t) => {
   const page = await openStudio(browser, server.url);
   assert.match(await run(page), /^Built in/);
@@ -473,7 +430,7 @@ test('a marked moment: ◉ marks it, ⟲ goes back to it with the Tuning setting
   assert.deepEqual(page.errors, []);
 });
 
-test('an assembly project: live values, a Tuning knob kept in the code, breakpoints and steps, slow motion', { skip, timeout: 150000 }, async (t) => {
+test('an assembly project: a Tuning knob kept in the code, breakpoints and steps, slow motion', { skip, timeout: 150000 }, async (t) => {
   const { MAIN, MOVE } = await import('../fixtures/border-asm.mjs');
   const page = await openStudio(browser, server.url);
   const st = (f, a) => page.evaluate(f, a);
@@ -486,10 +443,10 @@ test('an assembly project: live values, a Tuning knob kept in the code, breakpoi
   }, [MAIN, MOVE]);
   assert.match(await run(page), /^Built in/);
   const c = await c64(page);
-  // the variables beside the code: speed (a knob, on its declaration) and pos
-  await page.waitForFunction(() => [...document.querySelectorAll('.cm-live-item')].some((x) => x.textContent === 'speed3'), { timeout: 60000 });
-  assert.ok(await page.evaluate(() => [...document.querySelectorAll('.cm-live-item')].filter((x) => x.textContent === 'speed3').some((x) => x.lastChild.classList.contains('keep'))), 'speed !byte 3 is its declaration');
-  assert.ok(await page.evaluate(() => [...document.querySelectorAll('.cm-live-name')].some((x) => x.textContent === 'pos')), await page.evaluate(() => [...document.querySelectorAll('.cm-live-item')].map((x) => x.textContent).join(' ')));
+  // the game running: its speed (a knob, `speed !byte 3`) in the C64's memory, and pos among its variables
+  const speed = await st(() => window.breadbinStudio.vars.find((x) => x.name === 'speed').addr);
+  await c.until(async () => (await c.peek(speed))[0] === 3, 60000);
+  assert.ok(await st(() => window.breadbinStudio.vars.some((x) => x.name === 'pos')));
   // the Tuning slider: in the game at once, in move.asm when let go
   assert.deepEqual(await page.$$eval('.studio-tuning-name', (e) => e.map((x) => x.textContent)), ['speed']);
   await page.$eval('.studio-tuning input[aria-label=speed]', (i) => {
@@ -497,7 +454,6 @@ test('an assembly project: live values, a Tuning knob kept in the code, breakpoi
     i.dispatchEvent(new Event('input'));
     i.dispatchEvent(new Event('change'));
   });
-  const speed = await st(() => window.breadbinStudio.vars.find((x) => x.name === 'speed').addr);
   await c.until(async () => (await c.peek(speed))[0] === 5, 3000);
   assert.match(await st(() => window.breadbinStudio.files['move.asm']), /^speed {3}!byte 5 /m);
   // a breakpoint on move's first line; step over, step out (back after the jsr)
@@ -704,5 +660,25 @@ test('the Studio\'s 🔧 Tools: the monitor shows the program\'s memory; a searc
   const button = (t) => page.evaluateHandle((t) => [...document.querySelectorAll('.studio-side .emu-tools button')].find((b) => b.textContent === t), t);
   await (await button('● Start a search')).click();
   await page.waitForFunction(() => /candidates: play/.test(document.querySelector('.studio-side .tools-count').textContent), { timeout: 10000 });
+  assert.deepEqual(page.errors, []);
+});
+
+test('the emulator: a browser still on an older vc64web gets breadbin\'s, and the game runs', { skip, timeout: 180000 }, async () => {
+  // vc64web as an earlier visit left it (before breadbin moved to a newer
+  // one): its service worker installed, an older version the active one
+  const ctx = await browser.createBrowserContext();
+  let page = await openStudio(browser, server.url, { ctx });
+  assert.match(await run(page), /^Built in/);
+  let c = await c64(page);
+  await c.frame.waitForFunction(() => navigator.serviceWorker.ready, { timeout: 30000 });
+  await c.frame.evaluate(async () => (await caches.open('settings')).put('active_version', new Response('0.0.1@old')));
+  await page.close();
+  page = await openStudio(browser, server.url, { ctx });
+  assert.match(await run(page), /^Built in/);
+  c = await c64(page);
+  assert.ok(await c.frame.evaluate(() => !!navigator.serviceWorker.controller), 'the service worker runs the page');
+  await c.until(async () => /PRESS {2}FIRE/.test(await c.row(21)), 60000);
+  const active = await c.frame.evaluate(async () => (await (await caches.open('settings')).match('active_version')).text());
+  assert.notEqual(active, '0.0.1@old');
   assert.deepEqual(page.errors, []);
 });

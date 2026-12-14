@@ -1,4 +1,4 @@
-.PHONY: web acme drive studio examples serve-web test test-studio test-studio-browser quality
+.PHONY: web acme vc64web drive studio vscode examples serve-web test test-studio test-studio-browser quality
 
 # The engine (crates/breadbin) as WebAssembly, next to the page that loads it.
 web:
@@ -15,6 +15,20 @@ acme:
 		-sMODULARIZE -sEXPORT_ES6 -sEXPORT_NAME=createAcme -sINVOKE_RUN=0 -sFORCE_FILESYSTEM \
 		-sALLOW_MEMORY_GROWTH -sEXPORTED_RUNTIME_METHODS=FS,callMain -sENVIRONMENT=web
 
+# vc64web (VirtualC64 in WebAssembly, GPL-3.0), the C64 of the player and the
+# Studio, served from docs/play/vc64web: this commit of its site, so a running
+# breadbin never changes emulator (a newer one comes by changing the commit).
+# Its visitor counter (umami) is left out.
+VC64WEB_COMMIT = 6c47c4b1ef69c6603159e848337332400a97ccb8
+vc64web:
+	test -d target/vc64web || git init -q target/vc64web
+	git -C target/vc64web cat-file -e $(VC64WEB_COMMIT)^{commit} 2>/dev/null || \
+		git -C target/vc64web fetch -q --depth 1 https://github.com/vc64web/vc64web.github.io.git $(VC64WEB_COMMIT)
+	rm -rf docs/play/vc64web && mkdir -p docs/play/vc64web
+	git -C target/vc64web archive $(VC64WEB_COMMIT) index.html run.html sw.js manifest.json vc64.js vc64.wasm css img js sounds \
+		| tar -x -C docs/play/vc64web
+	sed -i 's|<script src=https://cloud.umami.is/script.js[^>]*></script>||' docs/play/vc64web/index.html
+
 # Pascual DOS, a free 1541 DOS ROM (MIT), with breadbin's patch for fast
 # loaders (tools/drive), for the demos that run code on the drive (needs cc65).
 PDOS_COMMIT = 02a4b64ab7cf2a2e45b17025db7b2b6fe9351605
@@ -26,18 +40,24 @@ drive:
 	node tools/drive/sign.mjs target/pdos/dos.bin docs/play/dos1541.rom
 
 # The Studio (the Hack tab): cc65, ca65 and ld65 as WebAssembly with the C64
-# library and headers (needs a C compiler and emscripten's emcc), and the
-# CodeMirror bundle (needs Node). See tools/studio/README.md.
+# library and headers (needs a C compiler and emscripten's emcc), and its test
+# tools (Node). See tools/studio/README.md.
 studio:
 	tools/studio/cc65.sh
-	cd tools/studio && npm ci && node bundle.mjs
+	cd tools/studio && npm ci
 
 # The Studio's example projects (docs/play/studio/examples), from
 # tools/studio/examples and tools/studio/make-examples.mjs.
+# VS Code for the Web in the Hack tab (docs/play/code/vscode, not in git):
+# breadbin's build of its branch, downloaded (pinned, SHA-256 checked), and the
+# breadbin extension (tools/vscode.sh build / pack make a new one)
+vscode:
+	tools/vscode.sh
+
 examples:
 	node tools/studio/make-examples.mjs
 
-serve-web: web acme studio
+serve-web: web acme vc64web studio
 	python3 tools/serve.py docs 8064
 
 test:

@@ -1,0 +1,30 @@
+<!doctype html>
+<!-- code - VS Code for the Web inside breadbin's Hack tab. VS Code itself is the
+     unmodified upstream build of Code - OSS (MIT), put in vscode/ by
+     tools/vscode.sh; this page and boot.js are breadbin's: they start it with
+     breadbin's settings, the Studio's project as its folder, and the breadbin
+     extension (ext/, from tools/vscode-ext) built in. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>breadbin Studio</title>
+<link rel="stylesheet" href="vscode/out/vs/workbench/workbench.web.main.internal.css">
+<style>
+  /* the C64's type, for the editor (themes/classic.css has the same faces) */
+  @font-face { font-family: "PXL 64"; src: url("../themes/fonts/pxl64.woff2") format("woff2"); font-display: block; }
+  @font-face { font-family: "PXL 64 Text"; src: url("../themes/fonts/pxl64-text.woff2") format("woff2"); font-display: block; }
+  html, body { margin: 0; height: 100%; background: #352879; color: #a99ff0; overflow: hidden; }
+  /* the workbench's own type, Classic's: what you read set proportionally, in the C64's cell */
+  .monaco-workbench { font-family: "PXL 64 Text", monospace !important; }
+  /* breadbin's editor goes by no other name: the AI chat's status entry (its icon and
+     "Copilot status" label) stays out of sight; disableAIFeatures leaves it in */
+  #chat\.statusBarEntry { display: none !important; }
+</style>
+<!-- where VS Code finds its files; then its English messages, then breadbin's start -->
+<script>globalThis._VSCODE_FILE_ROOT = new URL('vscode/out/', location.href).href;</script>
+<script type="module" src="vscode/out/nls.messages.js"></script>
+<script type="module" src="boot.js"></script>
+</head>
+<body aria-label=""></body>
+</html>

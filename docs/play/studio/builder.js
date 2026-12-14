@@ -62,11 +62,6 @@ export async function build(files) {
   return { ...result, diagnostics: [...warnings, ...result.diagnostics], generated };
 }
 
-/** The text of cc65's headers `names` ('stdlib.h', ...): { name: text } (the missing left out). */
-export async function headers(names) {
-  return (await call({ type: 'headers', names })).headers;
-}
-
 /** A PSID of `music` (assets/music.json parsed), for the MUSIC editor. */
 export async function psid(music, metaInfo = {}) {
   return (await call({ type: 'psid', music, meta: metaInfo })).bytes;

@@ -50,41 +50,24 @@ of the 46 KB it has.
 
 The code and the C64 take turns on the screen: **{ } Code**, **▶ Run** and
 **🕹 Game** sit at the bottom, and Run shows the game (with the control deck
-under it). Tapping into the code brings up a row of keys above the phone's
-keyboard: the symbols C is made of (`{ } ( ) ; = [ ] < > " ' + - * / & | ! #`),
-Tab, the arrows, undo and ⋯ (complete: the bb_ calls, the assets and your
-names that fit there), a touch each, without the keyboard's symbol pages.
-Long lines wrap, the code is a size the phone doesn't zoom in on, and the
-file list folds away (◧ files brings it back). Completion pops up as you
-type, and a call tapped in the cheat sheet (?) goes into the code at the
+under it). A call tapped in the cheat sheet (?) goes into the code at the
 cursor. The sprite and tile canvases get the width of the screen, for a
 finger.
 
-In the **Chicago** look, the key under Esc (`` ` ``) drops a console down over
-the Studio: it logs each build and its problems, and takes `help`, `run`,
-`build`, `stop`, `open main.c`, `mode sprites`, `ls`, `clear` and `theme`.
-
-In the **Classic** look (Settings → Look) the Studio takes turns the same way
+In breadbin's look, Classic, the Studio takes turns the same way
 on any screen, as a C64 shows one thing at a time, and its type is the C64's
 at half width (4x8), as 80-column C64 software drew it: twice the columns for
 the code, on the same big pixels as the rest of the look.
 
-### Live values: tune the game while it plays
+### Variables and Tuning: tune the game while it plays
 
-While the game runs, the code shows the game's global variables at the end
-of each line that uses them, read from the C64 four times a second: `px 104`,
-`lives 3`, `ex [40,96,152,…]`. A value that just changed flashes. They're a
-debugger's watch list, right where the code is, and they stay put when a
-breakpoint stops the game.
-
-Drag a value sideways to change it in the running game (Shift: ten at a
-time), or click it and type one. On the line that declares the variable with
-a number (`unsigned char gravity = 3;`, underlined in yellow) the new number
-goes into the code as well, so a good setting survives the next Run (Ctrl+Z
-takes it back). That is how game feel gets found: Bubbler's jump is three
-variables in `main.c` (`jump`, `gravity`, `max_fall`) instead of `#define`s,
-to be dragged until the jump feels right. A `#define` is compiled into the
-code, so to tune one, make it a variable for a while.
+While the game runs, **Variables** (under the C64) shows the game's global
+variables, read from the C64 four times a second: `px 104`, `lives 3`,
+`ex [40,96,152,…]`. A value that just changed flashes, and they stay put when
+a breakpoint stops the game. Game feel is found by tuning: Bubbler's jump is
+three variables in `main.c` (`jump`, `gravity`, `max_fall`) instead of
+`#define`s. A `#define` is compiled into the code, so to tune one, make it a
+variable for a while.
 
 **Tuning**, under the C64, has a slider for each of the game's knobs: the
 globals declared with a number that the code never changes (assigns,
@@ -93,7 +76,7 @@ increments or takes the address of). Bubbler's are `jump`, `gravity` and
 slider changes the running game as it moves, and writes its number into the
 declaration when let go. Click a knob's number to go to it.
 
-Click a variable's name to **graph** it: its last five seconds, a point per
+Click a variable in Variables to **graph** it: its last five seconds, a point per
 frame, under the C64 (up to three at once). Graph `py_px` and jump: the arc is
 there to see, and to reshape with `gravity` while you watch.
 
@@ -141,11 +124,9 @@ played once. Pick it again for another take.
 card under the toolbar says what to do, **Show me** does it, and it moves
 on when the step is done. **🕘 History** (in Projects) keeps a version of
 the project at each Run that changed something (the last 40), to restore.
-The problems list explains cc65's commonest messages in plain words, and
-`gen/` (what each build writes) stays folded in the file list.
+The problems list explains cc65's commonest messages in plain words.
 
-**Values in code** (under the C64) turns them off; **All variables**
-(folded, under the memory bar) lists every global at once.
+**All variables** (folded, under the memory bar) lists every global at once.
 
 Art made elsewhere comes in with **⇧ PNG** in SPRITES (a 24×21 picture, or a
 sheet of them) and TILES (cut into 8×8): each picture becomes the nearest
@@ -158,15 +139,8 @@ one picture, to edit in Aseprite or anything else and import back.
 | Esc (on the C64) | back to the code |
 | Ctrl+S | save now (it saves by itself, too) |
 | Alt+1 … Alt+5 | Code, Sprites, Tiles, Map, Music |
-| F1, ? | the cheat sheet: every call in bb.h |
-| Ctrl+Space | complete: the runtime, the asset names, cc65's library (from the `<headers>` the file includes), words in the file |
-| F12, Ctrl+click | go to where a name is defined: a function, a variable, a `#define`, an asset (`gen/assets.h`), a runtime call (`gen/bb.h`) |
-| Ctrl+F, Ctrl+/ | find, comment a line |
+| ? | the cheat sheet: every call in bb.h; one picked goes into the code at the cursor |
 | In the pixel editors | 1-4 colour slot, P F L R I pen fill line box pick, H V flip, arrows shift, [ ] previous/next, O onion skin (sprites: the frame before, faint, underneath), Ctrl+Z undo; the right button erases |
-
-The code editor is CodeMirror 6 in **retrobox** colours, the
-gruvbox-flavoured scheme that ships with Vim and Neovim: each colour is the
-one `colors/retrobox.vim` gives the matching highlight group (`theme.js`).
 
 ### Your first change: coins to collect
 
@@ -198,11 +172,38 @@ game), a few minutes in each mode:
 (`tools/studio/test/build/tutorial.test.mjs` does these steps to the Empty
 game's files and builds the result, so the tutorial keeps working.)
 
+### The code editor
+
+The code pane is VS Code for the Web (the UI just calls it the editor): the project (the folder `/` in its explorer is
+the Studio's, in the browser or in your folder on disk), in breadbin's
+Classic colours and the C64's type. What you write there is in the Studio at
+once, and an edit in the sprite or map editor shows up in VS Code. Ctrl+Enter
+(or ▶ in the editor's title bar, or *Run on Breadbin* in the status bar) builds
+and runs it on the C64 beside it, and the build's errors and warnings come
+back as squiggles and in VS Code's Problems panel. When the Studio points at a
+line (a problem, the CPU stopping, the Tune menu) the editor opens it there.
+The keyboard is Danish unless you pick another (F1, *Change Keyboard
+Layout*: every other layout is still there, and autodetect): breadbin's VS
+Code branch adds Danish for Linux and macOS (Windows had it).
+
+It runs entirely in the browser: VS Code is breadbin's branch of Code - OSS
+(MIT), the branch `breadbin` of a fork: a few small commits over a VS Code
+release (Danish keyboard layouts for Linux and macOS, a chosen layout kept at
+startup, no "Ask @vscode" or VS Code walkthrough), served with breadbin's
+files. The breadbin extension (`tools/vscode-ext`) is the wire to the Studio,
+over a `BroadcastChannel` (`docs/play/studio/vscode-bridge.js` has the
+Studio's end). It isn't in git: `make vscode` (`tools/vscode.sh`) downloads
+the pinned build (a release of the fork, SHA-256 checked) into
+`docs/play/code/vscode`, as the Pages deploy does. `tools/vscode.sh build`
+builds the branch from source (a few minutes, into `~/.cache/breadbin`) and
+`tools/vscode.sh pack` makes the archive for a new release (raise `BUILD`,
+set `SHA256`). Without it the code pane says to run it.
+
 ## Debugging
 
-Click the margin left of a line number (or press F9) to set a breakpoint, then
-▶ Run. The game stops at that line, which is shown in yellow, with the CPU's
-registers in the bar under the C64. The Variables panel shows the globals as
+Click the margin left of a line number (or press F9) to set a breakpoint in a
+C file, then ▶ Run. The game stops at that line, which the editor opens, with
+the CPU's registers in the bar under the C64. The Variables panel shows the globals as
 they are at that moment.
 
 | Key | Does |
@@ -223,7 +224,8 @@ only a breakpoint stop reports them.
 
 An ACME project (the intros, or your own with `"lang": "acme"` in
 project.json) gets all of this as well: breakpoints, the steps, slow
-motion, a marked moment, the values beside the code, graphs and Tuning.
+motion, a marked moment, Variables, graphs and Tuning (all but setting
+breakpoints: the editor's margin takes those in C files only, for now).
 The Studio asks ACME for its symbol list and its report (`-l`, `-r`), and
 `asmdebug.js` turns them into what C gets from ld65:
 
@@ -470,11 +472,8 @@ third), 46 KB for code and data.
 ```
 docs/play/studio/
   studio.js         the shell: projects, modes, saving, build and run, polling a folder
-  code-editor.js    CodeMirror 6: languages, completion, hover, diagnostics
-  theme.js          the code's colours: the look's --code-* tokens (retrobox in breadbin's own)
-  asm-lang.js       6502 assembly highlighting (ca65 and ACME)
-  api.js            bb.h read into completion and help
-  definitions.js    go to definition (F12): where a name is defined among the project's files
+  vscode-bridge.js  the full editor's wire to the Studio (files, run, problems, go-to-line)
+  api.js            bb.h read into the cheat sheet
   sprite-editor.js  tile-editor.js  map-editor.js  music-editor.js
   pixels.js         paint canvas, tools, colours, undo, PNG in and out (shared by the pixel editors)
   variables.js      the Variables panel: globals from the linker's labels, sizes from cc65's assembly
@@ -495,8 +494,6 @@ docs/play/studio/
   graphs.js         a variable over time, under the C64
   tape.js           the joystick tape: Keep my place, ▷ replay
   hitbox.js         the ▢ overlay: sprites' and bb_overlap's boxes
-  keybar.js         the code keys above a phone's keyboard
-  console.js        the drop-down console (in the Chicago look: the key under Esc)
   lessons.js        the guided lessons
   sfx.js            made-up sound effects (🎲 in MUSIC)
   examples.js       the examples (and the ACME intros, fetched); resource.js: the Studio's own files
@@ -505,7 +502,6 @@ docs/play/studio/
   runtime/          bb.h bb.c bbfast.s bbirq.s bbsound.s: what every game links; bbpixel.c bbdraw.s: the pixels
   examples/         the example projects (written by tools/studio/make-examples.mjs)
   cc65/             cc65.wasm, ca65.wasm, ld65.wasm and the sysroot (built by tools/studio/cc65.sh)
-  vendor/           codemirror.js (built by tools/studio/bundle.mjs)
 ```
 
 **Building.** `builder.build(files)` runs `codegen.generate()` on the page (the
@@ -531,7 +527,7 @@ what it last read or wrote, which is how edits from outside come in.
 ## Building and testing the Studio
 
 ```sh
-make studio              # cc65 to WebAssembly (needs gcc, make, emcc) and the CodeMirror bundle (Node)
+make studio              # cc65 to WebAssembly (needs gcc, make, emcc) and the test tools (Node)
 make web acme            # breadbin's engine and ACME, which the Studio uses too
 make serve-web           # all of it, served on :8064
 make examples            # rewrite docs/play/studio/examples from tools/studio/examples
@@ -570,4 +566,17 @@ make test-studio-browser  # the Studio and the games in headless Chromium (CHROM
   a picked folder), edits from outside, zip export and import; every example
   building in the worker. `game.test.mjs` plays the games on vc64web: Bubbler
   runs, jumps and blows bubbles, Bouncer serves, and Run after an edit reloads
-  the running C64. It skips when vc64web can't be reached.
+  the running C64. It skips when vc64web can't be reached. `vscode.test.mjs`:
+  the full editor (an edit reaches the Studio, Ctrl+Enter runs, the keyboard
+  layout); skipped when it isn't built.
+- `test/browser/`, breadbin's player site (`openSite` in `harness.mjs` cuts
+  the network but for the test server; games, disks and tunes are made byte by
+  byte in `fixtures.mjs`, no one else's software): `site` (boot, tabs and
+  addresses, Back, search, widths from a phone's to a desktop's, the shelves,
+  a missing list), `player` (fullscreen start, every button of the bar, the
+  C64 running the downloaded program, two disks, Try again, Esc, the phone's
+  pad, a gamepad), `tunes` (play, pause, stop, songs, skip, radio, share, the
+  visualiser), `settings` (every control kept, the cache, a wrong ROM, the
+  credits), `links` (Studio game links old and new, broken links, toasts, a
+  slow line, demos on a phone) and `a11y` (names, alt texts, the keyboard's
+  path with a visible focus, dialogs and the focus).

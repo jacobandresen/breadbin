@@ -1,5 +1,5 @@
 // graphs - a running game's variables over time, under the C64: click a
-// variable's name beside the code and its last seconds show as a line, one
+// variable in the Variables panel and its last seconds show as a line, one
 // point per frame. Made for tuning: a jump's arc, a speed, a timer.
 //
 // The emulator's page samples the variables 50 times a second (`SAMPLER`,
@@ -7,12 +7,12 @@
 // second (session.call('bbgraphTake')) and draws them.
 
 import { h } from '../ui.js';
-import { token } from './theme.js';
 import { number } from './variables.js';
 
 const MAX = 3; // graphs at once
 const KEEP = 250; // samples kept: five seconds at 50 a second
-const COLORS = ['--code-aqua', '--code-yellow', '--code-purple']; // the theme's tokens
+const COLORS = ['--code-aqua', '--code-yellow', '--code-purple']; // the look's tokens
+const token = (el, name) => getComputedStyle(el).getPropertyValue(name).trim();
 
 /** The sampler, in the emulator's page: every 20 ms, each variable's bytes. */
 export const sampler = (specs) => `

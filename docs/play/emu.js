@@ -7,14 +7,14 @@ import { driveScripts } from './drive.js';
 import { engineBytes } from './engine.js';
 import { PAD_LISTENER } from './touch.js';
 
-const VC64WEB = 'https://vc64web.github.io/';
-const ORIGIN = new URL(VC64WEB).origin;
-// vc64web reports problems (a jammed CPU, say) with alert(), which would freeze the frame
+// breadbin's copy (make vc64web: a pinned commit of vc64web's site), so the
+// emulator only changes with breadbin
+const VC64WEB = new URL('vc64web/', import.meta.url).href;
+const ORIGIN = location.origin;
 // vc64web's own menu button fades in at any touch on the screen and opens its
 // whole interface over the C64, with no way back to breadbin's: breadbin's
 // player has the controls, so the menu stays hidden
-const NO_MENU = `const s = document.createElement('style'); s.textContent = '#button_show_menu, #navbar { display: none !important; }'; document.head.append(s);`;
-const ALERTS = "window.alert = (text) => parent.postMessage({ msg: 'breadbin_alert', text: String(text) }, '*');";
+const NO_MENU = `const s = document.createElement('style'); s.textContent = '#button_show_menu, #navbar, #div_toast { display: none !important; }'; document.head.append(s);`;
 // the C64 restarts on the new KERNAL: give it a moment before anything is typed
 // (wasm_peek reads the RAM under the ROM, so the swap can't be watched directly)
 const KERNAL_IN = `(async () => {
@@ -68,6 +68,26 @@ const HOTKEYS = `addEventListener('keydown', (e) => {
   e.stopImmediatePropagation();
   parent.postMessage({ msg: 'breadbin_hotkey', key }, '*');
 }, true);`;
+// vc64web's service worker keeps the version a browser first ran (its cache)
+// and offers a newer one in a toast that breadbin hides. After breadbin moves
+// to a newer vc64web, take it: mark it the active version and reload the
+// frame, which then fetches it; breadbin starts the program on the reloaded page. reload: false when
+// it is already the newest, or no service worker runs the page yet.
+const LATEST = `(async () => {
+  const say = (reload) => parent.postMessage({ msg: 'breadbin_version', reload }, '*');
+  const sw = navigator.serviceWorker?.controller;
+  if (!sw) return say(false);
+  navigator.serviceWorker.addEventListener('message', async (e) => {
+    const latest = e.data?.cache_name;
+    if (!latest) return;
+    const settings = await caches.open('settings');
+    if ((await (await settings.match('active_version'))?.text()) === latest) return say(false);
+    await settings.put('active_version', new Response(latest));
+    say(true);
+    location.reload();
+  });
+  sw.postMessage('version');
+})();`;
 const CLEAR_SCREEN = `for (let a = 0x400; a < 0x7e8; a++) wasm_poke(a, 0x20);`;
 // script lines: wait (up to 10 s) until READY is on the screen; readies() counts them
 const WAIT_READY = `const readies = () => { let n = 0; for (let a = 0x400; a < 0x7e3; a++) if (wasm_peek(a) === 0x12 && wasm_peek(a + 1) === 5 && wasm_peek(a + 2) === 1 && wasm_peek(a + 3) === 4 && wasm_peek(a + 4) === 0x19) n++; return n; };
@@ -124,12 +144,12 @@ export function run(host, file, { roms = {}, kernal = null, basic = null, port =
   // what vc64web's page says (and breadbin's scripts in it), by its msg
   const on = {
     breadbin_kernal: () => start(),
+    breadbin_version: (d) => (d.reload ? (sent = false) : boot()),
     breadbin_drive: (d) => onDrive?.(d),
     breadbin_peek: (d) => answer(peekWaiting, d, d.bytes),
     breadbin_call: (d) => answer(callWaiting, d, d),
     breadbin_loaded: () => (loading = false),
     breadbin_hotkey: (d) => onHotkey?.(d.key),
-    breadbin_alert: (d) => onAlert?.(d.text),
     render_current_audio_state: (d) => onAudio?.(d.value), // 'suspended' until a tap inside vc64web on Safari
     render_run_state: (d) => {
       onState?.({ running: d.value, warping: d.is_warping });
@@ -141,7 +161,17 @@ export function run(host, file, { roms = {}, kernal = null, basic = null, port =
   const inject = () => {
     sent = true;
     clearInterval(poll);
-    for (const s of [ALERTS, NO_MENU, SID_QUALITY, AUDIO_SESSION, onHotkey && HOTKEYS]) if (s) script(s);
+    if (asked) return boot(); // once: the reloaded page is the newest
+    asked = true;
+    script(LATEST);
+    setTimeout(boot, 3000); // in case the answer never comes
+  };
+  let asked = false;
+  let booted = false;
+  const boot = () => {
+    if (booted || !sent) return;
+    booted = true;
+    for (const s of [NO_MENU, SID_QUALITY, AUDIO_SESSION, onHotkey && HOTKEYS]) if (s) script(s);
     // a patched Open ROMs KERNAL resets the C64; the program goes in once the
     // patch shows in the ROM and the C64 has booted again
     if (!kernal || roms.kernal) return start();
@@ -221,6 +251,9 @@ export function run(host, file, { roms = {}, kernal = null, basic = null, port =
   };
   addEventListener('message', onMessage);
   frame.addEventListener('load', () => {
+    // vc64web reports problems (a jammed CPU, say) with alert(), which would
+    // freeze the frame and, the frame being breadbin's own page, breadbin too
+    frame.contentWindow.alert = (text) => onAlert?.(String(text));
     clearInterval(poll);
     poll = setInterval(() => frame.contentWindow?.postMessage('poll_state', ORIGIN), 400);
   });

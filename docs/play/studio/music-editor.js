@@ -63,13 +63,13 @@ export class MusicEditor {
     this.el = h('div.studio-music.studio-editor', { tabIndex: -1 },
       transport,
       h('div.studio-musiccols', {},
-        h('section.studio-musiccol', {}, h('div.studio-files-head', {}, 'Instruments', h('button.studio-tool', { onclick: () => this.addIns() }, '+ new')), u.insList, u.insEdit),
-        h('section.studio-musiccol.studio-patcol', {}, h('div.studio-files-head', {}, 'Patterns', h('button.studio-tool', { onclick: () => this.addPattern() }, '+ new'), h('button.studio-tool', { onclick: () => this.copyPattern() }, 'copy'),
+        h('section.studio-musiccol', {}, h('div.studio-listhead', {}, 'Instruments', h('button.studio-tool', { onclick: () => this.addIns() }, '+ new')), u.insList, u.insEdit),
+        h('section.studio-musiccol.studio-patcol', {}, h('div.studio-listhead', {}, 'Patterns', h('button.studio-tool', { onclick: () => this.addPattern() }, '+ new'), h('button.studio-tool', { onclick: () => this.copyPattern() }, 'copy'),
           // 🎲: a sound effect made up for you (sfx.js), added as a pattern and played once
           (u.sfx = h('select.studio-tool.studio-sfx', { title: 'A sound effect, made up for you: pick a kind (again for another take)', 'aria-label': 'Make a sound effect', onchange: (e) => (this.makeSfx(e.target.value), (e.target.value = '')) },
             h('option', { value: '' }, '🎲 sfx…'), ...Object.entries(SFX_KINDS).map(([k, v]) => h('option', { value: k }, v.label))))),
           u.patList, u.patHead, u.grid, u.help),
-        h('section.studio-musiccol', {}, h('div.studio-files-head', {}, 'Songs', h('button.studio-tool', { onclick: () => this.addSong() }, '+ new')), u.songList, u.songRows)));
+        h('section.studio-musiccol', {}, h('div.studio-listhead', {}, 'Songs', h('button.studio-tool', { onclick: () => this.addSong() }, '+ new')), u.songList, u.songRows)));
 
     u.grid.addEventListener('keydown', (e) => this.gridKey(e));
     this.el.addEventListener('keydown', (e) => this.key(e));

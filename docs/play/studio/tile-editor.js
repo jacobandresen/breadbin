@@ -70,7 +70,7 @@ export class TileEditor {
     u.preview = h('canvas.studio-preview', { width: 120, height: 120 });
 
     this.el = h('div.studio-tiles.studio-editor', { tabIndex: -1 },
-      h('aside.studio-sheetbox', {}, h('div.studio-files-head', {}, 'Tile set', h('span.studio-count')), u.sheet, u.sheetInfo, u.sheetTools),
+      h('aside.studio-sheetbox', {}, h('div.studio-listhead', {}, 'Tile set', h('span.studio-count')), u.sheet, u.sheetInfo, u.sheetTools),
       h('div.studio-canvasarea', {}, h('div.studio-canvasbar', {}, u.tools, u.slots), h('div.studio-canvasbox', {}, this.canvas.el), h('div.studio-canvasfoot', {}, u.ops)),
       h('aside.studio-props', {},
         h('div.studio-tilenum'),

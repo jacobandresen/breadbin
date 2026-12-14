@@ -1,5 +1,5 @@
 /* studio.css - the Hack tab's Studio: the bar, the files, the editors, the
-   C64 on the right. Painted with the theme's tokens (themes/bakery.css). */
+   C64 on the right. Painted with the look's tokens (themes/classic.css). */
 
 @layer studio {
 
@@ -94,49 +94,23 @@
 .studio-pane { position: absolute; inset: 0; display: flex; min-height: 0; }
 .studio-pane[hidden] { display: none; }
 
-/* CODE: files and the editor */
-.studio-pane-code { display: grid; grid-template-columns: var(--studio-files, 220px) 7px minmax(0, 1fr); }
-.studio-pane-code.nofiles { grid-template-columns: 0 0 minmax(0, 1fr); }
-.studio-pane-code.nofiles > .studio-files { visibility: hidden; }
+/* CODE: the full editor */
+.studio-pane-code { display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
 .studio-pane-code[hidden] { display: none; }
-.studio-files, .studio-assetlist, .studio-sheetbox {
+.studio-vscode { display: grid; grid-template-rows: minmax(0, 1fr); min-height: 0; }
+.studio-vscode-frame { width: 100%; height: 100%; border: 0; background: var(--code-bg); }
+.studio-vscode-missing { margin: auto; padding: 24px; color: var(--text-dim); }
+.studio-assetlist, .studio-sheetbox {
   display: flex; flex-direction: column; min-height: 0; background: var(--pane); border-right: 1px solid var(--line);
 }
-.studio-files-head {
+.studio-listhead {
   display: flex; align-items: center; gap: 8px; padding: 10px 12px 8px;
   font: 11px var(--pixel-font); letter-spacing: 1px; text-transform: uppercase; color: var(--text-dim);
 }
-.studio-files-head .studio-tool { margin-left: auto; }
-.studio-files-head .studio-tool + .studio-tool { margin-left: 0; }
+.studio-listhead .studio-tool { margin-left: auto; }
+.studio-listhead .studio-tool + .studio-tool { margin-left: 0; }
 .studio-count { margin-left: auto; color: var(--accent); font: 11px var(--pixel-font); text-transform: none; }
-.studio-filelist { flex: 1; overflow-y: auto; padding: 0 6px 8px; }
-.studio-dir { padding: 8px 8px 3px; color: var(--text-dim); font: 600 11.5px var(--code-font); opacity: 0.75; }
-.studio-file {
-  display: flex; align-items: center; gap: 8px; width: 100%; padding: 4px 8px; border: 0; border-radius: var(--radius-s); cursor: pointer;
-  background: transparent; color: var(--text); font: 12.5px var(--code-font); text-align: left;
-}
-.studio-file.nested { padding-left: 16px; }
-.studio-file:hover { background: rgb(from var(--glint) r g b / 0.05); }
-.studio-file.open { background: var(--raised); color: var(--highlight); }
-.studio-file.generated { color: var(--text-dim); opacity: 0.7; }
-.studio-file-icon { width: 1.4em; color: var(--accent); text-align: center; font-weight: 700; flex: none; }
-.studio-file-tag { margin-left: auto; color: var(--text-dim); font: 10px var(--pixel-font); opacity: 0.7; }
-.studio-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--highlight); margin-left: auto; flex: none; }
-.studio-file-tag + .studio-dot { margin-left: 6px; }
-.studio-filetools, .studio-listtools { display: flex; flex-wrap: wrap; gap: 4px; padding: 8px; border-top: 1px solid var(--line); }
-
-.studio-codewrap { display: grid; grid-template-rows: auto minmax(0, 1fr); grid-template-columns: minmax(0, 1fr); min-width: 0; overflow: hidden; background: var(--code-bg); }
-.studio-codehead {
-  display: flex; align-items: center; gap: 10px; padding: 6px 14px; min-height: 34px;
-  background: var(--code-bar); border-bottom: 1px solid var(--code-rule); color: var(--code-gray); font: 12px var(--code-font);
-}
-.studio-crumb { color: var(--code-fg); }
-.studio-note { color: var(--code-yellow); font: 12px var(--ui-font); }
-.studio-code { min-height: 0; min-width: 0; overflow: hidden; }
-.studio-info { max-width: 420px; }
-.studio-info > code { display: block; color: var(--code-yellow); font: 600 12.5px var(--code-font); white-space: pre-wrap; }
-.studio-info p { margin: 6px 0 0; color: var(--code-fg); }
-.studio-info p code { color: var(--code-aqua); font: 12px var(--code-font); }
+.studio-listtools { display: flex; flex-wrap: wrap; gap: 4px; padding: 8px; border-top: 1px solid var(--line); }
 
 /* the side: the C64 and the build */
 .studio-side { display: flex; flex-direction: column; gap: 10px; min-height: 0; padding: 10px; border-left: 1px solid var(--line); background: linear-gradient(to bottom, var(--surface), var(--bg)); overflow-y: auto; }
@@ -158,7 +132,8 @@
 .studio-idle b { color: var(--highlight); font: 700 18px var(--display-font); text-shadow: 2px 2px 0 var(--accent-deep); }
 .studio-idle::before { content: ""; width: 54px; height: 54px; background: url("../../images/breadbin.svg") center / contain no-repeat; image-rendering: pixelated; filter: drop-shadow(0 0 14px rgb(from var(--accent) r g b / 0.5)); margin-bottom: 4px; }
 .studio-sidebar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.studio-buildinfo { flex: 1; font-size: 13px; color: var(--text-dim); min-width: 12em; }
+.studio-buildinfo { flex: 1 0 100%; font-size: 13px; color: var(--text-dim); }
+.studio-buildinfo:empty { display: none; } /* (its own line once there is a build; the buttons in one row under it) */
 .studio-buildinfo.ok { color: var(--ok); }
 .studio-buildinfo.bad { color: var(--danger); font-weight: 600; }
 .studio-buildinfo.busy { color: var(--highlight); }
@@ -183,7 +158,7 @@
 .studio-vars summary { cursor: pointer; font: 11px var(--pixel-font); letter-spacing: 0.5px; text-transform: uppercase; color: var(--text-dim); padding: 4px 0; }
 .studio-vars summary .studio-small { text-transform: none; font-family: var(--ui-font); letter-spacing: 0; }
 .studio-vars-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 2px 12px; margin-top: 6px; font: 12px var(--code-font); }
-.studio-var { display: flex; justify-content: space-between; gap: 8px; padding: 2px 6px; border-radius: 4px; background: var(--pane-hi); }
+.studio-var { cursor: pointer; display: flex; justify-content: space-between; gap: 8px; padding: 2px 6px; border-radius: 4px; background: var(--pane-hi); }
 .studio-var.wide { grid-column: 1 / -1; }
 .studio-var-name { color: var(--code-fg); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .studio-var-value { color: var(--code-purple); white-space: nowrap; }
@@ -195,6 +170,7 @@
   background: var(--bg-deep); border-top: 1px solid var(--line); color: var(--text-dim); font: 11.5px var(--code-font);
 }
 .studio-hint { margin-left: auto; opacity: 0.7; font-family: var(--ui-font); }
+.studio[data-mode="code"] .studio-status { display: none; } /* (the full editor has a status bar of its own) */
 
 /* ── shared bits of the editors ───────────────────────────────────── */
 
@@ -224,7 +200,7 @@
 .studio-field.inline { display: flex; align-items: center; gap: 8px; }
 .studio-field.inline .studio-input { width: 12em; }
 
-.studio-editor { display: grid; grid-template-columns: 210px minmax(0, 1fr) 280px; width: 100%; min-height: 0; outline: none; }
+.studio-editor { display: grid; grid-template-columns: 250px minmax(0, 1fr) 280px; width: 100%; min-height: 0; outline: none; }
 .studio-assetitems { flex: 1; overflow-y: auto; padding: 0 6px 8px; display: flex; flex-direction: column; gap: 2px; }
 .studio-assetitem {
   display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 10px; padding: 5px 8px; border: 0; border-radius: var(--radius); cursor: pointer;
@@ -232,11 +208,11 @@
 }
 .studio-assetitem:hover { background: rgb(from var(--glint) r g b / 0.05); }
 .studio-assetitem[aria-selected="true"] { background: var(--raised); box-shadow: inset 0 0 0 1px rgb(from var(--highlight) r g b / 0.3); }
-.studio-assetname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.studio-assetname { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-height: 1.2; overflow-wrap: anywhere; } /* (two lines, not cut short: the pixel font's … reads as _) */
 .studio-assetidx { color: var(--text-dim); font: 11px var(--code-font); }
 .studio-thumb { image-rendering: pixelated; border-radius: 4px; display: block; }
 
-.studio-canvasarea { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; grid-template-columns: minmax(0, 1fr); min-width: 0; min-height: 0; background: radial-gradient(ellipse at 50% 30%, var(--bg-glow), var(--bg-deep)); }
+.studio-canvasarea { display: grid; grid-template-rows: auto minmax(200px, 1fr) auto; overflow-y: auto; /* (the canvas never squeezed out by its tools) */ grid-template-columns: minmax(0, 1fr); min-width: 0; min-height: 0; background: radial-gradient(ellipse at 50% 30%, var(--bg-glow), var(--bg-deep)); }
 .studio-canvasbar, .studio-canvasfoot { display: flex; align-items: center; gap: 12px; padding: 10px 14px; flex-wrap: wrap; }
 /* the hover read-out floats over the canvas box's corner: text that came and
    went in the layout would move the canvas under the pointer */
@@ -278,9 +254,9 @@
 .studio-editor:not(.multi) .studio-mconly { opacity: 0.45; }
 
 /* TILES */
-.studio-tiles { grid-template-columns: auto minmax(0, 1fr) 290px; }
+.studio-tiles { grid-template-columns: auto minmax(260px, 1fr) minmax(220px, 290px); }
 .studio-sheetbox { padding-bottom: 10px; }
-.studio-tilesheet { image-rendering: pixelated; cursor: pointer; margin: 0 12px; width: clamp(256px, 24vw, 400px); max-width: calc(100% - 24px); border-radius: var(--radius-s); box-shadow: 0 0 0 1px rgb(from var(--glint) r g b / 0.08); }
+.studio-tilesheet { image-rendering: pixelated; cursor: pointer; margin: 0 12px; width: clamp(192px, 18vw, 400px); max-width: calc(100% - 24px); border-radius: var(--radius-s); box-shadow: 0 0 0 1px rgb(from var(--glint) r g b / 0.08); }
 .studio-sheetinfo { padding: 8px 12px; font-size: 12px; color: var(--text-dim); }
 .studio-tilenum { font: 700 15px var(--display-font); color: var(--highlight); }
 .studio-tilenum span { color: var(--text-dim); font: 13px var(--ui-font); }
@@ -311,6 +287,11 @@
 .studio-playpos { font: 12.5px var(--code-font); color: var(--ok); }
 .key.pill.primary.on { box-shadow: 0 0 0 2px var(--ok), 0 2px 0 var(--accent-deep); }
 .studio-musiccols { display: grid; grid-template-columns: minmax(230px, 290px) minmax(260px, 1fr) minmax(300px, 380px); min-height: 0; }
+/* not room for three: Songs under the other two, the whole width, and the columns scroll together */
+@media (min-width: 901px) and (max-width: 1500px) {
+  .studio-musiccols { grid-template-columns: minmax(230px, 280px) minmax(0, 1fr); grid-template-rows: minmax(480px, 1fr) auto; overflow-y: auto; }
+  .studio-musiccols > :nth-child(3) { grid-column: 1 / -1; }
+}
 .studio-musiccol { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--line); overflow-y: auto; padding-bottom: 12px; }
 .studio-musiclist { display: flex; flex-direction: column; gap: 1px; padding: 0 8px; max-height: 30%; overflow-y: auto; flex: none; }
 .studio-patcol .studio-musiclist { max-height: 22%; }
@@ -410,14 +391,11 @@
 /* ── smaller screens ──────────────────────────────────────────────── */
 
 @media (max-width: 1180px) {
-  .studio-editor { grid-template-columns: 180px minmax(0, 1fr) 250px; }
-  .studio-musiccols { grid-template-columns: 260px minmax(280px, 1fr) 280px; }
-  .studio-mode-label { display: none; }
+  .studio-editor:not(.studio-music) { grid-template-columns: 220px minmax(0, 1fr) 250px; } /* (Music lays out its own columns) */
   .studio-mode { padding: 7px 10px; }
 }
 @media (max-width: 1080px) {
   .studio-main { grid-template-columns: minmax(0, 1fr) 7px var(--studio-side, 380px); }
-  .studio-pane-code { grid-template-columns: var(--studio-files, 170px) 7px minmax(0, 1fr); }
   .studio-hint { display: none; }
 }
 @media (max-width: 900px) {
@@ -429,16 +407,15 @@
   .studio-main { grid-template-columns: 1fr; }
   .studio-split { display: none; }
   .studio-work { height: 70vh; height: 70dvh; }
-  .studio-pane-code, .studio-pane-code.nofiles { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); }
-  .studio-files { max-height: 120px; border-right: 0; border-bottom: 1px solid var(--line); }
-  .studio-pane-code.nofiles > .studio-files { display: none; }
   /* a canvas big enough to paint on with a finger: the editor grows (and scrolls) around it */
   .studio-canvasarea { grid-template-rows: auto 300px auto; }
   /* one above the other, each as tall as it needs, the editor scrolling */
   .studio-editor, .studio-tiles { display: flex; flex-direction: column; overflow-y: auto; }
   .studio-editor > *, .studio-tiles > * { flex: none; }
-  .studio-assetlist, .studio-sheetbox { max-height: 160px; }
+  .studio-assetlist, .studio-sheetbox { max-height: 45vh; max-height: 45dvh; }
+  .studio-listtools { flex-wrap: nowrap; overflow-x: auto; } /* (one row: the list keeps the room) */
   .studio-musiccols { grid-template-columns: 1fr; overflow-y: auto; }
+  .studio-transport { position: sticky; top: 0; z-index: 2; background: var(--pane); } /* (▶ Song, ▶ Pattern, ■ in reach, the columns scrolling under them) */
   .studio-side { border-left: 0; }
   .studio-saved { max-width: 50vw; }
   .studio-work { height: calc(100vh - 250px); height: calc(100dvh - 250px); min-height: 320px; }
@@ -471,8 +448,7 @@
   .studio[data-turns][data-view="game"] .studio-side > * { width: min(100%, calc((100dvh - 180px) * 4 / 3)); }
 }
 @media (max-width: 600px) {
-  .studio-mode-label { display: none; }
-  .studio-mode-icon { font-size: 16px; }
+  .studio-mode { font-size: 13px; padding: 7px 2px; } /* (the names, smaller: five fit a phone) */
 }
 @media (prefers-reduced-motion: reduce) {
   .studio-card, .studio-color, .studio-slot { transition: none; }
@@ -497,11 +473,6 @@
 .studio-screen:fullscreen { display: grid; place-items: center; padding: 0; border-radius: 0; background: #000; }
 .studio-screen:fullscreen .studio-stage { width: min(100vw, calc(100vh * 4 / 3)); border-radius: 0; box-shadow: none; }
 .studio-screen:fullscreen .studio-fullbtn { opacity: 0.6; }
-
-/* the code's own tools: font size, the file list */
-.studio-codetools { margin-left: auto; display: flex; gap: 4px; }
-.studio-codetools .studio-tool { padding: 2px 8px; font: 600 12px var(--code-font); background: transparent; color: var(--code-gray); }
-.studio-codetools .studio-tool:hover { background: var(--code-bg1); color: var(--code-fg); }
 
 /* the control deck under the C64: the player's key row and <blip-deck>, in the C64 frame's own plum casing */
 .studio-deck { flex: none; }
@@ -619,10 +590,6 @@
 .studio-lesson-pick b { color: var(--code-yellow); }
 .studio-lesson-pick span { font-size: 12px; color: var(--text-dim); }
 .studio-problem-hint { display: block; margin-top: 3px; color: var(--code-aqua); font-size: 12px; line-height: 1.4; }
-/* gen/ in the file list: folded by default (renderFiles) */
-.studio-dir-fold { display: block; width: 100%; text-align: left; border: 0; background: none; cursor: pointer; font: inherit; color: inherit; }
-.studio-dir-fold:hover { color: var(--highlight); }
-.studio-dir-note { color: var(--text-dim); opacity: 0.7; font-size: 11px; text-transform: none; letter-spacing: 0; }
 /* History in Projects (studio.js historySection) */
 .studio-picker-history { padding: 10px 18px; border-bottom: 1px solid var(--raised-hi); }
 .studio-picker-history summary { cursor: pointer; }
@@ -643,52 +610,4 @@
 }
 .studio-phoneview[aria-pressed="true"] { background: var(--raised-hi); color: var(--highlight); box-shadow: inset 0 0 0 1px rgb(from var(--code-yellow) r g b / 0.4); }
 
-
-/* the code keys above a phone's keyboard (keybar.js) */
-.studio-keybar {
-  position: fixed; left: 0; right: 0; bottom: 0; z-index: 50; display: flex; gap: 4px; padding: 5px 6px;
-  overflow-x: auto; scrollbar-width: none; background: var(--code-bg-soft); box-shadow: 0 -1px 0 var(--code-bg2), 0 -4px 12px rgb(from var(--shade) r g b / 0.4);
-}
-.studio-keybar[hidden] { display: none; }
-.studio-key {
-  flex: none; min-width: 40px; height: 40px; padding: 0 8px; border: 0; border-radius: var(--radius-s); cursor: pointer; touch-action: manipulation;
-  background: var(--code-bg1); color: var(--code-fg); font: 600 18px var(--code-font); box-shadow: 0 2px 0 var(--code-bg-hard);
-}
-.studio-key:active { background: var(--code-yellow); color: var(--code-bg-hard); transform: translateY(1px); }
-
-/* The drop-down console (console.js), a tribute to a 1996 shooter's: half the Studio, dark stone,
-   tan type, the version at the bottom right. Its own colours in any look that turns it on (--studio-console: 1). */
-.studio-console {
-  position: absolute; inset: 0 0 auto; z-index: 30; height: 50%;
-  display: grid; grid-template-rows: minmax(0, 1fr) auto; padding: 6px 10px 4px;
-  color: #d3b17d; font: 20px/1.05 "VT323", var(--code-font);
-  background:
-    repeating-linear-gradient(97deg, rgb(255 230 190 / 0.025) 0 3px, transparent 3px 9px),
-    repeating-linear-gradient(7deg, rgb(0 0 0 / 0.06) 0 2px, transparent 2px 7px),
-    linear-gradient(to bottom, rgb(46 28 14 / 0.94), rgb(70 42 20 / 0.94));
-  border-bottom: 2px solid #8a5a2b; box-shadow: 0 6px 18px rgb(0 0 0 / 0.5);
-  animation: studio-console-down 160ms linear;
-}
-.studio-console[hidden] { display: none; }
-@keyframes studio-console-down { from { translate: 0 -100%; } }
-@media (prefers-reduced-motion: reduce) { .studio-console { animation: none; } }
-.studio-console-lines { overflow-y: auto; white-space: pre-wrap; word-break: break-word; scrollbar-width: none; }
-.studio-console-lines .echo { color: #f0d9a8; }
-.studio-console-lines .ok { color: #c6d38a; }
-.studio-console-lines .bad { color: #e8885a; }
-.studio-console-prompt { display: flex; gap: 0; align-items: baseline; }
-.studio-console-input {
-  flex: 1; min-width: 0; padding: 0; border: 0; outline: 0; background: none; box-shadow: none;
-  color: #f0d9a8; font: inherit; caret-color: #f0d9a8; caret-shape: underscore;
-}
-.studio-console-version { position: absolute; right: 10px; bottom: 4px; color: #a8854f; pointer-events: none; }
-
 } /* @layer studio */
-
-/* CodeMirror's own styles come in unlayered, and unlayered beats every layer:
-   what the Studio changes of them is unlayered too. */
-.studio-code .cm-editor { height: 100%; }
-.studio-code .cm-editor.cm-focused { outline: none; }
-@media (max-width: 900px) {
-  .studio-code .cm-foldGutter { display: none; } /* (room for the code) */
-}
