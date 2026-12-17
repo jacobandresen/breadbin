@@ -85,7 +85,7 @@ export async function launch(kind, item) {
   dispatchEvent(new Event('breadbin:launch'));
   const [stage, status, note] = [$('#emu-stage'), $('#emu-status'), $('#emu-note')];
   $('#emu-title').textContent = pixel(item.title);
-  playing = { tab: kind === 'game' ? 'games' : 'demos', item };
+  playing = { tab: { game: 'games', tune: 'tunes' }[kind] || 'demos', item };
   const online = $('#emu-online');
   online.hidden = kind !== 'game' || !ia.onlineAt(item);
   if (!online.hidden) online.href = ia.onlineAt(item);
@@ -145,7 +145,8 @@ export async function launch(kind, item) {
     stopGamepads = pollGamepads((m) => session?.send(m), () => port);
     setPort(port);
     // a demo is watched, not played: no stick controls, and a note on what to expect
-    $('#emu-port').hidden = $('#emu-pad').hidden = kind === 'demo';
+    $('#emu-port').hidden = $('#emu-pad').hidden = kind !== 'game';
+    if (kind === 'tune') note.textContent = 'A demo made for this tune, running on the C64: the music is the emulator\'s own SID.';
     if (kind === 'demo') {
       note.textContent = item.rom1541
         ? 'A trackmo loads from the emulated 1541 at real-drive speed: the screen can stay dark for a minute while it does.'

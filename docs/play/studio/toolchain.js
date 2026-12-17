@@ -98,12 +98,14 @@ export class Toolchain {
    * Options: `optimize` (cc65 -Oirs, default on), `staticLocals` (cc65 -Cl:
    * local variables live at fixed addresses, much faster on a 6502, but a
    * function can't call itself; default on), `defines` ({ NAME: value }),
-   * `himem` (top of the program's RAM, default $C000).
+   * `himem` (top of the program's RAM, default $C000), `config` (an ld65
+   * config of the caller's own instead of the C64 PRG one, as text: the C64
+   * Demo links C at an address of its choosing, with no BASIC stub).
    * Returns { ok, prg, diagnostics, log, memory, labels, sizes, debug, ms }: `labels`
  * are the program's symbols ({ name: address }), `sizes` its C variables'
  * sizes (dataSizes()), `debug` ld65's debug file (lines to addresses: debuginfo.js).
    */
-  async build(files, { optimize = true, staticLocals = true, defines = {}, himem = 0xc000 } = {}) {
+  async build(files, { optimize = true, staticLocals = true, defines = {}, himem = 0xc000, config = null } = {}) {
     const t0 = Date.now();
     const project = {};
     for (const [p, d] of Object.entries(files)) project[`${WORK}/${p}`] = d;
@@ -150,8 +152,10 @@ export class Toolchain {
     }
     if (diagnostics.some((d) => d.severity === 'error')) return fail();
 
-    const r = await this.run('ld65', ['--color', 'off', '-C', `${SYS}/cfg/c64.cfg`, '-D', `__HIMEM__=$${himem.toString(16)}`,
-      '-m', 'game.map', '-Ln', 'game.lbl', '--dbgfile', 'game.dbg', '-o', 'game.prg', ...Object.keys(objects), `${SYS}/lib/c64.lib`],
+    if (config) objects[`${WORK}/.build/link.cfg`] = enc.encode(config);
+    const cfg = config ? `${WORK}/.build/link.cfg` : `${SYS}/cfg/c64.cfg`;
+    const r = await this.run('ld65', ['--color', 'off', '-C', cfg, ...(config ? [] : ['-D', `__HIMEM__=$${himem.toString(16)}`]),
+      '-m', 'game.map', '-Ln', 'game.lbl', '--dbgfile', 'game.dbg', '-o', 'game.prg', ...Object.keys(objects).filter((p) => p.endsWith('.o')), `${SYS}/lib/c64.lib`],
     { ...this.sys('cfg'), ...this.sys('lib'), ...objects });
     logs.push(r.log);
     diagnostics.push(...parseDiagnostics(r.log, { tool: 'ld65', sources, generated }));
@@ -164,7 +168,7 @@ export class Toolchain {
     const labels = parseLabels(new TextDecoder().decode(r.read(`${WORK}/game.lbl`) || new Uint8Array()));
     // the debugger's map of lines and addresses (debuginfo.js reads it)
     const debug = new TextDecoder().decode(r.read(`${WORK}/game.dbg`) || new Uint8Array());
-    return { ok: true, prg, diagnostics, log: logs.filter(Boolean).join('\n'), memory: memoryUse(map, prg, himem), labels, sizes, hidden, debug, ms: Date.now() - t0 };
+    return { ok: true, prg, diagnostics, log: logs.filter(Boolean).join('\n'), memory: config ? null : memoryUse(map, prg, himem), labels, sizes, hidden, debug, ms: Date.now() - t0 };
   }
 }
 
