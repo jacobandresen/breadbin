@@ -1500,7 +1500,7 @@ export class Studio {
     const ownCards = await Promise.all(own.map(async (id) => {
       const files = await new BrowserStore(id).read();
       const m = meta(files || {});
-      return h('div.studio-own', {}, h('button.studio-own-open', { onclick: async () => (close(), await this.openStore(new BrowserStore(id), `browser:${id}`)) }, h('b', {}, m.name), h('span', {}, m.lang === 'c' ? 'C' : 'asm')),
+      return h('div.studio-own', {}, h('button.studio-own-open', { onclick: async () => (close(), await this.openStore(new BrowserStore(id), `browser:${id}`)) }, h('b', {}, m.name), h('span', {}, m.lang === 'c' ? 'C' : m.lang === 'c64demo' ? 'C64 demo' : 'asm')),
         h('button.studio-tool', { title: `Delete ${m.name} from this browser`, onclick: async (e) => {
           if (!confirm(`Delete ${m.name} from this browser? (A copy on your disk is not touched.)`)) return;
           await new BrowserStore(id).remove();

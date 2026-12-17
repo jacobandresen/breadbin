@@ -367,6 +367,33 @@ pub unsafe extern "C" fn bb_player_regs(p: *const Player, out: *mut u8) -> u32 {
     vis.frame as u32
 }
 
+/// Analyse `song` of the PSID at `ptr` for `calls` play calls (the C64 Demo's
+/// planner). Output: period (u32 LE), calls n (u32 LE), the 256 touched-page
+/// bytes, 256 touched zero-page bytes, then n note bytes and n play-cycle u16s (LE). 0 and the reason in the
+/// text if the tune can't be shared with a demo.
+#[no_mangle]
+pub unsafe extern "C" fn bb_sid_analyse(ptr: *const u8, len: usize, song: u16, calls: u32) -> u32 {
+    match Player::analyse(bytes(ptr, len), song, calls as usize) {
+        Ok(a) => {
+            let mut o = Vec::with_capacity(8 + 256 + a.notes.len() * 3);
+            o.extend(a.period.to_le_bytes());
+            o.extend((a.notes.len() as u32).to_le_bytes());
+            o.extend(a.touched);
+            o.extend(a.zp);
+            o.extend(&a.notes);
+            for c in &a.cycles {
+                o.extend(c.to_le_bytes());
+            }
+            OUT.with(|b| *b.borrow_mut() = o);
+            1
+        }
+        Err(e) => {
+            set_text(e);
+            0
+        }
+    }
+}
+
 // ── the Studio's machine: what an exported game runs on (machine.rs) ────────
 
 use machine::Machine;

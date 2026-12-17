@@ -8,14 +8,28 @@
 
 import { $, h } from './ui.js';
 
+let opened;
+/** The Studio, once the tab has opened it. */
+const studio = new Promise((resolve) => (opened = resolve));
+
 export async function initHack() {
   const root = $('#hack');
   root.replaceChildren(h('p.studio-loading', {}, 'Opening the Studio…'));
   try {
     const { initStudio } = await import('./studio/studio.js');
-    return await initStudio(root);
+    const s = await initStudio(root);
+    opened(s);
+    return s;
   } catch (e) {
     root.replaceChildren(h('p.studio-loading', {}, `The Studio didn't open: ${e.message}`));
     throw e;
   }
+}
+
+/** `files` as a new project in the Hack tab (named `name`), opened and run: Tunes' "Hack". */
+export async function openInHack(files, name) {
+  location.hash = '#hack';
+  const s = await studio;
+  await s.openNew(files, name);
+  await s.run();
 }

@@ -245,6 +245,11 @@ struct C64 {
     /// Bus accesses so far in the current instruction: about the cycle it's in,
     /// which cycle-exact code reading the timers depends on.
     access: u32,
+    /// Per RAM page, what the program did there (bit 0 read, bit 1 written):
+    /// the C64 Demo's memory planner keeps its code and screens off these pages.
+    touched: Box<[u8; 256]>,
+    /// The same for each zero-page byte: the demo's own variables go where the tune's aren't.
+    zp: Box<[u8; 256]>,
 }
 
 impl C64 {
@@ -274,7 +279,7 @@ impl C64 {
         cia[0].control[0] = 0x01;
         cia[0].mask = 0x01;
         let regs = vec![[0; NUM_REGS]; sids.len()];
-        C64 { ram, kernal, sids, bases, regs, writes: Vec::new(), cia, raster: 0, raster_compare: 0, vic_irq: 0, vic_mask: 0, vic_ctrl: 0x1b, nmi_was: false, nmi_pending: false, nmi_late: false, access: 0 }
+        C64 { ram, kernal, sids, bases, regs, writes: Vec::new(), cia, raster: 0, raster_compare: 0, vic_irq: 0, vic_mask: 0, vic_ctrl: 0x1b, nmi_was: false, nmi_pending: false, nmi_late: false, access: 0, touched: Box::new([0; 256]), zp: Box::new([0; 256]) }
     }
 
     /// The SID answering at I/O address `a`.
@@ -338,7 +343,13 @@ impl Bus for C64 {
                 _ => 0,
             },
             0xe000..=0xffff if self.port() & 2 != 0 => self.kernal[(a - 0xe000) as usize],
-            _ => self.ram[a as usize],
+            _ => {
+                self.touched[(a >> 8) as usize] |= 1;
+                if a < 0x100 {
+                    self.zp[a as usize] |= 1;
+                }
+                self.ram[a as usize]
+            }
         }
     }
 
@@ -366,6 +377,10 @@ impl Bus for C64 {
                 _ => {}
             }
         } else {
+            self.touched[(a >> 8) as usize] |= 2;
+            if a < 0x100 {
+                self.zp[a as usize] |= 2;
+            }
             self.ram[a as usize] = v; // writes under ROM always reach RAM
         }
     }
@@ -388,6 +403,8 @@ pub struct Player {
     /// Cycles between `play` calls (PSID).
     period: u32,
     until_play: i64,
+    /// Skip idle stretches in one go (analysis: no sound is made, so nothing needs the cycles one by one).
+    fast: bool,
     /// Cycles clocked by the CPU that reSID hasn't produced audio for yet.
     pending: u32,
     /// Per-chip samples waiting to be mixed.
@@ -454,6 +471,7 @@ impl Player {
             play_addr: f.play_addr,
             period: if cia_timed { 0 } else { FRAME_CYCLES },
             until_play: 0,
+            fast: false,
             pending: 0,
             scratch,
             frame: 0,
@@ -468,7 +486,11 @@ impl Player {
         let (cpu, c64) = (&mut self.cpu, &mut self.c64);
         let idle = cpu.pc == IDLE || cpu.jammed;
         c64.access = 0;
-        let cycles = if idle { 8 } else { cpu.step(c64) };
+        let cycles = match idle {
+            true if self.fast && !self.rsid && self.play_addr != 0 => self.until_play.clamp(8, 20_000) as u32,
+            true => 8,
+            false => cpu.step(c64),
+        };
 
         // PSID: call play when it's time and the previous call has finished
         if !self.rsid && self.play_addr != 0 {
@@ -555,6 +577,69 @@ impl Player {
     }
 }
 
+/// What the C64 Demo needs to know about a tune before it builds the program
+/// (docs/play/c64demo): when to call play, how long play takes, which RAM the
+/// tune uses, and where its notes start, frame by frame.
+pub struct Analysis {
+    /// cycles between play calls: 19656 (a PAL frame) or the CIA 1 timer the tune set
+    pub period: u32,
+    /// `C64::touched` after init and every analysed play call
+    pub touched: [u8; 256],
+    /// `C64::zp`: the same per zero-page byte
+    pub zp: [u8; 256],
+    /// per play call: gate-on bits of voices 1-3 (bits 0-2), the master volume (bits 4-7)
+    pub notes: Vec<u8>,
+    /// per play call: the cycles play took (capped at 65535)
+    pub cycles: Vec<u16>,
+}
+
+impl Player {
+    /// Run `song` of a PSID for `calls` play calls without making sound.
+    /// RSIDs and PSIDs without a play routine install their own interrupts,
+    /// which a demo can't share: an error.
+    pub fn analyse(bytes: &[u8], song: u16, calls: usize) -> Result<Analysis, String> {
+        let mut p = Player::new(bytes, song, 44100)?;
+        if p.rsid || p.play_addr == 0 {
+            return Err("this tune runs its own interrupts".into());
+        }
+        p.fast = true;
+        let (mut notes, mut cycles) = (Vec::with_capacity(calls), Vec::with_capacity(calls));
+        let mut gates = [0u8; 3];
+        let (mut onsets, mut busy, mut period) = (0u8, 0u32, 0u32);
+        let mut steps: u64 = 0;
+        while notes.len() < calls && steps < 400_000_000 {
+            steps += 1;
+            let frame = p.frame;
+            let was_busy = p.cpu.pc != IDLE && !p.cpu.jammed;
+            let c = p.step();
+            if was_busy {
+                busy += c;
+            }
+            for (chip, r, v) in std::mem::take(&mut p.c64.writes) {
+                if chip == 0 && matches!(r, 4 | 11 | 18) {
+                    let voice = (r / 7) as usize;
+                    if v & 1 != 0 && gates[voice] & 1 == 0 {
+                        onsets |= 1 << voice;
+                    }
+                    gates[voice] = v;
+                }
+            }
+            if p.frame != frame {
+                // a play call has just begun: the previous one (or init) is complete
+                if frame > 0 {
+                    notes.push(onsets & 7 | (p.c64.regs[0][0x18] & 0x0f) << 4);
+                    cycles.push(busy.min(65535) as u16);
+                } else {
+                    period = if p.period > 0 { p.period } else { p.c64.cia[0].latch[0].max(1) as u32 };
+                }
+                onsets = 0;
+                busy = 0;
+            }
+        }
+        Ok(Analysis { period, touched: *p.c64.touched, zp: *p.c64.zp, notes, cycles })
+    }
+}
+
 /// Set the CPU up to run `addr` as a subroutine returning to the idle sentinel.
 fn call(cpu: &mut Cpu, c64: &mut C64, addr: u16, a: u8) {
     let ret = IDLE.wrapping_sub(1);
@@ -597,6 +682,23 @@ mod tests {
         let vis = p.render(&mut buf);
         assert!((48..=51).contains(&vis.frame), "frames: {}", vis.frame);
         assert_eq!(vis.regs[0x18] as u64, vis.frame & 0xff);
+    }
+
+    #[test]
+    fn analysis_sees_notes_memory_and_timing() {
+        let mut f = psid(false);
+        // play: LDA $1100 / EOR #1 / STA $1100 / STA $D404 / RTS : the gate on every other call
+        let body = f.len() - 7;
+        f.truncate(body + 3);
+        f.extend([0xad, 0x00, 0x11, 0x49, 0x01, 0x8d, 0x00, 0x11, 0x8d, 0x04, 0xd4, 0x60]);
+        let a = Player::analyse(&f, 0, 10).unwrap();
+        assert_eq!(a.period, FRAME_CYCLES);
+        assert_eq!(a.notes.iter().map(|n| n & 1).collect::<Vec<_>>(), [1, 0, 1, 0, 1, 0, 1, 0, 1, 0]);
+        assert_eq!(a.touched[0x11], 3, "the tune's variable page: read and written");
+        assert_eq!(a.touched[0x10] & 1, 1, "its code is read");
+        assert_eq!(a.touched[0x20], 0);
+        assert!(a.cycles.iter().all(|&c| (14..60).contains(&c)), "{:?}", a.cycles);
+        assert!(Player::analyse(&psid(true), 0, 10).is_err(), "an RSID has its own interrupts");
     }
 
     #[test]

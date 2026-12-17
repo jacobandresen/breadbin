@@ -46,6 +46,7 @@ const forBuild = (files) => Object.fromEntries(Object.entries(files).filter(([p]
 export async function build(files) {
   const m = meta(files);
   if (m.lang === 'acme') return acme(files, m.entry);
+  if (m.lang === 'c64demo') return c64demo(files, m);
   // plain cc65 (no assets): no runtime, and cc65's usual RAM, to $D000
   if (!hasAssets(files)) {
     const { result } = await call({ type: 'build', files: forBuild(files), options: { himem: 0xd000 } });
@@ -65,6 +66,27 @@ export async function build(files) {
 /** A PSID of `music` (assets/music.json parsed), for the MUSIC editor. */
 export async function psid(music, metaInfo = {}) {
   return (await call({ type: 'psid', music, meta: metaInfo })).bytes;
+}
+
+// ── a tune's C64 demo (Tunes: "Hack"), asm and C, built as the Tunes tab builds it ──
+
+/** Build a c64demo project with c64demo/build.js; its messages as markers on the project's files. */
+async function c64demo(files, m) {
+  const t0 = Date.now();
+  const { buildProject, projectPath } = await import('../c64demo/index.js');
+  try {
+    const r = await buildProject(files, m);
+    const size = r.prg.length - 2;
+    return { ok: true, prg: r.prg, diagnostics: [], log: '', memory: { segments: [], used: size, total: 0xd000 - 0x0801, free: 0xd000 - 0x0801 - size }, ms: Date.now() - t0, generated: {}, labels: r.labels, debug: '', vars: [] };
+  } catch (e) {
+    const where = (f) => {
+      const base = String(f).replace(/^.*\//, '');
+      return projectPath(base) in files ? projectPath(base) : f;
+    };
+    const diagnostics = (e.diagnostics || parseAcme(e.message)).map((d) => ({ ...d, file: where(d.file) }));
+    if (!diagnostics.length) diagnostics.push({ file: m.entry, line: 0, severity: 'error', message: e.message, tool: 'c64demo' });
+    return { ok: false, prg: null, diagnostics, log: e.message, memory: null, ms: Date.now() - t0, generated: {} };
+  }
 }
 
 // ── ACME, for the assembly projects (the classic intros) ─────────────────

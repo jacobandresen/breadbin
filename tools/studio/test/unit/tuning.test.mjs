@@ -35,3 +35,9 @@ test('a slider reaches around the value, inside what the type holds', () => {
   assert.deepEqual(sliderRange({ value: 200, signed: false, size: 1 }), [0, 255]);
   assert.deepEqual(sliderRange({ value: 1000, signed: true, size: 2 }), [0, 3000]);
 });
+
+test('in assembly a knob is a number no instruction writes, whatever label starts the line', () => {
+  const asm = (code) => tunables({ 'src/a.asm': code + '\nspeed !byte 3\na !byte 1\nb !byte 2\nc !byte 4\nd !byte 5\n' }).map((x) => x.name);
+  assert.deepEqual(asm('        sta a\n+       sta b\n.loop   inc c\n--      asl d'), ['speed']);
+  assert.deepEqual(asm('        lda a ; sta b\n        cmp c'), ['speed', 'a', 'b', 'c', 'd']);
+});

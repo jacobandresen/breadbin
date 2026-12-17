@@ -52,7 +52,8 @@ function asmTunables(files) {
       }
     });
   }
-  return found.filter((k) => !sources.some(([, text]) => new RegExp(`^\\s*(?:[A-Za-z_]\\w*:?\\s+)?(?:sta|stx|sty|inc|dec|asl|lsr|rol|ror)\\s+${k.label}\\b`, 'im').test(text.replace(/;.*$/gm, ''))));
+  // (a store's line can start with a label of its own: a name, a local .name, or an anonymous + or -)
+  return found.filter((k) => !sources.some(([, text]) => new RegExp(`^\\s*(?:(?:[A-Za-z_.]\\w*|[-+]+):?\\s+)?(?:sta|stx|sty|inc|dec|asl|lsr|rol|ror)\\s+${k.label}\\b`, 'im').test(text.replace(/;.*$/gm, ''))));
 }
 
 /** Line `line` (a knob's declaration) with the knob's number made `n`, in the number's own form; null if it is not there. */

@@ -77,6 +77,8 @@ export async function initTunes() {
   $('#btn-stop').addEventListener('click', stop);
   $('#btn-skip').addEventListener('click', next);
   $('#btn-share').addEventListener('click', () => current && share('tunes', current.tune.id, current.tune.name));
+  $('#btn-c64').addEventListener('click', onC64);
+  $('#btn-c64-hack').addEventListener('click', onHack);
   $('#btn-radio').addEventListener('click', () => {
     radio = !radio;
     $('#btn-radio').setAttribute('aria-pressed', String(radio));
@@ -232,6 +234,8 @@ async function playRow(row, song = 0) {
     await player.init();
     const bytes = await sid(row.tune.hvsc);
     if (token !== playToken) return;
+    row.bytes = bytes;
+    updateButtons();
     await player.play(bytes, song, { hq: settings.hq });
     player.setWidth(settings.width);
     player.setVolume(settings.volume);
@@ -257,6 +261,47 @@ async function playRow(row, song = 0) {
     toast(`${row.tune.name}: ${e.message}`);
   } finally {
     row.classList.remove('loading');
+  }
+}
+
+/** "On C64": the current tune's demo, built for the C64 and run in the emulator (which pauses the tune here). */
+async function onC64() {
+  const row = current;
+  if (!row) return;
+  const button = $('#btn-c64');
+  button.disabled = true;
+  button.textContent = 'Building…';
+  try {
+    row.bytes ??= await sid(row.tune.hvsc); // (pressed while the tune was still on its way)
+    const [{ demoFor }, { launch }] = await Promise.all([import('./c64demo/index.js'), import('./emulator.js')]);
+    const header = sidHeader(row.bytes);
+    const { prg } = await demoFor(row.bytes, { song: row.song, title: row.tune.name, author: row.tune.composer || header.author, text: demoText(row.tune, header.author) });
+    launch('tune', { id: row.tune.id, title: row.tune.name, name: `${row.tune.name.replace(/[^\w]+/g, '_')}.prg`, bytes: prg });
+  } catch (e) {
+    toast(`${row.tune.name} on the C64: ${e.message}`);
+  } finally {
+    button.textContent = '▶ On C64';
+    button.disabled = !current;
+  }
+}
+
+/** "Hack": the current tune's C64 demo as a project in the Hack tab, its asm and C to change and run there. */
+async function onHack() {
+  const row = current;
+  if (!row) return;
+  const button = $('#btn-c64-hack');
+  button.disabled = true;
+  try {
+    row.bytes ??= await sid(row.tune.hvsc);
+    const [{ projectFor }, { openInHack }] = await Promise.all([import('./c64demo/index.js'), import('./hack.js')]);
+    const header = sidHeader(row.bytes);
+    const files = await projectFor(row.bytes, { song: row.song, title: row.tune.name, author: row.tune.composer || header.author, text: demoText(row.tune, header.author) });
+    player.setPaused(true);
+    await openInHack(files, `${row.tune.name} · C64 demo`);
+  } catch (e) {
+    toast(`${row.tune.name} in the Hack tab: ${e.message}`);
+  } finally {
+    updateButtons();
   }
 }
 
@@ -299,6 +344,10 @@ function updateButtons() {
   $('#btn-pause').disabled = !player.playing;
   $('#btn-stop').disabled = !player.playing;
   $('#btn-share').disabled = !current;
+  // a tune that runs its own interrupts (an RSID, or a PSID without a play routine) can't share the C64 with a demo
+  const own = current?.bytes && (sidHeader(current.bytes).magic === 'RSID' || !((current.bytes[0x0c] << 8) | current.bytes[0x0d]));
+  $('#btn-c64').disabled = $('#btn-c64-hack').disabled = !current || own;
+  $('#btn-c64').title = own ? 'This tune runs its own interrupts, so it has the C64 to itself: no demo for it' : 'This tune\'s own demo, built for and run on the C64 (the music on its SID)';
 }
 
 /** The card above the visualiser: CSDb details when known, else the SID header. */
