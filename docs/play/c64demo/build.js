@@ -13,7 +13,6 @@ export const ASSETS = ['cph.pic', 'zoner.pic', 'cphvox.bin'];
 /** The bitmap's pages: the picture's 23 rows (7360 bytes). */
 const BITMAP_PAGES = 29;
 const C_SOURCES = ['scenes.c', 'demo.h', 'cstart.s'];
-const C_ZP = 26; // cc65's runtime zero page (sp, sreg, regsave, ptr1-4, tmp1-4, regbank)
 /** cc65's runtime zero page, piece by piece (its own zeropage.s lays them out in one run). */
 const C_ZP_PIECES = [['regbank', 6], ['regsave', 4], ['c_sp', 2], ['sreg', 2], ['ptr1', 2], ['ptr2', 2], ['ptr3', 2], ['ptr4', 2], ['tmp1', 1], ['tmp2', 1], ['tmp3', 1], ['tmp4', 1]];
 

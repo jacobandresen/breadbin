@@ -11,10 +11,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PAL, yuv, dist, mix, rand, convert, render, picFile, W, H, ROWS } from './pics.mjs';
+import { PAL, rand, render, picFile, H, ROWS } from './pics.mjs';
 
 export const SKY_CELLS = 5;              // (5: 40 lines, ny1's cloudy sky; the scene 8 lines lower)              // (3: 24 lines, the caption and a sliver of sky: the houses higher, as the photo)              // the sky's picture: the top rows of cells
-const SKY_ROWS = 16;
 export const TOP = SKY_CELLS * 8;       // the first line drawn (40)
 export const RR = (H - TOP) / 2;        // 72 rows
 export const MW = 256, MH = 16;         // the map: a byte a cell, material (3 bits) | height (5); a cell
@@ -37,12 +36,8 @@ export const MAT = {
 const MATS = Object.keys(MAT);
 const M = Object.fromEntries(MATS.map((k, i) => [k, i]));
 
-// the colours of each row of cells: [01, 10, 11], the far rows hazier
-// (each cell its own: the screen and colour memory are per cell; between the
-// levels the cells dithered, ordered, so no seam runs across the land)
-const LEVELS = [[10, 7, 15], [10, 7, 15], [10, 7, 15], [10, 7, 15]]; // (terracotta, yellow, white: Nyhavn's; the far a little hazier) // (the far: light grey, not white: hazy, as the photos' horizon)
-const B4 = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]];
-export function bandColours(cr, c = 0) {
+// the colours of each row of cells: [01, 10, 11]
+export function bandColours(cr) {
   // Nyhavn's: terracotta, yellow, and white on the left (the north row's fronts, its
   // awnings), light grey on the right (the south quay's paving): the camera keeps to the
   // canal, so the left of the screen is always the row, the right the quay
@@ -62,10 +57,9 @@ export function lineBackgrounds() {
 export function world() {
   // (built in rows half as deep, 32, then every other kept: the shapes as drawn)
   const FH = MH * 2;
-  const mat = new Uint8Array(MW * FH), hgt = new Uint8Array(MW * FH), bld = new Uint8Array(MW * FH); // (bld: a building's cell)
+  const mat = new Uint8Array(MW * FH), hgt = new Uint8Array(MW * FH);
   const at = (x, y) => (y & (FH - 1)) * MW + (x & (MW - 1));
   const set = (x, y, m, h) => { mat[at(x, y)] = M[m]; hgt[at(x, y)] = Math.max(0, Math.min(31, Math.round(h))); };
-  const hash = (a, b) => { let n = (a * 374761393 + b * 668265263) | 0; n = Math.imul(n ^ (n >>> 13), 1274126177); return ((n ^ (n >>> 16)) >>> 0) / 4294967296; };
   // Nyhavn as the photo sees it: across the canal, the camera gliding along it (x). Away
   // from the camera, by rows (r: two of the fine rows, the odd one kept): the water; the
   // ships moored, masts; the quay; the cafés' awnings; the fronts, each house 8 cells
@@ -78,7 +72,7 @@ export function world() {
   // houses 6 or 7 cells wide (about five windows, as the photo's), 40 of them round the map
   const HOUSE = []; for (let h = 0, x0 = 0; x0 < MW; h++) { const w = [6, 7, 6, 7, 6][h % 5]; for (let k = 0; k < w && x0 + k < MW; k++) HOUSE[x0 + k] = [h, k, w]; x0 += w; }
   for (let y = 0; y < FH; y++) for (let x = 0; x < MW; x++) {
-    const r = y >> 1, [house, hx, hw] = HOUSE[x];   // (the house, the cell in it, its width)
+    const r = y >> 1, [house] = HOUSE[x];
     const hh = 2 * (4 + ((house * 7 + 2) % 3)) + ((house * 5) % 2);   // (4-6 floors with the roof, uneven)
     const front = FRONTS[house % FRONTS.length];
     // (the camera at a fixed distance: rows 5, 6, 8, 9, 11, 12, 15.. the ones sampled)
@@ -98,21 +92,9 @@ export function world() {
   // masts: on the ships, tall (wood)
   for (let x = 0; x < MW; x++) if ((SHIP[x] === 3 && SHIPLEN[x] !== 9) || (SHIPLEN[x] > 11 && SHIP[x] === 10)) set(x, 13, 'quay', 28); // (the masts: dark) // (dark, as the photo's)
   // every other row (the odd: streets, towers, the dome all on it)
-  const cm = new Uint8Array(MW * MH), ch = new Uint8Array(MW * MH), cb = new Uint8Array(MW * MH);
-  for (let y = 0; y < MH; y++) for (let x = 0; x < MW; x++) { const f = at(x, 2 * y + 1); cm[y * MW + x] = mat[f]; ch[y * MW + x] = hgt[f]; cb[y * MW + x] = bld[f]; }
-  mat.set(cm); hgt.set(ch); bld.set(cb);
-  {
-  const at = (x, y) => (y & (MH - 1)) * MW + (x & (MW - 1));
-  // fronts (the sun ahead): buildings' walls, grass slopes in shade
-  for (let y = MH - 1; y >= 0; y--) for (let x = 0; x < MW; x++) {
-    const i = at(x, y), f = at(x, y - 1);
-    // (grass by its slope over two cells, not each rounding step of its height: no streaks)
-    // (a building's front or side, higher than its neighbour that way: its wall, the
-    // windows lit; the camera to the city's right sees the sides too)
-    if (false && bld[i] && (hgt[i] > hgt[f] + 1 || hgt[i] > Math.min(hgt[at(x - 1, y)], hgt[at(x + 1, y)]) + 1)) mat[i] = M.facade;
-
-  }
-  }
+  const cm = new Uint8Array(MW * MH), ch = new Uint8Array(MW * MH);
+  for (let y = 0; y < MH; y++) for (let x = 0; x < MW; x++) { const f = at(x, 2 * y + 1); cm[y * MW + x] = mat[f]; ch[y * MW + x] = hgt[f]; }
+  mat.set(cm); hgt.set(ch);
   return Uint8Array.from(mat.subarray(0, MW * MH), (m, i) => (m << 5) | hgt[i]);
 }
 
@@ -147,7 +129,7 @@ export function texStrip(t) {
         return [0, 1, 2, 3, 1, 0, 2][(rr * 5 + p * 3 + ((rr >> 2) & 1) * p) % 7];
       }
       // a front: its colour, a row of windows (the glass: the line's colour, 00) each floor
-      default: { const [a, b] = MAT[TEXMAT[t]]; const c = a;
+      default: { const [c] = MAT[TEXMAT[t]];
         // the roof on top of the front (the strip runs from the span's top, whatever the depth):
         // terracotta tiles, a dormer in each cell (white, its glass the sky's), then the white cornice
         if (rr < ROOF) return rr >= 2 && rr <= 4 && (p === 1 || p === 2) ? (rr === 3 && p === 1 ? 0 : 3) : 1;
@@ -278,7 +260,7 @@ export function show(s, bm) {
   out.set(skyShown.subarray(0, 320 * TOP * 3));
   for (let y = TOP; y < H; y++) {
     for (let x = 0; x < 160; x++) {
-      const cols = bandColours(y >> 3, x >> 2);
+      const cols = bandColours(y >> 3);
       const k = (bm[(y - TOP) * 40 + (x >> 2)] >> (6 - 2 * (x & 3))) & 3;
       const c = k ? cols[k - 1] : s.bg[y - TOP];
       for (const xx of [2 * x, 2 * x + 1]) out.set(PAL[c], (y * 320 + xx) * 3);
@@ -399,7 +381,7 @@ export function voxel() {
   pic.bg.set(sky.bg);
   for (let cell = SKY_CELLS * 40; cell < ROWS * 40; cell++) {
     for (let y = 0; y < 8; y++) pic.bitmap[cell * 8 + y] = 0;
-    const [c1, c2, c3] = bandColours(Math.floor(cell / 40), cell % 40);
+    const [c1, c2, c3] = bandColours(Math.floor(cell / 40));
     pic.screen[cell] = (c1 << 4) | c2;
     pic.colour[cell] = c3;
   }
