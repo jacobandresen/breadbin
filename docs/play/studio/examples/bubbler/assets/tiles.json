@@ -1038,7 +1038,7 @@
     {
       "name": "wall a",
       "multi": true,
-      "color": 4,
+      "color": 2,
       "flags": 3,
       "rows": [
         "3332",
@@ -1054,7 +1054,7 @@
     {
       "name": "block a",
       "multi": true,
-      "color": 4,
+      "color": 2,
       "flags": 1,
       "rows": [
         "3333",
@@ -1070,7 +1070,7 @@
     {
       "name": "wall b",
       "multi": true,
-      "color": 6,
+      "color": 3,
       "flags": 3,
       "rows": [
         "3332",
@@ -1086,7 +1086,7 @@
     {
       "name": "block b",
       "multi": true,
-      "color": 6,
+      "color": 3,
       "flags": 1,
       "rows": [
         "3333",
@@ -1102,7 +1102,7 @@
     {
       "name": "wall c",
       "multi": true,
-      "color": 2,
+      "color": 5,
       "flags": 3,
       "rows": [
         "3332",
@@ -1118,7 +1118,7 @@
     {
       "name": "block c",
       "multi": true,
-      "color": 2,
+      "color": 5,
       "flags": 1,
       "rows": [
         "3333",
@@ -1134,7 +1134,7 @@
     {
       "name": "wall d",
       "multi": true,
-      "color": 5,
+      "color": 7,
       "flags": 3,
       "rows": [
         "3332",
@@ -1150,7 +1150,7 @@
     {
       "name": "block d",
       "multi": true,
-      "color": 5,
+      "color": 7,
       "flags": 1,
       "rows": [
         "3333",

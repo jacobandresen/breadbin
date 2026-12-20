@@ -18,5 +18,6 @@ https://jacobandresen.github.io/breadbin/play/#hack, or build it here with
 
 ## Playing
 
-Joystick left and right move the bat, fire launches the ball. Pickups:
-W a wide bat, M three balls, S a slower ball, L a life.
+Joystick left and right move the bat, two quick taps dash, fire launches the
+ball. Steel takes two hits, a bomb takes its neighbours along. Prizes: W a wide
+bat, N a narrow one, S a slower ball, M three balls, F fire, L a life.

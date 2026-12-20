@@ -9,8 +9,9 @@
  "project.json",
  "src/body.c",
  "src/bubble.c",
+ "src/bubbler.h",
  "src/enemies.c",
- "src/game.h",
  "src/main.c",
- "src/player.c"
+ "src/player.c",
+ "src/rooms.c"
 ]

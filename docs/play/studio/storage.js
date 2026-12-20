@@ -113,6 +113,19 @@ const sameData = (a, b) => {
 /** The ids of the projects kept in this browser. */
 export const browserProjects = () => tx('projects', 'readonly', (s) => s.getAllKeys());
 
+/** Clear all Studio projects, remembered folders and version history from IndexedDB. */
+export async function clearStudioStorage() {
+  const d = await db();
+  await new Promise((resolve, reject) => {
+    const t = d.transaction(['projects', 'folders', 'history'], 'readwrite');
+    t.objectStore('projects').clear();
+    t.objectStore('folders').clear();
+    t.objectStore('history').clear();
+    t.oncomplete = () => resolve();
+    t.onerror = () => reject(t.error);
+  });
+}
+
 // ── a folder on disk ──────────────────────────────────────────────────────
 
 /** A project in a folder on disk (a FileSystemDirectoryHandle). */

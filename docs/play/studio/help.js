@@ -5,16 +5,16 @@
 import { h } from '../ui.js';
 
 const GROUPS = [
-  ['The frame', /^bb_(init|frame|frames|colors)$/],
-  ['Joystick', /^bb_(joy|btn|btnp|joy_now|joy_was)$|^BB_(UP|DOWN|LEFT|RIGHT|FIRE)$/],
-  ['Sprites', /^bb_(spr|spr_hide|spr_color|overlap)$/],
-  ['Tiles and rooms', /^bb_(room|tile|set_tile|fget|flags_at|tile_flags)$/],
-  ['Text', /^bb_(text|num|cls)$/],
+  ['The frame', /^bb_(init|frame|frames|colors|split|splits_on|splits_clear)$/],
+  ['Joystick', /^bb_(joy|joy1|joy2|btn|btnp|btn1|btnp1|btn2|btnp2|joy_now|joy_was|joy1_now|joy1_was|joy2_now|joy2_was)$|^BB_(UP|DOWN|LEFT|RIGHT|FIRE)$/],
+  ['Sprites', /^bb_(spr|spr_hide|spr_all_hide|spr_color|spr_size|overlap)$/],
+  ['Tiles and rooms', /^bb_(room|tile|set_tile|set_tile_col|tile_color_at|scroll_down|char_scroll_down|char_scroll_left|fget|flags_at|tile_flags)$/],
+  ['Text', /^bb_(text|num|num32|cls)$/],
   ['Sound', /^bb_(music|sfx)$|^BB_STOP$/],
-  ['Pixels: the bitmap', /^bb_(bitmap|textmode|pen|pen_mode|plot|pget|line|rect|fill|circle|disc|ink|btext)$|^BB_(DRAW|ERASE|FLIP|COPY)$/],
+  ['Pixels: the bitmap', /^bb_(bitmap|textmode|pen|pen_mode|plot|pget|ray|line|rect|fill|circle|disc|ink|btext|bnum)$|^BB_(DRAW|ERASE|FLIP|COPY)$/],
   ['Blits', /^bb_(blit|grab|tile_picture)$/],
-  ['Memory', /^bb_(peek|poke|peekw|pokew)$/],
-  ['Odds and ends', /^bb_(rnd|seed)$/],
+  ['Memory', /^bb_(peek|poke|peekw|pokew)$|^BB_(SCREEN|COLOR)$/],
+  ['Math & random', /^bb_(rnd|rnd16|rnd_range|seed|sin|cos|atan2|abs|clamp|isqrt)$/],
   ['Colours', /^BB_(BLACK|WHITE|RED|CYAN|PURPLE|GREEN|BLUE|YELLOW|ORANGE|BROWN|PINK|DARKGREY|GREY|LIGHTGREEN|LIGHTBLUE|LIGHTGREY)$/],
 ];
 
@@ -41,14 +41,15 @@ export function helpSheet(api, onPick) {
       run[0].doc ? h('p', {}, ...code(run[0].doc)) : null)));
   });
   dlg.append(
-    h('header.studio-picker-head', {}, h('h2', {}, 'bb.h · the cheat sheet'), h('button.key.icon.small.close', { onclick: close, 'aria-label': 'Close' }, '×')),
-    h('p.studio-help-intro', {}, '#include "bb.h" and "assets.h", call ', h('code', {}, 'bb_init()'), ' once, then ', h('code', {}, 'bb_frame()'), ' at the top of a loop that never ends. ',
-      'The names your assets get (SPR_, TILE_, FLAG_, ROOM_, SONG_, SFX_) are in gen/assets.h, and the editor completes them.'),
+    h('header.studio-picker-head', {}, h('h2', {}, 'bb.h · cheat sheet'), h('button.key.icon.small.close', { onclick: close, 'aria-label': 'Close' }, '×')),
+    h('p.studio-help-intro', {}, 'Include ', h('code', {}, 'bb.h'), ' & ', h('code', {}, 'assets.h'), '. Call ', h('code', {}, 'bb_init()'), ', then ', h('code', {}, 'bb_frame()'), ' each frame. Asset constants (', h('code', {}, 'SPR_'), ', ', h('code', {}, 'TILE_'), ', ', h('code', {}, 'ROOM_'), ', ', h('code', {}, 'SONG_'), ', ', h('code', {}, 'SFX_'), ') live in ', h('code', {}, 'gen/assets.h'), '.'),
     h('div.studio-help-grid', {}, ...sections),
-    h('p.studio-small', {}, 'Keys: Ctrl+Enter build and run · Ctrl+S save · Alt+1…5 the modes · F1 the editor\'s commands'),
-    h('p.studio-small', {}, 'Debugging: click the margin left of a line number (or F9) for a breakpoint in C · F6 pause or run on · F10 step over · F11 step into · Shift+F11 step out · Shift+F6 (or the 1× button) slow motion, half or quarter speed · Shift+F8 (◉) marks a moment, F8 (↺) goes back to it with the Tuning settings as they are now, Alt+F8 (▷) replays what you did from it · Keep my place: a Run plays what you did again with the new code, at warp speed · ▢ over the C64: hitboxes · 🔧 Tools: a monitor and a cheat finder. The game stops at the line, shown in yellow, with the CPU\'s registers under the C64; the values beside the code are as they are there.'),
-    h('p.studio-small', {}, 'Tuning: while the game runs, Variables under the C64 shows its globals; click one to graph it. The Tuning sliders under the C64 are the globals declared with a number that the code never changes: make a #define a variable to tune it.'),
-    h('p.studio-small', {}, 'Share: ⇪ Share makes a link, a web page that plays offline (in any browser), or a .prg.'),
+    h('div.studio-help-notes', {},
+      h('p.studio-small', {}, h('b', {}, 'Keys: '), 'Ctrl+Enter run · Ctrl+S save · Alt+1…5 modes · F1 commands'),
+      h('p.studio-small', {}, h('b', {}, 'Debug: '), 'F9 breakpoint · F6 pause/run · F10 over · F11 into · Shift+F11 out · Shift+F6 slow-mo'),
+      h('p.studio-small', {}, h('b', {}, 'Replay: '), 'Shift+F8 mark (◉) · F8 retry (↺) · Alt+F8 replay (▷) · ▢ hitboxes · 🔧 monitor'),
+      h('p.studio-small', {}, h('b', {}, 'Tuning: '), 'Globals initialised to a number get live sliders; click any variable to graph it.'),
+      h('p.studio-small', {}, h('b', {}, 'Share: '), '⇪ Share exports a link, standalone HTML page, or C64 .prg.')),
   );
   return dlg;
 }

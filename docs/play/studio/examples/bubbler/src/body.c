@@ -1,54 +1,76 @@
-/* body.c - moving a body (the player or a monster) against the tiles.
- * Platforms are one-way, as in the arcade games: you jump up through them
- * and land on top. Walls (tiles flagged "wall") stop you from the side. The
- * body to move is copied into these globals first (fast on a 6502). */
+/* body.c - shared tile collision, gravity, slopes, trapdoors, and floor wrap. */
+#include "bubbler.h"
 
-#include "game.h"
+int bx_, by_, bvy_;
+unsigned char bground_, bslide_;
 
-int bx_, by_, byp_;
-signed char bvy_;
-unsigned char bground_;
-
-/* Is there floor under pixel row `feet`, below either foot? */
-static unsigned char floor_at(int feet) {
-  return (bb_flags_at(bx_ + BOX_X + 1, feet) | bb_flags_at(bx_ + BOX_X + BOX_W - 2, feet)) & FLAG_SOLID;
-}
-
-/* Gravity, and landing on a platform when coming down onto it. */
 void body_fall(void) {
-  int old_feet = byp_ + FEET;
-  int feet, top;
-  if (bvy_ < max_fall) bvy_ += gravity;
+  int old_y, foot_row, old_foot_row, col, n_col;
+  unsigned char cell;
+
+  old_y = by_;
+  if (bvy_ < (int)max_fall) {
+    bvy_ += (int)gravity;
+    if (bvy_ > (int)max_fall) bvy_ = (int)max_fall;
+  }
   by_ += bvy_;
-  byp_ = by_ >> SUB;
-  feet = byp_ + FEET;
   bground_ = 0;
-  if (bvy_ >= 0 && feet >= 8) {
-    top = (feet + 1) & ~7;                  /* the top of the tile row under the feet */
-    if (old_feet < top && feet + 1 >= top && floor_at(feet + 1)) {
-      byp_ = top - 1 - FEET;
-      by_ = byp_ << SUB;
+  bslide_ = 0;
+
+  if (by_ >= 0 && bvy_ >= 0) {
+    col = (bx_ + (TILE >> 1)) >> TSHIFT;
+    if (col < 1) col = 1;
+    if (col > ROOM_W - 2) col = ROOM_W - 2;
+
+    old_foot_row = (old_y + TILE - 1) >> TSHIFT;
+    foot_row = (by_ + TILE) >> TSHIFT;
+
+    if (foot_row > old_foot_row && foot_row < ROOM_H && room_is_solid(col, foot_row)) {
+      by_ = (foot_row - 1) << TSHIFT;
       bvy_ = 0;
       bground_ = 1;
+      cell = room_grid[foot_row][col];
+      if (cell == C_TRAP) {
+        room_trigger_trap(col, foot_row);
+      } else if (cell == C_SLOPE_R) {
+        bslide_ = 2; /* right */
+        if (!body_blocked(SLIDE_SPD)) {
+          bx_ += SLIDE_SPD;
+          n_col = (bx_ + (TILE >> 1)) >> TSHIFT;
+          if (n_col != col && foot_row + 1 < ROOM_H && room_grid[foot_row + 1][n_col] == C_SLOPE_R) {
+            by_ = foot_row << TSHIFT;
+          }
+        }
+      } else if (cell == C_SLOPE_L) {
+        bslide_ = 4; /* left */
+        if (!body_blocked(-SLIDE_SPD)) {
+          bx_ -= SLIDE_SPD;
+          n_col = (bx_ + (TILE >> 1)) >> TSHIFT;
+          if (n_col != col && foot_row + 1 < ROOM_H && room_grid[foot_row + 1][n_col] == C_SLOPE_L) {
+            by_ = foot_row << TSHIFT;
+          }
+        }
+      }
     }
   }
-  /* through the hole in the floor, and in again at the top */
-  if (byp_ > BOTTOM) {
-    byp_ = -16;
-    by_ = -16 << SUB;
+
+  /* Fall through the hole in the floor -> wrap in at the ceiling. */
+  if (by_ >= ROOM_H * TILE) {
+    by_ -= ROOM_H * TILE;
   }
 }
 
-/* Would moving dx pixels sideways walk into a wall? (Walls are whole
- * columns of tiles, so one look, at the middle of the body, is enough.) */
-unsigned char body_blocked(signed char dx) {
-  int x = dx > 0 ? bx_ + BOX_X + BOX_W - 1 + dx : bx_ + BOX_X + dx;
-  return bb_flags_at(x, byp_ + 12) & FLAG_WALL;
+unsigned char body_blocked(int dx) {
+  int nx = bx_ + dx;
+  if (nx < 1 * TILE) return 1;
+  if (nx > (ROOM_W - 2) * TILE) return 1;
+  return 0;
 }
 
-/* Standing, is there no floor a step ahead (an edge to fall off)? */
-unsigned char body_edge(signed char dx) {
-  int feet = byp_ + FEET + 1;
-  int x = dx > 0 ? bx_ + BOX_X + BOX_W : bx_ + BOX_X - 1;
-  return !(bb_flags_at(x, feet) & FLAG_SOLID);
+unsigned char body_edge(signed char dir) {
+  int col = ((bx_ + (TILE >> 1)) >> TSHIFT) + (dir > 0 ? 1 : -1);
+  int foot_row = (by_ + TILE) >> TSHIFT;
+  if (col < 1 || col > ROOM_W - 2) return 1;
+  if (foot_row < 0 || foot_row >= ROOM_H) return 1;
+  return !room_is_solid(col, foot_row);
 }

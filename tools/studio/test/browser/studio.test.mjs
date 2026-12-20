@@ -285,7 +285,7 @@ test('without folder access (Firefox, Safari): zips instead, said so, nothing br
   await page.waitForSelector('.studio-picker[open]');
   const picker = await page.$eval('.studio-picker', (e) => e.textContent);
   assert.doesNotMatch(picker, /Save to a folder/);
-  assert.match(picker, /can't reach folders on your disk/);
+  assert.match(picker, /Use Export \/ Import \.zip here/);
   assert.ok(await page.$eval('.studio-picker button[title="Needs Chrome, Edge or Opera"]', (b) => b.disabled), 'Open a folder is off');
   // Export .zip downloads
   const blobs = await page.evaluate(() => {
@@ -347,11 +347,35 @@ test('the projects menu and the cheat sheet open', async () => {
   await page.click('.studio-project');
   await page.waitForSelector('.studio-picker[open]');
   const cards = await page.$$eval('.studio-picker .studio-card b', (els) => els.map((e) => e.textContent));
-  assert.deepEqual(cards.slice(0, 4), ['Bubbler', 'Bouncer', 'Pixels', 'Empty game']);
+  assert.deepEqual(cards.slice(0, 4), ['Bubbler', 'Bouncer', 'Rally', 'Serpent']);
   await page.keyboard.press('Escape');
   await page.keyboard.press('F1');
   await page.waitForSelector('.studio-help[open]');
   assert.match(await page.$eval('.studio-help', (e) => e.textContent), /bb_spr\(unsigned char n/);
+});
+
+test('Reset Studio clears custom browser projects, edits and Studio settings', async () => {
+  const page = await openStudio(browser, server.url);
+  await page.evaluate(async () => {
+    window.confirm = () => true;
+    localStorage.setItem('breadbin.studio.sideWidth', '512');
+    await window.breadbinStudio.openNew({ ...window.breadbinStudio.files }, 'Custom Game');
+  });
+  await page.waitForFunction(() => window.breadbinStudio.meta.name === 'Custom Game');
+  await page.click('.studio-project');
+  await page.waitForSelector('.studio-picker[open] .studio-reset-btn');
+  await page.click('.studio-reset-btn');
+  await page.waitForFunction(() => window.breadbinStudio.meta.name === 'Bubbler');
+  const state = await page.evaluate(async () => {
+    const { browserProjects } = await import('./studio/storage.js');
+    return {
+      projects: await browserProjects(),
+      sideWidth: localStorage.getItem('breadbin.studio.sideWidth'),
+    };
+  });
+  assert.deepEqual(state.projects, ['bubbler']);
+  assert.equal(state.sideWidth, null);
+  assert.deepEqual(page.errors, []);
 });
 
 test('every example builds in the browser\'s worker', async () => {
@@ -548,6 +572,30 @@ test('every editor reads: its text at 4.5:1 or more on its background, no smalle
         for (const b of studio.querySelectorAll('button, .studio-mode')) if (shown(b) && b.textContent.trim() && b.scrollWidth > b.clientWidth + 1) out.push(`${where} "${b.textContent.trim()}": its label cut`);
         return out;
       }, `${width} ${mode}`)));
+    }
+    // also audit the Projects and Help dialogs for font size >= 11px and readable contrast
+    for (const [label, open] of [['projects', () => page.click('.studio-project')], ['help', () => page.keyboard.press('F1')]]) {
+      await open();
+      await page.waitForSelector('dialog[open]');
+      problems.push(...(await page.evaluate((where) => {
+        const lum = (c) => c.match(/[\d.]+/g).slice(0, 3).map((v) => v / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i], 0);
+        const opaque = (c) => (c.match(/[\d.]+/g)[3] ?? 1) > 0.5;
+        const under = (e) => { for (; e; e = e.parentElement) { const c = getComputedStyle(e).backgroundColor; if (opaque(c)) return c; } return 'rgb(0, 0, 0)'; };
+        const dlg = document.querySelector('dialog[open]');
+        const out = [];
+        const texts = document.createTreeWalker(dlg, NodeFilter.SHOW_TEXT, { acceptNode: (n) => (n.textContent.trim() ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT) });
+        for (let n; (n = texts.nextNode());) {
+          const e = n.parentElement;
+          const r = e.getBoundingClientRect();
+          if (!r.width || !r.height || e.closest('[hidden], .studio-card-art')) continue;
+          const s = getComputedStyle(e);
+          if (parseFloat(s.fontSize) < 11) out.push(`${where} "${n.textContent.trim().slice(0, 24)}": ${s.fontSize}`);
+          const a = lum(s.color), b = lum(under(e)), ratio = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+          if (ratio < 4.5) out.push(`${where} "${n.textContent.trim().slice(0, 24)}": contrast ${ratio.toFixed(1)}`);
+        }
+        return out;
+      }, `${width} ${label}`)));
+      await page.keyboard.press('Escape');
     }
   }
   assert.deepEqual([...new Set(problems)], []);

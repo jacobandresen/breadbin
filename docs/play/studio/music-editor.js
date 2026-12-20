@@ -51,7 +51,7 @@ export class MusicEditor {
         h('span.studio-small', {}, 'octave'), h('button.studio-tool', { onclick: () => this.setOctave(this.octave - 1), title: 'Octave down' }, '−'), u.octave,
         h('button.studio-tool', { onclick: () => this.setOctave(this.octave + 1), title: 'Octave up' }, '+')),
       h('span.studio-group', {}, h('span.studio-small', {}, 'step'), u.stepIn), u.pos,
-      h('button.studio-tool.studio-sidout', { onclick: () => this.studio.downloadSid(), title: 'The music as a .sid file (each song a sub-tune), for any SID player' }, '⇩ .sid'));
+      h('button.studio-tool.studio-sidout', { onclick: () => this.studio.downloadSid(), title: 'Export music as a .sid file' }, '⇩ .sid'));
 
     u.insList = h('div.studio-musiclist');
     u.insEdit = h('div.studio-insedit');
@@ -60,7 +60,7 @@ export class MusicEditor {
     u.grid = h('div.studio-tracker', { tabIndex: 0 });
     u.songList = h('div.studio-musiclist');
     u.songRows = h('div.studio-songrows');
-    u.help = h('p.studio-small.studio-trackerhelp', {}, 'Keyboard piano: Z S X D C V G B H N J M (and Q 2 W 3 E… an octave up) · 1 release · Del clear · Space play · in the I column 0-F · in FX: U D V C then hex');
+    u.help = h('p.studio-small.studio-trackerhelp', {}, 'Piano: Z–M / Q–P · 1 release · Del clear · Space play · I: 0–F · FX: U D V C + hex');
 
     this.el = h('div.studio-music.studio-editor', { tabIndex: -1 },
       transport,

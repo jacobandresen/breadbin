@@ -32,20 +32,20 @@ export const LESSONS = [
   {
     id: 'jump',
     title: 'Your first knob: the jump',
-    about: 'Make the hero\'s jump a setting, then tune it while the game runs.',
+    about: 'Turn jump height into a live slider.',
     steps: [
       {
-        text: 'In src/main.c the jump is the -6 in "fall = -6;". Make it a setting: a line "signed char jump = -6;" under "signed char fall;", and "fall = jump;" where the -6 was.',
+        text: 'In src/main.c, add "signed char jump = -6;" under "signed char fall;", and change "fall = -6;" to "fall = jump;".',
         file: MAIN,
         show: (f) => ({ [MAIN]: f[MAIN].replace('signed char fall;', 'signed char fall;\nsigned char jump = -6;    /* how hard the hero jumps: more minus, higher */').replace('fall = -6;', 'fall = jump;') }),
         done: ({ files }) => /^signed char jump = -?\d+;/m.test(files[MAIN] || '') && /fall = jump;/.test(files[MAIN] || ''),
       },
       {
-        text: 'Press ▶ Run (Ctrl+Enter). Jump with the joystick (cursor up). The number beside "jump" in the code is the game\'s, live.',
+        text: 'Press ▶ Run (Ctrl+Enter) and jump (Up). Watch "jump" update live in the code.',
         done: ({ vars, running }) => running && vars.some((v) => v.name === 'jump'),
       },
       {
-        text: 'Under the C64, the Tuning panel has a slider for jump. Drag it to -9 or lower and jump again: higher! Let go, and the code keeps the number.',
+        text: 'Drag the jump slider under the C64 to -9 or lower, jump again, then release to save it into code.',
         done: ({ files }) => Number(/^signed char jump = (-?\d+);/m.exec(files[MAIN] || '')?.[1] ?? 0) <= -9,
       },
     ],
@@ -53,10 +53,10 @@ export const LESSONS = [
   {
     id: 'coins',
     title: 'Coins to collect',
-    about: 'A coin tile, coins in the room, a sound and a counter: a little of every editor.',
+    about: 'Paint a coin, place it, add SFX and a counter.',
     steps: [
       {
-        text: 'TILES (Alt+3): click the empty slot 66, paint a coin in yellow, name it "coin" and tick its "pickup" flag.',
+        text: 'TILES (Alt+3): click slot 66, draw a yellow coin, name it "coin" and tick "pickup".',
         mode: 'tiles',
         show: (f) => {
           const t = json(f, 'assets/tiles.json');
@@ -71,7 +71,7 @@ export const LESSONS = [
         },
       },
       {
-        text: 'MAP (Alt+4): pick the coin from the palette on the right and click a few into the room, above the ground.',
+        text: 'MAP (Alt+4): select the coin on the right and click a few into the room.',
         mode: 'map',
         show: (f) => {
           const m = json(f, 'assets/map.json');
@@ -86,7 +86,7 @@ export const LESSONS = [
         },
       },
       {
-        text: 'MUSIC (Alt+5): under Patterns, + new, name it "coin", speed 2. Click the first note cell and press Q, E, T, then 1 (C-5, E-5, G-5, release): that is SFX_COIN.',
+        text: 'MUSIC (Alt+5): click + new under Patterns, name it "coin", speed 2, and enter Q, E, T, 1.',
         mode: 'music',
         show: (f) => {
           const m = json(f, 'assets/music.json');
@@ -99,13 +99,13 @@ export const LESSONS = [
         done: ({ files }) => !!json(files, 'assets/music.json')?.patterns?.some((p) => /coin/i.test(p.name || '')),
       },
       {
-        text: 'CODE: in src/main.c a counter, "unsigned char coins;" under "unsigned char left, walk;", and in the loop, before the fire button\'s line, the code that takes a coin (Show me writes it).',
+        text: 'CODE: add "unsigned char coins;" and the pickup check in src/main.c (or click Show me).',
         file: MAIN,
         show: (f) => ({ [MAIN]: f[MAIN].replace('unsigned char left, walk;', 'unsigned char left, walk;\nunsigned char coins;').replace('    if (bb_btnp(BB_FIRE)) bb_sfx(SFX_BLIP);', `${COIN_CODE}    if (bb_btnp(BB_FIRE)) bb_sfx(SFX_BLIP);`) }),
         done: ({ files }) => /unsigned char coins;/.test(files[MAIN] || '') && /FLAG_PICKUP/.test(files[MAIN] || '') && /\+\+coins/.test(files[MAIN] || ''),
       },
       {
-        text: '▶ Run, and walk into a coin: blip, and the counter at the top goes up. Well done!',
+        text: '▶ Run and collect a coin — watch the counter climb!',
         done: ({ value }) => Number(value('coins')) > 0,
       },
     ],

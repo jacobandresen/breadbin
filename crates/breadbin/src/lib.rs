@@ -455,3 +455,15 @@ pub unsafe extern "C" fn bb_machine_type(m: *mut Machine, petscii: u32) {
 pub unsafe extern "C" fn bb_machine_ended(m: *const Machine) -> u32 {
     (*m).ended() as u32
 }
+
+/// Read one byte from C64 RAM at `addr` (for automated white-box playtesting).
+#[no_mangle]
+pub unsafe extern "C" fn bb_machine_peek(m: *const Machine, addr: u32) -> u32 {
+    (*m).peek(addr as u16) as u32
+}
+
+/// Read one VIC-II register `reg` (0..63, i.e. $D000+reg) for white-box playtesting.
+#[no_mangle]
+pub unsafe extern "C" fn bb_machine_vic(m: *const Machine, reg: u32) -> u32 {
+    (*m).vic_reg(reg as u8) as u32
+}

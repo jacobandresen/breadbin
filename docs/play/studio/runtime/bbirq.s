@@ -1,26 +1,44 @@
-; bbirq.s - the breadbin Studio runtime's frame interrupt (see bb.h).
+; bbirq.s - the breadbin Studio runtime's frame interrupt & raster split engine.
 ;
-; A raster interrupt at line 250, in the bottom border, once per frame
-; (50 times a second on a PAL C64): it counts frames for bb_frame() and runs
-; the music player (bbsound.s). The KERNAL's own 60 Hz timer interrupt, which
-; scans the keyboard and blinks the cursor, is switched off: games read the
-; joysticks, and a game's frame must not be shared with the keyboard scan.
+; C64 Trick: VIC-II $D012 Raster Interrupt Splits (classic C64 demoscene &
+; arcade technique; documented on C64-Wiki & Codebase64). By chaining $D012
+; raster IRQs down the screen, the CPU switches $D021 (background) and $D020
+; (border) mid-frame in ~28 cycles per split — enabling multi-band sunset
+; skies (Coast, Brawler) and crisp HUD bars on stock C64 hardware.
 ;
-; The KERNAL's IRQ entry ($FF48) pushes A, X and Y and jumps through $0314,
-; so the handler ends by pulling them itself.
+; Race-free arming: bb_splits_on(n) sets _bb_split_i = n under SEI so the
+; next line-250 frame IRQ cleanly resets _bb_split_i = 0 and arms split 0.
+;
+; At raster line 250 (bottom border, 50 Hz PAL): increments bb_frames and
+; runs the SID music player (bbsound.s). The KERNAL's 60 Hz timer IRQ is off.
+; The KERNAL's IRQ entry ($FF48) pushes A, X and Y and jumps through $0314.
 
         .export _bb_irq_on, _bb_frames
+        .export _bb_split_line, _bb_split_bg, _bb_split_bd, _bb_split_n, _bb_split_i
         .import bbs_play, bbs_init
 
         .segment "BSS"
 _bb_frames:
         .res 2                  ; bb_frames (bb.h), counted by the interrupt
+_bb_split_line:
+        .res 8                  ; raster lines (50 + cy * 8) for splits 0..7
+_bb_split_bg:
+        .res 8                  ; $D021 background colour per split
+_bb_split_bd:
+        .res 8                  ; $D020 border colour per split
+_bb_split_n:
+        .res 1                  ; active split count (0..8)
+_bb_split_i:
+        .res 1                  ; current split index inside the frame
 
         .segment "CODE"
 
 ; void bb_irq_on(void): start the frame interrupt (bb_init calls it).
 _bb_irq_on:
         sei
+        lda #0
+        sta _bb_split_n
+        sta _bb_split_i
         lda #$7f
         sta $dc0d               ; CIA 1: no timer interrupts
         lda $dc0d               ; ...and none still pending
@@ -36,12 +54,6 @@ _bb_irq_on:
         lda #$01
         sta $d01a               ; VIC: raster interrupts on
         sta $d019               ; acknowledge any old one
-        ; The SID powers up silent: its master volume ($D418) is 0 until a
-        ; program sets it. bbs_init (bbsound.s) clears every SID register,
-        ; sets full volume and, with A = $FF, starts no song. Without this,
-        ; bb_music() and bb_sfx() played into a muted chip: every Studio
-        ; game (Bubbler, Bouncer, Pixels...) was silent in the C64, though
-        ; the MUSIC editor, whose PSID stub calls bbs_init, was not.
         lda #$ff
         jsr bbs_init
         cli
@@ -49,11 +61,37 @@ _bb_irq_on:
 
 irq:    lda #$01
         sta $d019               ; acknowledge the raster interrupt
-        inc _bb_frames
+        lda _bb_split_n
+        beq @frame              ; no splits active: always the line-250 frame IRQ
+        ldx _bb_split_i
+        cpx _bb_split_n
+        bcs @frame              ; past last split: this is the line-250 frame IRQ
+        ; Raster colour split: switch background and border at this scanline
+        lda _bb_split_bg,x
+        sta $d021
+        lda _bb_split_bd,x
+        sta $d020
+        inx
+        stx _bb_split_i
+        cpx _bb_split_n
+        bcc @next
+        lda #250                ; done with splits this frame -> arm line 250
+        sta $d012
+        jmp @done
+@next:  lda _bb_split_line,x
+        sta $d012
+        jmp @done
+@frame: inc _bb_frames
         bne @play
         inc _bb_frames+1
 @play:  jsr bbs_play
-        pla                     ; Y, X, A, as the KERNAL pushed them
+        lda _bb_split_n
+        beq @done
+        lda #0
+        sta _bb_split_i
+        lda _bb_split_line
+        sta $d012               ; arm first raster split for the next frame
+@done:  pla                     ; Y, X, A, as the KERNAL pushed them
         tay
         pla
         tax

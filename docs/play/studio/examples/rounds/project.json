@@ -1,0 +1,6 @@
+{
+  "name": "Rounds",
+  "lang": "c",
+  "entry": "src/main.c",
+  "about": "Copenhagen dawn cargo-bike paper round with weather and traffic, 1P or 2P tandem. After blip's Rounds."
+}

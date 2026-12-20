@@ -4,6 +4,7 @@
  * project only when its code calls one of the pixel functions, so a game of
  * tiles and sprites doesn't carry them. */
 
+#include <string.h>
 #include "bb.h"
 
 #define SCREEN ((unsigned char *)0xc000)
@@ -37,12 +38,8 @@ void bbd_grab(void);
 void __fastcall__ bbd_stride(unsigned char w);
 
 void __fastcall__ bb_bitmap(unsigned char ink, unsigned char paper) {
-  unsigned char *p = BITMAP;
-  unsigned int n = 8000;
-  while (n--) *p++ = 0;                /* writes reach the RAM under the KERNAL */
-  p = SCREEN;                          /* the screen holds each cell's two colours */
-  n = 1000;
-  while (n--) *p++ = (ink << 4) | (paper & 15);
+  memset(BITMAP, 0, 8000);             /* writes reach the RAM under the KERNAL */
+  memset(SCREEN, (ink << 4) | (paper & 15), 1000); /* each cell's two colours */
   VIC[0x16] &= ~0x10;                  /* hires */
   VIC[0x18] = 0x08;                    /* colours at $C000, the bitmap at $E000 */
   /* bitmap mode. (Bit 7 of $D011 must be written 0: read, it is the current
@@ -225,5 +222,16 @@ void __fastcall__ bb_btext(unsigned char cx, unsigned char cy, const char *s) {
     bb_blit(cx << 3, cy << 3, bb_tile_picture(code(*s++)), 1, 8);
     ++cx;
   }
+}
+
+void __fastcall__ bb_bnum(unsigned char cx, unsigned char cy, unsigned long n, unsigned char digits) {
+  char buf[11];
+  unsigned char i = digits > 10 ? 10 : digits;
+  buf[i] = 0;
+  while (i) {
+    buf[--i] = '0' + (unsigned char)(n % 10UL);
+    n /= 10UL;
+  }
+  bb_btext(cx, cy, buf);
 }
 

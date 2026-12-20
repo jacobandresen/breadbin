@@ -1,0 +1,6 @@
+{
+  "name": "Raider",
+  "lang": "c",
+  "entry": "src/main.c",
+  "about": "Carrier-launched vertical fighter sweep with throttle, stall, ammo crates and boss, 1P or 2P wingman. After blip's Raider."
+}

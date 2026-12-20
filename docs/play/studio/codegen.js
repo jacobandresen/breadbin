@@ -21,7 +21,7 @@ import { resourceText } from './resource.js';
 const RUNTIME = ['bb.h', 'bb.c', 'bbfast.s', 'bbirq.s', 'bbsound.s'];
 /** The pixel code: in gen/ for a project that draws pixels, else empty stand-ins (see generate). */
 export const PIXELS = ['bbpixel.c', 'bbdraw.s'];
-const PIXEL_CALLS = /\bbb_(bitmap|textmode|plot|pget|line|rect|fill|circle|disc|ink|btext|blit|grab|pen)\b/;
+const PIXEL_CALLS = /\bbb_(bitmap|textmode|plot|pget|ray|line|rect|fill|circle|disc|ink|btext|bnum|blit|grab|pen)\b/;
 
 /** Does the project's code (not gen/) use the pixel functions? */
 export const drawsPixels = (files) => Object.entries(files).some(([p, t]) => /\.(c|h)$/.test(p) && !/^gen\//.test(p) && typeof t === 'string' && PIXEL_CALLS.test(t));
@@ -85,7 +85,7 @@ export function generateAssets({ sprites, tiles, map, music }) {
   const col = tiles.colors || {};
   c.push(`const unsigned char bb_screen_colors[4] = { ${col.border & 15}, ${col.bg & 15}, ${col.mc1 & 15}, ${col.mc2 & 15} };`);
   c.push(`const unsigned char bb_multicolor_tiles = ${tiles.tiles.some((t) => t?.multi) ? 1 : 0};`);
-  c.push('const unsigned char bb_charset[2048] = {', cbytes(encodeCharset(tiles)), '};');
+  c.push('const unsigned char bb_charset_rle[] = {', cbytes(rle(encodeCharset(tiles))), '};');
   c.push('const unsigned char bb_tile_color[256] = {', cbytes(Uint8Array.from(tileColors(tiles))), '};');
   c.push('const unsigned char bb_tile_flags[256] = {', cbytes(Uint8Array.from(tileFlags(tiles))), '};', '');
 

@@ -10,15 +10,15 @@ const files = Object.fromEntries(JSON.parse(fs.readFileSync(new URL('files.json'
 
 test('Bubbler\'s knobs: the jump\'s settings, not the spawn point the game sets', () => {
   const k = tunables(files);
-  assert.deepEqual(k.map((x) => [x.name, x.value, x.signed, x.size]), [['jump', -62, true, 1], ['gravity', 3, false, 1], ['max_fall', 36, false, 1]]);
+  assert.deepEqual(k.map((x) => [x.name, x.value, x.signed, x.size]), [['jump', -298, true, 2], ['gravity', 18, false, 1], ['max_fall', 140, false, 1]]);
   assert.equal(k[0].file, 'src/main.c');
-  assert.match(files['src/main.c'].split('\n')[k[0].line - 1], /^signed char jump = -62;/);
+  assert.match(files['src/main.c'].split('\n')[k[0].line - 1], /^int jump = -298;/);
 });
 
-test('Bouncer\'s knobs: the bat\'s and the serve\'s speeds, not the bat\'s place or width', () => {
+test('Bouncer\'s knobs: the bat\'s and the pickups\' speeds, not the bat\'s place or width', () => {
   const dir = new URL('../../../../docs/play/studio/examples/bouncer/', import.meta.url);
   const src = { 'src/main.c': fs.readFileSync(new URL('src/main.c', dir), 'utf8') };
-  assert.deepEqual(tunables(src).map((x) => x.name), ['bat_speed', 'ball_speed']);
+  assert.deepEqual(tunables(src).map((x) => x.name), ['bat_speed', 'prize_speed']);
 });
 
 test('what the code changes is state: =, +=, ++, --, and taking its address', () => {

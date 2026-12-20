@@ -10,6 +10,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { Toolchain } from '../../../../docs/play/studio/toolchain.js';
 import { generate } from '../../../../docs/play/studio/codegen.js';
+import { EXAMPLES } from '../../../../docs/play/studio/examples.js';
 
 const DIR = new URL('../../../../docs/play/studio/examples/', import.meta.url);
 const tc = await Toolchain.load();
@@ -26,7 +27,8 @@ export async function buildExample(id) {
   return { files, gen, r };
 }
 
-for (const id of ['blank', 'bubbler', 'bouncer', 'pixels']) {
+for (const ex of EXAMPLES.filter((e) => e.lang === 'c')) {
+  const { id } = ex;
   test(`${id} builds without errors or warnings`, async () => {
     const { r } = await buildExample(id);
     assert.equal(r.ok, true, r.diagnostics.map((d) => `${d.file}:${d.line}: ${d.message}`).join('\n'));
@@ -34,6 +36,46 @@ for (const id of ['blank', 'bubbler', 'bouncer', 'pixels']) {
     assert.ok(r.memory.used < r.memory.total * 0.6, `${id} uses ${r.memory.used} bytes`);
   });
 }
+
+const ENGINE = new URL('../../../../docs/play/breadbin.wasm', import.meta.url);
+
+test('every Blip game boots, starts on FIRE, and plays on breadbin.wasm', { skip: !fs.existsSync(ENGINE) && 'needs docs/play/breadbin.wasm' }, async () => {
+  const { instance } = await WebAssembly.instantiate(
+    fs.readFileSync(ENGINE),
+    { env: { host_peek: () => 0, host_poke() {}, host_event() {} } },
+  );
+  const w = instance.exports;
+  const put = (b) => {
+    const p = w.bb_alloc(b.length);
+    new Uint8Array(w.memory.buffer, p, b.length).set(b);
+    return [p, b.length];
+  };
+  const font = new Uint8Array(4096);
+  for (const ex of EXAMPLES.filter((e) => e.group === 'blip')) {
+    const { r } = await buildExample(ex.id);
+    const m = w.bb_machine_new(...put(r.prg), ...put(font), 44100);
+    for (let i = 0; i < 20; i++) w.bb_machine_frame(m);
+    const titleShot = new Uint8Array(w.memory.buffer, w.bb_machine_frame(m), 384 * 272 * 4).slice();
+    w.bb_machine_joy(m, 2, 0x10);
+    for (let i = 0; i < 4; i++) w.bb_machine_frame(m);
+    w.bb_machine_joy(m, 2, 0);
+    for (let i = 0; i < 35; i++) w.bb_machine_frame(m);
+    const playShot = new Uint8Array(w.memory.buffer, w.bb_machine_frame(m), 384 * 272 * 4).slice();
+    w.bb_machine_joy(m, 2, 0x08 | 0x01 | 0x10);
+    for (let i = 0; i < 30; i++) w.bb_machine_frame(m);
+    w.bb_machine_joy(m, 2, 0x04 | 0x02);
+    for (let i = 0; i < 30; i++) w.bb_machine_frame(m);
+    const moveShot = new Uint8Array(w.memory.buffer, w.bb_machine_frame(m), 384 * 272 * 4).slice();
+    let d1 = 0, d2 = 0;
+    for (let i = 0; i < titleShot.length; i += 4) {
+      if (titleShot[i] !== playShot[i] || titleShot[i + 1] !== playShot[i + 1] || titleShot[i + 2] !== playShot[i + 2]) d1++;
+      if (playShot[i] !== moveShot[i] || playShot[i + 1] !== moveShot[i + 1] || playShot[i + 2] !== moveShot[i + 2]) d2++;
+    }
+    assert.equal(w.bb_machine_ended(m), 0, `${ex.id} did not crash`);
+    assert.ok(d1 > 500, `${ex.id} transitioned from title to play (${d1} px)`);
+    assert.ok(d2 > 50, `${ex.id} animated during play (${d2} px)`);
+  }
+});
 
 const native = process.env.CC65_BIN || (() => {
   const local = new URL('../../../../target/cc65/bin/', import.meta.url);

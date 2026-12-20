@@ -1,0 +1,6 @@
+{
+  "name": "Brawler",
+  "lang": "c",
+  "entry": "src/main.c",
+  "about": "One-on-one martial arts fighter with 6 fighters, specials, ladder, training and 2P versus. After blip's Brawler."
+}

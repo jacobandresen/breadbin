@@ -508,6 +508,11 @@ impl Machine {
         self.io.ram[a as usize]
     }
 
+    /// A VIC-II chip register ($D000..$D03F), for white-box sprite/raster playtesting.
+    pub fn vic_reg(&self, r: u8) -> u8 {
+        self.io.vic[(r & 0x3f) as usize]
+    }
+
     /// One instruction (or an idle stretch), with any interrupt it lets in; returns cycles.
     fn step(&mut self) -> u32 {
         let io = &mut self.io;
