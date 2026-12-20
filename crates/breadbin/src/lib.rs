@@ -272,33 +272,7 @@ pub unsafe extern "C" fn bb_viz_frame(kind: u32, t: f64, rms: f64, regs: *const 
     })
 }
 
-/// Demo mode (kind 100): the scene showing, and a fresh start for a new tune.
-#[no_mangle]
-pub extern "C" fn bb_demo_scene() -> u32 {
-    with_viz(|v| v.demo_scene())
-}
-
-#[no_mangle]
-pub extern "C" fn bb_demo_bpm() -> u32 {
-    with_viz(|v| v.demo_bpm())
-}
-
-#[no_mangle]
-pub extern "C" fn bb_demo_calm(on: u32) {
-    with_viz(|v| v.demo_calm(on != 0))
-}
-
-#[no_mangle]
-pub extern "C" fn bb_demo_skip() {
-    with_viz(|v| v.demo_skip())
-}
-
-#[no_mangle]
-pub extern "C" fn bb_demo_reset(featured: i32) {
-    with_viz(|v| v.demo_reset(usize::try_from(featured).ok()))
-}
-
-/// Feed a triggered audio waveform (-1..1) for live oscilloscope & water effects.
+/// Feed a triggered audio waveform (-1..1) for live oscilloscope effects.
 #[no_mangle]
 pub unsafe extern "C" fn bb_viz_scope(samples: *const f32, len: usize) {
     let slice = if samples.is_null() || len == 0 { &[] } else { std::slice::from_raw_parts(samples, len) };
@@ -309,24 +283,6 @@ pub unsafe extern "C" fn bb_viz_scope(samples: *const f32, len: usize) {
 #[no_mangle]
 pub extern "C" fn bb_viz_border() -> u32 {
     with_viz(|v| v.border())
-}
-
-/// Per-scanline $D020 raster border colours (240 RGBA u32s: 20 top + 200 screen + 20 bottom).
-#[no_mangle]
-pub extern "C" fn bb_viz_border_lines() -> *const u32 {
-    with_viz(|v| v.border_lines.as_ptr())
-}
-
-/// Top $D011 open-border sprite strip (320×16 RGBA u32s; 0 = transparent).
-#[no_mangle]
-pub extern "C" fn bb_viz_open_top() -> *const u32 {
-    with_viz(|v| v.open_top.as_ptr())
-}
-
-/// Bottom $D011 open-border scroller strip (320×16 RGBA u32s; 0 = transparent).
-#[no_mangle]
-pub extern "C" fn bb_viz_open_bot() -> *const u32 {
-    with_viz(|v| v.open_bot.as_ptr())
 }
 
 // ── SID player ──────────────────────────────────────────────────────────────

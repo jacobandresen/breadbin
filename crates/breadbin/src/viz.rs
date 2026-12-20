@@ -5,16 +5,8 @@
 
 use std::f64::consts::PI;
 
-mod demo;
-
 pub const W: usize = 320;
 pub const H: usize = 200;
-/// Full CRT raster border height: 20 top lines + 200 screen-aligned lines + 20 bottom lines.
-pub const BORDER_TOP: usize = 20;
-pub const BORDER_BOT: usize = 20;
-pub const BORDER_H: usize = BORDER_TOP + H + BORDER_BOT;
-/// Height of the C64 $D011 open-border sprite/scroller strips above and below the 320×200 bitmap.
-pub const OPEN_H: usize = 16;
 /// Live audio oscilloscope buffer length (downsampled from Web Audio AnalyserNode).
 pub const SCOPE_N: usize = 160;
 
@@ -74,11 +66,6 @@ const GH: usize = 10;
 
 pub struct Viz {
     pub fb: Vec<u32>,
-    /// Per-scanline $D020 raster border colours (20 top + 200 screen + 20 bottom, RGBA).
-    pub border_lines: Vec<u32>,
-    /// Open top/bottom border overlays ($D011 RSEL trick, 320×16 RGBA; 0 = transparent).
-    pub open_top: Vec<u32>,
-    pub open_bot: Vec<u32>,
     font: Vec<u8>,
     /// Live triggered audio waveform (-1..1) fed from the Web Audio analyser.
     scope: [f32; SCOPE_N],
@@ -111,16 +98,12 @@ pub struct Viz {
     onsets: u8,
     drums: u8,
     pitch_hits: u8,
-    demo_state: demo::Demo,
 }
 
 impl Default for Viz {
     fn default() -> Self {
         Viz {
             fb: vec![PEPTO[0]; W * H],
-            border_lines: vec![PEPTO[0]; BORDER_H],
-            open_top: vec![0; W * OPEN_H],
-            open_bot: vec![0; W * OPEN_H],
             font: vec![0; 96 * GW * GH],
             scope: [0.0; SCOPE_N],
             has_scope: false,
@@ -145,7 +128,6 @@ impl Default for Viz {
             onsets: 0,
             drums: 0,
             pitch_hits: 0,
-            demo_state: demo::Demo::default(),
         }
     }
 }
@@ -339,40 +321,19 @@ impl Viz {
 
     /// Render effect `kind` (or the READY screen when idle).
     pub fn draw(&mut self, kind: u32, title: &str, t: f64) {
-        self.open_top.fill(0);
-        self.open_bot.fill(0);
         if !self.playing {
             self.ready_screen(t);
-            self.border_lines.fill(PEPTO[0]);
         } else {
             match kind {
-                100 => self.demo(title, t),
-                0 => {
-                    self.twister(title, t);
-                    self.fill_solid_border();
-                }
-                1 => {
-                    self.vectors(t);
-                    self.fill_solid_border();
-                }
-                _ => {
-                    self.plasma(title, t);
-                    self.fill_solid_border();
-                }
+                0 => self.twister(title, t),
+                1 => self.vectors(t),
+                _ => self.plasma(title, t),
             }
         }
     }
 
-    fn fill_solid_border(&mut self) {
-        let c = PEPTO[ramp_index(RAMP_RED, 0.55 + self.beat * 0.45) as usize];
-        self.border_lines.fill(c);
-    }
-
     /// The border colour for this frame, as 0xRRGGBB.
     pub fn border(&self) -> u32 {
-        if let Some(c) = self.demo_border() {
-            return ((c & 0xff) << 16) | (c & 0xff00) | ((c >> 16) & 0xff);
-        }
         // warm: a red ramp flashing on the beat, brown at rest
         let c = if self.playing { PEPTO[ramp_index(RAMP_RED, 0.55 + self.beat * 0.45) as usize] } else { PEPTO[0] };
         ((c & 0xff) << 16) | (c & 0xff00) | ((c >> 16) & 0xff)
@@ -465,56 +426,6 @@ impl Viz {
         }
     }
 
-    /// Plot a pixel into the $D011 open top or bottom border strip (320×16).
-    fn open_pixel(&mut self, bot: bool, x: i32, y: i32, c: u32) {
-        if (0..W as i32).contains(&x) && (0..OPEN_H as i32).contains(&y) {
-            let buf = if bot { &mut self.open_bot } else { &mut self.open_top };
-            buf[y as usize * W + x as usize] = c;
-        }
-    }
-
-    /// Draw crisp outlined 8×10 text directly inside the $D011 open border strip,
-    /// clipped cleanly to `clip = (min_x, max_x)` so it never collides with edge meters.
-    fn open_text(&mut self, bot: bool, x: f64, top_y: i32, clip: (i32, i32), s: &str, color: impl Fn(f64, usize) -> u32) {
-        let mut x0 = x.round() as i32;
-        let (min_x, max_x) = clip;
-        let font = &self.font;
-        let buf = if bot { &mut self.open_bot } else { &mut self.open_top };
-        let put = |buf: &mut [u32], px: i32, py: i32, c: u32| {
-            if px >= min_x && px < max_x && (0..W as i32).contains(&px) && (0..OPEN_H as i32).contains(&py) {
-                buf[py as usize * W + px as usize] = c;
-            }
-        };
-        for ch in s.chars() {
-            let code = ch.to_ascii_uppercase() as usize;
-            if (33..128).contains(&code) && x0 > -(GW as i32) && x0 < W as i32 {
-                let g = &font[(code - 32) * GW * GH..][..GW * GH];
-                for gy in 0..GH {
-                    let y = top_y + gy as i32;
-                    for gx in 0..GW {
-                        if g[gy * GW + gx] == 0 {
-                            continue;
-                        }
-                        let px = x0 + gx as i32;
-                        for &(ox, oy) in &[(1, 1), (-1, 0), (1, 0), (0, -1), (0, 1)] {
-                            put(buf, px + ox, y + oy, PEPTO[0]);
-                        }
-                    }
-                }
-                for gy in 0..GH {
-                    let y = top_y + gy as i32;
-                    let c = color(x0 as f64, gy);
-                    for gx in 0..GW {
-                        if g[gy * GW + gx] != 0 {
-                            put(buf, x0 + gx as i32, y, c);
-                        }
-                    }
-                }
-            }
-            x0 += GW as i32;
-        }
-    }
-
     /// Draw a glowing live audio oscilloscope ribbon across the screen (`W` pixels wide).
     fn draw_scope_ribbon(&mut self, cy: f64, amp: f64, r: &[u8], t: f64) {
         let mut prev_y: Option<i32> = None;
@@ -539,33 +450,6 @@ impl Viz {
                 }
             }
             prev_y = Some(y);
-        }
-    }
-
-    /// Draw a glowing X-Y Lissajous phase oscilloscope using quadrature taps of the audio waveform.
-    fn draw_lissajous(&mut self, cx: f64, cy: f64, rx: f64, ry: f64, r: &[u8], t: f64) {
-        const STEPS: usize = 96;
-        let mut prev: Option<(i32, i32)> = None;
-        for i in 0..=STEPS {
-            let u = i as f64 / STEPS as f64;
-            let sx = self.scope_at(u, t);
-            let sy = self.scope_at((u + 0.25).rem_euclid(1.0), t);
-            // blend gentle circular orbit so quiet passages still read as a glowing CRT ring
-            let ang = u * 2.0 * PI + t * 2.4;
-            let px = (cx + (sx * 0.85 + ang.cos() * 0.22) * rx).round() as i32;
-            let py = (cy + (sy * 0.85 + ang.sin() * 0.22) * ry).round() as i32;
-            let c = ramp(r, (0.55 + (sx * sx + sy * sy).sqrt() * 0.45).min(0.99));
-            if let Some((x0, y0)) = prev {
-                let steps = (px - x0).abs().max((py - y0).abs()).max(1);
-                for k in 0..=steps {
-                    let x = x0 + (px - x0) * k / steps;
-                    let y = y0 + (py - y0) * k / steps;
-                    if (0..W as i32).contains(&x) && (0..H as i32).contains(&y) {
-                        self.fb[y as usize * W + x as usize] = c;
-                    }
-                }
-            }
-            prev = Some((px, py));
         }
     }
 

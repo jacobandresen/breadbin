@@ -60,16 +60,10 @@
     <div class="tune-list" id="tune-list"></div>
     <aside class="tune-player">
       <div class="now-playing" id="now-playing"></div>
-      <div class="screen-bezel" id="viz-stage"><canvas id="viz" aria-label="Visualiser"></canvas>
-        <div class="demo-hud" id="demo-hud" aria-live="polite"><div class="demo-now"></div><div class="demo-scene"></div>
-          <div class="demo-keys">Esc leave · F full screen · N next tune · S next scene · Space pause</div>
-          <div class="demo-touch"><button class="key pill" id="demo-next">⏭ Next tune</button><button class="key pill" id="demo-exit">✕ Leave</button></div></div></div>
+      <div class="screen-bezel" id="viz-stage"><canvas id="viz" aria-label="Visualiser"></canvas></div>
       <div class="player-controls">
         <select id="viz-kind" class="key select" aria-label="Visualiser"></select>
         <div class="buttons">
-          <button class="key pill primary" id="btn-demo" aria-pressed="false" title="A demo directed by the music, full screen, on Radio">✦ Demo</button>
-          <button class="key pill" id="btn-c64" title="This tune's own demo, built for and run on the C64 (the music on its SID)" disabled>▶ On C64</button>
-          <button class="key pill" id="btn-c64-hack" title="This tune's C64 demo in the Hack tab: its assembly and C to change, run beside them" disabled>✎ Hack</button>
           <button class="key pill" id="btn-pause">Pause</button>
           <button class="key pill" id="btn-stop">Stop</button>
           <button class="key pill" id="btn-skip">» Skip</button>
