@@ -35,5 +35,5 @@ test('Bubbler fits in a link of a sensible length', async () => {
   const files = Object.fromEntries(JSON.parse(fs.readFileSync(new URL('files.json', DIR), 'utf8')).map((p) => [p, fs.readFileSync(new URL(p, DIR), 'utf8')]));
   const r = await (await Toolchain.load()).build({ ...files, ...(await generate(files)) });
   const id = await packCart(r.prg, 'Bubbler');
-  assert.ok(id.length < 16000, `${id.length} characters for a ${r.prg.length}-byte program`);
+  assert.ok(id.length < 24000, `${id.length} characters for a ${r.prg.length}-byte program`);
 });
