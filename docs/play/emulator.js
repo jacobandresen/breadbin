@@ -146,7 +146,6 @@ export async function launch(kind, item) {
     setPort(port);
     // a demo is watched, not played: no stick controls, and a note on what to expect
     $('#emu-port').hidden = $('#emu-pad').hidden = kind !== 'game';
-    if (kind === 'tune') note.textContent = 'A demo made for this tune, running on the C64: the music is the emulator\'s own SID.';
     if (kind === 'demo') {
       note.textContent = item.rom1541
         ? 'A trackmo loads from the emulated 1541 at real-drive speed: the screen can stay dark for a minute while it does.'

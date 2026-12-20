@@ -8,7 +8,7 @@ import { sid } from './hvsc.js';
 import { verified } from './catalogue.js';
 import { settings, save } from './settings.js';
 import { SidPlayer, sidHeader } from './sid.js';
-import { Viz, NAMES, DEMO, SCENES } from './viz.js';
+import { Viz, NAMES } from './viz.js';
 import { $, h, toast, fmt, nextChip, pixel, share } from './ui.js';
 
 const RADIO_MAX_MS = 4 * 60e3;
@@ -20,30 +20,6 @@ let current = null;
 let radio = false;
 let radioTimer = 0;
 let playToken = 0;
-let demo = false;
-let hudTimer = 0;
-
-/** A tune's own demo scene, which opens Demo mode and rides long: Fairlight's
- *  GoatLight gets the orange juice; a game's sound rip (off the composer and
- *  game shelves) the unicorn sled; the rest none (-1). */
-function featured(t) {
-  const scene = (name) => SCENES.findIndex((s) => s.startsWith(name));
-  if (t.id === 137495) return scene('Orange juice');
-  return /^(Scene|Demo)/.test(t.shelf || '') ? -1 : scene('Unicorn sled');
-}
-
-/** What Demo mode's scrollers and credits say, in parts (" - "): the tune
- *  first, with where it was released when CSDb knows (a scene tune), then the
- *  demo mode's own release and greetings, worded so neither is taken for the other's. */
-function demoText(t, author, info) {
-  const compo = info?.compo?.place ? `#${info.compo.place} in the ${info.compo.name} compo` : '';
-  return [
-    t.name, t.composer || author, t.group, t.year || '',
-    info?.event && `released at ${info.event}`, compo, info?.rating && `rated ${info.rating.toFixed(1)} on CSDb`,
-    'this demo mode was released in Copenhagen, late 2026',
-    'greetings to aklt, kodekunstner, and every coder, musician and graphician on the scene',
-  ].filter(Boolean).join(' - ');
-}
 
 /** The shelves of tools/playtest/tunes.txt, in its order. */
 const byShelf = (tunes) => [...Map.groupBy(tunes, (t) => t.shelf || 'Tunes')];
@@ -67,18 +43,10 @@ export async function initTunes() {
   sel.append(...NAMES.map((n, i) => h('option', { value: i, title: n }, n.replace(/ · for .*'s /, ' · '))));
   sel.value = settings.viz;
   sel.addEventListener('change', () => save({ viz: (viz.kind = Number(sel.value)) }));
-  $('#btn-demo').addEventListener('click', () => setDemo(!demo));
-  $('#demo-next').addEventListener('click', next);
-  $('#demo-exit').addEventListener('click', () => setDemo(false));
-  // a tap on the demo brings the caption (and, on a touch screen, its buttons) back
-  $('#viz').addEventListener('pointerdown', showHud);
-  addEventListener('keydown', demoKeys);
   $('#btn-pause').addEventListener('click', () => player.setPaused(!player.paused));
   $('#btn-stop').addEventListener('click', stop);
   $('#btn-skip').addEventListener('click', next);
   $('#btn-share').addEventListener('click', () => current && share('tunes', current.tune.id, current.tune.name));
-  $('#btn-c64').addEventListener('click', onC64);
-  $('#btn-c64-hack').addEventListener('click', onHack);
   $('#btn-radio').addEventListener('click', () => {
     radio = !radio;
     $('#btn-radio').setAttribute('aria-pressed', String(radio));
@@ -174,20 +142,13 @@ function apply() {
   for (const c of bar.querySelectorAll('.tune-chip')) c.setAttribute('aria-pressed', String(filter.era === c.dataset.value));
 }
 
-/** A shared link (#tunes/<id>/play): play that tune; #tunes/demo: Demo mode.
- *  Most browsers let a page make sound (and go full screen) only after a tap or
- *  a key, so if the audio is held back the visitor is asked for one, and the
- *  tune starts with it. */
+/** A shared link (#tunes/<id>/play): play that tune.
+ *  Most browsers let a page make sound only after a tap or a key, so if the
+ *  audio is held back the visitor is asked for one, and the tune starts with it. */
 export function playTune(id) {
-  let row;
-  if (id === 'demo') {
-    setDemo(true); // starts Radio, so a tune is current
-    row = current;
-  } else {
-    row = rows.find((r) => String(r.tune.id) === id);
-    if (!row) return toast(`That tune isn't on the list: ${id}`);
-    playRow(row); // creates the player's AudioContext on its first run
-  }
+  const row = rows.find((r) => String(r.tune.id) === id);
+  if (!row) return toast(`That tune isn't on the list: ${id}`);
+  playRow(row); // creates the player's AudioContext on its first run
   // a context the browser allowed is running by now; a held one stays suspended
   setTimeout(() => {
     if (player.ctx?.state !== 'suspended' || current !== row) return;
@@ -196,7 +157,6 @@ export function playTune(id) {
       removeEventListener('pointerdown', go, true);
       removeEventListener('keydown', go, true);
       player.ctx.resume();
-      if (demo) $('#viz-stage').requestFullscreen?.().catch(() => {});
       $('#toast').classList.remove('show');
     };
     addEventListener('pointerdown', go, true);
@@ -242,16 +202,12 @@ async function playRow(row, song = 0) {
     const header = sidHeader(bytes);
     row.song = song || header.startSong;
     viz.title = row.tune.name;
-    viz.demoText = demoText(row.tune, header.author);
-    viz.engine.reset(featured(row.tune));
-    showHud();
     renderNowPlaying(row, null, header);
     showOnLockScreen(row.tune);
     // CSDb details exist for scene releases (numeric ids), not for game tunes (HVSC paths)
     if (typeof row.tune.id === 'number') csdb.release(row.tune.id).then((info) => {
       if (token !== playToken) return;
       renderNowPlaying(row, info, header);
-      viz.demoText = demoText(row.tune, header.author, info);
     }).catch(() => {});
     if (radio) radioTimer = setTimeout(fadeToNext, RADIO_MAX_MS - FADE_MS);
     const following = nextRow();
@@ -261,47 +217,6 @@ async function playRow(row, song = 0) {
     toast(`${row.tune.name}: ${e.message}`);
   } finally {
     row.classList.remove('loading');
-  }
-}
-
-/** "On C64": the current tune's demo, built for the C64 and run in the emulator (which pauses the tune here). */
-async function onC64() {
-  const row = current;
-  if (!row) return;
-  const button = $('#btn-c64');
-  button.disabled = true;
-  button.textContent = 'Building…';
-  try {
-    row.bytes ??= await sid(row.tune.hvsc); // (pressed while the tune was still on its way)
-    const [{ demoFor }, { launch }] = await Promise.all([import('./c64demo/index.js'), import('./emulator.js')]);
-    const header = sidHeader(row.bytes);
-    const { prg } = await demoFor(row.bytes, { song: row.song, title: row.tune.name, author: row.tune.composer || header.author, text: demoText(row.tune, header.author) });
-    launch('tune', { id: row.tune.id, title: row.tune.name, name: `${row.tune.name.replace(/[^\w]+/g, '_')}.prg`, bytes: prg });
-  } catch (e) {
-    toast(`${row.tune.name} on the C64: ${e.message}`);
-  } finally {
-    button.textContent = '▶ On C64';
-    button.disabled = !current;
-  }
-}
-
-/** "Hack": the current tune's C64 demo as a project in the Hack tab, its asm and C to change and run there. */
-async function onHack() {
-  const row = current;
-  if (!row) return;
-  const button = $('#btn-c64-hack');
-  button.disabled = true;
-  try {
-    row.bytes ??= await sid(row.tune.hvsc);
-    const [{ projectFor }, { openInHack }] = await Promise.all([import('./c64demo/index.js'), import('./hack.js')]);
-    const header = sidHeader(row.bytes);
-    const files = await projectFor(row.bytes, { song: row.song, title: row.tune.name, author: row.tune.composer || header.author, text: demoText(row.tune, header.author) });
-    player.setPaused(true);
-    await openInHack(files, `${row.tune.name} · C64 demo`);
-  } catch (e) {
-    toast(`${row.tune.name} in the Hack tab: ${e.message}`);
-  } finally {
-    updateButtons();
   }
 }
 
@@ -344,10 +259,6 @@ function updateButtons() {
   $('#btn-pause').disabled = !player.playing;
   $('#btn-stop').disabled = !player.playing;
   $('#btn-share').disabled = !current;
-  // a tune that runs its own interrupts (an RSID, or a PSID without a play routine) can't share the C64 with a demo
-  const own = current?.bytes && (sidHeader(current.bytes).magic === 'RSID' || !((current.bytes[0x0c] << 8) | current.bytes[0x0d]));
-  $('#btn-c64').disabled = $('#btn-c64-hack').disabled = !current || own;
-  $('#btn-c64').title = own ? 'This tune runs its own interrupts, so it has the C64 to itself: no demo for it' : 'This tune\'s own demo, built for and run on the C64 (the music on its SID)';
 }
 
 /** The card above the visualiser: CSDb details when known, else the SID header. */
@@ -402,62 +313,12 @@ function sidArt(header) {
   return c;
 }
 
-/** Demo mode: the visualiser full screen, a demo directed by the music, Radio on. */
-function setDemo(on) {
-  demo = on;
-  const stage = $('#viz-stage');
-  stage.classList.toggle('demo', on);
-  $('#btn-demo').setAttribute('aria-pressed', String(on));
-  viz.kind = on ? DEMO : settings.viz;
-  // no flashing for those who ask their system for less motion
-  viz.engine.calm(matchMedia('(prefers-reduced-motion: reduce)').matches);
-  if (on) {
-    stage.requestFullscreen?.().catch(() => {}); // (the stage fills the window anyway)
-    if (!radio) $('#btn-radio').click();
-    else if (!player.playing) next();
-    showHud();
-  } else if (document.fullscreenElement) document.exitFullscreen();
-}
-
-function demoKeys(e) {
-  if (!demo || e.ctrlKey || e.metaKey || e.altKey) return;
-  const act = {
-    // (in full screen the browser takes the first Esc for itself: the demo goes on in the window)
-    Escape: () => setDemo(false),
-    f: () => (document.fullscreenElement ? document.exitFullscreen() : $('#viz-stage').requestFullscreen?.().catch(() => {})),
-    n: next,
-    s: () => viz.engine.skip(),
-    ' ': () => player.setPaused(!player.paused),
-  }[e.key.length === 1 ? e.key.toLowerCase() : e.key];
-  if (!act) return;
-  e.preventDefault();
-  act();
-  showHud();
-}
-
-/** The demo's caption: the tune and the scene, shown for a while after each change. */
-function showHud() {
-  if (!demo) return;
-  const t = current?.tune;
-  $('#demo-hud .demo-now').textContent = t ? [t.name, t.composer, t.year].filter(Boolean).join(' · ') : 'Tuning in…';
-  const bpm = viz.engine.bpm();
-  $('#demo-hud .demo-scene').textContent = [SCENES[viz.engine.scene()], bpm && `♩ ${bpm} bpm`].filter(Boolean).join(' · ');
-  $('#demo-hud').classList.add('shown');
-  clearTimeout(hudTimer);
-  hudTimer = setTimeout(() => $('#demo-hud').classList.remove('shown'), 4000);
-}
-
 function animate() {
-  let scene = -1;
   const tick = (ms) => {
     if (!$('#tunes').hidden && !document.hidden) {
       viz.update(player.playing && !player.paused ? player.analyser : null, player.regs);
       viz.elapsed = player.playing ? player.elapsed : -1;
       viz.draw(ms / 1000);
-      if (demo && viz.engine.scene() !== scene) {
-        scene = viz.engine.scene();
-        showHud();
-      }
     }
     requestAnimationFrame(tick);
   };
