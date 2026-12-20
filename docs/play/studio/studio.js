@@ -18,7 +18,7 @@ import { createPad } from '../touch.js';
 import { pollGamepads } from '../gamepad.js';
 import { SidPlayer } from '../sid.js';
 import { build, warmUp, psid } from './builder.js';
-import { BrowserStore, FolderStore, canUseFolders, browserProjects, folderIsEmpty, rememberedFolders, projectHistory, keepVersion } from './storage.js';
+import { BrowserStore, FolderStore, canUseFolders, browserProjects, clearStudioStorage, folderIsEmpty, rememberedFolders, projectHistory, keepVersion } from './storage.js';
 import { meta, normalise, sortPaths, isText, isGenerated, slug, pretty, hasAssets, hasSources } from './project.js';
 import { zip, unzip } from './zip.js';
 import { summary, explain } from './diagnostics.js';
@@ -103,6 +103,14 @@ window.bbsnapAgain = async ({ writes, tape }) => {
 const prefs = {
   get: (k, d) => store.load(`studio.${k}`, d),
   set: (k, v) => store.save(`studio.${k}`, v),
+  clear: () => {
+    try {
+      for (let i = localStorage.length - 1; i >= 0; i--) {
+        const k = localStorage.key(i);
+        if (k && k.startsWith('breadbin.studio.')) localStorage.removeItem(k);
+      }
+    } catch {}
+  },
 };
 
 export class Studio {
@@ -242,24 +250,24 @@ export class Studio {
       h('div.studio-meter-bar', {}, u.cpuBar), u.cpuText);
     u.buildInfo = h('div.studio-buildinfo');
     u.problems = h('div.studio-problems');
-    u.share = h('button.key.pill.studio-share', { onclick: () => this.openExport(), title: 'Share the game as a link, or export it: a web page that plays offline, a .prg' }, '⇪ Share');
+    u.share = h('button.key.pill.studio-share', { onclick: () => this.openExport(), title: 'Share a link, offline HTML page, or .prg' }, '⇪ Share');
     // a setting kept in the prefs, as a checkbox: `then(on)` after a change
     const checkbox = (pref, label, title, then = () => {}) => h('label.studio-live', { title },
       h('input', { type: 'checkbox', checked: prefs.get(pref, true), onchange: (e) => (prefs.set(pref, e.target.checked), then(e.target.checked)) }), ` ${label}`);
-    u.live = checkbox('runOnSave', 'Run on save', 'Build and run again whenever a file is saved, here or in your own editor', (on) => (this.runOnSave = on));
-    u.keep = checkbox('keepPlace', 'Keep my place', 'Run plays what you did since the game started again, at warp speed, with the new code: you are back where you were (or at the marked moment)');
+    u.live = checkbox('runOnSave', 'Run on save', 'Rebuild and run on every save', (on) => (this.runOnSave = on));
+    u.keep = checkbox('keepPlace', 'Keep my place', 'Fast-forward your last run into the new build');
     u.vars = h('div.studio-vars-list');
     u.varsBox = h('details.studio-vars', { open: prefs.get('vars', false), ontoggle: (e) => prefs.set('vars', e.target.open) },
-      h('summary', {}, 'All variables', h('span.studio-small', {}, ' · the running game\'s globals, live')), u.vars);
+      h('summary', {}, 'All variables', h('span.studio-small', {}, ' · live globals')), u.vars);
     // the control deck: an arcade stick, FIRE and the keys games ask for, as the player has
     u.deck = h('div.studio-deck', { hidden: true });
-    u.toolsBtn = h('button.key.pill.studio-toolsbtn', { onclick: () => this.tools.toggle(), title: 'Tools: a monitor (memory as hex or code, Pause, Step, breakpoints at addresses) and a cheat finder', 'aria-pressed': 'false' }, '🔧 Tools');
+    u.toolsBtn = h('button.key.pill.studio-toolsbtn', { onclick: () => this.tools.toggle(), title: 'Monitor, memory view, and cheat finder', 'aria-pressed': 'false' }, '🔧 Tools');
     this.tools.onToggle = (on) => u.toolsBtn.setAttribute('aria-pressed', String(on));
     u.padBtn = h('button.key.pill.studio-padbtn', { onclick: () => {
         this.setPad(!prefs.get('pad', TOUCH));
         // the side panel scrolls: switched on, the deck comes into sight
         if (!u.deck.hidden) u.deck.scrollIntoView({ block: 'nearest' });
-      }, title: 'A control deck under the C64: a stick, FIRE and keys (for a phone or tablet, or a mouse)', 'aria-pressed': 'false' }, '🕹 Pad');
+      }, title: 'On-screen joystick and keys', 'aria-pressed': 'false' }, '🕹 Pad');
     // the debugger's bar: pause and the steps, where the CPU stopped, its registers
     const dbtn = (cls, label, title, fn) => h(`button.studio-dbtn.${cls}`, { onclick: fn, title }, label);
     u.dbgPause = dbtn('pause', '⏸', 'Pause at the next line of your code (F6)', () => this.debugToggle());
@@ -479,9 +487,9 @@ export class Studio {
       this.editors[mode].el.hidden = missing;
       if (missing) {
         pane.append(h('div.studio-noassets', {},
-          h('b', {}, 'This project has no sprites, tiles, rooms or music yet'),
-          h('p', {}, 'It builds as plain cc65. Starting the assets adds the files the editors work on (assets/*.json) and, with them, the Studio\'s runtime: #include "bb.h" and "assets.h" to use them. The program then has RAM up to $C000.'),
-          h('button.key.pill.primary', { onclick: () => this.startAssets() }, '✦ Start the assets')));
+          h('b', {}, 'No assets yet'),
+          h('p', {}, 'Plain cc65 project. Add assets/*.json to enable the editors and bb.h runtime (RAM up to $C000).'),
+          h('button.key.pill.primary', { onclick: () => this.startAssets() }, '✦ Start assets')));
       } else {
         this.editors[mode].load(this.asset(mode));
         this.editors[mode].show?.();
@@ -521,7 +529,7 @@ export class Studio {
           if (await folder.allow(false)) return await this.openStore(folder, last);
           // reading a folder again needs a click: offer one
           await this.openExample(EXAMPLES[0].id, { quiet: true });
-          return this.showBanner(`Your project folder ${folder.label} is waiting: the browser asks once more before the Studio reads it again.`, [
+          return this.showBanner(`Folder ${folder.label} needs permission to reopen.`, [
             { label: `📂 Reopen ${folder.label}`, onclick: async () => (await folder.allow(true)) && (await this.openStore(folder, last)) },
           ]);
         }
@@ -589,6 +597,28 @@ export class Studio {
       await s.write(files);
     }
     await this.openStore(s, `browser:${ex.id}`);
+  }
+
+  /** Wipe all browser projects, history, remembered folders and Studio settings, then reopen Bubbler fresh. */
+  async resetStudio() {
+    clearTimeout(this.saveTimer);
+    this.saveTimer = 0;
+    this.pending = {};
+    this.stop();
+    this.sid.stop();
+    await this.saving.catch(() => {});
+    await clearStudioStorage();
+    prefs.clear();
+    this.runOnSave = true;
+    this.ui.live.querySelector('input').checked = true;
+    this.ui.keep.querySelector('input').checked = true;
+    this.ui.varsBox.open = false;
+    this.root.style.setProperty('--studio-side', '');
+    this.setPad(TOUCH);
+    this.hideBanner();
+    this.lessonCard.stop();
+    await this.openExample(EXAMPLES[0].id, { fresh: true, quiet: true });
+    toast('Studio reset: all browser projects and settings cleared.');
   }
 
   /** A new project from template `id`, in this browser or (folder) a folder. */
@@ -1436,14 +1466,14 @@ export class Studio {
     dlg.append(
       h('header.studio-picker-head', {}, h('h2', {}, `Share & export ${name}`), h('button.key.icon.small.close', { onclick: close, 'aria-label': 'Close' }, '×')),
       h('section', {}, h('span.studio-label', {}, 'Share'), h('div.studio-cards', {},
-        card('🔗', '#458588', 'A link', 'Plays in breadbin, on a phone too. The whole game is inside the link: nothing is uploaded.', 'link', async (r) => {
+        card('🔗', '#458588', 'A link', 'Game packed inside the URL — nothing uploaded.', 'link', async (r) => {
           close();
           await share('play', await packCart(r.prg, name), name);
         }))),
-      h('section', {}, h('span.studio-label', {}, 'Export · the game with a small C64 of its own, no emulator to install'), h('div.studio-cards', {},
-        card('🌐', '#b16286', 'Web page', `${base}.html: one file that plays in any browser, offline too, on Linux, Windows, Mac and phones. Put it on any web host.`, 'web page', async (r) => this.download(`${base}.html`, new TextEncoder().encode(await webPage(r.prg, name)))))),
+      h('section', {}, h('span.studio-label', {}, 'Export · standalone C64 web page'), h('div.studio-cards', {},
+        card('🌐', '#b16286', 'Web page', `${base}.html: single offline file for any browser.`, 'web page', async (r) => this.download(`${base}.html`, new TextEncoder().encode(await webPage(r.prg, name)))))),
       h('section', {}, h('span.studio-label', {}, 'For a C64'), h('div.studio-cards', {},
-        card('💾', '#7c6f64', 'C64 program', `${base}.prg: for VICE (x64sc ${base}.prg), or an SD card in a real C64.`, '.prg', async (r) => this.download(`${base}.prg`, r.prg)))),
+        card('💾', '#7c6f64', 'C64 program', `${base}.prg: for VICE or a real C64.`, '.prg', async (r) => this.download(`${base}.prg`, r.prg)))),
     );
     showDialog(dlg);
   }
@@ -1544,13 +1574,24 @@ export class Studio {
         h('div.studio-picker-actions', {},
           h('button.key.pill', { onclick: () => (close(), this.openFolder()), disabled: !folders, title: folders ? 'A project folder on your disk, or an empty folder for a new one' : 'Needs Chrome, Edge or Opera' }, '📂 Open a folder…'),
           h('button.key.pill', { onclick: () => fileIn.click() }, '⇧ Import .zip…'), fileIn),
-        folders ? null : h('p.studio-small', {}, 'This browser can\'t reach folders on your disk: Export and Import .zip carry a project in and out. In Chrome, Edge or Opera, the Studio saves straight into a folder.'),
+        folders ? null : h('p.studio-small', {}, 'Use Export / Import .zip here (Chrome, Edge or Opera can open disk folders directly).'),
         folderCards.length || ownCards.length ? h('div.studio-owns', {}, ...folderCards, ...ownCards) : null),
-      h('section', {}, h('span.studio-label', {}, 'Examples · each opens its own copy'), h('div.studio-cards', {}, ...EXAMPLES.map((ex) => card(ex, async () => (close(), await this.openExample(ex.id)))))),
+      h('section', {}, h('span.studio-label', {}, 'Blip games · each opens its own copy'),
+        h('div.studio-cards', {}, ...EXAMPLES.filter((e) => e.group === 'blip').map((ex) => card(ex, async () => (close(), await this.openExample(ex.id)))))),
+      h('section', {}, h('span.studio-label', {}, 'Starters & demos'),
+        h('div.studio-cards', {}, ...EXAMPLES.filter((e) => e.group === 'starter').map((ex) => card(ex, async () => (close(), await this.openExample(ex.id)))))),
+      h('section', {}, h('span.studio-label', {}, 'Classic intros · ACME assembly'),
+        h('div.studio-cards', {}, ...EXAMPLES.filter((e) => e.group === 'intro').map((ex) => card(ex, async () => (close(), await this.openExample(ex.id)))))),
       h('section.studio-picker-lessons', {}, h('span.studio-label', {}, '🎓 Lessons'),
         h('div.studio-lesson-list', {}, ...LESSONS.map((l) => h('button.studio-lesson-pick', { onclick: async () => (close(), await this.startLesson(l.id)) }, h('b', {}, l.title), h('span', {}, `${l.about} ${l.steps.length} steps.`))))),
       h('section', {}, h('span.studio-label', {}, 'New project from…'), h('div.studio-picker-actions', {},
         ...EXAMPLES.filter((e) => e.template).map((ex) => h('button.key.pill', { onclick: () => (close(), this.newProject(ex.id)) }, `${ex.icon} ${ex.title}`)))),
+      h('section', {}, h('span.studio-label', {}, 'Studio'),
+        h('div.studio-picker-actions', {},
+          h('button.key.pill.studio-reset-btn', {
+            title: 'Clear all browser projects, history, folders and Studio settings',
+            onclick: async () => confirm('Reset Studio? Clears all browser projects, history and settings (disk folders stay untouched).') && (close(), await this.resetStudio()),
+          }, '↺ Reset Studio…'))),
     );
     showDialog(dlg);
     this.picker = dlg;
@@ -1594,7 +1635,7 @@ export class Studio {
   welcome() {
     if (prefs.get('welcomed', false)) return;
     const done = () => prefs.set('welcomed', true);
-    this.showBanner('Welcome to the Studio! ▶ Run plays Bubbler on the C64 beside the code. Change its code, sprites, rooms or music and run it again.',
+    this.showBanner('Welcome to the Studio! Press ▶ Run to play Bubbler, or edit its code, sprites, maps and music.',
       [
         { label: '▶ Run Bubbler', onclick: () => (done(), this.run()) },
         ...(canUseFolders() ? [{ label: '💾 Work in a folder on my disk…', onclick: () => (done(), this.saveToFolder()) }] : []),

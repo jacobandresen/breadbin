@@ -19,7 +19,7 @@
 extern const unsigned char bb_sprite_data[];
 extern const unsigned char bb_sprite_count;
 extern const unsigned char bb_sprite_mc[2];
-extern const unsigned char bb_charset[2048];
+extern const unsigned char bb_charset_rle[];
 extern const unsigned char bb_tile_color[256];
 extern const unsigned char bb_screen_colors[4];
 extern const unsigned char bb_multicolor_tiles;
@@ -28,8 +28,11 @@ extern const unsigned char bb_room_count;
 
 /* From bbirq.s. */
 void bb_irq_on(void);
+extern unsigned char bb_split_line[8], bb_split_bg[8], bb_split_bd[8], bb_split_n, bb_split_i;
 
 unsigned char bb_joy_now, bb_joy_was;
+unsigned char bb_joy1_now, bb_joy1_was;
+unsigned char bb_joy2_now, bb_joy2_was;
 
 /* ── the tape: the joystick, frame by frame, for the Studio ────────────────
  * Every bb_frame()'s joystick bits are kept here, run-length coded (pairs of
@@ -85,11 +88,53 @@ static void copy(unsigned char *to, const unsigned char *from, unsigned int n) {
   while (n--) *to++ = *from++;
 }
 
+/* C64 Trick: RLE Compression (classic C64 RAM/disk packing, C64-Wiki).
+ * Unpacks $FF <count> <byte> runs into RAM (used for the 2 KB charset,
+ * saving ~1.2 KB of C64 RAM per game, as well as 40x25 rooms). */
+static void unpack_rle(unsigned char *to, const unsigned char *from, unsigned int left) {
+  unsigned char v, k;
+  while (left) {
+    v = *from++;
+    k = 1;
+    if (v == 0xff) {
+      k = *from++;
+      v = *from++;
+    }
+    if (k > left) k = (unsigned char)left;
+    left -= k;
+    while (k--) *to++ = v;
+  }
+}
+
 void bb_colors(unsigned char border, unsigned char bg, unsigned char mc1, unsigned char mc2) {
   VIC[0x20] = border;
   VIC[0x21] = bg;
   VIC[0x22] = mc1;
   VIC[0x23] = mc2;
+}
+
+void bb_splits_clear(void) {
+  __asm__("sei");
+  bb_split_n = 0;
+  bb_split_i = 0;
+  VIC[0x12] = 250;
+  __asm__("cli");
+}
+
+void __fastcall__ bb_split(unsigned char i, unsigned char cy, unsigned char bg, unsigned char border) {
+  if (i >= 8 || cy >= 25) return;
+  bb_split_line[i] = (unsigned char)(50 + cy * 8);
+  bb_split_bg[i] = bg & 15;
+  bb_split_bd[i] = border & 15;
+}
+
+void __fastcall__ bb_splits_on(unsigned char n) {
+  unsigned char k = n > 8 ? 8 : n;
+  __asm__("sei");
+  bb_split_i = k;
+  bb_split_n = k;
+  VIC[0x12] = 250;
+  __asm__("cli");
 }
 
 void bb_init(void) {
@@ -103,7 +148,7 @@ void bb_init(void) {
   /* the keyboard matrix lines high, so $DC00 reads joystick 2 alone */
   POKE(0xdc00, 0xff);
 
-  copy(CHARSET, bb_charset, 2048);
+  unpack_rle(CHARSET, bb_charset_rle, 2048);
   /* The sprite images go to $D000, in the RAM under the I/O chips (the VIC
    * reads that RAM; the bitmap has $E000). The CPU only reaches it with the
    * I/O switched out ($01 = $34): interrupts off meanwhile, as the KERNAL is
@@ -142,6 +187,18 @@ void bb_init(void) {
   bb_irq_on();
   bb_frames = 0;
   bb_joy_now = bb_joy_was = 0;
+  bb_joy1_now = bb_joy1_was = 0;
+  bb_joy2_now = bb_joy2_was = 0;
+}
+
+unsigned char bb_joy1(void) {
+  /* port 2 ($DC00), active low: bits 0-4 up, down, left, right, fire */
+  return ~PEEK(0xdc00) & 0x1f;
+}
+
+unsigned char bb_joy2(void) {
+  /* port 1 ($DC01), active low: bits 0-4 up, down, left, right, fire */
+  return ~PEEK(0xdc01) & 0x1f;
 }
 
 unsigned char bb_joy(void) {
@@ -163,8 +220,16 @@ void bb_frame(void) {
   if (f != last_frame) ++bb_busy_late; /* the interrupt came while the game worked: a frame missed */
   while ((unsigned char)bb_frames == f) {}
   last_frame = (unsigned char)bb_frames;
+  bb_joy1_was = bb_joy1_now;
+  bb_joy2_was = bb_joy2_now;
   bb_joy_was = bb_joy_now;
-  bb_joy_now = tape(bb_joy());
+  {
+    unsigned char j1 = bb_joy1();
+    unsigned char j2 = bb_joy2();
+    bb_joy_now = tape(j1 | j2);
+    bb_joy1_now = bb_tape_mode == 2 ? bb_joy_now : j1;
+    bb_joy2_now = bb_tape_mode == 2 ? 0 : j2;
+  }
 }
 
 /* ── rooms ───────────────────────────────────────────────────────────────── */
@@ -229,6 +294,17 @@ void __fastcall__ bb_num(unsigned char cx, unsigned char cy, unsigned int n, uns
   bb_text(cx, cy, buf, color);
 }
 
+void __fastcall__ bb_num32(unsigned char cx, unsigned char cy, unsigned long n, unsigned char digits, unsigned char color) {
+  char buf[11];
+  unsigned char i = digits > 10 ? 10 : digits;
+  buf[i] = 0;
+  while (i) {
+    buf[--i] = '0' + (unsigned char)(n % 10UL);
+    n /= 10UL;
+  }
+  bb_text(cx, cy, buf, color);
+}
+
 void __fastcall__ bb_cls(unsigned char t, unsigned char color) {
   unsigned char *s = SCREEN;
   unsigned char *c = COLOR;
@@ -252,4 +328,69 @@ unsigned char bb_rnd(void) {
   rnd ^= rnd >> 9;
   rnd ^= rnd << 8;
   return (unsigned char)rnd;
+}
+
+unsigned int bb_rnd16(void) {
+  unsigned int hi = (unsigned int)bb_rnd();
+  return (hi << 8) | bb_rnd();
+}
+
+unsigned int __fastcall__ bb_rnd_range(unsigned int lo, unsigned int hi) {
+  unsigned int span;
+  if (hi <= lo) return lo;
+  span = hi - lo + 1;
+  return lo + (bb_rnd16() % span);
+}
+
+/* ── math helpers ──────────────────────────────────────────────────────── */
+
+int __fastcall__ bb_abs(int x) {
+  return x < 0 ? -x : x;
+}
+
+int __fastcall__ bb_clamp(int v, int lo, int hi) {
+  if (v < lo) return lo;
+  if (v > hi) return hi;
+  return v;
+}
+
+unsigned int __fastcall__ bb_isqrt(unsigned long n) {
+  unsigned long bit = 0x40000000UL;
+  unsigned long res = 0;
+  while (bit > n) bit >>= 2;
+  while (bit) {
+    if (n >= res + bit) {
+      n -= res + bit;
+      res = (res >> 1) + bit;
+    } else {
+      res >>= 1;
+    }
+    bit >>= 2;
+  }
+  return (unsigned int)res;
+}
+
+static const unsigned char atan_lut[33] = {
+   0,  1,  3,  4,  5,  6,  8,  9, 10, 11, 12, 14, 15, 16, 17, 18,
+  19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 28, 29, 30, 30, 31, 32, 32
+};
+
+unsigned char __fastcall__ bb_atan2(int dy, int dx) {
+  unsigned int ax, ay, idx;
+  unsigned char a;
+  ax = dx < 0 ? (unsigned int)(-dx) : (unsigned int)dx;
+  ay = dy < 0 ? (unsigned int)(-dy) : (unsigned int)dy;
+  if (ax == 0 && ay == 0) return 0;
+  if (ax >= ay) {
+    idx = (unsigned int)(((unsigned long)ay * 32 + (ax >> 1)) / ax);
+    if (idx > 32) idx = 32;
+    a = atan_lut[idx];
+  } else {
+    idx = (unsigned int)(((unsigned long)ax * 32 + (ay >> 1)) / ay);
+    if (idx > 32) idx = 32;
+    a = (unsigned char)(64 - atan_lut[idx]);
+  }
+  if (dx < 0) a = (unsigned char)(128 - a);
+  if (dy < 0) a = (unsigned char)(0 - a);
+  return a;
 }

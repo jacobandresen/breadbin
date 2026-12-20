@@ -17,3 +17,9 @@ __pycache__/
 # VS Code for the Web, built by tools/vscode.sh (the extension is copied from tools/vscode-ext)
 docs/play/code/vscode/
 docs/play/code/ext/
+
+# built by `make -C c64` (native C64 .prg, linker maps, object files, and Linux binaries)
+c64/games/*/game.prg
+c64/games/*/game.map
+c64/games/*/game-linux
+c64/**/*.o

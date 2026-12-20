@@ -1,0 +1,6 @@
+{
+  "name": "Warlock",
+  "lang": "c",
+  "entry": "src/main.c",
+  "about": "Candlelit cellar maze shooter with invisible wraiths, Reveal and Arcane Lance, 1P or 2P co-op. After blip's Warlock."
+}

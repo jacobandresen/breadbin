@@ -75,8 +75,10 @@ starts on the C64 beside the code, built in a third of a second.
 - **Real tools**: the cc65 C compiler, compiled to WebAssembly.
 - **Your disk**: work in a folder, edit in your own editor, commit to git; a
   native `make` builds the same program, byte for byte.
-- **Two games to start from**, after blip's Bubbler and Bouncer, at a full 50
-  frames a second, and **Pixels**, a tour of lines, circles and blits.
+- **All 14 Blip games ready to play and hack**: Bubbler, Bouncer, Rally,
+  Serpent, Adder, Defender, Meteors, Kubo, Warlock, Raider, Rounds, Orbit,
+  Brawler and Coast — at 50 frames a second, with local 2-player support where
+  it fits — plus **Pixels**, a tour of lines, circles and blits.
 - **Peek, poke and pixels**: a 320x200 bitmap with blits thirty times faster
   than plotting.
 - **Tune it while it plays**: sliders under the C64 change the game's
@@ -171,6 +173,8 @@ Breadbin runs on free software, each under its own licence:
   for the classic intros (GPL-2.0).
 - [VS Code](https://github.com/microsoft/vscode) (Code - OSS) by Microsoft: the
   code editor (MIT), as [breadbin's fork](https://github.com/jacobandresen/vscode).
+- [blip-spec](https://github.com/jacobandresen/blip-spec): the rules of the
+  Blip games, which the C64 versions are tested against, game by game.
 - [blip-deck](https://github.com/jacobandresen/blip-deck): the touch pad's
   arcade stick and FIRE button (MIT), loaded from jsDelivr at a pinned tag.
 - [Noto Emoji](https://fonts.google.com/noto/specimen/Noto+Emoji) from Google

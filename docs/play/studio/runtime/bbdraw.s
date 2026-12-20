@@ -16,10 +16,10 @@
 ; The C side (bb.c) clips, then calls these with arguments in the bbd_
 ; variables below: cheaper than cc65's argument stack for inner loops.
 
-        .export _bb_plot, _bb_pget, _bb_pen_mode
+        .export _bb_plot, _bb_pget, _bb_ray, _bb_pen_mode
         .export _bbd_span, _bbd_vspan, _bbd_blit, _bbd_grab
         .export _bbd_x0, _bbd_x1, _bbd_y, _bbd_src, _bbd_cx, _bbd_wb, _bbd_h
-        .import addysp
+        .import addysp, _bb_sin, _bb_cos
         .importzp c_sp, ptr1, ptr2, tmp1, tmp2, tmp3, tmp4
 
 BITMAP  = $e000
@@ -46,6 +46,13 @@ xlo:      .res 1                ; the pixel being located
 xhi:      .res 1
 ylo:      .res 1
 srcw:     .res 1                ; a blit's picture width (unclipped), its row stride
+xfrac:    .res 1                ; a ray: the fractions of xlo and ylo,
+yfrac:    .res 1
+xstep:    .res 2                ; its steps, 256ths of a pixel,
+ystep:    .res 2
+rayway:   .res 1                ; its way, how far it has come and how far it may go
+raylen:   .res 1
+raymax:   .res 1
 
         .segment "RODATA"
 ; the address of each cell row: $E000 + row * 320
@@ -188,6 +195,110 @@ _bb_pget:
         rts
 @no:    lda #0
         tax
+        rts
+
+; unsigned char __fastcall__ bb_ray(int x, int y, unsigned char a, unsigned char max)
+;
+; For looking ahead (Adder's rival vipers: how far to a wall or a body?).
+; Going a pixel at a time would cost a frame for three looks of 40 pixels; a
+; step of 2 would jump over a line one pixel thick. So it goes 2 at a time and
+; tests a block of 2 x 2 pixels, its corner rounded down to even x and y: such
+; a block is always within one byte column and one cell, so it is one mask on
+; two neighbouring bytes, and no line gets between two blocks. About 170
+; cycles a step.
+_bb_ray:
+        sta raymax
+        ldy #0
+        lda (c_sp),y            ; the way; y and x lie above it
+        sta rayway
+        iny
+        lda (c_sp),y
+        sta ylo
+        ldy #3
+        lda (c_sp),y
+        sta xlo
+        iny
+        lda (c_sp),y
+        sta xhi
+        iny                     ; the five bytes off the C stack
+        jsr addysp
+        lda rayway
+        jsr _bb_cos             ; -127..127 in A, its sign in X
+        jsr by4                 ; 4 of these are a step of 2 pixels
+        sta xstep
+        stx xstep+1
+        lda rayway
+        jsr _bb_sin
+        jsr by4
+        sta ystep
+        stx ystep+1
+        lda #128                ; from the middle of the pixel
+        sta xfrac
+        sta yfrac
+        lda #0
+        sta raylen
+@step:  clc
+        lda xfrac
+        adc xstep
+        sta xfrac
+        lda xlo
+        adc xstep+1
+        sta xlo
+        lda xstep+1             ; the step's sign goes on into xhi
+        bmi @left
+        bcc @xdone
+        inc xhi
+        bcs @xdone
+@left:  bcs @xdone
+        dec xhi
+@xdone: clc
+        lda yfrac
+        adc ystep
+        sta yfrac
+        lda ylo
+        adc ystep+1
+        sta ylo
+        jsr locate
+        bcs @hit                ; the screen's edge
+        lda xlo
+        and #6                  ; the even pixel and the one right of it
+        tax
+        lda bitmask,x
+        ora bitmask+1,x
+        sta tmp1
+        lda ptr1
+        and #$fe                ; the even row
+        sta ptr1
+        ldy #0
+        OPEN
+        lda (ptr1),y
+        iny
+        ora (ptr1),y            ; and the one below it
+        and tmp1
+        sta tmp2
+        CLOSE
+        lda tmp2
+        bne @hit
+        lda raylen
+        clc
+        adc #2
+        sta raylen
+        cmp raymax
+        bcc @step
+        lda raymax              ; nothing in the way
+        ldx #0
+        rts
+@hit:   lda raylen
+        ldx #0
+        rts
+
+; A/X times four.
+by4:    stx tmp1
+        asl
+        rol tmp1
+        asl
+        rol tmp1
+        ldx tmp1
         rts
 
 ; void bbd_span(void): the pen from bbd_x0 to bbd_x1 (0..319, x0 <= x1) on

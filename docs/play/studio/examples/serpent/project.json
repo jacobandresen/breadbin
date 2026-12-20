@@ -1,0 +1,6 @@
+{
+  "name": "Serpent",
+  "lang": "c",
+  "entry": "src/main.c",
+  "about": "A snake that grows through a meadow of apples, rocks, golden mice and shears. After blip's Serpent."
+}

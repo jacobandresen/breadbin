@@ -89,12 +89,12 @@ test('Bubbler\'s rules: a trapped monster pops into a cherry, a cherry scores, a
   ]);
   await c.poke([[L._estate, [E.TRAPPED]]]);
   // the player touches it: it pops into a cherry (100 points), and the cherry,
-  // there on the player, is taken at once (500 more): faster than this test
-  // looks, so the score tells the story (it is kept in tens)
+  // there on the player, is taken at once (500 more), which clears the room (500
+  // more): faster than this test looks, so the score tells the story (it is kept in tens)
   await c.until(async () => (await word(L._score)) >= 10, 5000);
-  await c.until(async () => (await word(L._score)) === 60, 8000);
+  await c.until(async () => (await word(L._score)) === 110, 8000);
   assert.equal((await c.peek(L._estate))[0], E.NONE, 'the cherry is gone');
-  assert.match(await c.row(0), /SCORE 000600/);
+  assert.match(await c.row(0), /SCORE 001100/);
   // no monsters left: after a moment, round 2
   await c.until(async () => /ROUND 02/.test(await c.row(0)), 8000);
   assert.equal((await c.peek(L._round_no))[0], 2);
@@ -294,6 +294,17 @@ test('Pixels: shapes in the bitmap, blits beat plots, balls move, peek and poke'
   assert.match(await c.row(4), /BB_PEEK\(0XD012\)/);
 });
 
+/** Bouncer: press fire until the ball is in play (a press straight after the last one can be missed). */
+async function serveBall(page, c) {
+  const L = await page.evaluate(() => window.breadbinStudio.lastBuild.labels);
+  const PLAY = 2;
+  await c.until(async () => {
+    if ((await c.peek(L._state))[0] === PLAY) return true;
+    await c.press('FIRE', 200);
+    return false;
+  }, 10000);
+}
+
 test('Bouncer\'s rules: the W pickup widens the bat; no bricks left is the next level', { skip, timeout: 120000 }, async () => {
   const page = await openStudio(browser, server.url);
   await page.evaluate(() => window.breadbinStudio.openExample('bouncer'));
@@ -304,22 +315,18 @@ test('Bouncer\'s rules: the W pickup widens the bat; no bricks left is the next 
   await c.until(async () => /PRESS FIRE/.test(await c.row(14)), 30000);
   await c.press('FIRE');
   await c.until(async () => !/PRESS FIRE/.test(await c.row(14)));
-  assert.equal(await c.sprite(1), null, 'one bat sprite');
-  // serve: pickups fall only while the ball is in play (a press straight after
-  // the last one can come in the same frame as its release, and not count)
-  await c.until(async () => {
-    if ((await c.peek(L._served))[0]) return true;
-    await c.press('FIRE', 200);
-    return false;
-  }, 10000);
+  assert.equal(await c.sprite(2), null, 'a bat of two sprites');
+  // pickups fall only while the ball is in play
+  await serveBall(page, c);
   // a W pickup falling onto the bat
   // (in steps, as above: an inactive pickup is left alone, so it is placed first, then switched on)
-  const [lo, hi] = await c.peek(L._batx, 2);
-  await c.pokeHeld([[L._pickon, [0, 0, 0]]]);
-  await c.pokeHeld([[L._pickx, [lo, hi]], [L._picky, [176, 0]], [L._pickimg, [W]]]);
-  await c.poke([[L._pickon, [1]]]);
-  await c.until(async () => (await c.peek(L._batw))[0] === 48, 5000);
-  assert.ok(await c.until(() => c.sprite(1), 2000), 'the bat is two sprites wide');
+  const batx = await c.peek(L._batx, 2);
+  const high = 165 * 16; // 16ths of a pixel
+  await c.pokeHeld([[L._prizeon, Array(8).fill(0)]]);
+  await c.pokeHeld([[L._prizex, batx], [L._prizey, [high & 255, high >> 8]]]);
+  await c.poke([[L._prizeon, [W]]]);
+  await c.until(async () => (await c.peek(L._batw))[0] === 74, 5000);
+  assert.ok(await c.until(() => c.sprite(2), 2000), 'the wide bat is three sprites');
   // the last brick gone: level 2 (if the ball was lost meanwhile, the game
   // waits for the next serve before it looks: fire serves)
   await c.poke([[L._bricks, [0]]]);
@@ -337,21 +344,15 @@ test('Bouncer: serve the ball, move the bat', { skip, timeout: 120000 }, async (
   await c.press('FIRE');
   await c.until(async () => !/PRESS FIRE/.test(await c.row(14)));
   const bat = await c.until(() => c.sprite(0));
+  const onBat = await c.sprite(3);
   await c.joy('PULL_LEFT');
   await sleep(500);
   await c.joy('RELEASE_XY');
   assert.ok((await c.sprite(0))[0] < bat[0] - 10, 'the bat moved left');
-  // serve: the ball (sprite 2) leaves the bat, going up (pressed again if a
-  // press came too soon after the last to count)
-  const L = await page.evaluate(() => window.breadbinStudio.lastBuild.labels);
-  const onBat = await c.sprite(2);
-  await c.until(async () => {
-    if ((await c.peek(L._served))[0]) return true;
-    await c.press('FIRE', 200);
-    return false;
-  }, 10000);
+  // serve: the ball (sprite 3) leaves the bat, going up
+  await serveBall(page, c);
   await sleep(300);
-  const flying = await c.sprite(2);
+  const flying = await c.sprite(3);
   assert.ok(flying && flying[1] < onBat[1] - 8, `the ball flies: ${onBat} -> ${flying}`);
 });
 

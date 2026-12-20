@@ -30,10 +30,12 @@ plays on breadbin's own SID engine. Nothing is installed.
 ## Making a game
 
 Open the Hack tab. The Studio starts on **Bubbler**, a one-screen platformer
-(after blip's Bubbler); the projects menu (the cartridge, top left) has
-**Bouncer** (bricks and a bat, after blip's Bouncer), **Pixels** (a tour of
-the bitmap mode, blits and peek/poke), an **Empty game** to start from, and three classic intros in ACME assembly. Each example opens as
-its own copy: change anything, and **Reset example** (in Projects) brings it back.
+(after blip's Bubbler); the projects menu (the cartridge, top left) has all
+**14 Blip games** (Bubbler, Bouncer, Rally, Serpent, Adder, Defender, Meteors,
+Kubo, Warlock, Raider, Rounds, Orbit, Brawler, and Coast), **Pixels** (a tour
+of the bitmap mode, blits and peek/poke), an **Empty game** to start from, and
+three classic intros in ACME assembly. Each example opens as its own copy:
+change anything, and **Reset example** (in Projects) brings it back.
 
 Press **▶ Run** (Ctrl+Enter). The Studio writes `gen/` from the assets,
 compiles every `.c` and `.s` file, links them with the runtime, and starts the
@@ -351,6 +353,7 @@ int main(void) {
 | `bb_rnd()`, `bb_seed(s)` | random numbers |
 | `bb_bitmap(ink, paper)`, `bb_textmode()` | the 320x200 bitmap, and back to tiles and text |
 | `bb_pen(m)`, `bb_plot(x, y)`, `bb_pget(x, y)` | pixels, drawn with the pen: `BB_DRAW`, `BB_ERASE`, `BB_FLIP` (draw twice and it's gone), `BB_COPY` |
+| `bb_ray(x, y, a, max)` | how far it is free from a pixel on a way, up to `max` |
 | `bb_line`, `bb_rect`, `bb_fill`, `bb_circle`, `bb_disc` | shapes |
 | `bb_ink(cx, cy, w, h, ink, paper)`, `bb_btext(cx, cy, s)` | the cells' colours; text in the bitmap |
 | `bb_blit(x, y, src, wb, h)`, `bb_grab(...)` | copy a picture onto the bitmap a byte (8 pixels) at a time, with the pen; or the bitmap into memory |
