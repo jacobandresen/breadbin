@@ -138,6 +138,9 @@ void __fastcall__ bb_splits_on(unsigned char n) {
 }
 
 void bb_init(void) {
+  /* Bank out BASIC ROM ($A000-$BFFF -> RAM, keeping I/O and KERNAL: $01 = $36)
+   * so programs and cc65's stack can use the full $0801-$BFFF range. */
+  POKE(1, (PEEK(1) & 0xf8) | 0x06);
   /* VIC bank 3 ($C000-$FFFF): CIA2 port A bits 0-1 = %00 */
   POKE(0xdd02, PEEK(0xdd02) | 3);
   POKE(0xdd00, PEEK(0xdd00) & 0xfc);

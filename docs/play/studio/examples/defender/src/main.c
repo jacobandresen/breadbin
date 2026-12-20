@@ -773,7 +773,7 @@ static void update_play(void) {
   target = 0;
   if (bb_btn(BB_LEFT)) target -= 64;
   if (bb_btn(BB_RIGHT)) target += 64;
-  if (target) still_t = 0; else if (still_t < 60000) ++still_t;
+  if (target) still_t = 0; else if (still_t < 60000u) ++still_t;
 
   if (pvx < target) {
     pvx += (pvx < 0) ? 20 : 14;

@@ -89,7 +89,9 @@ static const unsigned char BOSS_MODES[7]  = {
 };
 
 /* Island size tables (0=small, 1=middle, 2=large) */
+#ifdef BB_TEST
 static const unsigned char ISL_GUNS[3]  = { 1, 2, 3 };
+#endif
 static const unsigned char ISL_HP[3]    = { 26, 46, 74 };
 static const unsigned int  ISL_PTS[3]   = { 150, 260, 420 };
 
@@ -832,6 +834,7 @@ static void hit_giant_body(void) {
   }
 }
 
+#ifdef BB_TEST
 static void hit_turret(unsigned char ti) {
   if (!giant_on || ti >= giant_turrets || !t_hp[ti]) return;
   --t_hp[ti];
@@ -853,6 +856,7 @@ static void hit_coast_gun(unsigned char gi) {
     hud();
   }
 }
+#endif
 
 static void hit_beam_motor(void) {
   if (!beam_on) return;

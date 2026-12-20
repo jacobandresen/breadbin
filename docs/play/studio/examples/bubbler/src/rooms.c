@@ -258,6 +258,8 @@ void room_trigger_trap(int col, int row) {
 
 void room_load(unsigned char r) {
   const unsigned char *p;
+  unsigned char *rp = &room_raw[0][0];
+  unsigned char *gp = &room_grid[0][0];
   unsigned int idx = 0;
   unsigned char byte, cnt, val;
   unsigned char row, col, c;
@@ -270,11 +272,10 @@ void room_load(unsigned char r) {
     byte = *p++;
     cnt = (unsigned char)((byte >> 4) + 1);
     val = (unsigned char)(byte & 0x0f);
-    while (cnt-- && idx < (unsigned int)(ROOM_W * ROOM_H)) {
-      row = (unsigned char)(idx / ROOM_W);
-      col = (unsigned char)(idx % ROOM_W);
-      room_raw[row][col] = val;
-      room_grid[row][col] = (val <= C_WATER) ? val : C_EMPTY;
+    while (cnt > 0 && idx < (unsigned int)(ROOM_W * ROOM_H)) {
+      --cnt;
+      *rp++ = val;
+      *gp++ = (val <= C_WATER) ? val : C_EMPTY;
       ++idx;
     }
   }
