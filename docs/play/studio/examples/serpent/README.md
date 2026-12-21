@@ -1,6 +1,6 @@
 # Serpent
 
-A snake that grows through a meadow of apples, rocks, golden mice and shears. After blip's Serpent.
+A snake that grows through a meadow of apples, rocks, golden mice and shears..
 
 Made with the breadbin Studio: open it in the Hack tab of
 https://jacobandresen.github.io/breadbin/play/#hack, or build it here with

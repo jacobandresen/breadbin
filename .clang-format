@@ -1,0 +1,18 @@
+---
+Language: C
+BasedOnStyle: LLVM
+IndentWidth: 2
+ContinuationIndentWidth: 2
+TabWidth: 2
+UseTab: Never
+ColumnLimit: 80
+BreakBeforeBraces: Attach
+PointerAlignment: Right
+AlignConsecutiveMacros: AcrossEmptyLines
+AllowShortIfStatementsOnASingleLine: WithoutElse
+AllowShortLoopsOnASingleLine: true
+AllowShortFunctionsOnASingleLine: InlineOnly
+ReflowComments: false
+SortIncludes: Never
+SpaceBeforeParens: ControlStatements
+...

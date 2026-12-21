@@ -7,13 +7,13 @@
 #include "bb.h"
 
 #define POKE(a, v) (*(volatile unsigned char *)(a) = (v))
-#define PEEK(a) (*(volatile unsigned char *)(a))
+#define PEEK(a)    (*(volatile unsigned char *)(a))
 
-#define SCREEN ((unsigned char *)0xc000)
-#define CHARSET ((unsigned char *)0xc800)
-#define SPRITES ((unsigned char *)0xd000)
-#define COLOR ((unsigned char *)0xd800)
-#define VIC ((volatile unsigned char *)0xd000)
+#define SCREEN     ((unsigned char *)0xc000)
+#define CHARSET    ((unsigned char *)0xc800)
+#define SPRITES    ((unsigned char *)0xd000)
+#define COLOR      ((unsigned char *)0xd800)
+#define VIC        ((volatile unsigned char *)0xd000)
 
 /* From gen/assets.c. */
 extern const unsigned char bb_sprite_data[];
@@ -28,7 +28,8 @@ extern const unsigned char bb_room_count;
 
 /* From bbirq.s. */
 void bb_irq_on(void);
-extern unsigned char bb_split_line[8], bb_split_bg[8], bb_split_bd[8], bb_split_n, bb_split_i;
+extern unsigned char bb_split_line[12], bb_split_bg[12], bb_split_bd[12];
+extern unsigned char bb_split_mc1[12], bb_split_mc2[12], bb_split_n, bb_split_i;
 
 unsigned char bb_joy_now, bb_joy_was;
 unsigned char bb_joy1_now, bb_joy1_was;
@@ -45,20 +46,23 @@ unsigned char bb_joy2_now, bb_joy2_was;
  * the emulator at warp speed that brings the new build to the same place in
  * the game: edit and continue. Mode 0: neither (the tape full). */
 unsigned char bb_tape_mode = 1;
-unsigned int bb_tape_len = 0;     /* bytes used */
-unsigned int bb_tape_pos = 0;     /* replaying: the next pair */
-unsigned char bb_tape_left = 0;   /* replaying: frames left of that pair */
+unsigned int bb_tape_len = 0;   /* bytes used */
+unsigned int bb_tape_pos = 0;   /* replaying: the next pair */
+unsigned char bb_tape_left = 0; /* replaying: frames left of that pair */
 unsigned int bb_tape_seed = 0;
-unsigned int bb_tape_frames = 0;  /* bb_frame()s since bb_init */
-unsigned char bb_tape[BB_TAPE_SIZE] = { 0 };
+unsigned int bb_tape_frames = 0; /* bb_frame()s since bb_init */
+unsigned char bb_tape[BB_TAPE_SIZE] = {0};
 
 static unsigned char tape_rec(unsigned char live) {
-  if (bb_tape_len >= 2 && bb_tape[bb_tape_len - 2] == live && bb_tape[bb_tape_len - 1] < 255) ++bb_tape[bb_tape_len - 1];
+  if (bb_tape_len >= 2 && bb_tape[bb_tape_len - 2] == live &&
+      bb_tape[bb_tape_len - 1] < 255)
+    ++bb_tape[bb_tape_len - 1];
   else if (bb_tape_len + 2 <= BB_TAPE_SIZE) {
     bb_tape[bb_tape_len] = live;
     bb_tape[bb_tape_len + 1] = 1;
     bb_tape_len += 2;
-  } else bb_tape_mode = 0; /* full: no more recording */
+  } else
+    bb_tape_mode = 0; /* full: no more recording */
   return live;
 }
 
@@ -81,7 +85,7 @@ static unsigned char tape(unsigned char live) {
 
 /* The screen address of each row: cy * 40, without a multiply. */
 static const unsigned int row[25] = {
-  0, 40, 80, 120, 160, 200, 240, 280, 320, 360, 400, 440, 480,
+  0,   40,  80,  120, 160, 200, 240, 280, 320, 360, 400, 440, 480,
   520, 560, 600, 640, 680, 720, 760, 800, 840, 880, 920, 960,
 };
 static void copy(unsigned char *to, const unsigned char *from, unsigned int n) {
@@ -91,7 +95,8 @@ static void copy(unsigned char *to, const unsigned char *from, unsigned int n) {
 /* C64 Trick: RLE Compression (classic C64 RAM/disk packing, C64-Wiki).
  * Unpacks $FF <count> <byte> runs into RAM (used for the 2 KB charset,
  * saving ~1.2 KB of C64 RAM per game, as well as 40x25 rooms). */
-static void unpack_rle(unsigned char *to, const unsigned char *from, unsigned int left) {
+static void unpack_rle(unsigned char *to, const unsigned char *from,
+                       unsigned int left) {
   unsigned char v, k;
   while (left) {
     v = *from++;
@@ -106,7 +111,8 @@ static void unpack_rle(unsigned char *to, const unsigned char *from, unsigned in
   }
 }
 
-void bb_colors(unsigned char border, unsigned char bg, unsigned char mc1, unsigned char mc2) {
+void bb_colors(unsigned char border, unsigned char bg, unsigned char mc1,
+               unsigned char mc2) {
   VIC[0x20] = border;
   VIC[0x21] = bg;
   VIC[0x22] = mc1;
@@ -121,15 +127,28 @@ void bb_splits_clear(void) {
   __asm__("cli");
 }
 
-void __fastcall__ bb_split(unsigned char i, unsigned char cy, unsigned char bg, unsigned char border) {
-  if (i >= 8 || cy >= 25) return;
+void __fastcall__ bb_split(unsigned char i, unsigned char cy, unsigned char bg,
+                           unsigned char border) {
+  if (i >= 12 || cy >= 25) return;
   bb_split_line[i] = (unsigned char)(50 + cy * 8);
   bb_split_bg[i] = bg & 15;
   bb_split_bd[i] = border & 15;
+  bb_split_mc1[i] = 0xff;
+}
+
+void __fastcall__ bb_split_mc(unsigned char i, unsigned char cy,
+                              unsigned char bg, unsigned char border,
+                              unsigned char mc1, unsigned char mc2) {
+  if (i >= 12 || cy >= 25) return;
+  bb_split_line[i] = (unsigned char)(50 + cy * 8);
+  bb_split_bg[i] = bg & 15;
+  bb_split_bd[i] = border & 15;
+  bb_split_mc1[i] = mc1 & 15;
+  bb_split_mc2[i] = mc2 & 15;
 }
 
 void __fastcall__ bb_splits_on(unsigned char n) {
-  unsigned char k = n > 8 ? 8 : n;
+  unsigned char k = n > 12 ? 12 : n;
   __asm__("sei");
   bb_split_i = k;
   bb_split_n = k;
@@ -165,18 +184,20 @@ void bb_init(void) {
     __asm__("cli");
   }
 
-  VIC[0x15] = 0;                       /* all sprites off */
-  VIC[0x17] = 0;                       /* no double height */
-  VIC[0x1d] = 0;                       /* no double width */
-  VIC[0x1b] = 0;                       /* sprites in front of the tiles */
+  VIC[0x15] = 0; /* all sprites off */
+  VIC[0x17] = 0; /* no double height */
+  VIC[0x1d] = 0; /* no double width */
+  VIC[0x1b] = 0; /* sprites in front of the tiles */
   VIC[0x25] = bb_sprite_mc[0];
   VIC[0x26] = bb_sprite_mc[1];
   /* multicolour character mode when any tile uses it, 40 columns */
   VIC[0x16] = bb_multicolor_tiles ? 0x18 : 0x08;
-  bb_colors(bb_screen_colors[0], bb_screen_colors[1], bb_screen_colors[2], bb_screen_colors[3]);
+  bb_colors(bb_screen_colors[0], bb_screen_colors[1], bb_screen_colors[2],
+            bb_screen_colors[3]);
   bb_cls(32, BB_WHITE);
   /* the seed: the tape's when it is being played, else the raster's (and kept on the tape) */
-  if (bb_tape_mode == 2) bb_seed(bb_tape_seed);
+  if (bb_tape_mode == 2)
+    bb_seed(bb_tape_seed);
   else {
     bb_tape_seed = VIC[0x12] | ((unsigned int)PEEK(0xdc04) << 8);
     bb_seed(bb_tape_seed);
@@ -186,7 +207,8 @@ void bb_init(void) {
    * frame count at 0, however long the C64 took to get here (the Studio's
    * RUN arrives at a different moment each time). A run played again from
    * the tape then meets its frames as the first one did. */
-  while (VIC[0x12] != 0 || (VIC[0x11] & 0x80)) {}
+  while (VIC[0x12] != 0 || (VIC[0x11] & 0x80)) {
+  }
   bb_irq_on();
   bb_frames = 0;
   bb_joy_now = bb_joy_was = 0;
@@ -213,15 +235,17 @@ unsigned char bb_joy(void) {
  * (its frame's work done; the frame began at line 250, with the interrupt),
  * and how many times it was late (the work took more than a frame, so the
  * game ran at half speed for a frame). */
-unsigned int bb_busy_line;
-unsigned char bb_busy_late;
+extern unsigned int bb_busy_line;
+extern unsigned char bb_busy_late;
 static unsigned char last_frame;
 
 void bb_frame(void) {
   unsigned char f = (unsigned char)bb_frames;
   bb_busy_line = VIC[0x12] | ((unsigned int)(VIC[0x11] & 0x80) << 1);
-  if (f != last_frame) ++bb_busy_late; /* the interrupt came while the game worked: a frame missed */
-  while ((unsigned char)bb_frames == f) {}
+  if (f != last_frame)
+    ++bb_busy_late; /* the interrupt came while the game worked: a frame missed */
+  while ((unsigned char)bb_frames == f) {
+  }
   last_frame = (unsigned char)bb_frames;
   bb_joy1_was = bb_joy1_now;
   bb_joy2_was = bb_joy2_now;
@@ -269,14 +293,15 @@ void __fastcall__ bb_room(unsigned char n) {
  * string literals in PETSCII: "a" is $41 and "A" is $C1, both the letter A,
  * screen code 1. @A-Z[\]^_ are screen codes 0..31, space to ? are 32..63. */
 static unsigned char code(unsigned char ch) {
-  if (ch == 0xa4) return 31;           /* "_": cc65 writes it as PETSCII $A4 */
-  if (ch >= 0xc0) return ch - 0xc0;    /* PETSCII capitals ("A" in C) */
-  if (ch >= 0x60) return ch & 0x1f;    /* the graphics range: as letters */
-  if (ch >= 0x40) return ch - 0x40;    /* PETSCII letters ("a" in C), @ [ ] */
-  return ch;                           /* space, digits, punctuation */
+  if (ch == 0xa4) return 31;        /* "_": cc65 writes it as PETSCII $A4 */
+  if (ch >= 0xc0) return ch - 0xc0; /* PETSCII capitals ("A" in C) */
+  if (ch >= 0x60) return ch & 0x1f; /* the graphics range: as letters */
+  if (ch >= 0x40) return ch - 0x40; /* PETSCII letters ("a" in C), @ [ ] */
+  return ch;                        /* space, digits, punctuation */
 }
 
-void __fastcall__ bb_text(unsigned char cx, unsigned char cy, const char *s, unsigned char color) {
+void __fastcall__ bb_text(unsigned char cx, unsigned char cy, const char *s,
+                          unsigned char color) {
   unsigned int o = row[cy] + cx;
   while (*s && cx < 40) {
     SCREEN[o] = code(*s++);
@@ -286,7 +311,8 @@ void __fastcall__ bb_text(unsigned char cx, unsigned char cy, const char *s, uns
   }
 }
 
-void __fastcall__ bb_num(unsigned char cx, unsigned char cy, unsigned int n, unsigned char digits, unsigned char color) {
+void __fastcall__ bb_num(unsigned char cx, unsigned char cy, unsigned int n,
+                         unsigned char digits, unsigned char color) {
   char buf[6];
   unsigned char i = digits > 5 ? 5 : digits;
   buf[i] = 0;
@@ -297,7 +323,8 @@ void __fastcall__ bb_num(unsigned char cx, unsigned char cy, unsigned int n, uns
   bb_text(cx, cy, buf, color);
 }
 
-void __fastcall__ bb_num32(unsigned char cx, unsigned char cy, unsigned long n, unsigned char digits, unsigned char color) {
+void __fastcall__ bb_num32(unsigned char cx, unsigned char cy, unsigned long n,
+                           unsigned char digits, unsigned char color) {
   char buf[11];
   unsigned char i = digits > 10 ? 10 : digits;
   buf[i] = 0;
@@ -374,9 +401,8 @@ unsigned int __fastcall__ bb_isqrt(unsigned long n) {
 }
 
 static const unsigned char atan_lut[33] = {
-   0,  1,  3,  4,  5,  6,  8,  9, 10, 11, 12, 14, 15, 16, 17, 18,
-  19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 28, 29, 30, 30, 31, 32, 32
-};
+  0,  1,  3,  4,  5,  6,  8,  9,  10, 11, 12, 14, 15, 16, 17, 18, 19,
+  20, 21, 22, 23, 24, 25, 26, 27, 28, 28, 29, 30, 30, 31, 32, 32};
 
 unsigned char __fastcall__ bb_atan2(int dy, int dx) {
   unsigned int ax, ay, idx;

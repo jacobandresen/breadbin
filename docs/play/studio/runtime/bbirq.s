@@ -13,21 +13,30 @@
 ; runs the SID music player (bbsound.s). The KERNAL's 60 Hz timer IRQ is off.
 ; The KERNAL's IRQ entry ($FF48) pushes A, X and Y and jumps through $0314.
 
-        .export _bb_irq_on, _bb_frames
-        .export _bb_split_line, _bb_split_bg, _bb_split_bd, _bb_split_n, _bb_split_i
+        .export _bb_irq_on, _bb_frames, _bb_busy_line, _bb_busy_late
+        .export _bb_split_line, _bb_split_bg, _bb_split_bd
+        .export _bb_split_mc1, _bb_split_mc2, _bb_split_n, _bb_split_i
         .import bbs_play, bbs_init
 
         .segment "BSS"
 _bb_frames:
         .res 2                  ; bb_frames (bb.h), counted by the interrupt
+_bb_busy_line:
+        .res 2                  ; raster line when bb_frame() was reached
+_bb_busy_late:
+        .res 1                  ; count of missed PAL frames
 _bb_split_line:
-        .res 8                  ; raster lines (50 + cy * 8) for splits 0..7
+        .res 12                 ; raster lines (50 + cy * 8) for splits 0..11
 _bb_split_bg:
-        .res 8                  ; $D021 background colour per split
+        .res 12                 ; $D021 background colour per split
 _bb_split_bd:
-        .res 8                  ; $D020 border colour per split
+        .res 12                 ; $D020 border colour per split
+_bb_split_mc1:
+        .res 12                 ; $D022 multicolour 1 ($FF = leave unchanged)
+_bb_split_mc2:
+        .res 12                 ; $D023 multicolour 2
 _bb_split_n:
-        .res 1                  ; active split count (0..8)
+        .res 1                  ; active split count (0..12)
 _bb_split_i:
         .res 1                  ; current split index inside the frame
 
@@ -66,12 +75,17 @@ irq:    lda #$01
         ldx _bb_split_i
         cpx _bb_split_n
         bcs @frame              ; past last split: this is the line-250 frame IRQ
-        ; Raster colour split: switch background and border at this scanline
+        ; Raster colour split: switch background, border, and optional multicolours
         lda _bb_split_bg,x
         sta $d021
         lda _bb_split_bd,x
         sta $d020
-        inx
+        lda _bb_split_mc1,x
+        bmi @nomc
+        sta $d022
+        lda _bb_split_mc2,x
+        sta $d023
+@nomc:  inx
         stx _bb_split_i
         cpx _bb_split_n
         bcc @next

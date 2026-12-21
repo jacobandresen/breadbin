@@ -38,8 +38,15 @@
     "p": 41,
     "q": 13,
     "r": 38,
-    "s": 64,
-    "t": 67
+    "s": 71,
+    "t": 70,
+    "u": 64,
+    "v": 72,
+    "w": 68,
+    "x": 69,
+    "y": 73,
+    "z": 65,
+    "A": 67
   },
   "rooms": [
     {
@@ -68,38 +75,38 @@
         "                                        ",
         "                                        ",
         "                                        ",
-        "                                        ",
-        "ssssssssssssssssssssssssssssssssssssssss"
+        "suusuusuusuusuusuusuusuusuusuusuusuusuus",
+        "tutututututututututututututututututututu"
       ]
     },
     {
       "name": "sea",
       "rows": [
         "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                tttttttt                ",
-        "                tttttttt                ",
-        "                tttttttt                ",
-        "                tttttttt                ",
-        "                tttttttt                ",
-        "                tttttttt                ",
-        "                tttttttt                ",
-        "                tttttttt                "
+        " s u s u s sut sut suvutuvuts uvs uvs s ",
+        " s ss s ut st s uvutvut s uwxwvut s  s u",
+        " uvuuvut s us uvut st s uvwxxxw s uv uvu",
+        " s uwxxw uvu s uuvutuvutut sut ss s t s ",
+        " uvwxxxxwut vut  s sut s s u s uuvuts uv",
+        " s us uv uvuuvutut st s  s ss s s uv uvu",
+        "vut ut st s  s s s us uv uvuuvutuvutvut ",
+        " uvu s u s u s st s vut vut  uvus uvs uv",
+        "vut vut  uvu uvus uvs s t s t s ut suvut",
+        " uvuuvut s us uvt s  s uvut ut suvutvut ",
+        "t s  s svutwxxwss uv uvus s  s uut st s ",
+        "vut  uvut wxxxxws s t s s uvs uvuvutuvut",
+        "t s t s s uvs s uvuts uvut syyyy s sut s",
+        "vut ut st s  s us uv uvuuvuyzzzzyt st s ",
+        "s s  s us uv uvuuvutvut ut syyyy s us uv",
+        "t s vut vut  uvu uvu s u s u s sut sut s",
+        "s uvs s t s t s AAAAAAAA uvu uvu s u s u",
+        "t s  s uvut ut sAAAAAAAA s us uv s ss s ",
+        "s uv uvus s  s uAAAAAAAAvut ut s uvuuvut",
+        "s s t s s uvs uvAAAAAAAAt s vut  s u s s",
+        "uvuts uvut suvutAAAAAAAAs uvs s  uvu uvu",
+        "s uv uvuuvutvut AAAAAAAAt s  s u s us uv",
+        "uvutvut ut st s AAAAAAAAs uv uvuvut ut s",
+        "s uvs uvs s t s AAAAAAAAuvutuvut uvu s u"
       ]
     }
   ]

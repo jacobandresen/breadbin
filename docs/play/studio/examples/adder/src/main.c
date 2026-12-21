@@ -1,4 +1,4 @@
-/* Adder - vipers in a pit, in the C64's bitmap mode. After blip's Adder.
+/* Adder - vipers in a pit, in the C64's bitmap mode.
  * Made with the breadbin Studio.
  *
  *   left/right  curve your viper (the first player: port 2)
@@ -16,27 +16,32 @@
 #define GAPS   128
 #define NONE   0xff
 
-#define PIT_L  15                  /* the pit's wall, a pixel thick; the floor is 288 x 180 inside it */
-#define PIT_R  304
-#define PIT_T  14
-#define PIT_B  195
-#define CELL(x, y) ((unsigned int)((unsigned char)(y) >> 3) * 40 + (unsigned char)((unsigned int)(x) >> 3))
+#define PIT_L                                                                  \
+  15 /* the pit's wall, a pixel thick; the floor is 288 x 180 inside it */
+#define PIT_R 304
+#define PIT_T 14
+#define PIT_B 195
+#define CELL(x, y)                                                             \
+  ((unsigned int)((unsigned char)(y) >> 3) * 40 +                              \
+   (unsigned char)((unsigned int)(x) >> 3))
 
 /* a viper goes a pixel a frame; times in frames, 50 a second */
-#define START_LEN    21            /* the body it starts with */
-#define GAP_EVERY    125
-#define GAP_FRAMES   13
-#define WAIT_FRAMES  100
-#define OVER_FRAMES  100
+#define START_LEN   21 /* the body it starts with */
+#define GAP_EVERY   125
+#define GAP_FRAMES  13
+#define WAIT_FRAMES 100
+#define OVER_FRAMES 100
 
 enum { TITLE, PLAY, OVER };
 
 /* the game's feel: tune it while it plays (the Studio's Tuning sliders, or drag the value) */
-unsigned int turn_speed = 668;     /* 65536ths of a turn a frame: half a turn a second */
+unsigned int turn_speed =
+  668; /* 65536ths of a turn a frame: half a turn a second */
 
-static const unsigned char colours[VIPERS] = { BB_LIGHTGREEN, BB_CYAN, BB_PURPLE, BB_ORANGE, BB_YELLOW, BB_PINK };
+static const unsigned char colours[VIPERS] = {
+  BB_LIGHTGREEN, BB_CYAN, BB_LIGHTBLUE, BB_ORANGE, BB_YELLOW, BB_PINK};
 /* How far the rivals see: less in a person's first rounds. */
-static const unsigned char looks[3] = { 18, 26, 44 };
+static const unsigned char looks[3] = {18, 26, 44};
 
 /* The vipers, a person's first: where (128ths of a pixel), which way (0 right, clockwise), how it is being turned. */
 static unsigned int vx[VIPERS], vy[VIPERS], way[VIPERS], score[VIPERS];
@@ -56,27 +61,38 @@ static unsigned char target[VIPERS], candidate; /* the gap a rival is after */
 
 /* ── what is shown ────────────────────────────────────────────────────── */
 
+static const unsigned char coin_bmp[8] = {0x00, 0x3c, 0x7e, 0x66,
+                                          0x66, 0x7e, 0x3c, 0x00};
+static const unsigned char heart_bmp[8] = {0x00, 0x66, 0xff, 0xff,
+                                           0x7e, 0x3c, 0x18, 0x00};
+static const unsigned char blank_bmp[8] = {0x00, 0x00, 0x00, 0x00,
+                                           0x00, 0x00, 0x00, 0x00};
+
 static void hud(void) {
-  bb_btext(1, 0, "P1");
-  bb_bnum(4, 0, score[0], 5);
-  bb_btext(10, 0, "LIVES");
-  bb_bnum(16, 0, lives[0], 1);
-  bb_btext(19, 0, "RND");
-  bb_bnum(23, 0, round_no, 2);
+  unsigned char k;
+  bb_pen(BB_COPY);
+  bb_blit(8, 0, coin_bmp, 1, 8);
+  bb_bnum(2, 0, score[0], 5);
+  for (k = 0; k < 3; ++k)
+    bb_blit((int)(35 + k) * 8, 0, k < lives[0] ? heart_bmp : blank_bmp, 1, 8);
   if (person[1]) {
-    bb_btext(27, 0, "P2");
-    bb_bnum(30, 0, score[1], 5);
-    bb_btext(36, 0, "L");
-    bb_bnum(37, 0, lives[1], 1);
+    bb_btext(15, 0, "P2");
+    bb_bnum(18, 0, score[1], 5);
+    for (k = 0; k < 3; ++k)
+      bb_blit((int)(24 + k) * 8, 0, k < lives[1] ? heart_bmp : blank_bmp, 1, 8);
   }
+  bb_pen(BB_DRAW);
 }
 
 /* A line of text over the pit, in its own colour. */
-static void say(unsigned char cx, unsigned char cy, const char *s, unsigned char colour) {
+static void say(unsigned char cx, unsigned char cy, const char *s,
+                unsigned char colour) {
   unsigned char n = 0;
   while (s[n]) ++n;
   bb_ink(cx, cy, n, 1, colour, BB_BLACK);
+  bb_pen(BB_COPY);
   bb_btext(cx, cy, s);
+  bb_pen(BB_DRAW);
 }
 
 /* ── the vipers ───────────────────────────────────────────────────────── */
@@ -84,13 +100,14 @@ static void say(unsigned char cx, unsigned char cy, const char *s, unsigned char
 /* Viper i's body at a pixel. A cell keeps the colour of the first body in it: that says whose a body is. */
 static void body(unsigned char i, int x, int y) {
   unsigned char *cell = &BB_SCREEN[CELL(x, y)];
-  if (!(*cell >> 4)) *cell = colours[i] << 4;
+  if (!(*cell >> 4))
+    *cell = (unsigned char)((colours[i] << 4) | (*cell & 0x0f));
   bb_plot(x, y);
 }
 
 static unsigned char whose(int x, int y) {
   unsigned char i, colour = BB_SCREEN[CELL(x, y)] >> 4;
-  for (i = 0; i < VIPERS && colours[i] != colour; ++i) ;
+  for (i = 0; i < VIPERS && colours[i] != colour; ++i);
   return i;
 }
 
@@ -116,22 +133,36 @@ static void put_viper(unsigned char i, int x, int y, unsigned char a) {
 
 /* An empty pit. */
 static void draw_pit(void) {
+  static const unsigned char spot_x0[22] = {
+    20, 15, 13, 11, 9, 8, 7, 6, 6, 5, 5, 5, 5, 6, 6, 7, 8, 9, 11, 13, 15, 20};
+  unsigned char cy, x0, x1;
+  unsigned int off;
   bb_bitmap(BB_BLACK, BB_BLACK);
   /* C64 Trick: VIC-II raster split separates the black HUD bar from the warm wooden pit border. */
   bb_split(0, 0, BB_BLACK, BB_BLACK);
   bb_split(1, 1, BB_BLACK, BB_BROWN);
   bb_splits_on(2);
-  bb_ink(0, 0, 18, 1, BB_LIGHTGREEN, BB_BLACK);
-  bb_ink(18, 0, 8, 1, BB_YELLOW, BB_BLACK);
-  bb_ink(26, 0, 14, 1, BB_CYAN, BB_BLACK);
-  bb_ink(0, 1, 40, 1, BB_ORANGE, BB_BROWN);
-  bb_ink(0, 24, 40, 1, BB_ORANGE, BB_BROWN);
-  bb_ink(0, 1, 2, 24, BB_ORANGE, BB_BROWN);
-  bb_ink(38, 1, 2, 24, BB_ORANGE, BB_BROWN);
-  bb_ink(0, 1, 1, 24, BB_BLACK, BB_BLACK);
-  bb_ink(39, 1, 1, 24, BB_BLACK, BB_BLACK);
+  bb_ink(0, 0, 12, 1, BB_YELLOW, BB_BLACK);
+  bb_ink(12, 0, 12, 1, BB_CYAN, BB_BLACK);
+  bb_ink(24, 0, 16, 1, BB_PINK, BB_BLACK);
+  bb_ink(1, 1, 38, 1, BB_ORANGE, BB_BLACK);
+  bb_ink(1, 24, 38, 1, BB_ORANGE, BB_BLACK);
+  bb_ink(1, 1, 1, 24, BB_ORANGE, BB_BLACK);
+  bb_ink(38, 1, 1, 24, BB_ORANGE, BB_BLACK);
+  /* Subtle illuminated circular pit floor via direct Screen RAM paper writes (<1 frame). */
+  for (cy = 0; cy < 22; ++cy) {
+    x0 = spot_x0[cy];
+    x1 = (unsigned char)(39 - x0);
+    off = (unsigned int)(cy + 2) * 40 + x0;
+    while (x0 <= x1) {
+      BB_SCREEN[off++] = BB_DARKGREY;
+      ++x0;
+    }
+  }
   bb_pen(BB_DRAW);
   bb_rect(PIT_L, PIT_T, PIT_R - PIT_L + 1, PIT_B - PIT_T + 1);
+  bb_rect(PIT_L - 2, PIT_T - 2, PIT_R - PIT_L + 5, PIT_B - PIT_T + 5);
+  bb_rect(PIT_L - 3, PIT_T - 3, PIT_R - PIT_L + 7, PIT_B - PIT_T + 7);
   memset(gap_in, 0, sizeof gap_in);
   gaps = gap_n = 0;
   bb_spr_all_hide();
@@ -139,8 +170,8 @@ static void draw_pit(void) {
 
 /* Everyone starts somewhere apart: the pit in six, each going after the next one round, or all the other way. */
 static void start_round(void) {
-  static const unsigned char middle_x[3] = { 64, 160, 0 }; /* and 256 */
-  static const unsigned char ways[6] = { 0, 0, 64, 192, 128, 128 };
+  static const unsigned char middle_x[3] = {64, 160, 0}; /* and 256 */
+  static const unsigned char ways[6] = {0, 0, 64, 192, 128, 128};
   static unsigned char places[6];
   unsigned char i, j, p, a, back = bb_rnd() & 1;
   int x;
@@ -150,6 +181,7 @@ static void start_round(void) {
     lives[1] = 3;
   }
   draw_pit();
+  bb_music(back);
   for (i = 0; i < 6; ++i) places[i] = i;
   for (i = 5; i; --i) {
     j = bb_rnd() % (i + 1);
@@ -163,8 +195,13 @@ static void start_round(void) {
     p = places[i];
     x = p % 3 == 2 ? 256 : middle_x[p % 3];
     a = ways[p];
-    if (back) a = p == 0 ? 64 : p == 5 ? 192 : p < 3 ? 128 : 0; /* round the other way */
-    put_viper(i, x - 16 + (bb_rnd() & 31), (p < 3 ? 52 : 140) + (bb_rnd() & 15), a - 8 + (bb_rnd() & 15));
+    if (back)
+      a = p == 0   ? 64
+          : p == 5 ? 192
+          : p < 3  ? 128
+                   : 0; /* round the other way */
+    put_viper(i, x - 16 + (bb_rnd() & 31), (p < 3 ? 52 : 140) + (bb_rnd() & 15),
+              a - 8 + (bb_rnd() & 15));
   }
   wait = 0;
   hud();
@@ -189,7 +226,7 @@ static void out(unsigned char i, unsigned char killer) {
   bb_spr_hide(i);
   bb_sfx(SFX_CRASH);
   if (person[i]) {
-    for (k = 0; k < vipers && (person[k] || alive[k]); ++k) ;
+    for (k = 0; k < vipers && (person[k] || alive[k]); ++k);
     if (k == vipers) --lives[i];
     hud();
   }
@@ -209,7 +246,8 @@ static void end_gap(unsigned char i, int x, int y) {
   gap_dy[g] = (signed char)(y - from_y[i]);
   gap_paid[g] = 0;
   gap_of[g] = i;
-  gap_in[CELL(from_x[i], from_y[i])] = gap_in[CELL(gap_x[g], gap_y[g])] = gap_in[CELL(x, y)] = g + 1;
+  gap_in[CELL(from_x[i], from_y[i])] = gap_in[CELL(gap_x[g], gap_y[g])] =
+    gap_in[CELL(x, y)] = g + 1;
 }
 
 /* Does going from ox, oy to nx, ny cross gap g? Its line is crossed when the two are on different sides of it. */
@@ -245,7 +283,8 @@ static signed char gap_side(unsigned char i, int x, int y) {
   if (gaps) {
     if (++candidate >= gaps) candidate = 0;
     if (!gap_paid[g] && gap_of[g] != i) {
-      if (t == NONE || gap_paid[t]) t = g;
+      if (t == NONE || gap_paid[t])
+        t = g;
       else {
         dx = gap_x[t] - x;
         dy = gap_y[t] - y;
@@ -265,17 +304,22 @@ static signed char gap_side(unsigned char i, int x, int y) {
 /* Rival i decides how to turn: to the freer side when something is in the way, else toward a gap. */
 static void think(unsigned char i) {
   int x = (int)(vx[i] >> 7), y = (int)(vy[i] >> 7);
-  unsigned char a = way[i] >> 8, look = looks[round_no > 2 ? 2 : round_no - 1], l, r;
+  unsigned char a = way[i] >> 8, look = looks[round_no > 2 ? 2 : round_no - 1],
+                l, r;
   signed char side = gap_side(i, x, y);
   if (bb_ray(x, y, a, look) == look) {
-    turning[i] = side && bb_ray(x, y, a + (side < 0 ? -40 : 40), look) == look ? side : 0;
+    turning[i] =
+      side && bb_ray(x, y, a + (side < 0 ? -40 : 40), look) == look ? side : 0;
     return;
   }
   l = bb_ray(x, y, a - 40, look);
   r = bb_ray(x, y, a + 40, look);
-  if (l > r) turning[i] = -1;
-  else if (r > l) turning[i] = 1;
-  else if (!turning[i]) turning[i] = side ? side : (i & 1) ? 1 : -1;
+  if (l > r)
+    turning[i] = -1;
+  else if (r > l)
+    turning[i] = 1;
+  else if (!turning[i])
+    turning[i] = side ? side : (i & 1) ? 1 : -1;
 }
 
 /* ── the round ────────────────────────────────────────────────────────── */
@@ -284,8 +328,10 @@ static void think(unsigned char i) {
 static void move(unsigned char i) {
   int ox = (int)(vx[i] >> 7), oy = (int)(vy[i] >> 7), nx, ny;
   unsigned char a;
-  if (turning[i] < 0) way[i] -= turn_speed;
-  else if (turning[i]) way[i] += turn_speed;
+  if (turning[i] < 0)
+    way[i] -= turn_speed;
+  else if (turning[i])
+    way[i] += turn_speed;
   a = way[i] >> 8;
   vx[i] += bb_cos(a);
   vy[i] += bb_sin(a);
@@ -328,7 +374,9 @@ static void meet(void) {
     x = vx[i] + 256;
     y = (unsigned char)(vy[i] >> 7) + 2;
     for (j = i + 1; j < vipers; ++j) {
-      if (!alive[j] || (unsigned int)(x - vx[j]) > 512 || (unsigned char)(y - (unsigned char)(vy[j] >> 7)) > 4) continue;
+      if (!alive[j] || (unsigned int)(x - vx[j]) > 512 ||
+          (unsigned char)(y - (unsigned char)(vy[j] >> 7)) > 4)
+        continue;
       out(i, j);
       out(j, i);
       break;
@@ -346,7 +394,7 @@ static void end_round(void) {
   static char name[3];
   unsigned char i, cy = 9, won = alive[0] || (person[1] && alive[1]);
   if (still_in() == 1) {
-    for (i = 0; !alive[i]; ++i) ;
+    for (i = 0; !alive[i]; ++i);
     pay(i, 250);
     bb_sfx(SFX_WIN);
   }
@@ -381,7 +429,8 @@ static void play(void) {
     start_round();
     return;
   }
-  if (joining) { /* a rival's place: at once, or if it is out from the next round */
+  if (
+    joining) { /* a rival's place: at once, or if it is out from the next round */
     joining = 0;
     person[1] = 1;
     lives[1] = 3;
@@ -392,15 +441,20 @@ static void play(void) {
   /* one rival thinks each frame, in turn: their looking ahead is the dearest part */
   for (i = 0; i < VIPERS; ++i) {
     if (++thinker >= vipers) thinker = 0;
-    if (alive[thinker] && !person[thinker]) { think(thinker); break; }
+    if (alive[thinker] && !person[thinker]) {
+      think(thinker);
+      break;
+    }
   }
-  for (i = 0; i < vipers; ++i) if (alive[i]) move(i);
+  for (i = 0; i < vipers; ++i)
+    if (alive[i]) move(i);
   meet();
   if (!lives[0] && !(person[1] && lives[1])) {
     say(15, 10, "GAME  OVER", BB_RED);
     state = OVER;
     wait = OVER_FRAMES;
-  } else if (still_in() < 2 || !(alive[0] || (person[1] && alive[1]))) end_round();
+  } else if (still_in() < 2 || !(alive[0] || (person[1] && alive[1])))
+    end_round();
 }
 
 static void title(void) {
@@ -421,9 +475,11 @@ int main(void) {
   start_game();
   for (;;) {
     bb_frame();
-    if (state == PLAY) play();
+    if (state == PLAY)
+      play();
     else if (!wait) {
       if (bb_btnp1(BB_FIRE)) start_game();
-    } else if (--wait == 0) say(14, 12, "PRESS  FIRE", BB_WHITE);
+    } else if (--wait == 0)
+      say(14, 12, "PRESS  FIRE", BB_WHITE);
   }
 }

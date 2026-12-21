@@ -1,7 +1,8 @@
 /* bubble.c - blowing, flying, floating, catching, drifting, chain-popping, and bouncing. */
 #include "bubbler.h"
 
-unsigned char bstate[MAX_BUBBLES];
+unsigned char bstate[MAX_BUBBLES], bub_cap;
+unsigned char bsx[MAX_BUBBLES], bsy[MAX_BUBBLES];
 int bx[MAX_BUBBLES], by[MAX_BUBBLES];
 signed char bdir[MAX_BUBBLES];
 unsigned int btime[MAX_BUBBLES];
@@ -14,6 +15,7 @@ void bubbles_clear(void) {
     bstate[i] = B_NONE;
     bmon[i] = E_NONE;
   }
+  bub_cap = 0;
 }
 
 unsigned char bubble_blow(unsigned char p) {
@@ -23,10 +25,13 @@ unsigned char bubble_blow(unsigned char p) {
     bstate[i] = B_FLY;
     bx[i] = px[p];
     by[i] = py[p];
+    bsx[i] = TO_SX_U8(px[p]);
+    bsy[i] = TO_SY_U8(py[p]);
     bdir[i] = pleft[p] ? -1 : 1;
     btime[i] = 0;
     bmon[i] = E_NONE;
     bowner[i] = p;
+    if (i + 1 > bub_cap) bub_cap = (unsigned char)(i + 1);
     bb_sfx(SFX_BLOW);
     return i;
   }
@@ -40,10 +45,13 @@ unsigned char bubble_spawn_float(int x, int y, unsigned char mon_kind) {
     bstate[i] = mon_kind ? B_CAUGHT : B_FLOAT;
     bx[i] = x;
     by[i] = y;
+    bsx[i] = TO_SX_U8(x);
+    bsy[i] = TO_SY_U8(y);
     bdir[i] = 0;
     btime[i] = 0;
     bmon[i] = mon_kind;
     bowner[i] = 0;
+    if (i + 1 > bub_cap) bub_cap = (unsigned char)(i + 1);
     return i;
   }
   return MAX_BUBBLES;
@@ -100,116 +108,148 @@ void bubble_pop_chain(unsigned char idx, unsigned char p) {
   bb_sfx(SFX_POP);
 }
 
+static unsigned char bi, bm, bs;
+static int bbx, bby;
+
 void bubble_update(void) {
-  unsigned char i, m, s, p, btn;
+  unsigned char st;
   int spd, dx;
 
-  for (i = 0; i < MAX_BUBBLES; ++i) {
-    if (bstate[i] == B_NONE) continue;
+#ifdef BB_TEST
+  bub_cap = MAX_BUBBLES;
+  cur_catch_frames = round_catch_frames(round_no);
+#endif
+  for (bi = 0; bi < bub_cap; ++bi) {
+    st = bstate[bi];
+    if (st == B_NONE) continue;
+    bbx = bx[bi];
+    bby = by[bi];
 
-    if (bstate[i] == B_FLY) {
-      bx[i] += (int)bdir[i] * BUB_FLY_SPD;
-      if (bx[i] < 1 * TILE) {
-        bx[i] = 1 * TILE;
-        bstate[i] = B_FLOAT;
-        btime[i] = 0;
-      } else if (bx[i] > (ROOM_W - 2) * TILE) {
-        bx[i] = (ROOM_W - 2) * TILE;
-        bstate[i] = B_FLOAT;
-        btime[i] = 0;
+    if (st == B_FLY) {
+      bbx += bdir[bi] > 0 ? BUB_FLY_SPD : -BUB_FLY_SPD;
+      if (bbx < 1 * TILE) {
+        bbx = 1 * TILE;
+        st = B_FLOAT;
+        btime[bi] = 0;
+      } else if (bbx > (ROOM_W - 2) * TILE) {
+        bbx = (ROOM_W - 2) * TILE;
+        st = B_FLOAT;
+        btime[bi] = 0;
       }
+      bx[bi] = bbx;
+      bsx[bi] = TO_SX_U8(bbx);
+      bstate[bi] = st;
 
       /* Bubble stops a shot. */
-      for (s = 0; s < MAX_SHOTS; ++s) {
-        if (!sh_on[s]) continue;
-        if (bb_abs(bx[i] - sh_x[s]) < TILE && bb_abs(by[i] - sh_y[s]) < TILE) {
-          sh_on[s] = SH_NONE;
-          bstate[i] = B_NONE;
-          bb_sfx(SFX_POP);
-          break;
+      if (sh_cnt) {
+        for (bs = 0; bs < MAX_SHOTS; ++bs) {
+          if (!sh_on[bs]) continue;
+          if (NEAR_TILE(bby, sh_y[bs]) && NEAR_TILE(bbx, sh_x[bs])) {
+            sh_on[bs] = SH_NONE;
+            if (sh_cnt) --sh_cnt;
+            bstate[bi] = B_NONE;
+            bb_sfx(SFX_POP);
+            break;
+          }
         }
       }
-      if (bstate[i] == B_NONE) continue;
+      if (bstate[bi] == B_NONE) continue;
 
       /* Catch first monster met on the way out. */
-      for (m = 0; m < MAX_ENEMIES; ++m) {
-        if (ekind[m] == E_NONE) continue;
-        if (bb_abs(bx[i] - ex[m]) < TILE && bb_abs(by[i] - ey[m]) < TILE) {
-          bstate[i] = B_CAUGHT;
-          bmon[i] = ekind[m];
-          bx[i] = ex[m];
-          by[i] = ey[m];
-          btime[i] = 0;
-          enemy_on_caught(m);
+#ifdef BB_TEST
+      enemy_cap = MAX_ENEMIES;
+#endif
+      for (bm = 0; bm < enemy_cap; ++bm) {
+        if (ekind[bm] == E_NONE) continue;
+        if (NEAR_TILE(bby, ey[bm]) && NEAR_TILE(bbx, ex[bm])) {
+          bstate[bi] = B_CAUGHT;
+          bmon[bi] = ekind[bm];
+          bx[bi] = ex[bm];
+          by[bi] = ey[bm];
+          bsx[bi] = esx[bm];
+          bsy[bi] = esy[bm];
+          btime[bi] = 0;
+          enemy_on_caught(bm);
           bb_sfx(SFX_CATCH);
           break;
         }
       }
-      if (bstate[i] != B_FLY) continue;
+      if (bstate[bi] != B_FLY) continue;
 
-      ++btime[i];
-      if (btime[i] >= BUB_FLY_FRAMES) {
-        bstate[i] = B_FLOAT;
-        btime[i] = 0;
+      ++btime[bi];
+      if (btime[bi] >= BUB_FLY_FRAMES) {
+        bstate[bi] = B_FLOAT;
+        btime[bi] = 0;
       }
       continue;
     }
 
     /* B_FLOAT or B_CAUGHT */
-    spd = (bstate[i] == B_CAUGHT) ? BUB_RISE_CAUGHT : BUB_RISE_EMPTY;
-    if (by[i] > 2 * TILE) {
-      by[i] -= spd;
-      if (by[i] < 2 * TILE) by[i] = 2 * TILE;
+    spd = (st == B_CAUGHT) ? BUB_RISE_CAUGHT : BUB_RISE_EMPTY;
+    if (bby > 2 * TILE) {
+      bby -= spd;
+      if (bby < 2 * TILE) bby = 2 * TILE;
+      by[bi] = bby;
+      bsy[bi] = TO_SY_U8(bby);
     } else {
-      dx = 13 * TILE - bx[i];
-      if (dx > BUB_DRIFT_SPD) bx[i] += BUB_DRIFT_SPD;
-      else if (dx < -BUB_DRIFT_SPD) bx[i] -= BUB_DRIFT_SPD;
-      else bx[i] = 13 * TILE;
+      dx = 13 * TILE - bbx;
+      if (dx > BUB_DRIFT_SPD)
+        bbx += BUB_DRIFT_SPD;
+      else if (dx < -BUB_DRIFT_SPD)
+        bbx -= BUB_DRIFT_SPD;
+      else
+        bbx = 13 * TILE;
+      bx[bi] = bbx;
+      bsx[bi] = TO_SX_U8(bbx);
     }
 
     /* Floating bubble also stops a shot. */
-    for (s = 0; s < MAX_SHOTS; ++s) {
-      if (!sh_on[s]) continue;
-      if (bb_abs(bx[i] - sh_x[s]) < TILE && bb_abs(by[i] - sh_y[s]) < TILE) {
-        sh_on[s] = SH_NONE;
-        if (bstate[i] == B_FLOAT) {
-          bstate[i] = B_NONE;
-          bb_sfx(SFX_POP);
+    if (sh_cnt) {
+      for (bs = 0; bs < MAX_SHOTS; ++bs) {
+        if (!sh_on[bs]) continue;
+        if (NEAR_TILE(bby, sh_y[bs]) && NEAR_TILE(bbx, sh_x[bs])) {
+          sh_on[bs] = SH_NONE;
+          if (sh_cnt) --sh_cnt;
+          if (st == B_FLOAT) {
+            bstate[bi] = B_NONE;
+            bb_sfx(SFX_POP);
+          }
+          break;
         }
-        break;
       }
     }
-    if (bstate[i] == B_NONE) continue;
+    if (bstate[bi] == B_NONE) continue;
 
-    ++btime[i];
-    if (bstate[i] == B_FLOAT) {
-      if (btime[i] >= BUB_EMPTY_LIFE) {
-        bstate[i] = B_NONE;
+    ++btime[bi];
+    if (st == B_FLOAT) {
+      if (btime[bi] >= BUB_EMPTY_LIFE) {
+        bstate[bi] = B_NONE;
         continue;
       }
     } else {
-      if (btime[i] >= round_catch_frames(round_no)) {
-        m = enemy_add(bmon[i], bx[i], by[i]);
-        if (m < MAX_ENEMIES) eangry[m] = 1;
-        bstate[i] = B_NONE;
+      if (btime[bi] >= cur_catch_frames) {
+        bm = enemy_add(bmon[bi], bbx, bby);
+        if (bm < MAX_ENEMIES) eangry[bm] = 1;
+        bstate[bi] = B_NONE;
         continue;
       }
     }
 
     /* Any touch by a dragon pops the bubble (and touching bubbles). */
-    for (p = 0; p < 2; ++p) {
-      if (!pactive[p] || pdying[p]) continue;
-      if (bb_abs(px[p] - bx[i]) < TILE && bb_abs(py[p] - by[i]) < TILE) {
-        if (pvy[p] >= 0 && py[p] < by[i]) {
-          btn = (p == 0) ? bb_joy1_now : bb_joy2_now;
-          if (btn & BB_UP) {
-            pvy[p] = jump;
-            bb_sfx(SFX_JUMP);
-          }
-        }
-        bubble_pop_chain(i, p);
-        break;
+    if (pactive[0] && !pdying[0] && NEAR_TILE(px[0], bbx) &&
+        NEAR_TILE(py[0], bby)) {
+      if (pvy[0] >= 0 && py[0] < bby && (bb_joy1_now & BB_UP)) {
+        pvy[0] = jump;
+        bb_sfx(SFX_JUMP);
       }
+      bubble_pop_chain(bi, 0);
+    } else if (pactive[1] && !pdying[1] && NEAR_TILE(px[1], bbx) &&
+               NEAR_TILE(py[1], bby)) {
+      if (pvy[1] >= 0 && py[1] < bby && (bb_joy2_now & BB_UP)) {
+        pvy[1] = jump;
+        bb_sfx(SFX_JUMP);
+      }
+      bubble_pop_chain(bi, 1);
     }
   }
 }

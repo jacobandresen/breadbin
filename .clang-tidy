@@ -1,0 +1,20 @@
+---
+# Modern C readability & bug-prevention checks for Breadbin's C64 games,
+# runtime, and generated C code (compatible with cc65 C89/C99 + native C11).
+Checks: >
+  -*,
+  readability-duplicate-include,
+  readability-else-after-return,
+  readability-inconsistent-declaration-parameter-name,
+  readability-misleading-indentation,
+  readability-non-const-parameter,
+  readability-redundant-control-flow,
+  readability-redundant-declaration,
+  readability-simplify-boolean-expr,
+  readability-suspicious-call-argument,
+  bugprone-infinite-loop,
+  bugprone-suspicious-include,
+  bugprone-suspicious-semicolon
+WarningsAsErrors: '*'
+HeaderFilterRegex: 'docs/play/studio/(examples/.*/(src|gen)|runtime)/.*\.h$'
+...

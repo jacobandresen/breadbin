@@ -1,6 +1,6 @@
-# My game
+# My Game
 
-A sprite you can steer and a room to walk in: the smallest start.
+A hero, a room, a tune. Start here.
 
 Made with the breadbin Studio: open it in the Hack tab of
 https://jacobandresen.github.io/breadbin/play/#hack, or build it here with

@@ -1,6 +1,6 @@
 # Defender
 
-Marching alien fleet, crumbling shields, saucers, divers and wave-5 mothership. After blip's Defender.
+Marching alien fleet, crumbling shields, saucers, divers and wave-5 mothership..
 
 Made with the breadbin Studio: open it in the Hack tab of
 https://jacobandresen.github.io/breadbin/play/#hack, or build it here with

@@ -1,6 +1,6 @@
 # Meteors
 
-Spin, thrust and split asteroids in bitmap mode with 16 rotated ship sprites. After blip's Meteors.
+Spin, thrust and split asteroids in bitmap mode with 16 rotated ship sprites..
 
 Made with the breadbin Studio: open it in the Hack tab of
 https://jacobandresen.github.io/breadbin/play/#hack, or build it here with

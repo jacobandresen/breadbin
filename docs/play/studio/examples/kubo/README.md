@@ -1,6 +1,6 @@
 # Kubo
 
-Hop over fourteen boards of cubes and light them all, for one or two. After blip's Kubo.
+Hop over fourteen boards of cubes and light them all, for one or two..
 
 Made with the breadbin Studio: open it in the Hack tab of
 https://jacobandresen.github.io/breadbin/play/#hack, or build it here with

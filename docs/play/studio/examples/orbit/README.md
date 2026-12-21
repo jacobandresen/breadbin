@@ -1,6 +1,6 @@
 # Orbit
 
-Tube shooter on the rim of a 3D star tunnel, 100 light-hours home, 1P or 2P co-op. After blip's Orbit.
+Tube shooter on the rim of a 3D star tunnel, 100 light-hours home, 1P or 2P co-op..
 
 Made with the breadbin Studio: open it in the Hack tab of
 https://jacobandresen.github.io/breadbin/play/#hack, or build it here with

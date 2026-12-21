@@ -16,8 +16,8 @@ https://jacobandresen.github.io/breadbin/play/#hack, or build it here with
 - `game.prg`: the program, written by every build when the project is in a
   folder on your disk (it is in `.gitignore`)
 
-## The parts
+## Playing
 
-Fire goes on to the next: shapes, plot against blit (timed), bouncing balls
-(blits with the flip pen, pre-shifted to move a pixel at a time, under a
-hardware sprite), and peek and poke.
+Joystick left and right, or fire, changes the scene. Five scenes: lines,
+circles and fills; a race between plotting and blitting; bouncing balls;
+peeking and poking pixels; and a UFO sprite flying over the bitmap.

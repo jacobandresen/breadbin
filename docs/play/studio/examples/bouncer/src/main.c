@@ -1,4 +1,4 @@
-/* Bouncer - bricks, a bat and a ball, for the C64. After blip's Bouncer.
+/* Bouncer - bricks, a bat and a ball, for the C64.
  * Made with the breadbin Studio.
  *
  *   joystick left/right  move the bat (two quick taps: dash)      fire or up  serve the ball
@@ -7,65 +7,65 @@
  * takes its neighbours along. Bricks broken before the ball is back on the bat pay up to five times. Prizes fall:
  *   W a wide bat   N a narrow one   S a slower ball   M three balls   F fire: through the bricks   L a life
  *
- * The ball's way is an angle and a speed on a field of 480 x 512 units, as in blip; the field is 272 x 184 pixels. */
+ * The ball's way is an angle and a speed on a field of 480 x 512 units; the field is 272 x 184 pixels. */
 
 #include "bb.h"
 #include "assets.h"
 
-#define SLOT_BAT    0              /* 0..2 */
-#define SLOT_BALL   3              /* 3..5 */
-#define SLOT_PRIZE  6              /* 6 and 7, shared by all the prizes in turn */
-#define BALLS  3
-#define PRIZES 8
+#define SLOT_BAT   0 /* 0..2 */
+#define SLOT_BALL  3 /* 3..5 */
+#define SLOT_PRIZE 6 /* 6 and 7, shared by all the prizes in turn */
+#define BALLS      3
+#define PRIZES     8
 
-#define LEFT_WALL   24             /* the field in pixels: x 24..295, y 16..199 */
-#define RIGHT_WALL  296
-#define TOP_WALL    16
-#define BOTTOM      200
-#define BAT_Y       181            /* the bat's sprite; its top is 2 rows lower */
-#define BAT_TOP     183
-#define BALL        8              /* the ball is 8x8, in the sprite's corner */
+#define LEFT_WALL  24 /* the field in pixels: x 24..295, y 16..199 */
+#define RIGHT_WALL 296
+#define TOP_WALL   16
+#define BOTTOM     200
+#define BAT_Y      181 /* the bat's sprite; its top is 2 rows lower */
+#define BAT_TOP    183
+#define BALL       8 /* the ball is 8x8, in the sprite's corner */
 
-#define COLS   10
-#define ROWS   6
-#define BRICKS (COLS * ROWS)
-#define WALL_CX 5                  /* the wall's first cell; a brick is three cells */
-#define WALL_CY 4
-#define NONE   0xff
+#define COLS       10
+#define ROWS       6
+#define BRICKS     (COLS * ROWS)
+#define WALL_CX    5 /* the wall's first cell; a brick is three cells */
+#define WALL_CY    3
+#define NONE       0xff
 
-#define BAT_W    45                /* widths in pixels */
-#define BAT_WIDE 74
-#define BAT_THIN 26
+#define BAT_W      45 /* widths in pixels */
+#define BAT_WIDE   74
+#define BAT_THIN   26
 
-/* times in frames, 50 a second; speeds in units a second, as blip's */
-#define PACE_0        240
-#define PACE_MAX      420
-#define PACE_BRICK    7
-#define PACE_RELIEF   60
-#define FLIGHT_MAX    546
-#define TAP_FRAMES    14
-#define DASH_FRAMES   18
-#define PRIZE_FRAMES  400
-#define FIRE_FRAMES   250
-#define SEEK_FRAMES   250
-#define SAVER_FRAMES  500
-#define SAVES         2
-#define DEAD_FRAMES   60
-#define CLEAR_FRAMES  75
-#define OFFER_FRAMES  450
-#define GRACE_FRAMES  40
+/* times in frames, 50 a second; speeds in units a second,*/
+#define PACE_0       240
+#define PACE_MAX     420
+#define PACE_BRICK   7
+#define PACE_RELIEF  60
+#define FLIGHT_MAX   546
+#define TAP_FRAMES   14
+#define DASH_FRAMES  18
+#define PRIZE_FRAMES 400
+#define FIRE_FRAMES  250
+#define SEEK_FRAMES  250
+#define SAVER_FRAMES 500
+#define SAVES        2
+#define DEAD_FRAMES  60
+#define CLEAR_FRAMES 75
+#define OFFER_FRAMES 450
+#define GRACE_FRAMES 40
 
 enum { TITLE, LAUNCH, PLAY, DEAD, CLEAR, OFFER };
 enum { GONE, PLAIN, STEEL, CRACKED, BOMB };
 
 /* A prize's odds in twelfths, and its sprite. */
 static const unsigned char prize_kinds[12] = {
-  SPR_PICKUP_W, SPR_PICKUP_W, SPR_PICKUP_S, SPR_PICKUP_S, SPR_PICKUP_M, SPR_PICKUP_M,
-  SPR_PICKUP_F, SPR_PICKUP_F, SPR_PICKUP_N, SPR_PICKUP_N, SPR_PICKUP_N, SPR_PICKUP_L
-};
+  SPR_PICKUP_W, SPR_PICKUP_W, SPR_PICKUP_S, SPR_PICKUP_S,
+  SPR_PICKUP_M, SPR_PICKUP_M, SPR_PICKUP_F, SPR_PICKUP_F,
+  SPR_PICKUP_N, SPR_PICKUP_N, SPR_PICKUP_N, SPR_PICKUP_L};
 
 /* the game's feel: tune these while it plays (the Studio's Tuning sliders, or drag the values) */
-unsigned char bat_speed = 51;      /* 16ths of a pixel a frame */
+unsigned char bat_speed = 51; /* 16ths of a pixel a frame */
 unsigned char prize_speed = 14;
 
 static unsigned char brick[BRICKS];
@@ -77,29 +77,36 @@ static int ballx[BALLS], bally[BALLS], stepx[BALLS], stepy[BALLS], spin[BALLS];
 static unsigned int way[BALLS], speed[BALLS], curved[BALLS];
 static unsigned char ballon[BALLS], charged[BALLS];
 
-static int prizex[PRIZES], prizey[PRIZES];  /* 16ths of a pixel down */
+static int prizex[PRIZES], prizey[PRIZES]; /* 16ths of a pixel down */
 static unsigned char prizeon[PRIZES], next_prize;
 
-static int batpos;                 /* 16ths of a pixel */
-static int batx, bat_v;            /* pixels; units a second */
+static int batpos;      /* 16ths of a pixel */
+static int batx, bat_v; /* pixels; units a second */
 static unsigned char batw, tap_l, tap_r, dash_t, dash_left;
 static unsigned int wide_time, slow_time, fire_time, pace;
 static unsigned int since_break, in_play, pause;
 static unsigned char saved, saves;
 static unsigned char state, lives, level, flash_t, flash_col;
-static unsigned int score;         /* in tens */
+static unsigned int score; /* in tens */
 
 static void hud(void) {
-  bb_text(3, 0, "SCORE", BB_YELLOW);
-  bb_num(9, 0, score, 5, BB_WHITE);
-  bb_text(14, 0, "0", BB_WHITE);
-  bb_text(18, 0, "LEVEL", BB_YELLOW);
-  bb_num(24, 0, level, 2, BB_WHITE);
-  bb_text(29, 0, "LIVES", BB_YELLOW);
-  bb_num(35, 0, lives, 1, BB_WHITE);
-  bb_text(37, 0, batw == BAT_WIDE ? "W" : batw == BAT_THIN ? "N" : " ", BB_CYAN);
-  bb_text(38, 0, slow_time ? "S" : " ", BB_LIGHTGREEN);
-  bb_text(39, 0, fire_time ? "F" : " ", BB_ORANGE);
+  unsigned char i;
+  bb_set_tile_col(1, 0, TILE_COIN, BB_YELLOW);
+  bb_num(3, 0, score, 5, BB_WHITE);
+  bb_text(8, 0, "0", BB_WHITE);
+  bb_text(16, 0, "LV", BB_GREY);
+  bb_num(19, 0, level, 2, BB_LIGHTGREY);
+  bb_text(25, 0,
+          batw == BAT_WIDE   ? "W"
+          : batw == BAT_THIN ? "N"
+                             : " ",
+          BB_CYAN);
+  bb_text(27, 0, slow_time ? "S" : " ", BB_LIGHTGREEN);
+  bb_text(29, 0, fire_time ? "F" : " ", BB_ORANGE);
+  for (i = 0; i < 4; ++i) {
+    bb_set_tile_col((unsigned char)(35 + i), 0, i < lives ? TILE_HEART : 32,
+                    i < lives ? BB_RED : BB_BLACK);
+  }
 }
 
 static void flash(unsigned char color, unsigned char t) {
@@ -110,30 +117,42 @@ static void flash(unsigned char color, unsigned char t) {
 /* ── the wall ─────────────────────────────────────────────────────────── */
 
 static void draw_brick(unsigned char i) {
-  unsigned char r = i / COLS, cx = WALL_CX + i % COLS * 3, cy = WALL_CY + r, k = brick[i], t;
+  unsigned char r = i / COLS, cx = WALL_CX + i % COLS * 3, cy = WALL_CY + r,
+                k = brick[i], t;
   if (k == GONE) {
     bb_set_tile(cx, cy, 32);
     bb_set_tile(cx + 1, cy, 32);
     bb_set_tile(cx + 2, cy, 32);
     return;
   }
-  t = k == PLAIN ? TILE_RED_BRICK + r * 3 : k == STEEL ? TILE_STEEL : k == CRACKED ? TILE_CRACKED : TILE_BOMB;
+  t = k == PLAIN     ? TILE_RED_BRICK + r * 3
+      : k == STEEL   ? TILE_STEEL
+      : k == CRACKED ? TILE_CRACKED
+                     : TILE_BOMB;
   bb_set_tile(cx, cy, t);
   bb_set_tile(cx + 1, cy, t + 1);
   bb_set_tile(cx + 2, cy, t + 2);
 }
 
 /* Is there a brick at row r, column c of wall `n` (0..7)? */
-static unsigned char in_wall(unsigned char n, unsigned char r, unsigned char c) {
-  unsigned char off = c < 5 ? 4 - c : c - 5;                  /* columns from the middle two */
+static unsigned char in_wall(unsigned char n, unsigned char r,
+                             unsigned char c) {
+  unsigned char off = c < 5 ? 4 - c : c - 5; /* columns from the middle two */
   switch (n) {
-    case 0: return 1;                                         /* full */
-    case 1: return !((r + c) & 1);                            /* checkerboard */
-    case 2: return off <= 2;                                  /* a block */
-    case 3: return off <= r;                                  /* a pyramid */
-    case 4: return c < 2 || c > 7;                            /* two pillars */
-    case 5: return !(r & 1);                                  /* stripes */
-    case 6: return !r || r == ROWS - 1 || !c || c == COLS - 1; /* a frame */
+  case 0:
+    return 1; /* full */
+  case 1:
+    return !((r + c) & 1); /* checkerboard */
+  case 2:
+    return off <= 2; /* a block */
+  case 3:
+    return off <= r; /* a pyramid */
+  case 4:
+    return c < 2 || c > 7; /* two pillars */
+  case 5:
+    return !(r & 1); /* stripes */
+  case 6:
+    return !r || r == ROWS - 1 || !c || c == COLS - 1; /* a frame */
   }
   /* an X: cells less than one from either line */
   n = (unsigned char)(r * 9 / 5);
@@ -143,7 +162,10 @@ static unsigned char in_wall(unsigned char n, unsigned char r, unsigned char c) 
 
 static void build_wall(void) {
   unsigned char i = 0, r, c, n = (level - 1) & 7, bombs = 0, odds = 0;
-  if (level >= 4) odds = level >= 9 ? 77 : (level - 3) * 13; /* steel: 5 in 100 more each level, to 30 */
+  if (level >= 4)
+    odds = level >= 9
+             ? 77
+             : (level - 3) * 13; /* steel: 5 in 100 more each level, to 30 */
   bb_room(ROOM_COURT);
   bricks = 0;
   for (r = 0; r < ROWS; ++r) {
@@ -152,7 +174,8 @@ static void build_wall(void) {
       if (!in_wall(n, r, c)) continue;
       ++bricks;
       brick[i] = PLAIN;
-      if (bb_rnd() < odds) brick[i] = STEEL;
+      if (bb_rnd() < odds)
+        brick[i] = STEEL;
       else if (level > 1 && bombs < 4 && bb_rnd() < 13) {
         brick[i] = BOMB;
         ++bombs;
@@ -161,12 +184,13 @@ static void build_wall(void) {
     }
   }
   hud();
+  bb_music((unsigned char)((level - 1) % 3));
 }
 
 static void drop_prize(unsigned char i) {
   unsigned char k;
   if (bb_rnd() >= 77) return; /* three in ten */
-  for (k = 0; k < PRIZES && prizeon[k]; ++k) ;
+  for (k = 0; k < PRIZES && prizeon[k]; ++k);
   if (k == PRIZES) return;
   prizeon[k] = prize_kinds[bb_rnd() % 12];
   prizex[k] = WALL_CX * 8 + i % COLS * 24;
@@ -214,7 +238,7 @@ static void break_brick(unsigned char i) {
       }
     }
   }
-  bb_num(9, 0, score, 5, BB_WHITE);
+  bb_num(3, 0, score, 5, BB_WHITE);
 }
 
 /* The brick at a pixel, or NONE. */
@@ -231,9 +255,13 @@ static unsigned char brick_at(int x, int y) {
 #define RISING(i) ((unsigned char)((way[i] >> 8) + 0x40) < 0x80)
 
 /* How far ball i leans from straight up or down, right being more than 0. */
-static int lean(unsigned char i) { return RISING(i) ? (int)way[i] : (int)(0x8000u - way[i]); }
+static int lean(unsigned char i) {
+  return RISING(i) ? (int)way[i] : (int)(0x8000u - way[i]);
+}
 
-static void set_lean(unsigned char i, int l) { way[i] = RISING(i) ? (unsigned int)l : 0x8000u - (unsigned int)l; }
+static void set_lean(unsigned char i, int l) {
+  way[i] = RISING(i) ? (unsigned int)l : 0x8000u - (unsigned int)l;
+}
 
 /* Ball i's steps from its way and speed: a unit is 17/30 of a pixel across and 23/64 down. */
 static void set_steps(unsigned char i) {
@@ -250,11 +278,15 @@ static void turn(unsigned char i, unsigned int to) {
 }
 
 /* What the ball leaves the bat and the bricks at. */
-static unsigned int active_pace(void) { return slow_time ? pace / 5 * 3 : pace; }
+static unsigned int active_pace(void) {
+  return slow_time ? pace / 5 * 3 : pace;
+}
 
 /* The ball hits brick n: through it, or back with `to` as its new way. Returns whether it goes through. */
-static unsigned char hit_brick(unsigned char i, unsigned char n, unsigned int to) {
-  unsigned char steel = brick[n] == STEEL, through = !steel && (charged[i] || fire_time);
+static unsigned char hit_brick(unsigned char i, unsigned char n,
+                               unsigned int to) {
+  unsigned char steel = brick[n] == STEEL,
+                through = !steel && (charged[i] || fire_time);
   if (!through) {
     speed[i] = active_pace();
     turn(i, to);
@@ -277,8 +309,10 @@ static void bend(unsigned char i) {
   if (spin[i]) {
     t = spin[i];
     curved[i] += t < 0 ? -t : t;
-    if (curved[i] > 7822) spin[i] = 0; /* 43 degrees in all */
-    else way[i] += t;
+    if (curved[i] > 7822)
+      spin[i] = 0; /* 43 degrees in all */
+    else
+      way[i] += t;
     spin[i] -= spin[i] / 14;
     if (spin[i] < 14 && spin[i] > -14) spin[i] = 0;
   }
@@ -286,11 +320,14 @@ static void bend(unsigned char i) {
   s = bb_sin((unsigned char)(l >> 8));
   c = bb_cos((unsigned char)(l >> 8));
   if (s < 0) s = -s;
-  pull = 22;                                 /* quarters of a unit a second */
-  if (c < 51) pull += (51 - c) * 13 / 8;     /* harder on a flat ball */
-  t = (int)(pull * s / (speed[i] >> 2)) * 5; /* the ways it turns toward the upright */
-  if (l > t) set_lean(i, l - t);
-  else if (l < -t) set_lean(i, l + t);
+  pull = 22;                             /* quarters of a unit a second */
+  if (c < 51) pull += (51 - c) * 13 / 8; /* harder on a flat ball */
+  t = (int)(pull * s / (speed[i] >> 2)) *
+      5; /* the ways it turns toward the upright */
+  if (l > t)
+    set_lean(i, l - t);
+  else if (l < -t)
+    set_lean(i, l + t);
   speed[i] += (pull * c) >> 9;
   if (curved[i]) speed[i] += speed[i] / 70;
   if (speed[i] > FLIGHT_MAX) speed[i] = FLIGHT_MAX;
@@ -299,13 +336,15 @@ static void bend(unsigned char i) {
 
 /* When nothing has broken for a while: bend a rising ball toward the nearest brick (every eighth frame). */
 static void seek(unsigned char i) {
-  unsigned char n, r, c, x = (unsigned char)((ballx[i] >> 6) - LEFT_WALL) >> 1, y = (unsigned char)(bally[i] >> 6);
+  unsigned char n, r, c, x = (unsigned char)((ballx[i] >> 6) - LEFT_WALL) >> 1,
+                         y = (unsigned char)(bally[i] >> 6);
   unsigned char dx, dy, best = 255;
   int tx = 0, ty = 0, cross;
   for (n = 0; n < BRICKS; ++n) {
     if (brick[n] == GONE) continue;
     r = n / COLS;
-    c = 12 + n % COLS * 12;                  /* the brick's middle, in pairs of pixels from the wall */
+    c = 12 + n % COLS *
+               12; /* the brick's middle, in pairs of pixels from the wall */
     dx = c > x ? c - x : x - c;
     r = (WALL_CY + r) * 8;
     dy = y > r ? y - r : r - y;
@@ -315,9 +354,12 @@ static void seek(unsigned char i) {
     ty = (int)r - y;
   }
   /* which side of its way the brick is: tx is 7/8, ty 11/16 of a unit's quarter */
-  cross = bb_sin(way[i] >> 8) * (ty * 11 / 16) + bb_cos(way[i] >> 8) * (tx * 7 / 8);
-  if (cross > 900) way[i] += 2503;
-  else if (cross < -900) way[i] -= 2503;
+  cross =
+    bb_sin(way[i] >> 8) * (ty * 11 / 16) + bb_cos(way[i] >> 8) * (tx * 7 / 8);
+  if (cross > 900)
+    way[i] += 2503;
+  else if (cross < -900)
+    way[i] -= 2503;
 }
 
 /* Where the ball lands on the bat aims it; a moving bat drags it along and makes it curve. */
@@ -330,12 +372,12 @@ static void off_the_bat(unsigned char i) {
   charged[i] = dash_t > 0;
   chain = 0;
   speed[i] = active_pace();
-  a = a * (1500 / batw) / 4;                 /* 64ths; the bat's end is 66 degrees */
+  a = a * (1500 / batw) / 4; /* 64ths; the bat's end is 66 degrees */
   if (a > 3000) a = 3000;
   if (a < -3000) a = -3000;
   c = bb_cos((unsigned char)(a >> 6));
   a = (a << 2) + (int)((bat_v >> 2) * c / (int)(speed[i] >> 4)) * 4;
-  if (a > 12800) a = 12800;                  /* never grazing along */
+  if (a > 12800) a = 12800; /* never grazing along */
   if (a < -12800) a = -12800;
   turn(i, (unsigned int)a);
   bally[i] = (BAT_TOP - BALL) << 6;
@@ -360,7 +402,9 @@ static void move_ball(unsigned char i) {
     turn(i, 0u - way[i]);
     bb_sfx(SFX_BAT);
   }
-  n = stepx[i] ? brick_at((to >> 6) + (stepx[i] > 0 ? BALL - 1 : 0), (bally[i] >> 6) + BALL / 2) : NONE;
+  n = stepx[i] ? brick_at((to >> 6) + (stepx[i] > 0 ? BALL - 1 : 0),
+                          (bally[i] >> 6) + BALL / 2)
+               : NONE;
   if (n == NONE || hit_brick(i, n, 0u - way[i])) ballx[i] = to;
   x = ballx[i] >> 6;
   /* up and down, the same; one brick a frame */
@@ -370,10 +414,14 @@ static void move_ball(unsigned char i) {
     turn(i, 0x8000u - way[i]);
     bb_sfx(SFX_BAT);
   }
-  n = n == NONE ? brick_at(x + BALL / 2, (to >> 6) + (stepy[i] > 0 ? BALL - 1 : 0)) : NONE;
+  n = n == NONE
+        ? brick_at(x + BALL / 2, (to >> 6) + (stepy[i] > 0 ? BALL - 1 : 0))
+        : NONE;
   if (n == NONE || hit_brick(i, n, 0x8000u - way[i])) bally[i] = to;
   y = bally[i] >> 6;
-  if (stepy[i] > 0 && y + BALL >= BAT_TOP && y < BAT_TOP + 4 && x + BALL > batx && x < batx + batw) off_the_bat(i);
+  if (stepy[i] > 0 && y + BALL >= BAT_TOP && y < BAT_TOP + 4 &&
+      x + BALL > batx && x < batx + batw)
+    off_the_bat(i);
   if (y >= BOTTOM) ballon[i] = 0;
 }
 
@@ -381,7 +429,7 @@ static void move_ball(unsigned char i) {
 static void split_ball(void) {
   unsigned char i, j;
   int l, fan = 4694;
-  for (j = 0; j < BALLS && !ballon[j]; ++j) ;
+  for (j = 0; j < BALLS && !ballon[j]; ++j);
   if (j == BALLS) return;
   for (i = 0; i < BALLS; ++i) {
     if (ballon[i]) continue;
@@ -395,7 +443,8 @@ static void split_ball(void) {
     way[i] = way[j] + fan;
     fan = -fan;
     l = lean(i);
-    if (l > 13200 || l < -13200) way[i] = (unsigned int)(l > 0 ? 13200 : -13200); /* never flat */
+    if (l > 13200 || l < -13200)
+      way[i] = (unsigned int)(l > 0 ? 13200 : -13200); /* never flat */
     set_steps(i);
   }
 }
@@ -408,12 +457,20 @@ static void move_bat(void) {
   if (tap_r < 255) ++tap_r;
   if (dash_t) --dash_t;
   if (bb_btnp(BB_LEFT)) {
-    if (tap_l < TAP_FRAMES) { dash_t = DASH_FRAMES; dash_left = 1; tap_l = 255; }
-    else tap_l = 0;
+    if (tap_l < TAP_FRAMES) {
+      dash_t = DASH_FRAMES;
+      dash_left = 1;
+      tap_l = 255;
+    } else
+      tap_l = 0;
   }
   if (bb_btnp(BB_RIGHT)) {
-    if (tap_r < TAP_FRAMES) { dash_t = DASH_FRAMES; dash_left = 0; tap_r = 255; }
-    else tap_r = 0;
+    if (tap_r < TAP_FRAMES) {
+      dash_t = DASH_FRAMES;
+      dash_left = 0;
+      tap_r = 255;
+    } else
+      tap_r = 0;
   }
   step = dash_t * 5 / 2; /* nearly twice as fast, easing off */
   if (bb_btn(BB_LEFT)) batpos -= bat_speed + (dash_left ? step : 0);
@@ -429,11 +486,14 @@ static void catch_prize(unsigned char kind) {
   if (kind == SPR_PICKUP_W || kind == SPR_PICKUP_N) {
     batw = kind == SPR_PICKUP_W ? BAT_WIDE : BAT_THIN;
     wide_time = PRIZE_FRAMES;
-  }
-  else if (kind == SPR_PICKUP_S) slow_time = PRIZE_FRAMES;
-  else if (kind == SPR_PICKUP_F) fire_time = FIRE_FRAMES;
-  else if (kind == SPR_PICKUP_M) split_ball();
-  else if (lives < 9) ++lives;
+  } else if (kind == SPR_PICKUP_S)
+    slow_time = PRIZE_FRAMES;
+  else if (kind == SPR_PICKUP_F)
+    fire_time = FIRE_FRAMES;
+  else if (kind == SPR_PICKUP_M)
+    split_ball();
+  else if (lives < 9)
+    ++lives;
   hud();
 }
 
@@ -444,10 +504,12 @@ static void move_prizes(void) {
     if (!prizeon[i]) continue;
     prizey[i] += prize_speed;
     y = prizey[i] >> 4;
-    if (y > BAT_TOP - 10 && y < BAT_TOP + 5 && prizex[i] + 22 > batx && prizex[i] < batx + batw) {
+    if (y > BAT_TOP - 10 && y < BAT_TOP + 5 && prizex[i] + 22 > batx &&
+        prizex[i] < batx + batw) {
       catch_prize(prizeon[i]);
       prizeon[i] = 0;
-    } else if (y >= BOTTOM) prizeon[i] = 0;
+    } else if (y >= BOTTOM)
+      prizeon[i] = 0;
   }
 }
 
@@ -459,8 +521,10 @@ static void draw_prizes(void) {
       i = (i + 1) & (PRIZES - 1);
       if (prizeon[i]) break;
     }
-    if (k == PRIZES || (s > SLOT_PRIZE && i == next_prize)) bb_spr_hide(s);
-    else bb_spr(s, prizeon[i], prizex[i], prizey[i] >> 4);
+    if (k == PRIZES || (s > SLOT_PRIZE && i == next_prize))
+      bb_spr_hide(s);
+    else
+      bb_spr(s, prizeon[i], prizex[i], prizey[i] >> 4);
     if (s == SLOT_PRIZE) next_prize = i;
   }
 }
@@ -469,13 +533,20 @@ static void draw(void) {
   unsigned char i;
   bb_spr(SLOT_BAT, SPR_BAT_L, batx, BAT_Y);
   bb_spr(SLOT_BAT + 1, SPR_BAT_R, batx + batw - 24, BAT_Y);
-  if (batw == BAT_WIDE) bb_spr(SLOT_BAT + 2, SPR_BAT_M, batx + 25, BAT_Y);
-  else bb_spr_hide(SLOT_BAT + 2);
+  if (batw == BAT_WIDE)
+    bb_spr(SLOT_BAT + 2, SPR_BAT_M, batx + 25, BAT_Y);
+  else
+    bb_spr_hide(SLOT_BAT + 2);
   for (i = 0; i < BALLS; ++i) {
-    if (!ballon[i]) { bb_spr_hide(SLOT_BALL + i); continue; }
+    if (!ballon[i]) {
+      bb_spr_hide(SLOT_BALL + i);
+      continue;
+    }
     bb_spr(SLOT_BALL + i, SPR_BALL, ballx[i] >> 6, bally[i] >> 6);
-    if (fire_time) bb_spr_color(SLOT_BALL + i, (bb_frames & 2) ? BB_ORANGE : BB_RED);
-    else if (charged[i]) bb_spr_color(SLOT_BALL + i, BB_CYAN);
+    if (fire_time)
+      bb_spr_color(SLOT_BALL + i, (bb_frames & 2) ? BB_ORANGE : BB_RED);
+    else if (charged[i])
+      bb_spr_color(SLOT_BALL + i, BB_CYAN);
   }
   draw_prizes();
 }
@@ -539,7 +610,8 @@ static void launch(void) {
 
 static void ball_lost(void) {
   clear_prizes();
-  if (level == 1 && !saved && saves < SAVES && in_play < SAVER_FRAMES) { /* given back */
+  if (level == 1 && !saved && saves < SAVES &&
+      in_play < SAVER_FRAMES) { /* given back */
     ++saves;
     new_ball();
     saved = 1;
@@ -565,7 +637,10 @@ static void ball_lost(void) {
 static void play(void) {
   unsigned char i, any = 0;
   move_bat();
-  if (wide_time && --wide_time == 0) { batw = BAT_W; hud(); }
+  if (wide_time && --wide_time == 0) {
+    batw = BAT_W;
+    hud();
+  }
   if (slow_time && --slow_time == 0) hud();
   if (fire_time && --fire_time == 0) hud();
   move_prizes();
@@ -576,7 +651,8 @@ static void play(void) {
     move_ball(i);
     any |= ballon[i];
   }
-  if (!any) ball_lost();
+  if (!any)
+    ball_lost();
   else if (!bricks) {
     bb_sfx(SFX_CLEAR);
     state = CLEAR;
@@ -591,7 +667,8 @@ static void title(void) {
   bb_spr_all_hide();
   build_wall();
   bb_text(13, 14, "PRESS FIRE", BB_WHITE);
-  do bb_frame(); while (!bb_btnp(BB_FIRE));
+  do bb_frame();
+  while (!bb_btnp(BB_FIRE));
 }
 
 /* Game over: fire within nine seconds plays on against the same wall, the score from nothing. */
@@ -628,9 +705,12 @@ int main(void) {
       bb_split(1, 1, BB_BLACK, flash_t ? flash_col : BB_BLACK);
     }
     if (pause) --pause;
-    if (state == PLAY) play();
-    else if (state == LAUNCH) launch();
-    else if (state == OFFER) offer();
+    if (state == PLAY)
+      play();
+    else if (state == LAUNCH)
+      launch();
+    else if (state == OFFER)
+      offer();
     else if (!pause && state == DEAD) {
       pace = pace > PACE_0 + PACE_RELIEF ? pace - PACE_RELIEF : PACE_0;
       middle_bat();

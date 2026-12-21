@@ -179,7 +179,7 @@
     {
       "name": "ray",
       "multi": false,
-      "color": 3,
+      "color": 2,
       "flip": false,
       "rows": [
         "........1111111.........",

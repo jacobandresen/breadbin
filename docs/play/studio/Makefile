@@ -1,0 +1,81 @@
+# Native command-line builds for all 14 C64 games (without Breadbin Studio):
+#
+#   make               # build all 14 C64 .prg files (cc65)
+#   make <game>        # build examples/<game>/game.prg
+#   make linux         # build all 14 native Linux executables (SDL2, no emulator!)
+#   make linux-<game>  # build examples/<game>/game-linux
+#   make run-<game>    # build and play <game> natively on Linux
+#   make test-linux    # headless smoke-test all 14 native Linux builds
+#   make playtest      # run automated C64 playtester across all 14 games
+#   make graphics      # how far each game's pictures are from Blip's, as numbers
+#   make rules         # play every game's rules (<game>.spec in the blip-spec repository) on its C code
+#   make rules-<game>  # one game's
+#   make clean         # remove built binaries and object files
+
+GAMES = bubbler bouncer rally serpent adder defender meteors kubo warlock raider rounds orbit brawler coast
+PIXEL_GAMES = adder meteors orbit
+
+BLIP      ?= ../../../../blip
+BLIP_SPEC ?= ../../../../blip-spec
+
+CL65   ?= $(shell command -v cl65 || echo ../../../target/cc65/bin/cl65)
+CC65_H ?= $(abspath $(dir $(CL65))/..)
+CC     ?= gcc
+SDL_CF := $(shell pkg-config --cflags sdl2 2>/dev/null)
+SDL_LD := $(shell pkg-config --libs sdl2 2>/dev/null || echo -lSDL2)
+RULES  := ../../../target/specs
+
+RT_BASE  = runtime/bb.c runtime/bbfast.s runtime/bbirq.s runtime/bbsound.s
+RT_PIXEL = $(RT_BASE) runtime/bbpixel.c runtime/bbdraw.s
+
+.PHONY: all c64 linux test-linux playtest graphics rules clean $(GAMES) $(addprefix rules-,$(GAMES)) $(addprefix linux-,$(GAMES)) $(addprefix run-,$(GAMES))
+
+all: c64
+c64: $(GAMES)
+
+$(GAMES):
+	@RT_SRCS="$(if $(filter $@,$(PIXEL_GAMES)),$(RT_PIXEL),$(RT_BASE))"; \
+	C64_SRCS=$$(ls examples/$@/src/*.c examples/$@/src/*.s examples/$@/gen/*.s examples/$@/gen/*.c 2>/dev/null | grep -v 'music_linux\.c$$' | sort); \
+	CC65_HOME=$(CC65_H) $(CL65) -t c64 -Oirs -Cl -I examples/$@/src -I examples/$@/gen -I runtime \
+	  -Wl -D,__HIMEM__=0xC000 -m examples/$@/game.map -o examples/$@/game.prg $$C64_SRCS $$RT_SRCS && \
+	rm -f examples/$@/src/*.o examples/$@/gen/*.o runtime/*.o
+	@echo "C64   examples/$@/game.prg ($$(wc -c < examples/$@/game.prg) bytes)"
+
+linux: $(addprefix linux-,$(GAMES))
+
+$(addprefix linux-,$(GAMES)): linux-%:
+	@$(CC) -O2 -Wall -Wextra -Wno-unused-parameter -I examples/$*/src -I examples/$*/gen -I runtime \
+	  $(SDL_CF) -o examples/$*/game-linux examples/$*/src/*.c examples/$*/gen/assets.c examples/$*/gen/music_linux.c runtime/bb_linux.c $(SDL_LD) -lm
+	@echo "Linux examples/$*/game-linux"
+
+$(addprefix run-,$(GAMES)): run-%: linux-%
+	@./examples/$*/game-linux
+
+test-linux: linux
+	@for g in $(GAMES); do \
+	  SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy BB_HEADLESS_FRAMES=90 ./examples/$$g/game-linux || exit 1; \
+	  echo "OK    $$g (native Linux, 90 frames)"; \
+	done
+
+playtest: c64
+	@node test/playtest.mjs
+
+graphics: c64
+	@BLIP=$(BLIP) python3 test/graphics.py
+
+# Every game that has its rules connected is played, also after one that breaks a rule; the others are named.
+RULED = $(patsubst examples/%/test/rules.c,%,$(wildcard examples/*/test/rules.c))
+rules:
+	@$(MAKE) -s -k $(addprefix rules-,$(RULED))
+	@echo "not connected to a spec yet: $(filter-out $(RULED),$(GAMES))"
+
+$(addprefix rules-,$(GAMES)): rules-%:
+	@mkdir -p $(RULES)
+	@$(CC) -std=gnu11 -O1 -g -Wall -Wextra -Wno-unused-parameter -Wno-unused-function -funsigned-char -DBB_TEST \
+	  -I test -I runtime -I examples/$*/src -I examples/$*/gen $(SDL_CF) -o $(RULES)/$* \
+	  test/spec.c examples/$*/test/rules.c examples/$*/gen/assets.c examples/$*/gen/music_linux.c runtime/bb_linux.c $(SDL_LD) -lm
+	@$(RULES)/$* $(BLIP_SPEC)/$*.spec
+
+clean:
+	@for g in $(GAMES); do rm -f examples/$$g/game.prg examples/$$g/game.map examples/$$g/game-linux examples/$$g/src/*.o examples/$$g/gen/*.o; done
+	@rm -f runtime/*.o

@@ -44,8 +44,7 @@ void player_hit(unsigned char p) {
 }
 
 void player_update(void) {
-  unsigned char p, btn, btnp;
-  int col, row;
+  unsigned char p, pmax, btn, btnp, col, row;
 
   /* Second dragon may join at any time by pressing fire on port 2. */
   if (!pactive[1] && bb_btnp2(BB_FIRE)) {
@@ -53,7 +52,8 @@ void player_update(void) {
     draw_hud();
   }
 
-  for (p = 0; p < 2; ++p) {
+  pmax = pactive[1] ? 2 : 1;
+  for (p = 0; p < pmax; ++p) {
     if (!pactive[p]) continue;
 
     if (pdying[p]) {
@@ -91,20 +91,24 @@ void player_update(void) {
 
     if (btn & BB_LEFT) {
       pleft[p] = 1;
-      if (!body_blocked(-RUN_SPD)) bx_ -= RUN_SPD;
-      else bx_ = 1 * TILE;
+      if (!body_blocked(-RUN_SPD))
+        bx_ -= RUN_SPD;
+      else
+        bx_ = 1 * TILE;
       ++pstep[p];
     } else if (btn & BB_RIGHT) {
       pleft[p] = 0;
-      if (!body_blocked(RUN_SPD)) bx_ += RUN_SPD;
-      else bx_ = (ROOM_W - 2) * TILE;
+      if (!body_blocked(RUN_SPD))
+        bx_ += RUN_SPD;
+      else
+        bx_ = (ROOM_W - 2) * TILE;
       ++pstep[p];
     }
 
     if ((btnp & BB_UP) && pground[p]) {
-      col = (bx_ + (TILE >> 1)) >> TSHIFT;
-      row = (by_ + (TILE >> 1)) >> TSHIFT;
-      bvy_ = room_is_water(col, row) ? WATER_JUMP_VY : jump;
+      col = (unsigned char)((unsigned int)(bx_ + (TILE >> 1)) >> 8) >> 1;
+      row = (unsigned char)((unsigned int)(by_ + (TILE >> 1)) >> 8) >> 1;
+      bvy_ = room_is_water((int)col, (int)row) ? WATER_JUMP_VY : jump;
       bb_sfx(SFX_JUMP);
     }
 
@@ -121,10 +125,10 @@ void player_update(void) {
     }
 
     /* Pin trap hazard. */
-    if (pins_up()) {
-      col = (px[p] + (TILE >> 1)) >> TSHIFT;
-      row = (py[p] + (TILE >> 1)) >> TSHIFT;
-      if (row >= 0 && row < ROOM_H && col >= 0 && col < ROOM_W && room_grid[row][col] == C_PINS) {
+    if (pin_timer >= PIN_UP_AT && pin_timer < PIN_DOWN_AT) {
+      col = (unsigned char)((unsigned int)(bx_ + (TILE >> 1)) >> 8) >> 1;
+      row = (unsigned char)((unsigned int)(by_ + (TILE >> 1)) >> 8) >> 1;
+      if (row < ROOM_H && col < ROOM_W && room_grid[row][col] == C_PINS) {
         player_hit(p);
       }
     }

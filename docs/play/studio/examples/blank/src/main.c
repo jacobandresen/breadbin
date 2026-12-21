@@ -8,14 +8,15 @@
 #include "bb.h"
 #include "assets.h"
 
-int x = 152;                   /* the hero's top-left corner, in pixels */
+int x = 152; /* the hero's top-left corner, in pixels */
 int y = 100;
-signed char fall;              /* falling speed, pixels a frame */
+signed char fall; /* falling speed, pixels a frame */
 unsigned char left, walk;
 
 /* Is there ground (a tile with FLAG_SOLID, ticked in TILES) under the feet? */
 unsigned char on_ground(void) {
-  return (bb_flags_at(x + 8, y + 21) | bb_flags_at(x + 15, y + 21)) & FLAG_SOLID;
+  return (bb_flags_at(x + 8, y + 21) | bb_flags_at(x + 15, y + 21)) &
+         FLAG_SOLID;
 }
 
 int main(void) {
@@ -40,7 +41,10 @@ int main(void) {
     }
     y += fall;
     /* landed inside the ground: up onto it */
-    while (fall >= 0 && ((bb_flags_at(x + 8, y + 20) | bb_flags_at(x + 15, y + 20)) & FLAG_SOLID)) --y;
+    while (
+      fall >= 0 &&
+      ((bb_flags_at(x + 8, y + 20) | bb_flags_at(x + 15, y + 20)) & FLAG_SOLID))
+      --y;
 
     if (bb_btnp(BB_FIRE)) bb_sfx(SFX_BLIP);
 

@@ -1,6 +1,6 @@
 # Brawler
 
-One-on-one martial arts fighter with 6 fighters, specials, ladder, training and 2P versus. After blip's Brawler.
+One-on-one martial arts fighter with 6 fighters, specials, ladder, training and 2P versus..
 
 Made with the breadbin Studio: open it in the Hack tab of
 https://jacobandresen.github.io/breadbin/play/#hack, or build it here with

@@ -1,6 +1,6 @@
 # Rounds
 
-Copenhagen dawn cargo-bike paper round with weather and traffic, 1P or 2P tandem. After blip's Rounds.
+Copenhagen dawn cargo-bike paper round with weather and traffic, 1P or 2P tandem..
 
 Made with the breadbin Studio: open it in the Hack tab of
 https://jacobandresen.github.io/breadbin/play/#hack, or build it here with

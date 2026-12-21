@@ -1,6 +1,6 @@
 # Rally
 
-Table tennis, 1P vs CPU or 2P local. First to 7 wins. After blip's Rally.
+Table tennis, 1P vs CPU or 2P local. First to 7 wins..
 
 Made with the breadbin Studio: open it in the Hack tab of
 https://jacobandresen.github.io/breadbin/play/#hack, or build it here with

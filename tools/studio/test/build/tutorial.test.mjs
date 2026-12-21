@@ -50,9 +50,9 @@ test('the coins tutorial builds', async () => {
 
   // 5. Run: it builds, without a warning, and the names the code uses exist
   const gen = await generate(files);
-  assert.match(gen['gen/assets.h'], /#define TILE_COIN 66/);
-  assert.match(gen['gen/assets.h'], /#define FLAG_PICKUP 0x08/);
-  assert.match(gen['gen/assets.h'], /#define SFX_COIN \d+/);
+  assert.match(gen['gen/assets.h'], /#define TILE_COIN\s+66/);
+  assert.match(gen['gen/assets.h'], /#define FLAG_PICKUP\s+0x08/);
+  assert.match(gen['gen/assets.h'], /#define SFX_COIN\s+\d+/);
   const tc = await Toolchain.load();
   const r = await tc.build({ ...files, ...gen });
   assert.equal(r.ok, true, r.diagnostics.map((d) => `${d.file}:${d.line}: ${d.message}`).join('\n'));

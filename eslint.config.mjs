@@ -22,8 +22,8 @@ export default [
       'docs/play/vc64web/**', // vc64web, its site as it is (make vc64web)
       'docs/play/code/ext/**', // (a copy of tools/vscode-ext)
       'docs/play/studio/examples/**',
+      'docs/play/studio/test/**',
       'tools/studio/node_modules/**',
-      'tools/studio/examples/**',
       'target/**',
     ],
   },
