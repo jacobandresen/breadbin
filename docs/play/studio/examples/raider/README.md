@@ -1,6 +1,6 @@
 # Raider
 
-Carrier-launched vertical fighter sweep with throttle, stall, ammo crates and boss, 1P or 2P wingman. After blip's Raider.
+Carrier-launched vertical fighter sweep with throttle, stall, ammo crates and boss, 1P or 2P wingman..
 
 Made with the breadbin Studio: open it in the Hack tab of
 https://jacobandresen.github.io/breadbin/play/#hack, or build it here with

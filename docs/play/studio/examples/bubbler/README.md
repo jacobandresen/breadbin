@@ -1,6 +1,6 @@
 # Bubbler
 
-A one-screen platformer: blow bubbles, trap the monsters, pop them for points. After blip's Bubbler.
+A one-screen platformer: blow bubbles, trap the monsters, pop them for points..
 
 Made with the breadbin Studio: open it in the Hack tab of
 https://jacobandresen.github.io/breadbin/play/#hack, or build it here with

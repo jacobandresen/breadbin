@@ -1,4 +1,4 @@
-/* Rally - table tennis for the C64 (1P vs CPU or 2P local). After blip's Rally.
+/* Rally - table tennis for the C64 (1P vs CPU or 2P local).
  * Made with the breadbin Studio.
  *
  *   1P vs CPU: either joystick up/down moves the left bat, fire serves
@@ -12,45 +12,48 @@
 #include "bb.h"
 #include "assets.h"
 
-#define SLOT_LPAD 0
-#define SLOT_RPAD 1
-#define SLOT_BALL 2
+#define SLOT_LPAD    0
+#define SLOT_RPAD    1
+#define SLOT_BALL    2
 
-#define U(n)      ((n) * 32)      /* units, in 32nds */
-#define COURT_W   480
-#define COURT_H   512
-#define PAD_W     12
-#define PAD_H     72
-#define BALL_SZ   12
-#define LPAD_X    28
-#define RPAD_X    (COURT_W - LPAD_X - PAD_W)
-#define PAD_TOP   U(2)
-#define PAD_BOT   U(COURT_H - PAD_H - 2)
-#define PAD_MID   U((COURT_H - PAD_H) / 2)
-#define WIN_SCORE 7
-#define COURT_Y   22              /* the court's top on the screen */
+#define U(n)         ((n) * 32) /* units, in 32nds */
+#define COURT_W      480
+#define COURT_H      512
+#define PAD_W        12
+#define PAD_H        72
+#define BALL_SZ      12
+#define LPAD_X       28
+#define RPAD_X       (COURT_W - LPAD_X - PAD_W)
+#define PAD_TOP      U(2)
+#define PAD_BOT      U(COURT_H - PAD_H - 2)
+#define PAD_MID      U((COURT_H - PAD_H) / 2)
+#define WIN_SCORE    7
+#define COURT_Y      22 /* the court's top on the screen */
 
 #define POINT_FRAMES 60
 #define OVER_FRAMES  100
 
 /* tuning knobs: drag these in the Studio's Tuning panel while the game plays (32nds of a unit a frame) */
 unsigned char pad_speed = 192;
-unsigned char ai_speed  = 93;     /* the computer's bat; half of it while the ball goes away */
+unsigned char ai_speed =
+  93; /* the computer's bat; half of it while the ball goes away */
 
 /* The ball's speed after so many returns: 275 units a second, 15 more each, up to 450. */
 #define RETURNS_MAX 12
-static const int speeds[RETURNS_MAX + 1] = { 176, 186, 195, 205, 214, 224, 234, 243, 253, 262, 272, 282, 288 };
+static const int speeds[RETURNS_MAX + 1] = {176, 186, 195, 205, 214, 224, 234,
+                                            243, 253, 262, 272, 282, 288};
 
 enum { SERVE, PLAY, POINT, OVER };
 
-static int ly, ry;                /* tops of the bats */
-static int lv, rv;                /* how far they moved this frame */
-static int bx, by, bvx, bvy;      /* the ball, and its way a frame */
-static int ai_err;                /* how far off its middle the computer means to meet the ball */
-static unsigned char returns;     /* since the serve */
+static int ly, ry;           /* tops of the bats */
+static int lv, rv;           /* how far they moved this frame */
+static int bx, by, bvx, bvy; /* the ball, and its way a frame */
+static int
+  ai_err; /* how far off its middle the computer means to meet the ball */
+static unsigned char returns; /* since the serve */
 static unsigned char lscore, rscore;
 static unsigned char two_player;
-static unsigned char serve_left;  /* the next serve goes to the left bat */
+static unsigned char serve_left; /* the next serve goes to the left bat */
 static unsigned char state, pause_t, flash_t, flash_col;
 
 static void hud(void) {
@@ -58,8 +61,6 @@ static void hud(void) {
   bb_text(15, 0, ":7", BB_YELLOW);
   bb_num(23, 0, rscore, 1, BB_YELLOW);
   bb_text(24, 0, ":7", BB_YELLOW);
-  bb_text(2, 0, two_player ? "2P" : "1P", BB_LIGHTGREY);
-  bb_text(35, 0, two_player ? "P2" : "CPU", BB_LIGHTGREY);
 }
 
 /* The ball's way: `angle` in 256ths of a turn below straight across, at the speed of its returns. */
@@ -114,14 +115,18 @@ static void title(void) {
       two_player ^= 1;
       bb_sfx(SFX_HIT_L);
     }
-    bb_text(13, 13, two_player ? "  1P VS CPU" : "> 1P VS CPU", two_player ? BB_GREY : BB_LIGHTGREEN);
-    bb_text(13, 15, two_player ? "> 2P LOCAL " : "  2P LOCAL ", two_player ? BB_LIGHTGREEN : BB_GREY);
+    bb_text(13, 13, two_player ? "  1P VS CPU" : "> 1P VS CPU",
+            two_player ? BB_GREY : BB_LIGHTGREEN);
+    bb_text(13, 15, two_player ? "> 2P LOCAL " : "  2P LOCAL ",
+            two_player ? BB_LIGHTGREEN : BB_GREY);
     bb_text(14, 21, (bb_frames & 32) ? "PRESS  FIRE" : "           ", BB_WHITE);
     if (bb_btnp(BB_FIRE)) break;
   }
 }
 
-static int keep_in(int y) { return y < PAD_TOP ? PAD_TOP : y > PAD_BOT ? PAD_BOT : y; }
+static int keep_in(int y) {
+  return y < PAD_TOP ? PAD_TOP : y > PAD_BOT ? PAD_BOT : y;
+}
 
 static void move_pads(void) {
   int l0 = ly, r0 = ry;
@@ -148,7 +153,8 @@ static void move_cpu(void) {
 
 /* Does the ball touch a bat at pad_x, pad_y? */
 static unsigned char meets(int pad_x, int pad_y) {
-  return bx + U(BALL_SZ) >= pad_x && bx <= pad_x + U(PAD_W) && by + U(BALL_SZ) >= pad_y && by <= pad_y + U(PAD_H);
+  return bx + U(BALL_SZ) >= pad_x && bx <= pad_x + U(PAD_W) &&
+         by + U(BALL_SZ) >= pad_y && by <= pad_y + U(PAD_H);
 }
 
 /* A return: steeper (up to 31 degrees) toward the bat's ends, bent by a moving bat, and a little faster. */
@@ -159,7 +165,8 @@ static void bounce_pad(int py, int pv, unsigned char left) {
   if (off > PAD_H / 2) off = PAD_H / 2;
   if (off < -PAD_H / 2) off = -PAD_H / 2;
   if (returns < RETURNS_MAX) ++returns;
-  bend = 10 - returns / 4; /* what a quarter of the bat's speed turns this ball by */
+  bend =
+    10 - returns / 4; /* what a quarter of the bat's speed turns this ball by */
   if (!pv) bend = 0;
   if (pv < 0) bend = -bend;
   off = (off * 5 + (off < 0 ? -4 : 4)) / 8; /* 36 units is 22.4 of 256 */
@@ -178,8 +185,10 @@ static void draw(void) {
   } else {
     bb_spr_hide(3);
   }
-  if (state == OVER) bb_spr_hide(SLOT_BALL);
-  else bb_spr(SLOT_BALL, SPR_BALL, x, y);
+  if (state == OVER)
+    bb_spr_hide(SLOT_BALL);
+  else
+    bb_spr(SLOT_BALL, SPR_BALL, x, y);
   tx = x;
   ty = y;
 }
@@ -190,11 +199,15 @@ static void flash(unsigned char color, unsigned char t) {
 }
 
 static void point(unsigned char left) {
-  if (left) ++lscore; else ++rscore;
+  if (left)
+    ++lscore;
+  else
+    ++rscore;
   serve_left = !left; /* the loser receives */
   flash(left ? BB_LIGHTGREEN : BB_RED, 10);
   hud();
   if (lscore < WIN_SCORE && rscore < WIN_SCORE) {
+    if (lscore == 5 || rscore == 5) bb_music(SONG_MATCH);
     bb_sfx(SFX_POINT);
     ready();
     state = POINT;
@@ -204,7 +217,10 @@ static void point(unsigned char left) {
   state = OVER;
   pause_t = OVER_FRAMES;
   bb_sfx(SFX_WIN);
-  bb_text(13, 12, left ? "PLAYER 1 WINS!" : (two_player ? "PLAYER 2 WINS!" : "  CPU  WINS!  "), BB_YELLOW);
+  bb_text(13, 12,
+          left ? "PLAYER 1 WINS!"
+               : (two_player ? "PLAYER 2 WINS!" : "  CPU  WINS!  "),
+          BB_YELLOW);
   bb_text(14, 15, "PRESS  FIRE", BB_WHITE);
 }
 
@@ -238,8 +254,10 @@ static void play(void) {
     bb_sfx(SFX_HIT_R);
   }
 
-  if (bx < -U(BALL_SZ)) point(0);
-  else if (bx > U(COURT_W)) point(1);
+  if (bx < -U(BALL_SZ))
+    point(0);
+  else if (bx > U(COURT_W))
+    point(1);
 }
 
 int main(void) {
@@ -253,14 +271,16 @@ int main(void) {
       bb_split(1, 2, BB_BLACK, flash_t ? flash_col : BB_BLACK);
     }
     if (pause_t) --pause_t;
-    if (state == PLAY) play();
+    if (state == PLAY)
+      play();
     else if (state == SERVE) {
       move_pads();
       if (bb_btnp(0xff)) serve();
-    }
-    else if (state == POINT) { if (!pause_t) state = SERVE; }
-    else if (!pause_t) {
-      if (bb_btnp(BB_FIRE)) start_match();
+    } else if (state == POINT) {
+      if (!pause_t) state = SERVE;
+    } else if (!pause_t) {
+      if (bb_btnp(BB_FIRE))
+        start_match();
       else if (bb_btnp(BB_UP | BB_DOWN)) { /* another number of players */
         title();
         start_match();

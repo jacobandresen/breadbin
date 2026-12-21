@@ -9,18 +9,18 @@
 
 #define SCREEN ((unsigned char *)0xc000)
 #define BITMAP ((unsigned char *)0xe000)
-#define VIC ((volatile unsigned char *)0xd000)
+#define VIC    ((volatile unsigned char *)0xd000)
 
 extern const unsigned char bb_multicolor_tiles;
 
 static const unsigned int row[25] = {
-  0, 40, 80, 120, 160, 200, 240, 280, 320, 360, 400, 440, 480,
+  0,   40,  80,  120, 160, 200, 240, 280, 320, 360, 400, 440, 480,
   520, 560, 600, 640, 680, 720, 760, 800, 840, 880, 920, 960,
 };
 
 /* A string's character to the screen code of its font tile (as in bb.c). */
 static unsigned char code(unsigned char ch) {
-  if (ch == 0xa4) return 31;           /* "_" (PETSCII $A4 in cc65) */
+  if (ch == 0xa4) return 31; /* "_" (PETSCII $A4 in cc65) */
   if (ch >= 0xc0) return ch - 0xc0;
   if (ch >= 0x60) return ch & 0x1f;
   if (ch >= 0x40) return ch - 0x40;
@@ -38,10 +38,10 @@ void bbd_grab(void);
 void __fastcall__ bbd_stride(unsigned char w);
 
 void __fastcall__ bb_bitmap(unsigned char ink, unsigned char paper) {
-  memset(BITMAP, 0, 8000);             /* writes reach the RAM under the KERNAL */
+  memset(BITMAP, 0, 8000); /* writes reach the RAM under the KERNAL */
   memset(SCREEN, (ink << 4) | (paper & 15), 1000); /* each cell's two colours */
-  VIC[0x16] &= ~0x10;                  /* hires */
-  VIC[0x18] = 0x08;                    /* colours at $C000, the bitmap at $E000 */
+  VIC[0x16] &= ~0x10;                              /* hires */
+  VIC[0x18] = 0x08; /* colours at $C000, the bitmap at $E000 */
   /* bitmap mode. (Bit 7 of $D011 must be written 0: read, it is the current
    * raster line's bit 8; written, it is the raster interrupt's. Written back
    * as read low on the screen, the frame interrupt would move to a line that
@@ -50,7 +50,7 @@ void __fastcall__ bb_bitmap(unsigned char ink, unsigned char paper) {
 }
 
 void bb_textmode(void) {
-  VIC[0x11] = VIC[0x11] & 0x5f;        /* not bitmap mode (and bit 7 0, as above) */
+  VIC[0x11] = VIC[0x11] & 0x5f; /* not bitmap mode (and bit 7 0, as above) */
   VIC[0x18] = 0x02;
   VIC[0x16] = bb_multicolor_tiles ? 0x18 : 0x08;
   bb_cls(32, BB_WHITE);
@@ -95,11 +95,11 @@ void __fastcall__ bb_line(int x0, int y0, int x1, int y1) {
   int dx = x1 - x0, dy = y1 - y0, err, e2;
   signed char sx = 1, sy = 1;
   if (dy == 0) {
-    span(x0, x1, y0);                  /* flat: a span, a byte at a time */
+    span(x0, x1, y0); /* flat: a span, a byte at a time */
     return;
   }
   if (dx == 0) {
-    vspan(x0, y0, y1);                 /* upright: a column, a row at a time */
+    vspan(x0, y0, y1); /* upright: a column, a row at a time */
     return;
   }
   if (dx < 0) dx = -dx, sx = -1;
@@ -172,8 +172,9 @@ void __fastcall__ bb_disc(int cx, int cy, unsigned char r) {
   }
 }
 
-void __fastcall__ bb_ink(unsigned char cx, unsigned char cy, unsigned char w, unsigned char h,
-                         unsigned char ink, unsigned char paper) {
+void __fastcall__ bb_ink(unsigned char cx, unsigned char cy, unsigned char w,
+                         unsigned char h, unsigned char ink,
+                         unsigned char paper) {
   unsigned char c = (ink << 4) | (paper & 15), i;
   unsigned char *p;
   for (; h && cy < 25; --h, ++cy) {
@@ -183,16 +184,17 @@ void __fastcall__ bb_ink(unsigned char cx, unsigned char cy, unsigned char w, un
 }
 
 /* Clip a blit or grab to the screen, set bbdraw.s's arguments; false if nothing shows. */
-static unsigned char blitclip(int x, int y, const unsigned char *src, unsigned char wb, unsigned char h) {
+static unsigned char blitclip(int x, int y, const unsigned char *src,
+                              unsigned char wb, unsigned char h) {
   int cx = x >> 3;
   bbd_stride(wb);
-  if (y < 0) {                         /* rows above the top: skip them */
+  if (y < 0) { /* rows above the top: skip them */
     if (-y >= h) return 0;
     src += (unsigned int)(-y) * wb;
     h -= (unsigned char)(-y);
     y = 0;
   }
-  if (cx < 0) {                        /* bytes left of the screen: skip them */
+  if (cx < 0) { /* bytes left of the screen: skip them */
     if (-cx >= wb) return 0;
     src -= cx;
     wb += (signed char)cx;
@@ -209,11 +211,13 @@ static unsigned char blitclip(int x, int y, const unsigned char *src, unsigned c
   return 1;
 }
 
-void __fastcall__ bb_blit(int x, int y, const unsigned char *src, unsigned char wb, unsigned char h) {
+void __fastcall__ bb_blit(int x, int y, const unsigned char *src,
+                          unsigned char wb, unsigned char h) {
   if (blitclip(x, y, src, wb, h)) bbd_blit();
 }
 
-void __fastcall__ bb_grab(int x, int y, unsigned char *dst, unsigned char wb, unsigned char h) {
+void __fastcall__ bb_grab(int x, int y, unsigned char *dst, unsigned char wb,
+                          unsigned char h) {
   if (blitclip(x, y, dst, wb, h)) bbd_grab();
 }
 
@@ -224,7 +228,8 @@ void __fastcall__ bb_btext(unsigned char cx, unsigned char cy, const char *s) {
   }
 }
 
-void __fastcall__ bb_bnum(unsigned char cx, unsigned char cy, unsigned long n, unsigned char digits) {
+void __fastcall__ bb_bnum(unsigned char cx, unsigned char cy, unsigned long n,
+                          unsigned char digits) {
   char buf[11];
   unsigned char i = digits > 10 ? 10 : digits;
   buf[i] = 0;
@@ -234,4 +239,3 @@ void __fastcall__ bb_bnum(unsigned char cx, unsigned char cy, unsigned long n, u
   }
   bb_btext(cx, cy, buf);
 }
-

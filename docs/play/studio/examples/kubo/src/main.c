@@ -1,4 +1,4 @@
-/* Kubo - a hero hops over a stair of cubes and lights them all. After blip's Kubo, whose rules it keeps
+/* Kubo - a hero hops over a stair of cubes and lights them all. Kubo, whose rules it keeps
  * (blip-spec's kubo.spec). Made with the breadbin Studio.
  *
  *   up: up right   right: down right   down: down left   left: up left   (or push the stick into the corner)
@@ -6,35 +6,38 @@
  *   port 2: hero one      port 1: hero two, who joins with fire at any time */
 
 #ifdef __CC65__
-#pragma codesize (100)            /* small rather than quick: there is time to spare in a frame */
+#pragma codesize(                                                              \
+  100) /* small rather than quick: there is time to spare in a frame */
 #endif
 #include <string.h>
 #include "bb.h"
 #include "assets.h"
 
-#define SECS(hundredths) ((hundredths) / 2)  /* a frame is 2 hundredths of a second */
+#define SECS(hundredths)                                                       \
+  ((hundredths) / 2) /* a frame is 2 hundredths of a second */
 
-#define HOP      SECS(30)
-#define THROW    SECS(46)
-#define REST     3
-#define CHORD    4                /* one way alone waits this long for a second, to make a corner */
-#define FALL     SECS(110)
-#define CAUGHT   SECS(120)
-#define RIDE     SECS(170)
-#define SAFE     SECS(200)
-#define SQUASH   SECS(18)
-#define STUN     SECS(300)
-#define LINK     5                /* a lamp's light reaches the next cube */
-#define STAR     SECS(700)
-#define FIVE     SECS(400)        /* from one high five to the next */
-#define INTRO    SECS(200)
-#define EAGER    SECS(40)         /* a hop starts the stage after this long */
-#define CLEAR    SECS(340)
-#define CLEAR_ON SECS(160)        /* a press goes on after this long */
-#define BONUS    SECS(1500)
-#define OFFER    SECS(900)
-#define OFFER_ON SECS(80)
-#define OVER_ON  SECS(200)
+#define HOP   SECS(30)
+#define THROW SECS(46)
+#define REST  3
+#define CHORD                                                                  \
+  4 /* one way alone waits this long for a second, to make a corner */
+#define FALL        SECS(110)
+#define CAUGHT      SECS(120)
+#define RIDE        SECS(170)
+#define SAFE        SECS(200)
+#define SQUASH      SECS(18)
+#define STUN        SECS(300)
+#define LINK        5 /* a lamp's light reaches the next cube */
+#define STAR        SECS(700)
+#define FIVE        SECS(400) /* from one high five to the next */
+#define INTRO       SECS(200)
+#define EAGER       SECS(40) /* a hop starts the stage after this long */
+#define CLEAR       SECS(340)
+#define CLEAR_ON    SECS(160) /* a press goes on after this long */
+#define BONUS       SECS(1500)
+#define OFFER       SECS(900)
+#define OFFER_ON    SECS(80)
+#define OVER_ON     SECS(200)
 
 #define DIE_DROP    SECS(100)
 #define DIE_BEAT    SECS(78)
@@ -42,10 +45,11 @@
 #define DIE_HOPS    5
 #define SHADOW_RISE SECS(100)
 #define SHADOW_BEAT SECS(70)
-#define SHADOW_FAST SECS(45)      /* its beat when it is more than three hops behind */
+#define SHADOW_FAST                                                            \
+  SECS(45) /* its beat when it is more than three hops behind */
 #define SHADOW_HOP  SECS(24)
 #define SHADOW_LOST SECS(250)
-#define BEHIND      4             /* hops behind the hero it rises */
+#define BEHIND      4 /* hops behind the hero it rises */
 #define MOTH_IN     SECS(120)
 #define MOTH_BEAT   SECS(160)
 #define MOTH_HOP    SECS(60)
@@ -55,8 +59,8 @@
 #define COMET_STEP  SECS(12)
 
 /* points, in tens */
-#define PER_RUN 4                 /* new cubes in a run for one more time */
-#define MAX_RUN 4
+#define PER_RUN       4 /* new cubes in a run for one more time */
+#define MAX_RUN       4
 #define PT_BONUS_CUBE 5
 #define PT_PERFECT    500
 #define PT_STAR       50
@@ -66,154 +70,234 @@
 #define PT_BALLOON    25
 #define PT_NO_MISS    100
 #define PT_SECOND     2
-#define EXTRA_AT      1000        /* the first extra life, then one every EXTRA_EVERY */
-#define EXTRA_EVERY   2000
+#define EXTRA_AT    1000 /* the first extra life, then one every EXTRA_EVERY */
+#define EXTRA_EVERY 2000
 
-#define LIVES    3
-#define STAGES   14
-#define AGAIN    5                /* after the last stage they come again from this one */
-#define NONE     255
+#define LIVES       3
+#define STAGES      14
+#define AGAIN       5 /* after the last stage they come again from this one */
+#define NONE        255
 
 /* The board is 19 wide with a margin, so a cell is one byte: (row + 1) * 19 + column + 1, and a hop adds to it. Cells
  * up to two off the board fall on the margins, where there is never a cube. */
 #define WIDE 19
 enum { UP_LEFT, UP_RIGHT, DOWN_LEFT, DOWN_RIGHT };
-static const unsigned char way[4] = { (unsigned char)-20, (unsigned char)-18, 18, 20 };
+static const unsigned char way[4] = {(unsigned char)-20, (unsigned char)-18, 18,
+                                     20};
 
 enum { EMPTY, PLAIN, LAMP, CRACKED, SWITCH, SPRING };
 enum { DIE, SHADOW, MOTH, GLITCH, COMET, KINDS };
 
-typedef struct { unsigned char kind, first, every; } Foe;   /* seconds to the first, and from one's end to the next */
-typedef struct { const char *name, *tip, *map; unsigned char rows, cols, bonus, foes; Foe foe[KINDS]; } Stage;
+typedef struct {
+  unsigned char kind, first, every;
+} Foe; /* seconds to the first, and from one's end to the next */
+typedef struct {
+  const char *name, *tip, *map;
+  unsigned char rows, cols, bonus, foes;
+  Foe foe[KINDS];
+} Stage;
 
 /* o a cube, @ the start, L a lamp, C cracked, S a switch, J a spring, b a balloon: row after row */
 static const Stage stages[STAGES] = {
-  { "FIRST LIGHT", "HOP ON EVERY CUBE TO LIGHT IT",
-    "      @      "
-    "     o o     "
-    "    o o o    "
-    " b o o o o b "
-    "  o o o o o  "
-    " o o o o o o ",
-    6, 13, 0, 0, { { 0, 0, 0 } } },
-  { "LAMPLIGHT", "A LAMP LIGHTS ITS NEIGHBOURS",
-    "       @       "
-    "      o o      "
-    "     o L o     "
-    "    o o o o    "
-    " b o L o L o b "
-    "  o o o o o o  "
-    " o o L o L o o ",
-    7, 15, 0, 1, { { DIE, 6, 7 } } },
-  { "THIN ICE", "CRACKED CUBES TAKE TWO HOPS",
-    "    @    "
-    "   o o   "
-    "b o C o  "
-    " o C C o "
-    "o o C o o"
-    " o C C o "
-    "  o C o b"
-    "   o o   "
-    "    o    ",
-    9, 9, 0, 2, { { DIE, 8, 8 }, { MOTH, 14, 12 } } },
-  { "NIGHT SHIFT", "A SWITCH TURNS ITS ROW OFF",
-    "     o @ o     "
-    "    o o o o    "
-    "   o S o o o   "
-    "b o o o o o o b"
-    " o o o o S o o ",
-    5, 15, 0, 2, { { MOTH, 10, 12 }, { SHADOW, 7, 6 } } },
-  { "SPRINGTIME", "SPRINGS JUMP TWO CUBES ON",
-    "      @      "
-    "     o o     "
-    "    J o J    "
-    " b o o o o b "
-    "  o   J   o  "
-    " o o o o o o "
-    "  o o o o o  ",
-    7, 13, 0, 2, { { DIE, 7, 8 }, { GLITCH, 12, 6 } } },
-  { "STARLIGHT", "BONUS: LIGHT THEM ALL IN 15 SECONDS",
-    "   o o @ o o   "
-    "    o L L o    "
-    "   b o o o b   "
-    "    o L L o    "
-    "   o o o o o   ",
-    5, 15, 1, 0, { { 0, 0, 0 } } },
-  { "MIXTAPE", "EVERYTHING AT ONCE",
-    "       @       "
-    "      o o      "
-    "     L o L     "
-    "  b o C o C b  "
-    "   o o S o o   "
-    "  o L o o L o  "
-    " o o C o C o o ",
-    7, 15, 0, 3, { { DIE, 6, 6 }, { SHADOW, 10, 6 }, { MOTH, 16, 12 } } },
-  { "HOURGLASS", "MIND THE WAIST",
-    " o o @ o o "
-    "  o L o L  "
-    "   o C o   "
-    "  b J o b  "
-    "   o o o   "
-    "  o L S o  "
-    " o o o o o ",
-    7, 11, 0, 3, { { DIE, 6, 6 }, { GLITCH, 9, 5 }, { MOTH, 15, 11 } } },
-  { "CHECKERS", "LAMPS AND SPRINGS",
-    "      @      "
-    "     L o     "
-    "    o J o    "
-    " b L o o L b "
-    "  o o C o o  "
-    "   o L o L   "
-    "    o J o    "
-    "     o o     "
-    "      o      ",
-    9, 13, 0, 3, { { SHADOW, 6, 5 }, { DIE, 8, 6 }, { GLITCH, 12, 5 } } },
-  { "TWIN PEAKS", "TWO TOPS, ONE BOARD",
-    "    @       o    "
-    "   o o     o o   "
-    "  o L o   o L o  "
-    " o C o o o o C o "
-    "b o o S o o o o b"
-    " o o o o L o o o ",
-    6, 17, 0, 4, { { DIE, 5, 5 }, { SHADOW, 8, 5 }, { MOTH, 12, 10 }, { GLITCH, 14, 6 } } },
-  { "BRIDGES", "COMETS SHOW THEIR LINE FIRST",
-    "   @         o   "
-    "  o o       o o  "
-    " o L o C C o L o "
-    "b o o o C o o o b"
-    "   o o     o o   ",
-    5, 17, 0, 3, { { DIE, 5, 6 }, { COMET, 8, 7 }, { MOTH, 12, 10 } } },
-  { "LANTERNS", "ONE LAMP LIGHTS THE NEXT",
-    "     @     "
-    "    L L    "
-    "   L o L   "
-    "b o L L o b"
-    " L o S o L "
-    "  o L L o  "
-    "   L o L   "
-    "    o o    "
-    "     o     ",
-    9, 11, 0, 3, { { MOTH, 6, 8 }, { GLITCH, 9, 5 }, { DIE, 11, 7 } } },
-  { "STEPPING STONES", "SPRING TO SPRING",
-    "      @      "
-    "     o o     "
-    "    o J o    "
-    "   o     o   "
-    "  o J   J o  "
-    " b o o o o b "
-    "  o o o o o  ",
-    7, 13, 0, 3, { { SHADOW, 6, 5 }, { GLITCH, 8, 5 }, { DIE, 12, 6 } } },
-  { "GRAND STAIR", "THE WHOLE BAG OF TRICKS",
-    "        @        "
-    "       o o       "
-    "      o L o      "
-    "     o C C o     "
-    "  b o o S o o b  "
-    "   o L o o J o   "
-    "  o o C o C o o  "
-    " o L o o S o L o ",
-    8, 17, 0, 5, { { DIE, 4, 5 }, { SHADOW, 7, 5 }, { MOTH, 10, 9 }, { GLITCH, 12, 5 }, { COMET, 15, 8 } } }
-};
+  {"FIRST LIGHT",
+   "HOP ON EVERY CUBE TO LIGHT IT",
+   "      @      "
+   "     o o     "
+   "    o o o    "
+   " b o o o o b "
+   "  o o o o o  "
+   " o o o o o o ",
+   6,
+   13,
+   0,
+   0,
+   {{0, 0, 0}}},
+  {"LAMPLIGHT",
+   "A LAMP LIGHTS ITS NEIGHBOURS",
+   "       @       "
+   "      o o      "
+   "     o L o     "
+   "    o o o o    "
+   " b o L o L o b "
+   "  o o o o o o  "
+   " o o L o L o o ",
+   7,
+   15,
+   0,
+   1,
+   {{DIE, 6, 7}}},
+  {"THIN ICE",
+   "CRACKED CUBES TAKE TWO HOPS",
+   "    @    "
+   "   o o   "
+   "b o C o  "
+   " o C C o "
+   "o o C o o"
+   " o C C o "
+   "  o C o b"
+   "   o o   "
+   "    o    ",
+   9,
+   9,
+   0,
+   2,
+   {{DIE, 8, 8}, {MOTH, 14, 12}}},
+  {"NIGHT SHIFT",
+   "A SWITCH TURNS ITS ROW OFF",
+   "     o @ o     "
+   "    o o o o    "
+   "   o S o o o   "
+   "b o o o o o o b"
+   " o o o o S o o ",
+   5,
+   15,
+   0,
+   2,
+   {{MOTH, 10, 12}, {SHADOW, 7, 6}}},
+  {"SPRINGTIME",
+   "SPRINGS JUMP TWO CUBES ON",
+   "      @      "
+   "     o o     "
+   "    J o J    "
+   " b o o o o b "
+   "  o   J   o  "
+   " o o o o o o "
+   "  o o o o o  ",
+   7,
+   13,
+   0,
+   2,
+   {{DIE, 7, 8}, {GLITCH, 12, 6}}},
+  {"STARLIGHT",
+   "BONUS: LIGHT THEM ALL IN 15 SECONDS",
+   "   o o @ o o   "
+   "    o L L o    "
+   "   b o o o b   "
+   "    o L L o    "
+   "   o o o o o   ",
+   5,
+   15,
+   1,
+   0,
+   {{0, 0, 0}}},
+  {"MIXTAPE",
+   "EVERYTHING AT ONCE",
+   "       @       "
+   "      o o      "
+   "     L o L     "
+   "  b o C o C b  "
+   "   o o S o o   "
+   "  o L o o L o  "
+   " o o C o C o o ",
+   7,
+   15,
+   0,
+   3,
+   {{DIE, 6, 6}, {SHADOW, 10, 6}, {MOTH, 16, 12}}},
+  {"HOURGLASS",
+   "MIND THE WAIST",
+   " o o @ o o "
+   "  o L o L  "
+   "   o C o   "
+   "  b J o b  "
+   "   o o o   "
+   "  o L S o  "
+   " o o o o o ",
+   7,
+   11,
+   0,
+   3,
+   {{DIE, 6, 6}, {GLITCH, 9, 5}, {MOTH, 15, 11}}},
+  {"CHECKERS",
+   "LAMPS AND SPRINGS",
+   "      @      "
+   "     L o     "
+   "    o J o    "
+   " b L o o L b "
+   "  o o C o o  "
+   "   o L o L   "
+   "    o J o    "
+   "     o o     "
+   "      o      ",
+   9,
+   13,
+   0,
+   3,
+   {{SHADOW, 6, 5}, {DIE, 8, 6}, {GLITCH, 12, 5}}},
+  {"TWIN PEAKS",
+   "TWO TOPS, ONE BOARD",
+   "    @       o    "
+   "   o o     o o   "
+   "  o L o   o L o  "
+   " o C o o o o C o "
+   "b o o S o o o o b"
+   " o o o o L o o o ",
+   6,
+   17,
+   0,
+   4,
+   {{DIE, 5, 5}, {SHADOW, 8, 5}, {MOTH, 12, 10}, {GLITCH, 14, 6}}},
+  {"BRIDGES",
+   "COMETS SHOW THEIR LINE FIRST",
+   "   @         o   "
+   "  o o       o o  "
+   " o L o C C o L o "
+   "b o o o C o o o b"
+   "   o o     o o   ",
+   5,
+   17,
+   0,
+   3,
+   {{DIE, 5, 6}, {COMET, 8, 7}, {MOTH, 12, 10}}},
+  {"LANTERNS",
+   "ONE LAMP LIGHTS THE NEXT",
+   "     @     "
+   "    L L    "
+   "   L o L   "
+   "b o L L o b"
+   " L o S o L "
+   "  o L L o  "
+   "   L o L   "
+   "    o o    "
+   "     o     ",
+   9,
+   11,
+   0,
+   3,
+   {{MOTH, 6, 8}, {GLITCH, 9, 5}, {DIE, 11, 7}}},
+  {"STEPPING STONES",
+   "SPRING TO SPRING",
+   "      @      "
+   "     o o     "
+   "    o J o    "
+   "   o     o   "
+   "  o J   J o  "
+   " b o o o o b "
+   "  o o o o o  ",
+   7,
+   13,
+   0,
+   3,
+   {{SHADOW, 6, 5}, {GLITCH, 8, 5}, {DIE, 12, 6}}},
+  {"GRAND STAIR",
+   "THE WHOLE BAG OF TRICKS",
+   "        @        "
+   "       o o       "
+   "      o L o      "
+   "     o C C o     "
+   "  b o o S o o b  "
+   "   o L o o J o   "
+   "  o o C o C o o  "
+   " o L o o S o L o ",
+   8,
+   17,
+   0,
+   5,
+   {{DIE, 4, 5},
+    {SHADOW, 7, 5},
+    {MOTH, 10, 9},
+    {GLITCH, 12, 5},
+    {COMET, 15, 8}}}};
 
 enum { TITLE, INTRO_ST, PLAY, CLEAR_ST, OFFER_ST, OVER };
 static unsigned char state;
@@ -221,45 +305,53 @@ static unsigned int state_t;
 
 /* ---- the board */
 
-static unsigned char cube[256];       /* what stands in each cell */
-static unsigned char marks[256];      /* what happened to it: the bits below, over how often a hero landed on it (0 to 2) */
-#define LANDED   3
-#define IS_LIT   4
-#define PASSED   8                    /* whole_without's: landed on, stood on */
-#define STOOD   16
+static unsigned char cube[256]; /* what stands in each cell */
+static unsigned char marks
+  [256]; /* what happened to it: the bits below, over how often a hero landed on it (0 to 2) */
+#define LANDED 3
+#define IS_LIT 4
+#define PASSED 8 /* whole_without's: landed on, stood on */
+#define STOOD  16
 #define LIT(c) (marks[c] & IS_LIT)
 static unsigned char row_of[256], col_of[256];
-static unsigned char left, row_y[12];        /* where the board is on the screen, in characters */
+static unsigned char left,
+  row_y[12]; /* where the board is on the screen, in characters */
 #define AT_X(c) ((unsigned char)(left + col_of[c] * 2))
 #define AT_Y(c) (row_y[row_of[c]])
-static unsigned char cells[48], cells_n;     /* every cell that had a cube, row by row */
+static unsigned char cells[48],
+  cells_n; /* every cell that had a cube, row by row */
 static unsigned char total, lit_n, start, rows, step_h;
-static unsigned char balloon[2], balloons;   /* their cells, NONE once used */
+static unsigned char balloon[2], balloons; /* their cells, NONE once used */
 
 static const Stage *st;
-static unsigned char stage, pace;     /* pace: the dangers' speed in twentieths */
+static unsigned char stage, pace; /* pace: the dangers' speed in twentieths */
 static unsigned int stage_t;
 
-static unsigned char link_t[32], link_at[32], link_by[32], links;  /* lamps' light on its way */
-static unsigned char star;            /* its cell, or NONE */
+static unsigned char link_t[32], link_at[32], link_by[32],
+  links;                   /* lamps' light on its way */
+static unsigned char star; /* its cell, or NONE */
 static unsigned int star_t;
 static unsigned char stars, five_t;
 
 /* ---- the heroes */
 
 enum { STAND, HOPPING, FALLING, RIDING, HELD, OUT };
-static unsigned char joined[2], mode[2], cell[2], from[2], mt[2], dur[2], dir[2];
+static unsigned char joined[2], mode[2], cell[2], from[2], mt[2], dur[2],
+  dir[2];
 static unsigned char lives[2], stomp_left[2], squash[2], missed[2], run[2];
 static unsigned int score[2], extra_at[2], safe[2], best;
-static unsigned char trail[2][8], trail_n[2];  /* the cells landed on lately (a ring of eight) */
-static int px[2], py[2], vx[2], vy[2];         /* in 1/64 pixels */
+static unsigned char trail[2][8],
+  trail_n[2]; /* the cells landed on lately (a ring of eight) */
+static int px[2], py[2], vx[2], vy[2]; /* in 1/64 pixels */
 static unsigned char queued[2], held[2], single[2], single_t[2], left_over[2];
 
 /* ---- the dangers, one of each kind at most */
 
-static unsigned char on[KINDS], f_cell[KINDS], f_from[KINDS], f_t[KINDS], f_hop[KINDS], stun[KINDS], show[KINDS], rolling[KINDS];
+static unsigned char on[KINDS], f_cell[KINDS], f_from[KINDS], f_t[KINDS],
+  f_hop[KINDS], stun[KINDS], show[KINDS], rolling[KINDS];
 static int fx[KINDS], fy[KINDS], fvx[KINDS], fvy[KINDS];
-static unsigned int due[KINDS];       /* until the stage's k-th foe comes: twentieths of a frame */
+static unsigned int
+  due[KINDS]; /* until the stage's k-th foe comes: twentieths of a frame */
 static unsigned char pips, die_way, bites, lost, hunted, beat[KINDS];
 static unsigned char path[32], path_at, path_n;
 static signed char comet_r, comet_c, comet_d;
@@ -267,21 +359,29 @@ static unsigned char comet_left;
 
 static unsigned char pick[48], pick_n;
 
-static const unsigned char dark_col[5] = { BB_PURPLE, BB_CYAN, BB_LIGHTBLUE, BB_GREEN, BB_PINK };
+static const unsigned char dark_col[5] = {BB_PURPLE, BB_CYAN, BB_LIGHTBLUE,
+                                          BB_GREEN, BB_PINK};
 
 #define PLAYING(p) (joined[p] && mode[p] != OUT)
-static int CELL_X(unsigned char c) { return (AT_X(c) * 8 + 4) * 64; }
-static int CELL_Y(unsigned char c) { return (AT_Y(c) * 8 - 10) * 64; }
+static int CELL_X(unsigned char c) {
+  return (AT_X(c) * 8 + 4) * 64;
+}
+static int CELL_Y(unsigned char c) {
+  return (AT_Y(c) * 8 - 10) * 64;
+}
 
 /* ---- drawing */
 
-static void wipe(unsigned char x, unsigned char y, unsigned char wide, unsigned char high) {
+static void wipe(unsigned char x, unsigned char y, unsigned char wide,
+                 unsigned char high) {
   unsigned char i;
-  for (; high; --high, ++y) for (i = 0; i < wide; ++i) bb_set_tile(x + i, y, 32);
+  for (; high; --high, ++y)
+    for (i = 0; i < wide; ++i) bb_set_tile(x + i, y, 32);
 }
 
 static void draw_cube(unsigned char c, unsigned char col) {
-  static const unsigned char mark[6] = { TILE_TOP_M, TILE_TOP_M, TILE_LAMP, TILE_CRACK, TILE_SWITCH, TILE_SPRING };
+  static const unsigned char mark[6] = {TILE_TOP_M, TILE_TOP_M,  TILE_LAMP,
+                                        TILE_CRACK, TILE_SWITCH, TILE_SPRING};
   unsigned char x = AT_X(c), y = AT_Y(c), k = cube[c], i, m = mark[k];
   if (!k) {
     wipe(x, y, 4, step_h);
@@ -290,22 +390,31 @@ static void draw_cube(unsigned char c, unsigned char col) {
   if (k == CRACKED && marks[c] & LANDED) m = TILE_CRACK_2;
   bb_set_tile_col(x, y, TILE_TOP_L, col);
   bb_set_tile_col(x + 1, y, m, col);
-  bb_set_tile_col(x + 2, y, k == LAMP || k == SWITCH || k == SPRING ? m + 1 : m, col);
+  bb_set_tile_col(x + 2, y, k == LAMP || k == SWITCH || k == SPRING ? m + 1 : m,
+                  col);
   bb_set_tile_col(x + 3, y, TILE_TOP_R, col);
   for (i = 1; i < step_h; ++i) {
     ++y;
-    for (k = 0; k < 4; ++k) bb_set_tile_col(x + k, y, k < 2 ? TILE_SIDE_L : TILE_SIDE_R, k < 2 ? BB_BLUE : BB_DARKGREY);
+    for (k = 0; k < 4; ++k)
+      bb_set_tile_col(x + k, y, k < 2 ? TILE_SIDE_L : TILE_SIDE_R,
+                      k < 2 ? BB_BLUE : BB_DARKGREY);
   }
 }
 
-static void show_cube(unsigned char c) { draw_cube(c, LIT(c) ? BB_YELLOW : dark_col[stage % 5]); }
+static void show_cube(unsigned char c) {
+  draw_cube(c, LIT(c) ? BB_YELLOW : dark_col[(stage - 1) % 5]);
+}
 
 static void draw_balloon(unsigned char i) {
   unsigned char c = balloon[i], x, y, k;
   if (c == NONE) return;
   x = AT_X(c) + 1;
   y = AT_Y(c);
-  for (k = 0; k < 4; ++k) bb_set_tile_col(x + (k & 1), y + (k >> 1), TILE_BALLOON + k, k > 1 ? BB_LIGHTGREY : i ? BB_CYAN : BB_RED);
+  for (k = 0; k < 4; ++k)
+    bb_set_tile_col(x + (k & 1), y + (k >> 1), TILE_BALLOON + k,
+                    k > 1 ? BB_LIGHTGREY
+                    : i   ? BB_CYAN
+                          : BB_RED);
 }
 
 static void pop_balloon(unsigned char i) {
@@ -319,28 +428,50 @@ static unsigned char times(unsigned char p) {
   return n > MAX_RUN ? MAX_RUN : n;
 }
 
-static unsigned char hud_old;         /* what of the top lines is to be drawn again: 1 and 2 the heroes, 4 the bar */
+static unsigned char
+  hud_old; /* what of the top lines is to be drawn again: 1 and 2 the heroes, 4 the bar */
 
 static void hud(void) {
-  unsigned char p, x, i;
+  unsigned char p, i, x;
   for (p = 0; p < 2; ++p) {
     if (!(hud_old & (1 << p))) continue;
     hud_old &= ~(1 << p);
-    x = p ? 24 : 0;
-    if (!joined[p]) { bb_text(24, 0, "PORT 1: FIRE", BB_DARKGREY); return; }
-    bb_num(x + 1, 0, score[p], 5, BB_WHITE);
-    bb_text(x + 6, 0, "0 X", BB_WHITE);
-    bb_num(x + 9, 0, times(p), 1, BB_YELLOW);
-    bb_text(x + 11, 0, "L", BB_PINK);
-    bb_num(x + 12, 0, lives[p], 1, BB_WHITE);
-    bb_text(x + 14, 0, stomp_left[p] ? "!" : " ", BB_CYAN);
-    return;                           /* a hero a frame */
+    if (p == 0) {
+      bb_set_tile_col(1, 0, TILE_COIN, BB_YELLOW);
+      bb_num(3, 0, score[0], 5, BB_WHITE);
+      bb_text(8, 0, "0", BB_WHITE);
+      if (times(0) > 1) {
+        bb_text(10, 0, "X", BB_YELLOW);
+        bb_num(11, 0, times(0), 1, BB_YELLOW);
+      } else {
+        bb_text(10, 0, "  ", BB_BLACK);
+      }
+      bb_text(34, 1, stomp_left[0] ? "STOMP" : "     ", BB_ORANGE);
+      if (!joined[1]) {
+        for (i = 0; i < 4; ++i) {
+          bb_set_tile_col((unsigned char)(35 + i), 0,
+                          i < lives[0] ? TILE_HEART : 32,
+                          i < lives[0] ? BB_RED : BB_BLACK);
+        }
+      }
+    } else if (joined[1]) {
+      bb_text(21, 0, "P2", BB_LIGHTGREEN);
+      bb_num(24, 0, score[1], 5, BB_WHITE);
+      bb_text(29, 0, "0", BB_WHITE);
+      bb_text(31, 0, "L", BB_LIGHTGREEN);
+      bb_num(32, 0, lives[1], 1, BB_WHITE);
+      bb_text(34, 0, "P1", BB_ORANGE);
+      bb_num(37, 0, lives[0], 1, BB_WHITE);
+    }
+    return; /* a hero a frame */
   }
   if (hud_old & 4) {
     hud_old = 0;
-    bb_num(19, 0, stage, 2, BB_CYAN);
+    bb_text(1, 1, "STAGE", BB_LIGHTGREY);
+    bb_num(7, 1, stage, 2, BB_WHITE);
     x = (unsigned char)((unsigned int)lit_n * 16 / total);
-    for (i = 0; i < 16; ++i) bb_set_tile_col(12 + i, 1, i < x ? TILE_TOP_M : 32, BB_YELLOW);
+    for (i = 0; i < 16; ++i)
+      bb_set_tile_col(12 + i, 1, i < x ? TILE_TOP_M : 32, BB_YELLOW);
   }
 }
 
@@ -368,27 +499,34 @@ static void pay(unsigned char p, unsigned int tens) {
 }
 
 static unsigned char hops_apart(unsigned char a, unsigned char b) {
-  unsigned char r = row_of[a] > row_of[b] ? row_of[a] - row_of[b] : row_of[b] - row_of[a];
-  unsigned char c = col_of[a] > col_of[b] ? col_of[a] - col_of[b] : col_of[b] - col_of[a];
+  unsigned char r =
+    row_of[a] > row_of[b] ? row_of[a] - row_of[b] : row_of[b] - row_of[a];
+  unsigned char c =
+    col_of[a] > col_of[b] ? col_of[a] - col_of[b] : col_of[b] - col_of[a];
   return r > c ? r : c;
 }
 
 /* Are the cells one hop apart at most, or side by side? */
 static unsigned char near_(unsigned char a, unsigned char b) {
-  return (unsigned char)(row_of[a] - row_of[b] + 1) < 3 && (unsigned char)(col_of[a] - col_of[b] + 2) < 5;
+  return (unsigned char)(row_of[a] - row_of[b] + 1) < 3 &&
+         (unsigned char)(col_of[a] - col_of[b] + 2) < 5;
 }
 
 /* Any of the cells picked, or NONE. */
-static unsigned char any_picked(void) { return pick_n ? pick[bb_rnd() % pick_n] : NONE; }
+static unsigned char any_picked(void) {
+  return pick_n ? pick[bb_rnd() % pick_n] : NONE;
+}
 
 /* ---- the cubes */
 
 static unsigned char light(unsigned char c) {
+  static const unsigned char chime[4] = {SFX_LIGHT, SFX_LIGHT_2, SFX_LIGHT_3,
+                                         SFX_LIGHT_4};
   if (!cube[c] || LIT(c)) return 0;
   marks[c] |= IS_LIT;
   ++lit_n;
   show_cube(c);
-  bb_sfx(SFX_LIGHT);
+  bb_sfx(chime[(lit_n - 1) & 3]);
   hud_old |= 4;
   return 1;
 }
@@ -416,14 +554,21 @@ static void light_round(unsigned char c, unsigned char p) {
 static void run_links(void) {
   unsigned char i = 0, n = links, c, p;
   while (i < n) {
-    if (--link_t[i]) { ++i; continue; }
+    if (--link_t[i]) {
+      ++i;
+      continue;
+    }
     c = link_at[i];
     p = link_by[i];
     /* the last takes its place; those that a lamp adds now wait behind it */
     --n;
     --links;
-    link_t[i] = link_t[n]; link_at[i] = link_at[n]; link_by[i] = link_by[n];
-    link_t[n] = link_t[links]; link_at[n] = link_at[links]; link_by[n] = link_by[links];
+    link_t[i] = link_t[n];
+    link_at[i] = link_at[n];
+    link_by[i] = link_by[n];
+    link_t[n] = link_t[links];
+    link_at[n] = link_at[links];
+    link_by[n] = link_by[links];
     if (!light(c) || !PLAYING(p)) continue;
     pay(p, 1);
     if (cube[c] == LAMP) light_round(c, p);
@@ -432,7 +577,7 @@ static void run_links(void) {
 
 /* Can every cube but `gone` still be landed on, hopping from the start? (In every state these boards can come to, the
  * way back is then open too.) */
-#define stands pick                   /* the same room: no one picks while this runs */
+#define stands pick /* the same room: no one picks while this runs */
 static unsigned char whole_without(unsigned char gone) {
   unsigned char i, d, c, n = 1, covered = 1, s;
   for (i = 0; i < cells_n; ++i) marks[cells[i]] &= ~(PASSED | STOOD);
@@ -447,7 +592,11 @@ static unsigned char whole_without(unsigned char gone) {
       if (!(marks[c] & STOOD)) stands[n++] = c;
       if (!(marks[c] & PASSED)) ++covered;
       marks[c] |= PASSED | STOOD;
-      for (c = stands[i] + s; cube[c] == SPRING; c += s + s) if (!(marks[c] & PASSED)) { marks[c] |= PASSED; ++covered; }
+      for (c = stands[i] + s; cube[c] == SPRING; c += s + s)
+        if (!(marks[c] & PASSED)) {
+          marks[c] |= PASSED;
+          ++covered;
+        }
     }
   }
   return covered >= total - 1;
@@ -470,9 +619,11 @@ static void leave(unsigned char p) {
 /* ---- the heroes */
 
 static unsigned char start_for(unsigned char p) {
-  static const unsigned char beside[4] = { 20, 18, 2, (unsigned char)-2 };
+  static const unsigned char beside[4] = {20, 18, 2, (unsigned char)-2};
   unsigned char i;
-  if (p) for (i = 0; i < 4; ++i) if (cube[(unsigned char)(start + beside[i])]) return start + beside[i];
+  if (p)
+    for (i = 0; i < 4; ++i)
+      if (cube[(unsigned char)(start + beside[i])]) return start + beside[i];
   return start;
 }
 
@@ -517,7 +668,9 @@ static void go(unsigned char p, unsigned char d, unsigned char far_) {
 
 static void high_five(unsigned char p) {
   unsigned char o = p ^ 1;
-  if (!PLAYING(o) || mode[o] != STAND || five_t < FIVE || cell[p] == cell[o] || !near_(cell[p], cell[o])) return;
+  if (!PLAYING(o) || mode[o] != STAND || five_t < FIVE || cell[p] == cell[o] ||
+      !near_(cell[p], cell[o]))
+    return;
   five_t = 0;
   pay(p, PT_FIVE);
   pay(o, PT_FIVE);
@@ -564,11 +717,16 @@ static void settle(unsigned char p) {
   if (k == SPRING) go(p, dir[p], 1);
 }
 
-static void clear_dangers(void) { memset(on, 0, sizeof on); }
+static void clear_dangers(void) {
+  memset(on, 0, sizeof on);
+}
 
 static void land(unsigned char p) {
   unsigned char c = cell[p], i;
-  if (cube[c]) { settle(p); return; }
+  if (cube[c]) {
+    settle(p);
+    return;
+  }
   mt[p] = 0;
   for (i = 0; i < 2; ++i) {
     if (balloon[i] != c) continue;
@@ -601,8 +759,12 @@ static void lose_life(unsigned char p) {
   --lives[p];
   hud_old |= 1 << p;
   clear_dangers();
-  for (k = 0; k < st->foes; ++k) due[k] = (st->foe[k].first < 4 ? st->foe[k].first : 4) * 1000u;
-  if (lives[p]) { place(p, start_for(p), SAFE); return; }
+  for (k = 0; k < st->foes; ++k)
+    due[k] = (st->foe[k].first < 4 ? st->foe[k].first : 4) * 1000u;
+  if (lives[p]) {
+    place(p, start_for(p), SAFE);
+    return;
+  }
   mode[p] = OUT;
   if (PLAYING(p ^ 1)) return;
   into(OFFER_ST);
@@ -611,22 +773,27 @@ static void lose_life(unsigned char p) {
 }
 
 /* By the stick's four bits: the corner it is in, and for one way alone the corner a quarter turn on. */
-static const unsigned char corner[16] = { NONE, NONE, NONE, NONE, NONE, UP_LEFT, DOWN_LEFT, NONE,
-                                          NONE, UP_RIGHT, DOWN_RIGHT, NONE, NONE, NONE, NONE, NONE };
-static const unsigned char alone[16] = { NONE, UP_RIGHT, DOWN_LEFT, NONE, UP_LEFT, NONE, NONE, NONE,
-                                         DOWN_RIGHT, NONE, NONE, NONE, NONE, NONE, NONE, NONE };
+static const unsigned char corner[16] = {
+  NONE, NONE,     NONE,       NONE, NONE, UP_LEFT, DOWN_LEFT, NONE,
+  NONE, UP_RIGHT, DOWN_RIGHT, NONE, NONE, NONE,    NONE,      NONE};
+static const unsigned char alone[16] = {
+  NONE,       UP_RIGHT, DOWN_LEFT, NONE, UP_LEFT, NONE, NONE, NONE,
+  DOWN_RIGHT, NONE,     NONE,      NONE, NONE,    NONE, NONE, NONE};
 
 /* The stick as four ways: what is held, and a push kept for the next hop. A stick on its way to a corner passes one way
  * alone, so that waits a moment before it counts; let go sooner, it was a tap. */
 static void read_stick(unsigned char p) {
-  unsigned char b = (p ? bb_joy2_now : bb_joy1_now) & 15, now = corner[b], one = alone[b];
-  if (now != NONE) single[p] = NONE;
+  unsigned char b = (p ? bb_joy2_now : bb_joy1_now) & 15, now = corner[b],
+                one = alone[b];
+  if (now != NONE)
+    single[p] = NONE;
   else if (one != NONE) {
     if (single[p] != one) {
       left_over[p] = held[p] != NONE && single[p] == NONE;
       single[p] = one;
       single_t[p] = 0;
-    } else if (single_t[p] < CHORD) ++single_t[p];
+    } else if (single_t[p] < CHORD)
+      ++single_t[p];
     if (single_t[p] >= CHORD) now = one;
   } else if (single[p] != NONE) {
     if (single_t[p] < CHORD && !left_over[p]) queued[p] = single[p];
@@ -643,9 +810,12 @@ static void stomp(unsigned char p) {
   bb_sfx(SFX_STOMP);
   for (k = 0; k < COMET; ++k) {
     if (!on[k] || rolling[k] || stun[k]) continue;
-    if (!near_(f_t[k] * 2 < f_hop[k] ? f_from[k] : f_cell[k], cell[p])) continue;
-    if (k == GLITCH) on[k] = 0;
-    else stun[k] = STUN;
+    if (!near_(f_t[k] * 2 < f_hop[k] ? f_from[k] : f_cell[k], cell[p]))
+      continue;
+    if (k == GLITCH)
+      on[k] = 0;
+    else
+      stun[k] = STUN;
     pay(p, PT_STUN);
   }
 }
@@ -657,50 +827,52 @@ static void move_hero(unsigned char p) {
   ++mt[p];
   if (safe[p]) --safe[p];
   switch (mode[p]) {
-    case STAND:
-      if (mt[p] > REST) mt[p] = REST;
-      if (squash[p]) {
-        if (!--squash[p]) stomp(p);
-        return;
-      }
-      if (stomp_left[p] && FIRED(p)) {
-        stomp_left[p] = 0;
-        squash[p] = SQUASH;
-        hud_old |= 1 << p;
-        return;
-      }
-      if (mt[p] < REST) return;
-      d = queued[p] != NONE ? queued[p] : held[p];
-      queued[p] = NONE;
-      if (d == NONE) return;
-      go(p, d, 0);
-      leave(p);
+  case STAND:
+    if (mt[p] > REST) mt[p] = REST;
+    if (squash[p]) {
+      if (!--squash[p]) stomp(p);
       return;
-    case HOPPING:
-      px[p] += vx[p];
-      py[p] += vy[p];
-      if (mt[p] >= dur[p]) land(p);
+    }
+    if (stomp_left[p] && FIRED(p)) {
+      stomp_left[p] = 0;
+      squash[p] = SQUASH;
+      hud_old |= 1 << p;
       return;
-    case FALLING:
-      px[p] += vx[p];
-      vy[p] += 24;
-      if (py[p] < 13000) py[p] += vy[p];
-      if (mt[p] < FALL) return;
-      if (st->bonus) place(p, start_for(p), SECS(50));
-      else lose_life(p);
-      return;
-    case HELD:
-      if (mt[p] >= CAUGHT) lose_life(p);
-      return;
-    case RIDING:
-      px[p] += vx[p];
-      py[p] += vy[p];
-      if (mt[p] < RIDE) return;
-      cell[p] = from[p] = start;
-      if (safe[p] < SECS(80)) safe[p] = SECS(80);
-      trail_n[p] = 0;
-      settle(p);
-      return;
+    }
+    if (mt[p] < REST) return;
+    d = queued[p] != NONE ? queued[p] : held[p];
+    queued[p] = NONE;
+    if (d == NONE) return;
+    go(p, d, 0);
+    leave(p);
+    return;
+  case HOPPING:
+    px[p] += vx[p];
+    py[p] += vy[p];
+    if (mt[p] >= dur[p]) land(p);
+    return;
+  case FALLING:
+    px[p] += vx[p];
+    vy[p] += 24;
+    if (py[p] < 13000) py[p] += vy[p];
+    if (mt[p] < FALL) return;
+    if (st->bonus)
+      place(p, start_for(p), SECS(50));
+    else
+      lose_life(p);
+    return;
+  case HELD:
+    if (mt[p] >= CAUGHT) lose_life(p);
+    return;
+  case RIDING:
+    px[p] += vx[p];
+    py[p] += vy[p];
+    if (mt[p] < RIDE) return;
+    cell[p] = from[p] = start;
+    if (safe[p] < SECS(80)) safe[p] = SECS(80);
+    trail_n[p] = 0;
+    settle(p);
+    return;
   }
 }
 
@@ -719,7 +891,8 @@ static void move_star(void) {
   for (i = 0; i < cells_n; ++i) {
     c = cells[i];
     if (!cube[c] || cube[c] == SPRING) continue;
-    for (p = 0; p < 2; ++p) if (PLAYING(p) && hops_apart(c, cell[p]) < 3) break;
+    for (p = 0; p < 2; ++p)
+      if (PLAYING(p) && hops_apart(c, cell[p]) < 3) break;
     if (p == 2) pick[pick_n++] = c;
   }
   star = any_picked();
@@ -730,7 +903,8 @@ static void move_star(void) {
 
 static unsigned char hero_at(unsigned char c) {
   unsigned char p;
-  for (p = 0; p < 2; ++p) if (PLAYING(p) && (cell[p] == c || from[p] == c)) return 1;
+  for (p = 0; p < 2; ++p)
+    if (PLAYING(p) && (cell[p] == c || from[p] == c)) return 1;
   return 0;
 }
 
@@ -760,7 +934,10 @@ static void draw_line(unsigned char shown) {
     comet_c += comet_d;
     c = comet_cell();
     if (!cube[c]) continue;
-    if (shown) draw_cube(c, BB_ORANGE); else show_cube(c);
+    if (shown)
+      draw_cube(c, BB_ORANGE);
+    else
+      show_cube(c);
   }
   comet_r = r0;
   comet_c = c0;
@@ -771,7 +948,8 @@ static unsigned char spawn(unsigned char k) {
   unsigned char i, c, p, top = NONE, some_lit = 0;
   pick_n = 0;
   if (k == SHADOW) {
-    for (p = 0; p < 2; ++p) if (PLAYING(p) && trail_n[p] > BEHIND) pick[pick_n++] = p;
+    for (p = 0; p < 2; ++p)
+      if (PLAYING(p) && trail_n[p] > BEHIND) pick[pick_n++] = p;
     if ((p = any_picked()) == NONE) return 0;
     c = trail[p][(trail_n[p] - 1 - BEHIND) & 7];
     if (!cube[c] || hero_at(c)) return 0;
@@ -780,10 +958,14 @@ static unsigned char spawn(unsigned char k) {
     lost = 0;
     path_at = 0;
     path_n = BEHIND;
-    for (i = 0; i < BEHIND; ++i) path[i] = trail[p][(trail_n[p] - BEHIND + i) & 7];
+    for (i = 0; i < BEHIND; ++i)
+      path[i] = trail[p][(trail_n[p] - BEHIND + i) & 7];
     return 1;
   }
-  if (k == MOTH) for (i = 0; i < cells_n; ++i) if (LIT(cells[i]) && cube[cells[i]] && !hero_at(cells[i])) some_lit = IS_LIT;
+  if (k == MOTH)
+    for (i = 0; i < cells_n; ++i)
+      if (LIT(cells[i]) && cube[cells[i]] && !hero_at(cells[i]))
+        some_lit = IS_LIT;
   for (i = 0; i < cells_n; ++i) {
     c = cells[i];
     if (!cube[c]) continue;
@@ -792,27 +974,39 @@ static unsigned char spawn(unsigned char k) {
     if (k == MOTH && (hero_at(c) || LIT(c) != some_lit)) continue;
     if (k == COMET && row_of[c] != top) continue;
     if (k == GLITCH) {
-      for (p = 0; p < 2; ++p) if (PLAYING(p) && (hops_apart(c, cell[p]) < 2 || hops_apart(c, from[p]) < 2)) break;
+      for (p = 0; p < 2; ++p)
+        if (PLAYING(p) &&
+            (hops_apart(c, cell[p]) < 2 || hops_apart(c, from[p]) < 2))
+          break;
       if (p < 2) continue;
     }
     pick[pick_n++] = c;
   }
   if ((c = any_picked()) == NONE) return 0;
   switch (k) {
-    case DIE: enter(k, c, DIE_DROP); pips = DIE_HOPS; break;
-    case MOTH: enter(k, c, MOTH_IN); break;
-    case GLITCH: enter(k, c, GLITCH_SHOW); bites = GLITCH_LIFE; bb_sfx(SFX_HOP); break;
-    case COMET:
-      enter(k, c, COMET_SHOW);
-      comet_d = bb_rnd() & 1 ? 1 : -1;
-      comet_r = (signed char)(row_of[c] - 2);
-      comet_c = (signed char)(col_of[c] - 1 - comet_d);
-      comet_left = rows + 2;
-      fx[k] -= comet_d * 1024;
-      fy[k] -= step_h * 512;
-      f_cell[k] = f_from[k] = comet_cell();
-      draw_line(1);
-      break;
+  case DIE:
+    enter(k, c, DIE_DROP);
+    pips = DIE_HOPS;
+    break;
+  case MOTH:
+    enter(k, c, MOTH_IN);
+    break;
+  case GLITCH:
+    enter(k, c, GLITCH_SHOW);
+    bites = GLITCH_LIFE;
+    bb_sfx(SFX_HOP);
+    break;
+  case COMET:
+    enter(k, c, COMET_SHOW);
+    comet_d = bb_rnd() & 1 ? 1 : -1;
+    comet_r = (signed char)(row_of[c] - 2);
+    comet_c = (signed char)(col_of[c] - 1 - comet_d);
+    comet_left = rows + 2;
+    fx[k] -= comet_d * 1024;
+    fy[k] -= step_h * 512;
+    f_cell[k] = f_from[k] = comet_cell();
+    draw_line(1);
+    break;
   }
   return 1;
 }
@@ -823,8 +1017,10 @@ static void send(void) {
     k = st->foe[i].kind;
     if (on[k]) {
       if (due[i] < st->foe[i].every * 1000u) due[i] = st->foe[i].every * 1000u;
-    } else if (due[i] > pace) due[i] -= pace;
-    else due[i] = spawn(k) ? st->foe[i].every * 1000u : 1000;
+    } else if (due[i] > pace)
+      due[i] -= pace;
+    else
+      due[i] = spawn(k) ? st->foe[i].every * 1000u : 1000;
   }
 }
 
@@ -845,7 +1041,8 @@ static void hop_way(unsigned char k, unsigned char d, unsigned char frames_) {
 
 /* The die makes up its mind as it lands: a cube below, or over the edge when there is none. */
 static void plan_die(void) {
-  unsigned char c = f_cell[DIE], l = cube[(unsigned char)(c + way[DOWN_LEFT])], r = cube[(unsigned char)(c + way[DOWN_RIGHT])];
+  unsigned char c = f_cell[DIE], l = cube[(unsigned char)(c + way[DOWN_LEFT])],
+                r = cube[(unsigned char)(c + way[DOWN_RIGHT])];
   die_way = DOWN_LEFT + (!l == !r ? bb_rnd() & 1 : r != 0);
 }
 
@@ -856,69 +1053,99 @@ static void move_foe(unsigned char k) {
     fy[k] += (int)rolling[k] * 16;
     return;
   }
-  if (stun[k]) { --stun[k]; return; }
+  if (stun[k]) {
+    --stun[k];
+    return;
+  }
   if (show[k]) {
     if (--show[k]) return;
     f_t[k] = 0;
     if (k == DIE) plan_die();
     if (k == COMET) draw_line(0);
-    if (k == GLITCH) for (i = 0; i < 2; ++i) if (PLAYING(i) && cell[i] == f_cell[k]) on[k] = 0;
+    if (k == GLITCH)
+      for (i = 0; i < 2; ++i)
+        if (PLAYING(i) && cell[i] == f_cell[k]) on[k] = 0;
     return;
   }
   moving = f_t[k] < f_hop[k];
   if (f_t[k] < 255) ++f_t[k];
-  if (moving) { fx[k] += fvx[k]; fy[k] += fvy[k]; }
+  if (moving) {
+    fx[k] += fvx[k];
+    fy[k] += fvy[k];
+  }
   landed_now = moving && f_t[k] >= f_hop[k];
   c = f_cell[k];
-  if (landed_now && cube[c]) { fx[k] = CELL_X(c); fy[k] = CELL_Y(c); }
+  if (landed_now && cube[c]) {
+    fx[k] = CELL_X(c);
+    fy[k] = CELL_Y(c);
+  }
   if (k < MOTH || k == GLITCH) {
     if (!cube[c] && f_t[k] >= f_hop[k]) {
-      if (k == DIE) rolling[k] = 1; else on[k] = 0;
+      if (k == DIE)
+        rolling[k] = 1;
+      else
+        on[k] = 0;
       return;
     }
   }
   switch (k) {
-    case DIE:
-      if (landed_now) { --pips; plan_die(); bb_sfx(SFX_HOP); }
-      if (f_t[k] < beat[DIE]) return;
-      if (pips) hop_way(k, die_way, DIE_HOP); else on[k] = 0;
+  case DIE:
+    if (landed_now) {
+      --pips;
+      plan_die();
+      bb_sfx(SFX_HOP);
+    }
+    if (f_t[k] < beat[DIE]) return;
+    if (pips)
+      hop_way(k, die_way, DIE_HOP);
+    else
+      on[k] = 0;
+    return;
+  case SHADOW:
+    if (lost) {
+      if (!--lost) on[k] = 0;
       return;
-    case SHADOW:
-      if (lost) { if (!--lost) on[k] = 0; return; }
-      if (!PLAYING(hunted)) { on[k] = 0; return; }
-      if (!path_n || f_t[k] < (path_n > 3 ? beat[COMET] : beat[SHADOW])) return;
-      d = path[path_at];
-      path_at = (path_at + 1) & 31;
-      --path_n;
-      hop_foe(k, d, SHADOW_HOP);
-      fvx[k] = (CELL_X(d) - fx[k]) / SHADOW_HOP;
-      fvy[k] = (CELL_Y(d) - fy[k]) / SHADOW_HOP;
+    }
+    if (!PLAYING(hunted)) {
+      on[k] = 0;
       return;
-    case MOTH:
-      if (landed_now && cube[c]) darken(c);
-      if (f_t[k] < beat[MOTH]) return;
-      pick_n = 0;
-      for (i = 0; i < 2 && !pick_n; ++i) {
-        for (d = 0; d < 4; ++d) {
-          c = f_cell[k] + way[d];
-          if (cube[c] && (i || LIT(c))) pick[pick_n++] = d;
-        }
+    }
+    if (!path_n || f_t[k] < (path_n > 3 ? beat[COMET] : beat[SHADOW])) return;
+    d = path[path_at];
+    path_at = (path_at + 1) & 31;
+    --path_n;
+    hop_foe(k, d, SHADOW_HOP);
+    fvx[k] = (CELL_X(d) - fx[k]) / SHADOW_HOP;
+    fvy[k] = (CELL_Y(d) - fy[k]) / SHADOW_HOP;
+    return;
+  case MOTH:
+    if (landed_now && cube[c]) darken(c);
+    if (f_t[k] < beat[MOTH]) return;
+    pick_n = 0;
+    for (i = 0; i < 2 && !pick_n; ++i) {
+      for (d = 0; d < 4; ++d) {
+        c = f_cell[k] + way[d];
+        if (cube[c] && (i || LIT(c))) pick[pick_n++] = d;
       }
-      if ((d = any_picked()) != NONE) hop_way(k, d, MOTH_HOP);
+    }
+    if ((d = any_picked()) != NONE) hop_way(k, d, MOTH_HOP);
+    return;
+  case GLITCH:
+    if (!--bites) on[k] = 0;
+    return;
+  case COMET:
+    if (f_t[k] < COMET_STEP) return;
+    if (!comet_left) {
+      on[k] = 0;
       return;
-    case GLITCH:
-      if (!--bites) on[k] = 0;
-      return;
-    case COMET:
-      if (f_t[k] < COMET_STEP) return;
-      if (!comet_left) { on[k] = 0; return; }
-      --comet_left;
-      ++comet_r;
-      comet_c += comet_d;
-      hop_foe(k, comet_cell(), COMET_STEP);
-      fvx[k] = comet_d > 0 ? 1024 / COMET_STEP : -(1024 / COMET_STEP);
-      fvy[k] = (int)(step_h * 512) / COMET_STEP;
-      return;
+    }
+    --comet_left;
+    ++comet_r;
+    comet_c += comet_d;
+    hop_foe(k, comet_cell(), COMET_STEP);
+    fvx[k] = comet_d > 0 ? 1024 / COMET_STEP : -(1024 / COMET_STEP);
+    fvy[k] = (int)(step_h * 512) / COMET_STEP;
+    return;
   }
 }
 
@@ -939,7 +1166,9 @@ static void meet(unsigned char p) {
       continue;
     }
     if (safe[p] || stun[k] || (k == SHADOW && lost)) continue;
-    if (a != at && !(mode[p] == HOPPING && f_t[k] < f_hop[k] && from[p] == f_cell[k] && cell[p] == f_from[k])) continue;
+    if (a != at && !(mode[p] == HOPPING && f_t[k] < f_hop[k] &&
+                     from[p] == f_cell[k] && cell[p] == f_from[k]))
+      continue;
     mode[p] = HELD;
     mt[p] = 0;
     squash[p] = 0;
@@ -953,8 +1182,12 @@ static void meet(unsigned char p) {
 static void load_stage(void) {
   unsigned char i = stage - 1, lap = 0, r, c, n, lo = 255, hi = 0, x0, y0, k;
   const char *m;
-  static const unsigned char beats[KINDS] = { DIE_BEAT, SHADOW_BEAT, MOTH_BEAT, 0, SHADOW_FAST };
-  while (i >= STAGES) { i -= STAGES - AGAIN; ++lap; }
+  static const unsigned char beats[KINDS] = {DIE_BEAT, SHADOW_BEAT, MOTH_BEAT,
+                                             0, SHADOW_FAST};
+  while (i >= STAGES) {
+    i -= STAGES - AGAIN;
+    ++lap;
+  }
   st = &stages[i];
   pace = 20 + 3 * lap;
   /* beat[COMET] is the shadow's when it hurries: a comet keeps its own step on every lap */
@@ -964,38 +1197,56 @@ static void load_stage(void) {
   bb_split(0, 0, BB_BLACK, BB_BLACK);
   bb_split(1, 1, BB_BLACK, BB_BLACK);
   bb_splits_on(2);
+  bb_music((unsigned char)((stage - 1) % 3));
   memset(cube, 0, sizeof cube);
   memset(marks, 0, sizeof marks);
   rows = st->rows;
   step_h = rows > 7 ? 2 : 3;
-  for (r = 0, m = st->map; r < rows; ++r) for (c = 0; c < st->cols; ++c, ++m) {
-    if (*m == ' ') continue;
-    if (c < lo) lo = c;
-    if (c > hi) hi = c;
-  }
+  for (r = 0, m = st->map; r < rows; ++r)
+    for (c = 0; c < st->cols; ++c, ++m) {
+      if (*m == ' ') continue;
+      if (c < lo) lo = c;
+      if (c > hi) hi = c;
+    }
   x0 = 18 - lo - hi;
   y0 = 2 + (21 - rows * step_h) / 2;
   cells_n = total = balloons = lit_n = links = stars = 0;
   balloon[0] = balloon[1] = star = NONE;
   clear_dangers();
-  left = x0 - 2;                      /* row_of and col_of count the margin */
+  left = x0 - 2; /* row_of and col_of count the margin */
   for (r = 0; r <= rows; ++r) row_y[r + 1] = y0 + r * step_h;
-  for (r = 0, m = st->map; r < rows; ++r) for (c = 0; c < st->cols; ++c, ++m) {
-    if (*m == ' ') continue;
-    n = (r + 1) * WIDE + c + 1;
-    switch (*m) {
-      case 'b': balloon[balloons] = n; draw_balloon(balloons); ++balloons; continue;
-      case '@': start = n; /* fall through */
-      default: cube[n] = PLAIN; break;
-      case 'L': cube[n] = LAMP; break;
-      case 'C': cube[n] = CRACKED; break;
-      case 'S': cube[n] = SWITCH; break;
-      case 'J': cube[n] = SPRING; break;
+  for (r = 0, m = st->map; r < rows; ++r)
+    for (c = 0; c < st->cols; ++c, ++m) {
+      if (*m == ' ') continue;
+      n = (r + 1) * WIDE + c + 1;
+      switch (*m) {
+      case 'b':
+        balloon[balloons] = n;
+        draw_balloon(balloons);
+        ++balloons;
+        continue;
+      case '@':
+        start = n; /* fall through */
+      default:
+        cube[n] = PLAIN;
+        break;
+      case 'L':
+        cube[n] = LAMP;
+        break;
+      case 'C':
+        cube[n] = CRACKED;
+        break;
+      case 'S':
+        cube[n] = SWITCH;
+        break;
+      case 'J':
+        cube[n] = SPRING;
+        break;
+      }
+      cells[cells_n++] = n;
+      ++total;
+      show_cube(n);
     }
-    cells[cells_n++] = n;
-    ++total;
-    show_cube(n);
-  }
   for (k = 0; k < st->foes; ++k) due[k] = st->foe[k].first * 1000u;
   stage_t = 0;
   for (k = 0; k < 2; ++k) {
@@ -1058,13 +1309,16 @@ static void clear_stage(void) {
   for (p = 0; p < 2; ++p) {
     if (!PLAYING(p)) continue;
     tens = left * PT_SECOND;
-    if (!st->bonus) tens += balloons * PT_BALLOON + (missed[p] ? 0 : PT_NO_MISS);
+    if (!st->bonus)
+      tens += balloons * PT_BALLOON + (missed[p] ? 0 : PT_NO_MISS);
     if (perfect) tens += PT_PERFECT;
     pay(p, tens);
     if (mode[p] != STAND) place(p, start_for(p), 0);
   }
-  if (perfect) say("PERFECT: 5000", 23, BB_YELLOW);
-  else if (st->bonus) say("TIME IS UP", 23, BB_WHITE);
+  if (perfect)
+    say("PERFECT: 5000", 23, BB_YELLOW);
+  else if (st->bonus)
+    say("TIME IS UP", 23, BB_WHITE);
   else {
     say("BALLOONS     SECONDS      NO MISS     ", 23, BB_LIGHTGREY);
     bb_num(10, 23, balloons * 250, 3, BB_WHITE);
@@ -1081,43 +1335,71 @@ static void play(void) {
   if (state != PLAY) return;
   ++stage_t;
   if (five_t < FIVE) ++five_t;
-  if (st->bonus && stage_t >= BONUS) { clear_stage(); return; }
+  if (st->bonus && stage_t >= BONUS) {
+    clear_stage();
+    return;
+  }
   run_links();
   move_star();
   send();
-  for (k = 0; k < KINDS; ++k) if (on[k]) move_foe(k);
+  for (k = 0; k < KINDS; ++k)
+    if (on[k]) move_foe(k);
   meet(0);
   meet(1);
   if (lit_n != total || links) return;
   /* who is falling or caught loses that life first */
-  for (k = 0; k < 2; ++k) if (joined[k] && (mode[k] == FALLING || mode[k] == HELD)) return;
+  for (k = 0; k < 2; ++k)
+    if (joined[k] && (mode[k] == FALLING || mode[k] == HELD)) return;
   clear_stage();
 }
 
 static void show_sprites(void) {
-  static const unsigned char image[KINDS] = { SPR_DIE, SPR_SHADOW, SPR_DIMMER, SPR_GLITCH, SPR_COMET };
+  static const unsigned char image[KINDS] = {SPR_DIE, SPR_SHADOW, SPR_DIMMER,
+                                             SPR_GLITCH, SPR_COMET};
   unsigned char p, k, t, up, blink = bb_frames & 4;
   int y;
   for (p = 0; p < 2; ++p) {
-    if (!PLAYING(p) || (safe[p] && blink && mode[p] != RIDING) || (mode[p] == HELD && blink)) { bb_spr_hide(p); continue; }
+    if (!PLAYING(p) || (safe[p] && blink && mode[p] != RIDING) ||
+        (mode[p] == HELD && blink)) {
+      bb_spr_hide(p);
+      continue;
+    }
     up = 0;
-    if (mode[p] == HOPPING) { t = mt[p]; up = (unsigned char)(t * (dur[p] - t)) >> 2; }
-    else if (mode[p] == RIDING) up = (bb_frames >> 3) & 3;
+    if (mode[p] == HOPPING) {
+      t = mt[p];
+      up = (unsigned char)(t * (dur[p] - t)) >> 2;
+    } else if (mode[p] == RIDING)
+      up = (bb_frames >> 3) & 3;
     y = py[p] / 64 - up;
     if (squash[p]) y += 3;
-    if (y > 199) { bb_spr_hide(p); continue; }
+    if (y > 199) {
+      bb_spr_hide(p);
+      continue;
+    }
     bb_spr(p, p ? SPR_KUBO_2 : SPR_KUBO, px[p] / 64, y);
   }
   for (k = 0; k < KINDS; ++k) {
-    if (!on[k] || ((show[k] || stun[k] || (k == SHADOW && lost)) && blink && k != DIE)) { bb_spr_hide(k + 2); continue; }
+    if (!on[k] ||
+        ((show[k] || stun[k] || (k == SHADOW && lost)) && blink && k != DIE)) {
+      bb_spr_hide(k + 2);
+      continue;
+    }
     y = fy[k] / 64;
     if (show[k] && (k == DIE || k == MOTH)) y -= show[k];
-    if (f_t[k] < f_hop[k] && k != COMET && !stun[k]) { t = f_t[k]; y -= (unsigned int)(t * (f_hop[k] - t)) >> 3; }
-    if (y < 0 || y > 199) { bb_spr_hide(k + 2); continue; }
+    if (f_t[k] < f_hop[k] && k != COMET && !stun[k]) {
+      t = f_t[k];
+      y -= (unsigned int)(t * (f_hop[k] - t)) >> 3;
+    }
+    if (y < 0 || y > 199) {
+      bb_spr_hide(k + 2);
+      continue;
+    }
     bb_spr(k + 2, image[k], fx[k] / 64, y);
   }
-  if (star == NONE || (star_t < 100 && blink)) bb_spr_hide(7);
-  else bb_spr(7, SPR_STAR, CELL_X(star) / 64, CELL_Y(star) / 64 + 2);
+  if (star == NONE || (star_t < 100 && blink))
+    bb_spr_hide(7);
+  else
+    bb_spr(7, SPR_STAR, CELL_X(star) / 64, CELL_Y(star) / 64 + 2);
 }
 
 static void title(void) {
@@ -1140,7 +1422,10 @@ int main(void) {
   for (i = row = col = 0; i < 255; ++i) {
     row_of[i] = row;
     col_of[i] = col;
-    if (++col == WIDE) { col = 0; ++row; }
+    if (++col == WIDE) {
+      col = 0;
+      ++row;
+    }
   }
   title();
   for (;;) {
@@ -1148,51 +1433,67 @@ int main(void) {
     ++state_t;
     any = bb_btnp(BB_FIRE) != 0;
     switch (state) {
-      case TITLE:
-        bb_text(14, 22, (bb_frames & 32) ? "PRESS  FIRE" : "           ", BB_WHITE);
-        bb_spr(0, SPR_KUBO, 148, 88);
-        if (FIRED(1)) new_game(1);
-        else if (FIRED(0)) new_game(0);
+    case TITLE:
+      bb_text(14, 22, (bb_frames & 32) ? "PRESS  FIRE" : "           ",
+              BB_WHITE);
+      bb_spr(0, SPR_KUBO, 148, 88);
+      if (FIRED(1))
+        new_game(1);
+      else if (FIRED(0))
+        new_game(0);
+      break;
+    case INTRO_ST:
+      maybe_join();
+      read_stick(0);
+      if (joined[1]) read_stick(1);
+      if (state_t < INTRO &&
+          (state_t < EAGER ||
+           (queued[0] == NONE && held[0] == NONE &&
+            (!joined[1] || (queued[1] == NONE && held[1] == NONE)))))
         break;
-      case INTRO_ST:
-        maybe_join();
-        read_stick(0);
-        if (joined[1]) read_stick(1);
-        if (state_t < INTRO && (state_t < EAGER || (queued[0] == NONE && held[0] == NONE && (!joined[1] || (queued[1] == NONE && held[1] == NONE))))) break;
+      say_no_more();
+      into(PLAY);
+      break;
+    case PLAY:
+      play();
+      break;
+    case CLEAR_ST:
+      /* a ripple of light over the board */
+      if (state_t <= cells_n) {
+        if (cube[cells[state_t - 1]]) draw_cube(cells[state_t - 1], BB_WHITE);
+      } else if (state_t > 40 && state_t <= (unsigned int)(cells_n + 40))
+        show_cube(cells[state_t - 41]);
+      if (state_t < CLEAR && !(any && state_t >= CLEAR_ON)) break;
+      ++stage;
+      load_stage();
+      break;
+    case OFFER_ST:
+      bb_num(19, 24, (OFFER + 49 - state_t) / 50, 1, BB_YELLOW);
+      for (i = 0; i < 2; ++i)
+        if (score[i] > best) best = score[i];
+      if (any && state_t >= OFFER_ON) {
+        for (i = 0; i < 2; ++i)
+          if (joined[i]) go_on(i);
         say_no_more();
+        bb_music(SONG_HOP);
         into(PLAY);
-        break;
-      case PLAY:
-        play();
-        break;
-      case CLEAR_ST:
-        /* a ripple of light over the board */
-        if (state_t <= cells_n) { if (cube[cells[state_t - 1]]) draw_cube(cells[state_t - 1], BB_WHITE); }
-        else if (state_t > 40 && state_t <= cells_n + 40) show_cube(cells[state_t - 41]);
-        if (state_t < CLEAR && !(any && state_t >= CLEAR_ON)) break;
-        ++stage;
-        load_stage();
-        break;
-      case OFFER_ST:
-        bb_num(19, 24, (OFFER + 49 - state_t) / 50, 1, BB_YELLOW);
-        for (i = 0; i < 2; ++i) if (score[i] > best) best = score[i];
-        if (any && state_t >= OFFER_ON) {
-          for (i = 0; i < 2; ++i) if (joined[i]) go_on(i);
-          say_no_more();
-          bb_music(SONG_HOP);
-          into(PLAY);
-        } else if (state_t >= OFFER) {
-          say("GAME OVER", 23, BB_RED);
-          say("", 24, BB_WHITE);
-          into(OVER);
-        }
-        break;
-      case OVER:
-        if (state_t < OVER_ON) break;
-        if (FIRED(1)) new_game(1);
-        else if (FIRED(0)) new_game(0);
-        break;
+      } else if (state_t >= OFFER) {
+        say("GAME OVER", 23, BB_RED);
+        say("", 24, BB_WHITE);
+        into(OVER);
+      }
+      break;
+    case OVER:
+      if (state_t < OVER_ON) break;
+      if (FIRED(1))
+        new_game(1);
+      else if (FIRED(0))
+        new_game(0);
+      break;
     }
-    if (state != TITLE) { hud(); show_sprites(); }
+    if (state != TITLE) {
+      hud();
+      show_sprites();
+    }
   }
 }

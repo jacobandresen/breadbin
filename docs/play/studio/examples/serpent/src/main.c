@@ -1,4 +1,4 @@
-/* Serpent - a snake that grows through a meadow, after blip's Serpent.
+/* Serpent - a snake that grows through a meadow.
  * Made with the breadbin Studio.
  *
  *   joystick 4-way  steer       fire  start
@@ -10,22 +10,23 @@
 #include "bb.h"
 #include "assets.h"
 
-#define MAX_LEN 256               /* ring buffer size (power of 2 for & 255) */
+#define MAX_LEN     256 /* ring buffer size (power of 2 for & 255) */
 #define SLOT_MOUSE  0
 #define SLOT_SHEARS 1
 
 enum { D_UP, D_RIGHT, D_DOWN, D_LEFT };
 
-static const signed char dx[4] = { 0, 1, 0, -1 };
-static const signed char dy[4] = { -1, 0, 1, 0 };
+static const signed char dx[4] = {0, 1, 0, -1};
+static const signed char dy[4] = {-1, 0, 1, 0};
 
 /* tuning knobs (times in frames, 50 a second) */
-unsigned char start_ms     = 180; /* a step at level 1, in milliseconds */
-unsigned char min_ms       = 70;  /* the quickest step */
-unsigned char level_ms     = 10;  /* a step is this much quicker each level */
-unsigned char streak_steps = 22;  /* a run of quick apples is lost after this many steps */
-unsigned char hop_frames   = 28;  /* the golden mouse hops this often, */
-unsigned char mouse_sees   = 5;   /* from a head this many cells off */
+unsigned char start_ms = 180; /* a step at level 1, in milliseconds */
+unsigned char min_ms = 70;    /* the quickest step */
+unsigned char level_ms = 10;  /* a step is this much quicker each level */
+unsigned char streak_steps =
+  22; /* a run of quick apples is lost after this many steps */
+unsigned char hop_frames = 28; /* the golden mouse hops this often, */
+unsigned char mouse_sees = 5;  /* from a head this many cells off */
 
 #define START_LEN     4
 #define APPLES_LEVEL  5
@@ -34,29 +35,35 @@ unsigned char mouse_sees   = 5;   /* from a head this many cells off */
 #define SHEARS_FROM   25
 #define SHEARS_CUT    4
 #define SHEARS_FRAMES 350
-#define SETTLE_FRAMES 60          /* new rocks show this long before they are solid */
+#define SETTLE_FRAMES 60 /* new rocks show this long before they are solid */
 #define CRASH_FRAMES  75
 #define OVER_FRAMES   100
 
 /* the meadow inside its hedge, and its middle */
-#define LEFT   1
-#define TOP    2
-#define WIDE   38
-#define TALL   22
-#define MID_X  20
-#define MID_Y  13
+#define LEFT  1
+#define TOP   2
+#define WIDE  38
+#define TALL  22
+#define MID_X 20
+#define MID_Y 13
 
 enum { PLAY, CRASHED, OVER };
 
 /* The rocks of levels 2 to 6, then round again: each as x, y from the middle. */
-static const signed char plus[]    = { -1,0, 0,0, 1,0, 0,-1, 0,1 };
-static const signed char ring[]    = { -1,-1, 0,-1, 1,-1, -1,0, 1,0, -1,1, 0,1, 1,1 };
-static const signed char walls[]   = { -4,-3, -4,-1, -4,1, -4,3, 4,-3, 4,-1, 4,1, 4,3 };
-static const signed char corners[] = { -7,-7, -6,-7, -7,-6, -6,-6, 6,-7, 7,-7, 6,-6, 7,-6,
-                                       -7,6, -6,6, -7,7, -6,7, 6,6, 7,6, 6,7, 7,7 };
-static const signed char cross[]   = { -8,-8, -6,-6, -4,-4, 4,4, 6,6, 8,8, -8,8, -6,6, -4,4, 4,-4, 6,-6, 8,-8 };
-static const signed char *const layouts[5] = { plus, ring, walls, corners, cross };
-static const unsigned char layout_n[5] = { 5, 8, 8, 16, 12 };
+static const signed char plus[] = {-1, 0, 0, 0, 1, 0, 0, -1, 0, 1};
+static const signed char ring[] = {-1, -1, 0,  -1, 1, -1, -1, 0,
+                                   1,  0,  -1, 1,  0, 1,  1,  1};
+static const signed char walls[] = {-4, -3, -4, -1, -4, 1, -4, 3,
+                                    4,  -3, 4,  -1, 4,  1, 4,  3};
+static const signed char corners[] = {-7, -7, -6, -7, -7, -6, -6, -6, 6, -7, 7,
+                                      -7, 6,  -6, 7,  -6, -7, 6,  -6, 6, -7, 7,
+                                      -6, 7,  6,  6,  7,  6,  6,  7,  7, 7};
+static const signed char cross[] = {-8, -8, -6, -6, -4, -4, 4,  4,
+                                    6,  6,  8,  8,  -8, 8,  -6, 6,
+                                    -4, 4,  4,  -4, 6,  -6, 8,  -8};
+static const signed char *const layouts[5] = {plus, ring, walls, corners,
+                                              cross};
+static const unsigned char layout_n[5] = {5, 8, 8, 16, 12};
 
 static unsigned char sx[MAX_LEN], sy[MAX_LEN];
 static unsigned char head_i, tail_i, slen;
@@ -64,32 +71,40 @@ static unsigned char dir, qlen, q[2];
 static unsigned char fx, fy;      /* apple cell */
 static unsigned char mx, my, hop; /* golden mouse, and frames since it hopped */
 static unsigned char shx, shy;    /* shears */
-static unsigned int mttl, shttl;  /* frames the mouse and the shears have left */
-static unsigned char rx[16], ry[16], rocks, settle; /* settle: frames until new rocks are solid */
+static unsigned int mttl, shttl; /* frames the mouse and the shears have left */
+static unsigned char rx[16], ry[16], rocks,
+  settle; /* settle: frames until new rocks are solid */
 static unsigned char lives, level, eaten, run, since_eat, step_ms, step_t;
 static unsigned char state, pause;
 static unsigned int score, best;
 
 /* What the latest apple in a run of quick ones was multiplied by. */
-static unsigned char streak(void) { return run > 5 ? 5 : run ? run : 1; }
-
-static void add_score(unsigned int n) { score = score > 65535u - n ? 65535u : score + n; }
-
-static void hud(void) {
-  bb_text(1, 0, "SCR", BB_YELLOW);
-  bb_num(5, 0, score, 5, BB_WHITE);
-  bb_text(11, 0, "X", BB_YELLOW);
-  bb_num(12, 0, streak(), 1, BB_YELLOW);
-  bb_text(16, 0, "LVL", BB_YELLOW);
-  bb_num(20, 0, level, 2, BB_WHITE);
-  bb_text(25, 0, "LEN", BB_YELLOW);
-  bb_num(29, 0, slen, 3, BB_WHITE);
-  bb_text(34, 0, "L", BB_RED);
-  bb_num(36, 0, lives, 1, BB_WHITE);
+static unsigned char streak(void) {
+  return run > 5 ? 5 : run ? run : 1;
 }
 
-static unsigned char dist(unsigned char ax, unsigned char ay, unsigned char bx, unsigned char by) {
-  return (unsigned char)((ax > bx ? ax - bx : bx - ax) + (ay > by ? ay - by : by - ay));
+static void add_score(unsigned int n) {
+  score = score > 65535u - n ? 65535u : score + n;
+}
+
+static void hud(void) {
+  unsigned char i;
+  bb_set_tile_col(1, 0, TILE_COIN, BB_YELLOW);
+  bb_num(3, 0, score, 5, BB_WHITE);
+  bb_text(9, 0, "X", BB_YELLOW);
+  bb_num(10, 0, streak(), 1, BB_YELLOW);
+  bb_text(16, 0, "LEVEL", BB_LIGHTGREY);
+  bb_num(22, 0, level, 2, BB_WHITE);
+  for (i = 0; i < 3; ++i) {
+    bb_set_tile_col((unsigned char)(35 + i), 0, i < lives ? TILE_HEART : 32,
+                    i < lives ? BB_RED : BB_BLACK);
+  }
+}
+
+static unsigned char dist(unsigned char ax, unsigned char ay, unsigned char bx,
+                          unsigned char by) {
+  return (unsigned char)((ax > bx ? ax - bx : bx - ax) +
+                         (ay > by ? ay - by : by - ay));
 }
 
 static unsigned char is_free(unsigned char cx, unsigned char cy) {
@@ -124,6 +139,17 @@ static void spawn_apple(void) {
   bb_set_tile(fx, fy, TILE_APPLE);
 }
 
+static unsigned char meadow_tile(unsigned char cx, unsigned char cy) {
+  unsigned char h =
+    (unsigned char)((cx * 5 + cy * 7 + ((cx >> 1) ^ (cy >> 1)) * 3) & 15);
+  if (cy == 2) return TILE_SHADE;
+  if (h < 4) return TILE_GRASS;
+  if (((unsigned int)cx * 7 + (unsigned int)cy * 13) % 29 == 0)
+    return TILE_FLOWER;
+  if (h < 11) return TILE_TUFT;
+  return 32;
+}
+
 /* The lawn again where something was, or the rock that stands there. */
 static void clear_cell(unsigned char cx, unsigned char cy) {
   unsigned char i;
@@ -133,7 +159,7 @@ static void clear_cell(unsigned char cx, unsigned char cy) {
       return;
     }
   }
-  bb_set_tile(cx, cy, ((cx + cy) & 1) ? 32 : TILE_GRASS);
+  bb_set_tile(cx, cy, meadow_tile(cx, cy));
 }
 
 static void drop_tail(void) {
@@ -162,14 +188,18 @@ static void raise_rocks(void) {
   unsigned char i, k, n, kept = 0, cx, cy, x = sx[head_i], y = sy[head_i];
   n = rocks;
   rocks = 0;
-  for (i = 0; i < n; ++i) if (bb_tile(rx[i], ry[i]) == TILE_ROCK) clear_cell(rx[i], ry[i]);
+  for (i = 0; i < n; ++i)
+    if (bb_tile(rx[i], ry[i]) == TILE_ROCK) clear_cell(rx[i], ry[i]);
   lay_out();
   n = rocks;
   for (i = 0; i < n; ++i) {
     cx = rx[i];
     cy = ry[i];
     if (!is_free(cx, cy)) continue;
-    for (k = 1; k < 4; ++k) if (cx == (unsigned char)(x + dx[dir] * k) && cy == (unsigned char)(y + dy[dir] * k)) break;
+    for (k = 1; k < 4; ++k)
+      if (cx == (unsigned char)(x + dx[dir] * k) &&
+          cy == (unsigned char)(y + dy[dir] * k))
+        break;
     if (k < 4) continue;
     rx[kept] = cx;
     ry[kept] = cy;
@@ -182,7 +212,8 @@ static void raise_rocks(void) {
 
 static unsigned char rock_at(unsigned char cx, unsigned char cy) {
   unsigned char i;
-  for (i = 0; i < rocks; ++i) if (rx[i] == cx && ry[i] == cy) return 1;
+  for (i = 0; i < rocks; ++i)
+    if (rx[i] == cx && ry[i] == cy) return 1;
   return 0;
 }
 
@@ -193,31 +224,33 @@ static void queue_dir(unsigned char nd) {
 }
 
 static void read_stick(void) {
-  if (bb_btn(BB_UP))    queue_dir(D_UP);
-  if (bb_btn(BB_DOWN))  queue_dir(D_DOWN);
-  if (bb_btn(BB_LEFT))  queue_dir(D_LEFT);
+  if (bb_btn(BB_UP)) queue_dir(D_UP);
+  if (bb_btn(BB_DOWN)) queue_dir(D_DOWN);
+  if (bb_btn(BB_LEFT)) queue_dir(D_LEFT);
   if (bb_btn(BB_RIGHT)) queue_dir(D_RIGHT);
 }
 
 static void set_speed(void) {
   unsigned int quicker = (unsigned int)(level - 1) * level_ms;
-  step_ms = quicker > start_ms - min_ms ? min_ms : (unsigned char)(start_ms - quicker);
+  step_ms = quicker > (unsigned int)(start_ms - min_ms)
+              ? min_ms
+              : (unsigned char)(start_ms - quicker);
 }
 
 /* A short new snake, on the row nearest the middle that is clear of rocks from its tail to six steps ahead. */
 static void start_life(void) {
-  static const signed char rows[7] = { 0, 2, -2, 4, -4, 6, -6 };
+  static const signed char rows[7] = {0, 2, -2, 4, -4, 6, -6};
   unsigned char i, k, y = MID_Y;
   bb_spr_all_hide();
   bb_room(ROOM_MEADOW);
   /* VIC-II split: black HUD on row 0, sunny light-green meadow below! */
-  bb_split(0, 0, BB_BLACK,      BB_GREEN);
+  bb_split(0, 0, BB_BLACK, BB_GREEN);
   bb_split(1, 1, BB_LIGHTGREEN, BB_GREEN);
   bb_splits_on(2);
   lay_out();
   for (k = 0; k < 7; ++k) {
     y = (unsigned char)(MID_Y + rows[k]);
-    for (i = 0; i < 10 && !rock_at(MID_X - 3 + i, y); ++i) ;
+    for (i = 0; i < 10 && !rock_at(MID_X - 3 + i, y); ++i);
     if (i == 10) break;
   }
   for (i = 0; i < rocks; ++i) bb_set_tile(rx[i], ry[i], TILE_ROCK);
@@ -270,9 +303,12 @@ static void move_mouse(void) {
 }
 
 /* A pickup's sprite, blinking through its last second. */
-static void show_item(unsigned char slot, unsigned char img, unsigned int ttl, unsigned char cx, unsigned char cy) {
-  if (ttl > 50 || (ttl & 4)) bb_spr(slot, img, cx * 8, cy * 8);
-  else bb_spr_hide(slot);
+static void show_item(unsigned char slot, unsigned char img, unsigned int ttl,
+                      unsigned char cx, unsigned char cy) {
+  if (ttl > 50 || (ttl & 4))
+    bb_spr(slot, img, cx * 8, cy * 8);
+  else
+    bb_spr_hide(slot);
 }
 
 static void crash(void) {
@@ -300,7 +336,8 @@ static void eat(void) {
   since_eat = 0;
   add_score(10u * level * streak());
   ++eaten;
-  shears = eaten == 1 && !(level & 1) && slen > SHEARS_FROM && !shttl; /* slen has the new segment */
+  shears = eaten == 1 && !(level & 1) && slen > SHEARS_FROM &&
+           !shttl; /* slen has the new segment */
   bb_sfx(SFX_EAT);
   if (eaten == MOUSE_EVERY && !mttl) {
     find_free((WIDE + TALL) / 3);
@@ -314,6 +351,7 @@ static void eat(void) {
     if (level < 99) ++level;
     set_speed();
     raise_rocks();
+    bb_music((unsigned char)((level - 1) & 3));
     bb_sfx(SFX_LEVEL);
   }
   if (shears) {
@@ -338,7 +376,8 @@ static void step(void) {
   ate = nx == fx && ny == fy;
 
   /* the tail's cell is safe: the tail is leaving it; so is a rock that is still settling */
-  if ((bb_fget(bb_tile(nx, ny)) & FLAG_SOLID) && !(nx == sx[tail_i] && ny == sy[tail_i]) &&
+  if ((bb_fget(bb_tile(nx, ny)) & FLAG_SOLID) &&
+      !(nx == sx[tail_i] && ny == sy[tail_i]) &&
       !(settle && rock_at(nx, ny) && bb_tile(nx, ny) == TILE_ROCK)) {
     crash();
     return;
@@ -385,7 +424,9 @@ static void play(void) {
     show_item(SLOT_SHEARS, SPR_SHEARS, shttl, shx, shy);
   }
   if (settle && !--settle) {
-    for (i = 0; i < rocks; ++i) if (bb_tile(rx[i], ry[i]) == TILE_ROCK) bb_set_tile(rx[i], ry[i], TILE_ROCK);
+    for (i = 0; i < rocks; ++i)
+      if (bb_tile(rx[i], ry[i]) == TILE_ROCK)
+        bb_set_tile(rx[i], ry[i], TILE_ROCK);
   }
 
   step_t += 20; /* a frame is 20 ms */
@@ -406,7 +447,8 @@ static void title(void) {
   }
   for (;;) {
     bb_frame();
-    bb_text(14, 21, (bb_frames & 32) ? "PRESS  FIRE" : "           ", BB_LIGHTGREEN);
+    bb_text(14, 21, (bb_frames & 32) ? "PRESS  FIRE" : "           ",
+            BB_LIGHTGREEN);
     if (bb_btnp(BB_FIRE)) break;
   }
 }
@@ -417,9 +459,12 @@ int main(void) {
   start_game();
   for (;;) {
     bb_frame();
-    if (state == PLAY) play();
-    else if (pause) --pause;
-    else if (state == CRASHED) start_life();
+    if (state == PLAY)
+      play();
+    else if (pause)
+      --pause;
+    else if (state == CRASHED)
+      start_life();
     else if (bb_btnp(BB_FIRE)) {
       bb_music(SONG_STROLL);
       start_game();

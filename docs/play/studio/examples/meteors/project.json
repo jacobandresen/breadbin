@@ -2,5 +2,5 @@
   "name": "Meteors",
   "lang": "c",
   "entry": "src/main.c",
-  "about": "Spin, thrust and split asteroids in bitmap mode with 16 rotated ship sprites. After blip's Meteors."
+  "about": "Spin, thrust and split asteroids in bitmap mode with 16 rotated ship sprites.."
 }

@@ -1,4 +1,4 @@
-.PHONY: web acme vc64web drive studio vscode examples serve-web test test-studio test-studio-browser quality
+.PHONY: web acme vc64web drive studio vscode examples serve-web test test-studio test-studio-browser quality lint-c ci ci-fast hooks
 
 # The engine (crates/breadbin) as WebAssembly, next to the page that loads it.
 web:
@@ -77,3 +77,18 @@ test-studio-browser:
 # unused exports, clippy; each run is added to tools/quality-history.jsonl.
 quality:
 	node tools/quality.mjs
+
+lint-c:
+	tools/lint-c.sh
+
+# Everything GitHub's workflow checks, and the C64 games' rules and playtest, locally
+# (tools/ci.sh). `make hooks` runs the fast half before every push.
+ci:
+	tools/ci.sh
+
+ci-fast:
+	tools/ci.sh fast
+
+hooks:
+	git config core.hooksPath .githooks
+	@echo "pre-push now runs tools/ci.sh fast"

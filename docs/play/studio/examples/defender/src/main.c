@@ -18,11 +18,11 @@
 #define SLOT_BOSS   6
 #define SLOT_RAY    7
 
-#define MAX_ROWS  6
-#define MAX_COLS  10
-#define MAX_BOMBS 4
-#define UFO_BOMB  4
-#define NBOMBS    5
+#define MAX_ROWS    6
+#define MAX_COLS    10
+#define MAX_BOMBS   4
+#define UFO_BOMB    4
+#define NBOMBS      5
 
 /* logical playfield: 480x480, stored in 1/16 logical pixels (0..7680) */
 #define FIELD_W   480
@@ -60,10 +60,10 @@ static unsigned char state;
 static unsigned char grid[MAX_ROWS][MAX_COLS];
 static unsigned char row_kind[MAX_ROWS];
 static unsigned char arows, acols, falive;
-static int fx, fy;               /* formation top-left in logical px */
-static signed char fdir;         /* +1 right, -1 left */
+static int fx, fy;       /* formation top-left in logical px */
+static signed char fdir; /* +1 right, -1 left */
 static unsigned char fdrop_next, fanim, fbeat;
-static unsigned int march_ms;
+static unsigned int march_ms, march_target;
 
 static unsigned char shield[4][3][4];
 
@@ -81,11 +81,11 @@ static unsigned char shot_on;
 static int bx[NBOMBS], by[NBOMBS];
 static unsigned char bon[NBOMBS];
 static unsigned int bomb_t;
-static unsigned char bomb_spd_px;   /* logical px/sec */
-static unsigned char bomb_step;     /* 1/16 logical px/frame */
+static unsigned char bomb_spd_px; /* logical px/sec */
+static unsigned char bomb_step;   /* 1/16 logical px/frame */
 
 /* saucer + death ray */
-static int ux;                      /* 1/16 logical px */
+static int ux; /* 1/16 logical px */
 static signed char udir;
 static unsigned char ustate, ray_used;
 static unsigned int utimer, ubomb_t;
@@ -93,11 +93,11 @@ static unsigned int utimer, ubomb_t;
 /* lone diver */
 static unsigned int dive_t;
 static unsigned char dpick_on, dpick_r, dpick_c, dpick_t;
-static int dx, dy;                  /* 1/16 logical px */
+static int dx, dy; /* 1/16 logical px */
 static unsigned char don, dkind;
 
 /* mothership boss */
-static int bossx;                   /* 1/16 logical px */
+static int bossx; /* 1/16 logical px */
 static signed char bossdir;
 static unsigned char boss_on, boss_done, bosshp, boss_phase;
 static unsigned int boss_fire_t;
@@ -107,11 +107,15 @@ static unsigned int score10, best10, next_life;
 static unsigned char lives, wave, streak;
 
 static int to_sx(int fp) {
-  return ((fp >> 4) * 2) / 3;
+  int x = fp >> 4;
+  if (x < 0) return -(((-x) * 43) >> 6);
+  return (int)(((unsigned int)x * 43u) >> 6);
 }
 
 static int to_sy(int fp) {
-  return 8 + ((fp >> 4) * 11) / 30;
+  int y = fp >> 4;
+  if (y < 0) return 8;
+  return 8 + (int)(((unsigned int)y * 94u) >> 8);
 }
 
 static unsigned char streak_mult(void) {
@@ -126,20 +130,27 @@ static unsigned char kind_pts10(unsigned char k) {
 }
 
 static void hud(void) {
-  unsigned char m = streak_mult();
-  bb_text(1, 0, "SCORE", BB_YELLOW);
-  bb_num(7, 0, score10, 5, BB_WHITE);
-  bb_text(12, 0, "0", BB_WHITE);
-  bb_text(16, 0, "WAVE", BB_YELLOW);
-  bb_num(21, 0, wave, 2, BB_WHITE);
-  bb_text(25, 0, "LIVES", BB_YELLOW);
-  bb_num(31, 0, lives, 1, BB_WHITE);
-  bb_text(35, 0, "X", BB_CYAN);
-  bb_num(36, 0, m, 1, BB_CYAN);
-  bb_text(11, 24, "STREAK:", BB_YELLOW);
-  bb_num(18, 24, streak, 2, BB_WHITE);
-  bb_text(22, 24, "MULT X", BB_YELLOW);
-  bb_num(28, 24, m, 1, BB_WHITE);
+  unsigned char i, m = streak_mult();
+  bb_set_tile_col(1, 0, TILE_COIN, BB_YELLOW);
+  bb_num(3, 0, score10, 5, BB_WHITE);
+  bb_text(8, 0, "0", BB_WHITE);
+  bb_text(14, 0, "WAVE", BB_GREY);
+  bb_num(19, 0, wave, 2, BB_LIGHTGREY);
+  for (i = 0; i < 4; ++i) {
+    bb_set_tile_col((unsigned char)(35 + i), 0, i < lives ? TILE_HEART : 32,
+                    i < lives ? BB_RED : BB_BLACK);
+  }
+  bb_num(8, 24, streak, 2, BB_YELLOW);
+  bb_text(11, 24, "IN A ROW", BB_YELLOW);
+  bb_text(21, 24, "X", BB_LIGHTGREEN);
+  bb_num(22, 24, m, 1, BB_LIGHTGREEN);
+  if (m < 8) {
+    bb_num(25, 24, (unsigned int)(3 - (streak % 3)), 1, BB_WHITE);
+    bb_text(27, 24, "FOR X", BB_YELLOW);
+    bb_num(32, 24, (unsigned int)(m + 1), 1, BB_LIGHTGREEN);
+  } else {
+    bb_text(25, 24, "MAX MULT", BB_LIGHTGREEN);
+  }
 }
 
 static void add_score(unsigned int pts10) {
@@ -152,51 +163,133 @@ static void add_score(unsigned int pts10) {
 }
 
 static unsigned char alien_tile(unsigned char k) {
-  if (k == 0) return TILE_SQUID_A + fanim;
-  if (k == 1) return TILE_CRAB_A + fanim;
-  return TILE_OCTO_A + fanim;
+  if (k == 0) return (unsigned char)(TILE_SQUID_A_L + fanim * 2);
+  if (k == 1) return (unsigned char)(TILE_CRAB_A_L + fanim * 2);
+  return (unsigned char)(TILE_OCTO_A_L + fanim * 2);
 }
 
 static unsigned char alien_tx(unsigned char c) {
   int ax = fx + (int)c * ALIEN_DX;
+  unsigned char tx;
   if (ax < 0) ax = 0;
-  if (ax > 468) ax = 468;
-  return (unsigned char)(ax / 12);
+  if (ax > 456) ax = 456;
+  tx = (unsigned char)(((unsigned int)ax * 43u) >> 9);
+  return tx > 38 ? 38 : tx;
 }
 
 static unsigned char alien_ty(unsigned char r) {
   int ay = fy + (int)r * ALIEN_DY;
-  int ty;
+  unsigned char ty;
   if (ay < 0) ay = 0;
-  ty = 1 + (ay * 11) / 240;
+  ty = (unsigned char)(1u + (((unsigned int)ay * 47u) >> 10));
   if (ty > 22) ty = 22;
-  return (unsigned char)ty;
+  return ty;
+}
+
+static const unsigned char city_top_lut[40] = {
+  0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1,
+  0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0};
+static const unsigned char city_a_lut[40] = {
+  1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0,
+  0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1};
+
+static unsigned char stage_bg_tile(unsigned char tx, unsigned char ty) {
+  unsigned char in_shield;
+  if (ty == 2) {
+    if (tx == 2) return TILE_MOON_1;
+    if (tx == 3) return TILE_MOON_2;
+  } else if (ty == 3) {
+    if (tx == 2) return TILE_MOON_3;
+    if (tx == 3) return TILE_MOON_4;
+  }
+  if (ty >= 1 && ty <= 18) {
+    if (ty <= 17 && (((unsigned int)tx * 7 + (unsigned int)ty * 13) & 31) == 0)
+      return TILE_STAR;
+    if (ty >= 13) return TILE_SKY_DITHER;
+    return 32;
+  }
+  if (ty == 21) {
+    in_shield = (tx >= 5 && tx <= 8) || (tx >= 14 && tx <= 17) ||
+                (tx >= 23 && tx <= 26) || (tx >= 32 && tx <= 35);
+    if (!in_shield && city_top_lut[tx]) return TILE_CITY_TOP;
+    return 32;
+  }
+  if (ty == 22) return city_a_lut[tx] ? TILE_CITY_A : TILE_CITY_B;
+  if (ty == 23) return TILE_GROUND;
+  return 32;
+}
+
+static void erase_alien_at(unsigned char tx, unsigned char ty) {
+  unsigned char cur = bb_tile(tx, ty);
+  if (cur >= TILE_SQUID_A_L && cur <= TILE_OCTO_B_R)
+    bb_set_tile(tx, ty, stage_bg_tile(tx, ty));
+  if (tx + 1 < 40) {
+    cur = bb_tile((unsigned char)(tx + 1), ty);
+    if (cur >= TILE_SQUID_A_L && cur <= TILE_OCTO_B_R)
+      bb_set_tile((unsigned char)(tx + 1), ty,
+                  stage_bg_tile((unsigned char)(tx + 1), ty));
+  }
+}
+
+static unsigned char shield_tile(unsigned char r, unsigned char c) {
+  if (r == 0) {
+    if (c == 0) return TILE_SHIELD_TL;
+    if (c == 3) return TILE_SHIELD_TR;
+    return TILE_SHIELD_TM;
+  }
+  if (r == 2) {
+    if (c == 1) return TILE_SHIELD_BL;
+    if (c == 2) return TILE_SHIELD_BR;
+  }
+  return TILE_SHIELD_3;
 }
 
 static void draw_fleet(unsigned char show) {
-  unsigned char r, c, tx, ty, t, cur;
+  unsigned char r, c, tx, ty, t, col, bg;
+  unsigned int roff, off;
   for (r = 0; r < arows; ++r) {
     ty = alien_ty(r);
+    roff = (unsigned int)ty * 40;
     t = show ? alien_tile(row_kind[r]) : 32;
+    col = bb_tile_color[t];
     for (c = 0; c < acols; ++c) {
       if (!grid[r][c]) continue;
       tx = alien_tx(c);
+      off = roff + tx;
       if (show) {
-        bb_set_tile(tx, ty, t);
+        BB_SCREEN[off] = t;
+        BB_COLOR[off] = col;
+        if (tx + 1 < 40) {
+          BB_SCREEN[off + 1] = (unsigned char)(t + 1);
+          BB_COLOR[off + 1] = col;
+        }
       } else {
-        cur = bb_tile(tx, ty);
-        if (cur >= TILE_SQUID_A && cur <= TILE_OCTO_B) bb_set_tile(tx, ty, 32);
+        if (BB_SCREEN[off] >= TILE_SQUID_A_L &&
+            BB_SCREEN[off] <= TILE_OCTO_B_R) {
+          bg = stage_bg_tile(tx, ty);
+          BB_SCREEN[off] = bg;
+          BB_COLOR[off] = bb_tile_color[bg];
+        }
+        if (tx + 1 < 40 && BB_SCREEN[off + 1] >= TILE_SQUID_A_L &&
+            BB_SCREEN[off + 1] <= TILE_OCTO_B_R) {
+          bg = stage_bg_tile((unsigned char)(tx + 1), ty);
+          BB_SCREEN[off + 1] = bg;
+          BB_COLOR[off + 1] = bb_tile_color[bg];
+        }
       }
     }
   }
 }
 
 static void draw_shields(void) {
-  unsigned char s, r, c;
+  unsigned char s, r, c, tx, ty;
   for (s = 0; s < 4; ++s) {
     for (r = 0; r < 3; ++r) {
+      ty = 19 + r;
       for (c = 0; c < 4; ++c) {
-        bb_set_tile(5 + s * 9 + c, 18 + r, shield[s][r][c] ? TILE_SHIELD_3 : 32);
+        tx = 5 + s * 9 + c;
+        bb_set_tile(
+          tx, ty, shield[s][r][c] ? shield_tile(r, c) : stage_bg_tile(tx, ty));
       }
     }
   }
@@ -206,8 +299,10 @@ static unsigned int march_interval_ms(void) {
   unsigned int total, scale, ms;
   if (!falive) return 65;
   total = (unsigned int)arows * acols;
-  if (wave >= 5) scale = 72;
-  else scale = 100 - (wave - 1) * 7;
+  if (wave >= 5)
+    scale = 72;
+  else
+    scale = 100 - (wave - 1) * 7;
   ms = ((unsigned int)520 * falive / total) * scale / 100;
   return ms < 65 ? 65 : ms;
 }
@@ -224,26 +319,37 @@ static unsigned int first_bomb_frames(void) {
 static unsigned int next_bomb_frames(void) {
   unsigned char th, lv, lo, hi, span;
   if (wave == 1) {
-    lo = 50; hi = 150;
+    lo = 50;
+    hi = 150;
   } else {
     th = (wave - 1) % 5;
     lv = wave - 1;
     if (lv > 5) lv = 5;
     if (th == 0) {
-      lo = 60 - lv * 4; if (lo < 30) lo = 30;
-      hi = 200 - lv * 15; if (hi < 90) hi = 90;
+      lo = 60 - lv * 4;
+      if (lo < 30) lo = 30;
+      hi = 200 - lv * 15;
+      if (hi < 90) hi = 90;
     } else if (th == 1) {
-      lo = 50 - lv * 3; if (lo < 25) lo = 25;
-      hi = 150 - lv * 12; if (hi < 75) hi = 75;
+      lo = 50 - lv * 3;
+      if (lo < 25) lo = 25;
+      hi = 150 - lv * 12;
+      if (hi < 75) hi = 75;
     } else if (th == 2) {
-      lo = 35 - lv * 2; if (lo < 20) lo = 20;
-      hi = 100 - lv * 8; if (hi < 55) hi = 55;
+      lo = 35 - lv * 2;
+      if (lo < 20) lo = 20;
+      hi = 100 - lv * 8;
+      if (hi < 55) hi = 55;
     } else if (th == 3) {
-      lo = 45 - lv * 3; if (lo < 22) lo = 22;
-      hi = 120 - lv * 10; if (hi < 60) hi = 60;
+      lo = 45 - lv * 3;
+      if (lo < 22) lo = 22;
+      hi = 120 - lv * 10;
+      if (hi < 60) hi = 60;
     } else {
-      lo = 30 - lv * 2; if (lo < 18) lo = 18;
-      hi = 85 - lv * 7; if (hi < 50) hi = 50;
+      lo = 30 - lv * 2;
+      if (lo < 18) lo = 18;
+      hi = 85 - lv * 7;
+      if (hi < 50) hi = 50;
     }
     lo = (lo + 1) >> 1;
     hi = hi >> 1;
@@ -292,35 +398,60 @@ static void start_wave(void) {
   bb_spr_all_hide();
   bb_spr_size(SLOT_BOSS, 0, 0);
   bb_room(ROOM_STAGE);
-  bb_split(0, 0,  BB_BLACK, BB_BLACK);
-  bb_split(1, 1,  BB_BLACK, BB_BLACK);
-  bb_split(2, 23, BB_GREEN, BB_BLACK);
+  bb_split_mc(0, 0, BB_BLACK, BB_BLACK, BB_BLUE, BB_DARKGREY);
+  bb_split_mc(1, 23, BB_GREEN, BB_BLACK, BB_DARKGREY, BB_BROWN);
+  bb_split(2, 24, BB_BROWN, BB_BLACK);
   bb_splits_on(3);
+  bb_music(SONG_TITLE);
 
   th = (wave - 1) % 5;
   if (th == 0) {
-    arows = (wave == 1) ? 4 : 5; acols = 10;
-    row_kind[0] = 0; row_kind[1] = 1; row_kind[2] = 1; row_kind[3] = 2; row_kind[4] = 2;
+    arows = (wave == 1) ? 4 : 5;
+    acols = 10;
+    row_kind[0] = 0;
+    row_kind[1] = 1;
+    row_kind[2] = 1;
+    row_kind[3] = 2;
+    row_kind[4] = 2;
     bomb_spd_px = (wave == 1) ? 128 : 160;
     has_shields = 1;
   } else if (th == 1) {
-    arows = (wave == 2) ? 5 : 6; acols = 10;
-    row_kind[0] = 0; row_kind[1] = 1; row_kind[2] = 1; row_kind[3] = 2; row_kind[4] = 2; row_kind[5] = 2;
+    arows = (wave == 2) ? 5 : 6;
+    acols = 10;
+    row_kind[0] = 0;
+    row_kind[1] = 1;
+    row_kind[2] = 1;
+    row_kind[3] = 2;
+    row_kind[4] = 2;
+    row_kind[5] = 2;
     bomb_spd_px = 200;
     has_shields = 1;
   } else if (th == 2) {
-    arows = 3; acols = 10;
-    row_kind[0] = 0; row_kind[1] = 1; row_kind[2] = 2;
+    arows = 3;
+    acols = 10;
+    row_kind[0] = 0;
+    row_kind[1] = 1;
+    row_kind[2] = 2;
     bomb_spd_px = 180;
     has_shields = 0;
   } else if (th == 3) {
-    arows = 4; acols = 10;
-    row_kind[0] = 0; row_kind[1] = 0; row_kind[2] = 1; row_kind[3] = 2;
+    arows = 4;
+    acols = 10;
+    row_kind[0] = 0;
+    row_kind[1] = 0;
+    row_kind[2] = 1;
+    row_kind[3] = 2;
     bomb_spd_px = 220;
     has_shields = 1;
   } else {
-    arows = 6; acols = 8;
-    row_kind[0] = 0; row_kind[1] = 0; row_kind[2] = 1; row_kind[3] = 1; row_kind[4] = 2; row_kind[5] = 2;
+    arows = 6;
+    acols = 8;
+    row_kind[0] = 0;
+    row_kind[1] = 0;
+    row_kind[2] = 1;
+    row_kind[3] = 1;
+    row_kind[4] = 2;
+    row_kind[5] = 2;
     bomb_spd_px = 200;
     has_shields = 0;
   }
@@ -338,11 +469,11 @@ static void start_wave(void) {
   fdrop_next = 0;
   fanim = 0;
   march_ms = 0;
+  march_target = march_interval_ms();
 
   for (s = 0; s < 4; ++s)
     for (r = 0; r < 3; ++r)
-      for (c = 0; c < 4; ++c)
-        shield[s][r][c] = has_shields;
+      for (c = 0; c < 4; ++c) shield[s][r][c] = has_shields;
 
   px = ((FIELD_W - ALIEN_W) / 2) << 4;
   pvx = 0;
@@ -450,7 +581,8 @@ static void plow_shields(void) {
             sx = SHIELD_X0 + (int)s * SHIELD_DX + (int)sc * SHIELD_SZ;
             if (ax < sx + SHIELD_SZ && ax + ALIEN_W > sx) {
               shield[s][sr][sc] = 0;
-              bb_set_tile(5 + s * 9 + sc, 18 + sr, 32);
+              bb_set_tile(5 + s * 9 + sc, 19 + sr,
+                          stage_bg_tile(5 + s * 9 + sc, 19 + sr));
             }
           }
         }
@@ -472,7 +604,8 @@ static unsigned char hit_shield_box(int x0, int y0, int x1, int y1) {
         sx = SHIELD_X0 + (int)s * SHIELD_DX + (int)c * SHIELD_SZ;
         if (x0 < sx + SHIELD_SZ && x1 > sx) {
           shield[s][r][c] = 0;
-          bb_set_tile(5 + s * 9 + c, 18 + r, 32);
+          bb_set_tile(5 + s * 9 + c, 19 + r,
+                      stage_bg_tile(5 + s * 9 + c, 19 + r));
           return 1;
         }
       }
@@ -538,7 +671,7 @@ static unsigned char fire_laser(void) {
   int bx1 = bx0 + UFO_W;
   int ax, sx, cpx;
   unsigned char r, c, s, sr, sc;
-  bb_sfx(SFX_SHOOT);
+  bb_sfx(SFX_BEAM);
   for (r = 0; r < arows; ++r) {
     for (c = 0; c < acols; ++c) {
       if (!grid[r][c]) continue;
@@ -546,7 +679,8 @@ static unsigned char fire_laser(void) {
       if (ax < bx1 && ax + ALIEN_W > bx0) {
         grid[r][c] = 0;
         --falive;
-        bb_set_tile(alien_tx(c), alien_ty(r), 32);
+        march_target = march_interval_ms();
+        erase_alien_at(alien_tx(c), alien_ty(r));
         add_score((unsigned int)kind_pts10(row_kind[r]) * wave);
       }
     }
@@ -558,7 +692,8 @@ static unsigned char fire_laser(void) {
         sx = SHIELD_X0 + (int)s * SHIELD_DX + (int)sc * SHIELD_SZ;
         if (sx < bx1 && sx + SHIELD_SZ > bx0) {
           shield[s][sr][sc] = 0;
-          bb_set_tile(5 + s * 9 + sc, 18 + sr, 32);
+          bb_set_tile(5 + s * 9 + sc, 19 + sr,
+                      stage_bg_tile(5 + s * 9 + sc, 19 + sr));
         }
       }
     }
@@ -580,6 +715,7 @@ static void start_boss(void) {
   boss_on = 1;
   boss_fire_t = 70;
   bb_spr_size(SLOT_BOSS, 1, 1);
+  bb_music(SONG_BOSS);
   bb_sfx(SFX_UFO);
 }
 
@@ -591,8 +727,14 @@ static void update_boss(void) {
   boss_phase += 2;
   step = (int)((boss_speed_px() * 8 + 12) / 25);
   bossx += bossdir > 0 ? step : -step;
-  if (bossx < 0) { bossx = 0; bossdir = 1; }
-  if (bossx > ((FIELD_W - BOSS_W) << 4)) { bossx = (FIELD_W - BOSS_W) << 4; bossdir = -1; }
+  if (bossx < 0) {
+    bossx = 0;
+    bossdir = 1;
+  }
+  if (bossx > ((FIELD_W - BOSS_W) << 4)) {
+    bossx = (FIELD_W - BOSS_W) << 4;
+    bossdir = -1;
+  }
   byp = boss_y_px();
   bb_spr(SLOT_BOSS, SPR_MOTHER, to_sx(bossx), to_sy(byp << 4));
   if (boss_fire_t > 0) --boss_fire_t;
@@ -620,8 +762,10 @@ static unsigned char update_diver(void) {
   if (don) {
     dy += 48;
     aim = px - dx;
-    if (aim > 19) aim = 19;
-    else if (aim < -19) aim = -19;
+    if (aim > 19)
+      aim = 19;
+    else if (aim < -19)
+      aim = -19;
     dx += aim;
     dpx = dx >> 4;
     dpy = dy >> 4;
@@ -634,7 +778,8 @@ static unsigned char update_diver(void) {
           sx = SHIELD_X0 + (int)s * SHIELD_DX + (int)sc * SHIELD_SZ;
           if (dpx + 6 < sx + SHIELD_SZ && dpx + ALIEN_W - 6 > sx) {
             shield[s][sr][sc] = 0;
-            bb_set_tile(5 + s * 9 + sc, 18 + sr, 32);
+            bb_set_tile(5 + s * 9 + sc, 19 + sr,
+                        stage_bg_tile(5 + s * 9 + sc, 19 + sr));
           }
         }
       }
@@ -661,7 +806,8 @@ static unsigned char update_diver(void) {
     } else if (dpick_t <= 1) {
       grid[dpick_r][dpick_c] = 0;
       --falive;
-      bb_set_tile(alien_tx(dpick_c), alien_ty(dpick_r), 32);
+      march_target = march_interval_ms();
+      erase_alien_at(alien_tx(dpick_c), alien_ty(dpick_r));
       dx = (fx + (int)dpick_c * ALIEN_DX) << 4;
       dy = (fy + (int)dpick_r * ALIEN_DY) << 4;
       dkind = row_kind[dpick_r];
@@ -716,16 +862,20 @@ static unsigned char update_ufo(int old_sy, int new_sy) {
     }
   } else if (ustate == UFO_TRACK) {
     diff = px - ux;
-    if (diff > 74) diff = 74;
-    else if (diff < -74) diff = -74;
+    if (diff > 74)
+      diff = 74;
+    else if (diff < -74)
+      diff = -74;
     ux += diff;
     bb_spr(SLOT_SAUCER, SPR_SAUCER, to_sx(ux), to_sy(UFO_Y << 4));
     if (utimer > 0) --utimer;
     diff = ux - px;
     if (diff < 0) diff = -diff;
-    if (utimer == 0 || (200 - utimer >= 90 && diff < (14 << 4) && still_t >= 20)) {
+    if (utimer == 0 ||
+        (200 - utimer >= 90 && diff < (14 << 4) && still_t >= 20)) {
       ustate = UFO_CHARGE;
       utimer = 95;
+      bb_sfx(SFX_CHARGE);
     }
   } else if (ustate == UFO_CHARGE) {
     bb_spr(SLOT_SAUCER, SPR_SAUCER, to_sx(ux), to_sy(UFO_Y << 4));
@@ -748,8 +898,8 @@ static unsigned char update_ufo(int old_sy, int new_sy) {
   if (shot_on && ustate != UFO_OFF && ustate != UFO_FIRE) {
     sx_px = shotx >> 4;
     ux_px = ux >> 4;
-    if (sx_px < ux_px + UFO_W && sx_px + 8 > ux_px &&
-        new_sy < UFO_Y + UFO_H && old_sy + 16 > UFO_Y) {
+    if (sx_px < ux_px + UFO_W && sx_px + 8 > ux_px && new_sy < UFO_Y + UFO_H &&
+        old_sy + 16 > UFO_Y) {
       shot_on = 0;
       bon[UFO_BOMB] = 0;
       bb_spr_hide(SLOT_SHOT);
@@ -762,7 +912,8 @@ static unsigned char update_ufo(int old_sy, int new_sy) {
 }
 
 static void update_play(void) {
-  int target, old_sy, new_sy, sx_px, by_old, by_new, bx_px, cpx, ax, ay, bxp, byp;
+  int target, old_sy, new_sy, sx_px, by_old, by_new, bx_px, cpx, ax, ay, bxp,
+    byp;
   unsigned char i, r, c, shot_over = 0, shown = 0, idx;
   unsigned char m;
 
@@ -773,7 +924,10 @@ static void update_play(void) {
   target = 0;
   if (bb_btn(BB_LEFT)) target -= 64;
   if (bb_btn(BB_RIGHT)) target += 64;
-  if (target) still_t = 0; else if (still_t < 60000u) ++still_t;
+  if (target)
+    still_t = 0;
+  else if (still_t < 60000u)
+    ++still_t;
 
   if (pvx < target) {
     pvx += (pvx < 0) ? 20 : 14;
@@ -783,9 +937,15 @@ static void update_play(void) {
     if (pvx < target) pvx = target;
   }
   px += pvx;
-  if (px < 0) { px = 0; pvx = 0; }
-  if (px > ((FIELD_W - ALIEN_W) << 4)) { px = (FIELD_W - ALIEN_W) << 4; pvx = 0; }
-  bb_spr(SLOT_CANNON, SPR_CANNON, to_sx(px) + 4, 172);
+  if (px < 0) {
+    px = 0;
+    pvx = 0;
+  }
+  if (px > ((FIELD_W - ALIEN_W) << 4)) {
+    px = (FIELD_W - ALIEN_W) << 4;
+    pvx = 0;
+  }
+  bb_spr(SLOT_CANNON, SPR_CANNON, to_sx(px) + 4, 176);
 
   /* hold to fire, one shot at a time */
   if (!shot_on && !grace_t && bb_btn(BB_FIRE)) {
@@ -806,7 +966,7 @@ static void update_play(void) {
   /* fleet march */
   if (falive) {
     march_ms += 20;
-    if (march_ms >= march_interval_ms()) {
+    if (march_ms >= march_target) {
       march_ms = 0;
       step_fleet();
     }
@@ -839,14 +999,14 @@ static void update_play(void) {
         if (sx_px < ax + ALIEN_W && sx_px + 8 > ax) {
           grid[r - 1][c] = 0;
           --falive;
-          bb_set_tile(alien_tx(c), alien_ty(r - 1), 32);
+          march_target = march_interval_ms();
+          erase_alien_at(alien_tx(c), alien_ty(r - 1));
           shot_on = 0;
           bb_spr_hide(SLOT_SHOT);
           m = streak_mult();
-          add_score((unsigned int)kind_pts10(row_kind[r - 1]) * wave * m);
           if (streak < 24) ++streak;
+          add_score((unsigned int)kind_pts10(row_kind[r - 1]) * wave * m);
           bb_sfx(SFX_BOOM);
-          hud();
           break;
         }
       }
@@ -858,8 +1018,8 @@ static void update_play(void) {
     sx_px = shotx >> 4;
     ax = dx >> 4;
     ay = dy >> 4;
-    if (sx_px < ax + ALIEN_W && sx_px + 8 > ax &&
-        new_sy < ay + ALIEN_H && old_sy + 16 > ay) {
+    if (sx_px < ax + ALIEN_W && sx_px + 8 > ax && new_sy < ay + ALIEN_H &&
+        old_sy + 16 > ay) {
       shot_on = 0;
       don = 0;
       bb_spr_hide(SLOT_SHOT);
@@ -871,7 +1031,7 @@ static void update_play(void) {
   }
 
   /* invaders plow shields */
-  if (falive) plow_shields();
+  if (falive && fy + (int)arows * ALIEN_DY > SHIELD_Y) plow_shields();
 
   /* enemy bombs move & collide */
   cpx = px >> 4;
@@ -900,7 +1060,8 @@ static void update_play(void) {
   bb_spr_hide(SLOT_BOMB0);
   bb_spr_hide(SLOT_BOMB1);
   for (i = 0; i < NBOMBS && shown < 2; ++i) {
-    idx = (unsigned char)((i + (bb_frames & 3)) % NBOMBS);
+    idx = (unsigned char)(i + (bb_frames & 3));
+    if (idx >= NBOMBS) idx -= NBOMBS;
     if (!bon[idx]) continue;
     bb_spr(SLOT_BOMB0 + shown, SPR_BOMB, to_sx(bx[idx]), to_sy(by[idx]));
     ++shown;
@@ -944,8 +1105,8 @@ static void update_play(void) {
     sx_px = shotx >> 4;
     bxp = bossx >> 4;
     byp = boss_y_px();
-    if (sx_px < bxp + BOSS_W && sx_px + 8 > bxp &&
-        new_sy < byp + BOSS_H && old_sy + 16 > byp) {
+    if (sx_px < bxp + BOSS_W && sx_px + 8 > bxp && new_sy < byp + BOSS_H &&
+        old_sy + 16 > byp) {
       shot_on = 0;
       bb_spr_hide(SLOT_SHOT);
       --bosshp;
@@ -990,7 +1151,7 @@ static void update_play(void) {
 
 static void show_title(void) {
   bb_splits_clear();
-  bb_colors(BB_BLACK, BB_BLACK, BB_DARKGREY, BB_LIGHTGREY);
+  bb_colors(BB_BLACK, BB_BLACK, BB_BLACK, BB_DARKGREY);
   bb_spr_all_hide();
   bb_spr_size(SLOT_BOSS, 0, 0);
   bb_room(ROOM_TITLE);
@@ -1009,14 +1170,17 @@ int main(void) {
   for (;;) {
     bb_frame();
     if (state == ST_TITLE) {
-      bb_text(14, 21, (bb_frames & 32) ? "PRESS  FIRE" : "           ", BB_LIGHTGREEN);
+      bb_text(14, 21, (bb_frames & 32) ? "PRESS  FIRE" : "           ",
+              BB_LIGHTGREEN);
       bb_spr(SLOT_SAUCER, SPR_SAUCER, 148, 86);
       if (bb_btnp(BB_FIRE)) start_game();
     } else if (state == ST_PLAY) {
       update_play();
     } else if (state == ST_DEAD) {
-      if (dead_t > 112) bb_poke(0xd020, (dead_t & 1) ? BB_RED : BB_BLACK);
-      else bb_poke(0xd020, BB_BLACK);
+      if (dead_t > 112)
+        bb_poke(0xd020, (dead_t & 1) ? BB_RED : BB_BLACK);
+      else
+        bb_poke(0xd020, BB_BLACK);
       if (dead_t > 0) --dead_t;
       if (dead_t == 0) {
         bb_poke(0xd020, BB_BLACK);
@@ -1032,8 +1196,10 @@ int main(void) {
       if (dead_t > 0) --dead_t;
       if (dead_t == 0) start_wave();
     } else if (state == ST_OVER) {
-      if (dead_t > 0) --dead_t;
-      else if (bb_btnp(BB_FIRE)) start_game();
+      if (dead_t > 0)
+        --dead_t;
+      else if (bb_btnp(BB_FIRE))
+        start_game();
     }
   }
 }

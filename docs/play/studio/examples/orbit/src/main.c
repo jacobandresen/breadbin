@@ -9,25 +9,25 @@
 #include "bb.h"
 #include "assets.h"
 
-#define CX    160
-#define CY    104
-#define RIM_R 76
+#define CX          160
+#define CY          104
+#define RIM_R       76
 
-#define SLOT_P1   0
-#define SLOT_P2   1
-#define SLOT_SHOT 2
-#define SLOT_FOE  3
+#define SLOT_P1     0
+#define SLOT_P2     1
+#define SLOT_SHOT   2
+#define SLOT_FOE    3
 
 #define MAX_SHOTS   4
 #define MAX_CANNONS 2
 #define MAX_FOES    32
 #define MAX_BOLTS   8
 #define MAX_HAZ     4
-#define STARS       10
+#define STARS       8
 
 #define CANNON_MAX  240
 #define CANNON_MIN  80
-#define GATE_HALF   4806u /* ~0.88 hours in 0..65535 */
+#define GATE_HALF   4806u  /* ~0.88 hours in 0..65535 */
 #define LANE_GAP    13200u /* >= 2.4 hours in 0..65535 */
 
 /* Game states */
@@ -63,39 +63,56 @@
 #define PAT_D 3
 
 /* Stop tables (indexed 0..7 for stops 1..8) */
-static const unsigned char stop_rocks[8]  = { 0, 1, 0, 1, 0, 1, 0, 1 };
-static const unsigned char stop_gates[8]  = { 0, 0, 1, 0, 1, 0, 1, 1 };
-static const unsigned char stop_mirror[8] = { 0, 0, 0, 1, 0, 0, 0, 1 };
-static const unsigned char stop_narrow[8] = { 0, 0, 0, 0, 1, 0, 0, 0 };
-static const unsigned char stop_dust[8]   = { 0, 0, 0, 0, 0, 1, 0, 0 };
+static const unsigned char stop_rocks[8] = {0, 1, 0, 1, 0, 1, 0, 1};
+static const unsigned char stop_gates[8] = {0, 0, 1, 0, 1, 0, 1, 1};
+static const unsigned char stop_mirror[8] = {0, 0, 0, 1, 0, 0, 0, 1};
+static const unsigned char stop_narrow[8] = {0, 0, 0, 0, 1, 0, 0, 0};
+static const unsigned char stop_dust[8] = {0, 0, 0, 0, 0, 1, 0, 0};
 
 /* Swirl spawn delays in frames (at 50 fps) */
-static const unsigned int sw_first_f[8] = { 97, 95, 94, 99, 93, 100, 91, 88 };
-static const unsigned int sw_gap12_f[8] = { 145, 143, 141, 148, 139, 150, 23, 22 };
-static const unsigned int sw_gap23_f[8] = { 145, 143, 141, 148, 139, 150, 250, 243 };
+static const unsigned int sw_first_f[8] = {97, 95, 94, 99, 93, 100, 91, 88};
+static const unsigned int sw_gap12_f[8] = {145, 143, 141, 148,
+                                           139, 150, 23,  22};
+static const unsigned int sw_gap23_f[8] = {145, 143, 141, 148,
+                                           139, 150, 250, 243};
 
 /* Minimum rock/gate intervals in frames (max is min * 1.6); 0 if absent */
-static const unsigned int rock_min_f[8] = { 0, 158, 0, 263, 0, 225, 0, 263 };
-static const unsigned int gate_min_f[8] = { 0, 0, 188, 0, 300, 0, 263, 225 };
+static const unsigned int rock_min_f[8] = {0, 158, 0, 263, 0, 225, 0, 263};
+static const unsigned int gate_min_f[8] = {0, 0, 188, 0, 300, 0, 263, 225};
 
 /* Friend call requirements & rewards per stop (0..7)
  * req_kind: 1=whole_swirls, 2=rock_hits<=, 3=gates_opened, 4=ships_lost==0, 5=full_cannons
  * rew_kind: 0=none, 1=shield, 2=double_shot, 3=full_cannon, 4=slower_wave */
-static const unsigned char stop_req_kind[8] = { 1, 2, 3, 4, 5, 1, 4, 3 };
-static const unsigned char stop_req_val[8]  = { 1, 5, 3, 0, 1, 3, 0, 3 };
-static const unsigned char stop_rew_kind[8] = { 1, 2, 3, 4, 1, 2, 3, 0 };
+static const unsigned char stop_req_kind[8] = {1, 2, 3, 4, 5, 1, 4, 3};
+static const unsigned char stop_req_val[8] = {1, 5, 3, 0, 1, 3, 0, 3};
+static const unsigned char stop_rew_kind[8] = {1, 2, 3, 4, 1, 2, 3, 0};
 
 /* 8 stops x 3 waves x 4 swirls */
 static const unsigned char swirl_map[8][3][4] = {
-  { { PAT_S, PAT_L, PAT_S, PAT_E }, { PAT_L, PAT_S, PAT_E, PAT_S }, { PAT_S, PAT_E, PAT_S, PAT_L } },
-  { { PAT_L, PAT_D, PAT_S, PAT_E }, { PAT_D, PAT_S, PAT_E, PAT_L }, { PAT_S, PAT_E, PAT_L, PAT_D } },
-  { { PAT_S, PAT_E, PAT_D, PAT_L }, { PAT_E, PAT_D, PAT_L, PAT_S }, { PAT_D, PAT_L, PAT_S, PAT_E } },
-  { { PAT_E, PAT_S, PAT_D, PAT_L }, { PAT_S, PAT_D, PAT_L, PAT_E }, { PAT_D, PAT_L, PAT_E, PAT_S } },
-  { { PAT_S, PAT_L, PAT_E, PAT_S }, { PAT_L, PAT_E, PAT_S, PAT_S }, { PAT_E, PAT_S, PAT_S, PAT_L } },
-  { { PAT_L, PAT_S, PAT_D, PAT_E }, { PAT_S, PAT_D, PAT_E, PAT_L }, { PAT_D, PAT_E, PAT_L, PAT_S } },
-  { { PAT_S, PAT_E, PAT_L, PAT_D }, { PAT_E, PAT_L, PAT_D, PAT_S }, { PAT_L, PAT_D, PAT_S, PAT_E } },
-  { { PAT_D, PAT_S, PAT_E, PAT_L }, { PAT_S, PAT_E, PAT_L, PAT_D }, { PAT_E, PAT_L, PAT_D, PAT_S } }
-};
+  {{PAT_S, PAT_L, PAT_S, PAT_E},
+   {PAT_L, PAT_S, PAT_E, PAT_S},
+   {PAT_S, PAT_E, PAT_S, PAT_L}},
+  {{PAT_L, PAT_D, PAT_S, PAT_E},
+   {PAT_D, PAT_S, PAT_E, PAT_L},
+   {PAT_S, PAT_E, PAT_L, PAT_D}},
+  {{PAT_S, PAT_E, PAT_D, PAT_L},
+   {PAT_E, PAT_D, PAT_L, PAT_S},
+   {PAT_D, PAT_L, PAT_S, PAT_E}},
+  {{PAT_E, PAT_S, PAT_D, PAT_L},
+   {PAT_S, PAT_D, PAT_L, PAT_E},
+   {PAT_D, PAT_L, PAT_E, PAT_S}},
+  {{PAT_S, PAT_L, PAT_E, PAT_S},
+   {PAT_L, PAT_E, PAT_S, PAT_S},
+   {PAT_E, PAT_S, PAT_S, PAT_L}},
+  {{PAT_L, PAT_S, PAT_D, PAT_E},
+   {PAT_S, PAT_D, PAT_E, PAT_L},
+   {PAT_D, PAT_E, PAT_L, PAT_S}},
+  {{PAT_S, PAT_E, PAT_L, PAT_D},
+   {PAT_E, PAT_L, PAT_D, PAT_S},
+   {PAT_L, PAT_D, PAT_S, PAT_E}},
+  {{PAT_D, PAT_S, PAT_E, PAT_L},
+   {PAT_S, PAT_E, PAT_L, PAT_D},
+   {PAT_E, PAT_L, PAT_D, PAT_S}}};
 
 /* Core game state */
 static unsigned char gstate, in_bmp, two_player;
@@ -126,7 +143,8 @@ static unsigned int cn_ang[MAX_CANNONS], cn_sweep[MAX_CANNONS];
 static int cn_r[MAX_CANNONS];
 
 /* Foes */
-static unsigned char f_st[MAX_FOES], f_swirl[MAX_FOES], f_pat[MAX_FOES], f_flags[MAX_FOES];
+static unsigned char f_st[MAX_FOES], f_swirl[MAX_FOES], f_pat[MAX_FOES],
+  f_flags[MAX_FOES], foe_cap;
 static unsigned int f_t[MAX_FOES], f_ang[MAX_FOES], f_home[MAX_FOES];
 static int f_r[MAX_FOES];
 
@@ -158,8 +176,10 @@ static unsigned char bn_flight, bn_cleared, bn_kills;
 static unsigned int bn_t;
 
 /* Stars & HUD dirty flag */
-static unsigned char st_ang[STARS], st_rad[STARS], hud_dirty;
+static unsigned char st_ang[STARS], st_rad[STARS], hud_dirty, spr_vis;
 static int st_x[STARS], st_y[STARS];
+static unsigned long hud_last_score;
+static unsigned char hud_last_lives, hud_last_run, hud_last_can;
 
 /* Tracked BB_FLIP line for cannon flash */
 static unsigned char fl_on;
@@ -198,6 +218,22 @@ static unsigned char wave_max_bolts(unsigned char w) {
   return (unsigned char)(2 + ((unsigned int)w * 5u) / 24u);
 }
 
+/* Cached per-wave speeds (avoids 32-bit divisions every frame on 6502) */
+static unsigned int cur_dive_spd, cur_entry_dur, cur_bolt_spd;
+static unsigned char cur_max_div, cur_max_bolts;
+static unsigned char cached_wave, cached_slow;
+
+static void refresh_wave_cache(void) {
+  unsigned int p = wave_pace(wave);
+  cached_wave = wave;
+  cached_slow = slow_active;
+  cur_dive_spd = (unsigned int)(((unsigned long)72u * p + 5000UL) / 10000UL);
+  cur_entry_dur = (unsigned int)(215000UL / p);
+  cur_bolt_spd = (unsigned int)(((unsigned long)105u * p + 5000UL) / 10000UL);
+  if (cur_bolt_spd < 4u) cur_bolt_spd = 4u;
+  cur_max_div = wave_max_divers(wave);
+  cur_max_bolts = wave_max_bolts(wave);
+}
 static unsigned char current_run(void) {
   if (swirl_streak < 1) return 1;
   if (swirl_streak > 4) return 4;
@@ -231,42 +267,68 @@ static void add_score(unsigned int pts) {
 
 /* ── HUD & bitmap ── */
 
+static const unsigned char coin_bmp[8] = {0x00, 0x3c, 0x7e, 0x66,
+                                          0x66, 0x7e, 0x3c, 0x00};
+static const unsigned char heart_bmp[8] = {0x00, 0x66, 0xff, 0xff,
+                                           0x7e, 0x3c, 0x18, 0x00};
+static const unsigned char blank_bmp[8] = {0x00, 0x00, 0x00, 0x00,
+                                           0x00, 0x00, 0x00, 0x00};
+
+static void draw_hud_static(void) {
+  unsigned int home = wave <= 24 ? (unsigned int)(100 - (wave - 1) * 4) : 0;
+  bb_pen(BB_COPY);
+  bb_blit(8, 0, coin_bmp, 1, 8);
+  bb_btext(9, 0, "X");
+  bb_bnum(36, 1, (unsigned long)home, 2);
+  bb_btext(32, 2, "TO HOME");
+  bb_btext(1, 23, "CANNON");
+  bb_pen(BB_FLIP);
+  hud_last_score = 0xffffffffUL;
+  hud_last_lives = 0xff;
+  hud_last_run = 0xff;
+  hud_last_can = 0xff;
+}
+
 static void draw_hud(void) {
-  unsigned char i;
+  unsigned char i, r = current_run(), c = (unsigned char)(p_cannon[0] / 10);
   hud_dirty = 0;
-  bb_btext(0, 0, "SC");
-  bb_bnum(3, 0, score, 6);
-  bb_btext(11, 0, "W");
-  bb_bnum(12, 0, wave, 2);
-  bb_btext(16, 0, "S");
-  bb_bnum(17, 0, (unsigned long)(stop_idx(wave) + 1), 1);
-  bb_btext(20, 0, "C");
-  bb_bnum(21, 0, (unsigned long)(p_cannon[0] / 10), 2);
-  bb_btext(25, 0, "X");
-  bb_bnum(26, 0, (unsigned long)current_run(), 1);
-  bb_btext(29, 0, shield ? "SH" : (dbl_shot ? "2X" : "  "));
-  bb_btext(33, 0, "L");
-  bb_bnum(35, 0, (unsigned long)lives, 2);
-  for (i = 0; i < 1; ++i) ;
+  bb_pen(BB_COPY);
+  if (score != hud_last_score) {
+    hud_last_score = score;
+    bb_bnum(2, 0, score, 6);
+  }
+  if (r != hud_last_run) {
+    hud_last_run = r;
+    bb_bnum(10, 0, (unsigned long)r, 1);
+  }
+  if (lives != hud_last_lives) {
+    hud_last_lives = lives;
+    for (i = 0; i < 3; ++i)
+      bb_blit((int)(35 + i) * 8, 0, i < lives ? heart_bmp : blank_bmp, 1, 8);
+  }
+  if (c != hud_last_can) {
+    hud_last_can = c;
+    bb_bnum(8, 23, (unsigned long)c, 2);
+  }
+  bb_pen(BB_FLIP);
 }
 
 static void init_tunnel(void) {
-  static const unsigned int sq[21] = {
-    0, 1, 4, 9, 16, 25, 36, 49, 64, 81, 100,
-    121, 144, 169, 196, 225, 256, 289, 324, 361, 400
-  };
+  static const unsigned int sq[21] = {0,   1,   4,   9,   16,  25,  36,
+                                      49,  64,  81,  100, 121, 144, 169,
+                                      196, 225, 256, 289, 324, 361, 400};
   unsigned char i, cx, cy, dx, dy, col, dusty;
   unsigned int d2, o;
   in_bmp = 1;
   fl_on = 0;
   dusty = stop_dust[stop_idx(wave)];
   bb_bitmap(BB_PURPLE, BB_BLACK);
-  bb_split(0, 0, BB_BLACK, BB_BLUE);
+  bb_split(0, 0, BB_BLACK, BB_BLACK);
   bb_split(1, 1, BB_BLACK, BB_BLACK);
   bb_splits_on(2);
-  bb_ink(0, 0, 10, 1, BB_WHITE, BB_BLACK);
-  bb_ink(10, 0, 18, 1, BB_YELLOW, BB_BLACK);
-  bb_ink(28, 0, 12, 1, BB_RED, BB_BLACK);
+  bb_ink(0, 0, 14, 1, BB_YELLOW, BB_BLACK);
+  bb_ink(14, 0, 16, 1, BB_LIGHTGREY, BB_BLACK);
+  bb_ink(30, 0, 10, 1, BB_RED, BB_BLACK);
   o = 40;
   for (cy = 1; cy < 25; ++cy) {
     dy = cy > 13 ? cy - 13 : 13 - cy;
@@ -275,17 +337,41 @@ static void init_tunnel(void) {
       d2 = sq[dx] + sq[dy];
       if (dusty && d2 < 28) {
         col = (BB_DARKGREY << 4) | BB_BLACK;
-      } else if (d2 < 10 || 5 * dy < dx || 5 * dx < dy || (3 * dy > 2 * dx && 3 * dx > 2 * dy)) {
-        col = (d2 < 36 ? BB_WHITE << 4 : BB_PINK << 4) | (d2 < 230 ? BB_PURPLE : BB_BLUE);
       } else {
-        col = (d2 < 80 ? BB_PURPLE : BB_RED) << 4;
+        col = (BB_PURPLE << 4) | BB_BLACK;
       }
       BB_SCREEN[o++] = col;
     }
   }
+  bb_ink(31, 1, 9, 2, BB_YELLOW, BB_BLACK);
+  bb_ink(1, 23, 10, 2, BB_WHITE, BB_BLACK);
   bb_pen(BB_DRAW);
+  /* Scanline-striped purple radial tunnel beams (matching dark-plum perspective tunnel) */
+  for (cy = 1; cy < 25; ++cy) {
+    dy = cy > 13 ? cy - 13 : 13 - cy;
+    for (cx = 0; cx < 40; ++cx) {
+      dx = cx > 20 ? cx - 20 : 20 - cx;
+      d2 = sq[dx] + sq[dy];
+      if (cy >= 1 && cy <= 2 && cx >= 31) continue;
+      if (cy >= 23 && cx <= 11) continue;
+      if (d2 < 18) {
+        static const unsigned char hub[8] = {0xff, 0xaa, 0xff, 0x55,
+                                             0xff, 0xaa, 0xff, 0x55};
+        bb_blit((int)cx << 3, (int)cy << 3, hub, 1, 8);
+      } else if (d2 < 32 || 4 * dy <= dx || 4 * dx <= dy ||
+                 (4 * dy >= 3 * dx && 4 * dx >= 3 * dy)) {
+        static const unsigned char stripe[8] = {0xff, 0x00, 0xaa, 0x00,
+                                                0xff, 0x00, 0x55, 0x00};
+        bb_blit((int)cx << 3, (int)cy << 3, stripe, 1, 8);
+      }
+    }
+  }
   for (i = 0; i < 64; ++i) {
-    bb_plot(rx_of((unsigned char)(i << 2), RIM_R + 4), ry_of((unsigned char)(i << 2), RIM_R + 4));
+    bb_plot(rx_of((unsigned char)(i << 2), RIM_R + 4),
+            ry_of((unsigned char)(i << 2), RIM_R + 4));
+    if ((i & 1) == 0)
+      bb_plot(rx_of((unsigned char)(i << 2), 40),
+              ry_of((unsigned char)(i << 2), 40));
   }
   bb_pen(BB_FLIP);
   for (i = 0; i < STARS; ++i) {
@@ -295,6 +381,7 @@ static void init_tunnel(void) {
     st_y[i] = ry_of(st_ang[i], st_rad[i]);
     bb_plot(st_x[i], st_y[i]);
   }
+  draw_hud_static();
   draw_hud();
 }
 
@@ -305,27 +392,38 @@ static void clear_entities(void) {
   for (i = 0; i < MAX_SHOTS; ++i) sh_on[i] = 0;
   for (i = 0; i < MAX_CANNONS; ++i) cn_on[i] = 0;
   for (i = 0; i < MAX_FOES; ++i) f_st[i] = F_OFF;
+  foe_cap = 0;
   for (i = 0; i < MAX_BOLTS; ++i) b_on[i] = 0;
   for (i = 0; i < MAX_HAZ; ++i) h_kind[i] = H_OFF;
   for (i = 0; i < 3; ++i) by_on[i] = 0;
-  for (i = 0; i < 4; ++i) { sw_alive[i] = 0; sw_settled[i] = 0; }
+  for (i = 0; i < 4; ++i) {
+    sw_alive[i] = 0;
+    sw_settled[i] = 0;
+  }
 }
 
+#ifdef BB_TEST
 static unsigned char count_foes(void) {
   unsigned char i, n = 0;
-  for (i = 0; i < MAX_FOES; ++i) if (f_st[i] != F_OFF) ++n;
+  for (i = 0; i < MAX_FOES; ++i)
+    if (f_st[i] != F_OFF) ++n;
   return n;
 }
+#endif
 
+#ifdef BB_TEST
 static unsigned char count_diving(void) {
   unsigned char i, n = 0;
-  for (i = 0; i < MAX_FOES; ++i) if (f_st[i] == F_DIVE || f_st[i] == F_GLOW) ++n;
+  for (i = 0; i < MAX_FOES; ++i)
+    if (f_st[i] == F_DIVE || f_st[i] == F_GLOW) ++n;
   return n;
 }
+#endif
 
 static unsigned char count_bolts(void) {
   unsigned char i, n = 0;
-  for (i = 0; i < MAX_BOLTS; ++i) if (b_on[i]) ++n;
+  for (i = 0; i < MAX_BOLTS; ++i)
+    if (b_on[i]) ++n;
   return n;
 }
 
@@ -367,11 +465,14 @@ static void start_wave(unsigned char w) {
   rim_phase = 0;
   gstate = ST_PLAY;
   hud_dirty = 1;
+  refresh_wave_cache();
+  bb_music((unsigned char)(s & 1));
 }
 
 static void spawn_bolt(unsigned int ang, int r) {
   unsigned char i;
-  if (count_bolts() >= wave_max_bolts(wave)) return;
+  if (wave != cached_wave || slow_active != cached_slow) refresh_wave_cache();
+  if (count_bolts() >= cur_max_bolts) return;
   for (i = 0; i < MAX_BOLTS; ++i) {
     if (!b_on[i]) {
       b_on[i] = 1;
@@ -399,7 +500,8 @@ static unsigned int pick_lane_ang(void) {
   return a;
 }
 
-static unsigned char spawn_hazard(unsigned char kind, unsigned int ang, unsigned char warn) {
+static unsigned char spawn_hazard(unsigned char kind, unsigned int ang,
+                                  unsigned char warn) {
   unsigned char i;
   for (i = 0; i < MAX_HAZ; ++i) {
     if (h_kind[i] == H_OFF) {
@@ -415,7 +517,8 @@ static unsigned char spawn_hazard(unsigned char kind, unsigned int ang, unsigned
   return MAX_HAZ;
 }
 
-static void spawn_swirl_at(unsigned char sw_id, unsigned char pat, unsigned char mirrored) {
+static void spawn_swirl_at(unsigned char sw_id, unsigned char pat,
+                           unsigned char mirrored) {
   unsigned char i, k = 0;
   unsigned int base = (unsigned int)bb_rnd() << 8;
   sw_alive[sw_id] = 8;
@@ -426,11 +529,12 @@ static void spawn_swirl_at(unsigned char sw_id, unsigned char pat, unsigned char
       f_swirl[i] = sw_id;
       f_pat[i] = pat;
       f_flags[i] = (unsigned char)((mirrored && (k & 1)) ? 1 : 0);
-      if (k == 3) f_flags[i] |= 4; /* designated swirl shooter on wave >= 2 */
+      if (k == 3) f_flags[i] |= 4;   /* designated swirl shooter on wave >= 2 */
       f_t[i] = (unsigned int)k * 6u; /* 0.12s apart */
       f_home[i] = (unsigned int)(base + (unsigned int)k * 8192u);
       f_ang[i] = (pat == PAT_D) ? (unsigned int)(p_ang[0] + 32768u) : base;
       f_r[i] = (pat == PAT_D) ? 1024 : 40;
+      if (i + 1 > foe_cap) foe_cap = (unsigned char)(i + 1);
       ++k;
     }
   }
@@ -444,10 +548,14 @@ static void spawn_next_swirl(void) {
   pat = swirl_map[s][w_in][sw_spawned];
   spawn_swirl_at(sw_spawned, pat, stop_mirror[s]);
   ++sw_spawned;
-  if (sw_spawned == 1) sw_timer = sw_gap12_f[s];
-  else if (sw_spawned == 2) sw_timer = sw_gap23_f[s];
-  else if (sw_spawned == 3) sw_timer = sw_gap12_f[s];
-  else sw_timer = 0;
+  if (sw_spawned == 1)
+    sw_timer = sw_gap12_f[s];
+  else if (sw_spawned == 2)
+    sw_timer = sw_gap23_f[s];
+  else if (sw_spawned == 3)
+    sw_timer = sw_gap12_f[s];
+  else
+    sw_timer = 0;
 }
 
 static void spawn_buoys(void) {
@@ -486,7 +594,7 @@ static void hurt_player(void) {
     state_t = 450u; /* 9 seconds to continue */
     dead_t = 40u;   /* brief press lockout */
   } else {
-    dead_t = 72u;   /* 1.44s respawn */
+    dead_t = 72u; /* 1.44s respawn */
   }
 }
 
@@ -510,18 +618,25 @@ static void kill_foe(unsigned char i) {
     return;
   }
   /* Depth-based score */
-  if (f_r[i] < 342) pts = 150u;
-  else if (f_r[i] < 683) pts = 100u;
-  else pts = 50u;
+  if (f_r[i] < 342)
+    pts = 150u;
+  else if (f_r[i] < 683)
+    pts = 100u;
+  else
+    pts = 50u;
   mult = current_run();
   add_score(pts * (unsigned int)mult);
 
   /* Charge cannon (10 per foe, max 240) */
-  if (p_cannon[0] <= CANNON_MAX - 10) p_cannon[0] += 10;
-  else p_cannon[0] = CANNON_MAX;
+  if (p_cannon[0] <= CANNON_MAX - 10)
+    p_cannon[0] += 10;
+  else
+    p_cannon[0] = CANNON_MAX;
   if (two_player) {
-    if (p_cannon[1] <= CANNON_MAX - 10) p_cannon[1] += 10;
-    else p_cannon[1] = CANNON_MAX;
+    if (p_cannon[1] <= CANNON_MAX - 10)
+      p_cannon[1] += 10;
+    else
+      p_cannon[1] = CANNON_MAX;
   }
 
   f_st[i] = F_OFF;
@@ -572,17 +687,31 @@ static unsigned char joy_target(unsigned char j, unsigned int *out) {
   unsigned char d = (j & BB_DOWN) != 0;
   unsigned char l = (j & BB_LEFT) != 0;
   unsigned char r = (j & BB_RIGHT) != 0;
-  if (u && d) { u = 0; d = 0; }
-  if (l && r) { l = 0; r = 0; }
+  if (u && d) {
+    u = 0;
+    d = 0;
+  }
+  if (l && r) {
+    l = 0;
+    r = 0;
+  }
   if (!u && !d && !l && !r) return 0;
-  if (r && !u && !d) *out = 0u;
-  else if (r && d)   *out = 8192u;
-  else if (d && !l)  *out = 16384u;
-  else if (d && l)   *out = 24576u;
-  else if (l && !u)  *out = 32768u;
-  else if (l && u)   *out = 40960u;
-  else if (u && !r)  *out = 49152u;
-  else               *out = 57344u;
+  if (r && !u && !d)
+    *out = 0u;
+  else if (r && d)
+    *out = 8192u;
+  else if (d && !l)
+    *out = 16384u;
+  else if (d && l)
+    *out = 24576u;
+  else if (l && !u)
+    *out = 32768u;
+  else if (l && u)
+    *out = 40960u;
+  else if (u && !r)
+    *out = 49152u;
+  else
+    *out = 57344u;
   return 1;
 }
 
@@ -590,7 +719,8 @@ static void update_ship(unsigned char p, unsigned char j) {
   unsigned int target, dist;
   unsigned char dir = j & (BB_UP | BB_DOWN | BB_LEFT | BB_RIGHT);
   int diff;
-  if ((dir & (BB_UP | BB_DOWN)) == (BB_UP | BB_DOWN)) dir &= (unsigned char)~(BB_UP | BB_DOWN);
+  if ((dir & (BB_UP | BB_DOWN)) == (BB_UP | BB_DOWN))
+    dir &= (unsigned char)~(BB_UP | BB_DOWN);
   if (joy_target(dir, &target)) {
     dist = ang_dist(target, p_ang[p]);
     if (dir != p_last_dir[p]) {
@@ -617,9 +747,12 @@ static void update_ship(unsigned char p, unsigned char j) {
     }
   } else {
     p_orbit[p] = 0;
-    if (p_vel[p] > 170) p_vel[p] -= 170;
-    else if (p_vel[p] < -170) p_vel[p] += 170;
-    else p_vel[p] = 0;
+    if (p_vel[p] > 170)
+      p_vel[p] -= 170;
+    else if (p_vel[p] < -170)
+      p_vel[p] += 170;
+    else
+      p_vel[p] = 0;
     p_ang[p] = (unsigned int)(p_ang[p] + (unsigned int)p_vel[p]);
   }
   p_last_dir[p] = dir;
@@ -649,7 +782,8 @@ static void fire_cannon(unsigned char p0, unsigned char p1) {
   unsigned char ok1 = p1 && two_player && p_cannon[1] >= CANNON_MIN;
   if (!ok0 && !ok1) return;
   if (ok0 && ok1) {
-    if (p_cannon[0] == CANNON_MAX || p_cannon[1] == CANNON_MAX) ++full_cannons_fired;
+    if (p_cannon[0] == CANNON_MAX || p_cannon[1] == CANNON_MAX)
+      ++full_cannons_fired;
     sw0 = cannon_sweep_of(p_cannon[0]);
     sw1 = cannon_sweep_of(p_cannon[1]);
     p_cannon[0] = 0;
@@ -689,6 +823,7 @@ static void spawn_bonus_flight(void) {
     f_ang[i] = (unsigned int)(base + (unsigned int)i * 4096u);
     f_r[i] = 520;
   }
+  if (foe_cap < 8) foe_cap = 8;
 }
 
 static void start_bonus(void) {
@@ -707,19 +842,28 @@ static void finish_bonus_and_friend(void) {
   unsigned char rv = stop_req_val[s];
   unsigned char ok = 0;
   clear_entities();
-  if (rk == 1) ok = (whole_swirls_got >= rv);
-  else if (rk == 2) ok = (rock_hits <= rv);
-  else if (rk == 3) ok = (gates_opened >= rv);
-  else if (rk == 4) ok = (ships_lost_stop <= rv);
-  else if (rk == 5) ok = (full_cannons_fired >= rv);
+  if (rk == 1)
+    ok = (whole_swirls_got >= rv);
+  else if (rk == 2)
+    ok = (rock_hits <= rv);
+  else if (rk == 3)
+    ok = (gates_opened >= rv);
+  else if (rk == 4)
+    ok = (ships_lost_stop <= rv);
+  else if (rk == 5)
+    ok = (full_cannons_fired >= rv);
 
   if (ok) {
     unsigned char rw = stop_rew_kind[s];
     add_score(2000u);
-    if (rw == 1) shield = 1;
-    else if (rw == 2) dbl_shot = 1;
-    else if (rw == 3) p_cannon[0] = CANNON_MAX;
-    else if (rw == 4) slow_wave = 1;
+    if (rw == 1)
+      shield = 1;
+    else if (rw == 2)
+      dbl_shot = 1;
+    else if (rw == 3)
+      p_cannon[0] = CANNON_MAX;
+    else if (rw == 4)
+      slow_wave = 1;
     hud_dirty = 1;
   }
 
@@ -732,9 +876,13 @@ static void finish_bonus_and_friend(void) {
 /* ── per-frame simulation ── */
 
 static void update_shots_and_cannons(void) {
-  unsigned char i, j;
+  unsigned char i, j, fcap;
   int r;
   unsigned int half, a;
+#ifdef BB_TEST
+  foe_cap = MAX_FOES;
+#endif
+  fcap = foe_cap;
   /* Shots */
   for (i = 0; i < MAX_SHOTS; ++i) {
     if (!sh_on[i]) continue;
@@ -746,7 +894,7 @@ static void update_shots_and_cannons(void) {
     a = sh_ang[i];
     r = sh_r[i];
     /* vs foes */
-    for (j = 0; j < MAX_FOES; ++j) {
+    for (j = 0; j < fcap; ++j) {
       if (f_st[j] == F_OFF || f_st[j] == F_QUEUE) continue;
       if (r - f_r[j] <= 50 && f_r[j] - r <= 50 &&
           ang_dist(a, f_ang[j]) <= (sh_on[i] == 2 ? 3200u : 2200u)) {
@@ -759,7 +907,8 @@ static void update_shots_and_cannons(void) {
     /* vs buoys */
     for (j = 0; j < 3; ++j) {
       if (!by_on[j]) continue;
-      if (r - by_r[j] <= 50 && by_r[j] - r <= 50 && ang_dist(a, by_ang[j]) <= 2400u) {
+      if (r - by_r[j] <= 50 && by_r[j] - r <= 50 &&
+          ang_dist(a, by_ang[j]) <= 2400u) {
         kill_buoy(j);
         sh_on[i] = 0;
         break;
@@ -784,7 +933,8 @@ static void update_shots_and_cannons(void) {
           hit_gate_post(j, 1);
           sh_on[i] = 0;
           break;
-        } else if ((h_posts[j] & 2) && ang_dist(a, pr) <= 2400u) {
+        }
+        if ((h_posts[j] & 2) && ang_dist(a, pr) <= 2400u) {
           hit_gate_post(j, 2);
           sh_on[i] = 0;
           break;
@@ -800,7 +950,7 @@ static void update_shots_and_cannons(void) {
     half = cn_sweep[i] >> 1;
     a = cn_ang[i];
     r = cn_r[i];
-    for (j = 0; j < MAX_FOES; ++j) {
+    for (j = 0; j < fcap; ++j) {
       if (f_st[j] == F_OFF || f_st[j] == F_QUEUE) continue;
       if (f_r[j] >= r && ang_dist(a, f_ang[j]) <= half) kill_foe(j);
     }
@@ -808,7 +958,8 @@ static void update_shots_and_cannons(void) {
       if (b_on[j] && b_r[j] >= r && ang_dist(a, b_ang[j]) <= half) b_on[j] = 0;
     }
     for (j = 0; j < MAX_HAZ; ++j) {
-      if (h_kind[j] == H_ROCK && h_st[j] == HS_MOVE && h_r[j] >= r && ang_dist(a, h_ang[j]) <= half) {
+      if (h_kind[j] == H_ROCK && h_st[j] == HS_MOVE && h_r[j] >= r &&
+          ang_dist(a, h_ang[j]) <= half) {
         h_kind[j] = H_OFF;
         add_score(300u);
         bb_sfx(SFX_BOOM);
@@ -819,12 +970,19 @@ static void update_shots_and_cannons(void) {
 }
 
 static void update_foes(void) {
-  unsigned char i, active = 0, settled = 0, entering = 0;
-  unsigned int dive_spd = (unsigned int)(((unsigned long)72u * wave_pace(wave) + 5000UL) / 10000UL);
-  unsigned int entry_dur = (unsigned int)((215000UL) / wave_pace(wave));
-  unsigned char max_div = wave_max_divers(wave);
+  unsigned char i, active = 0, settled = 0, entering = 0, diving = 0, fcap;
+  unsigned int dive_spd, entry_dur;
+  unsigned char max_div;
+#ifdef BB_TEST
+  foe_cap = MAX_FOES;
+#endif
+  fcap = foe_cap;
+  if (wave != cached_wave || slow_active != cached_slow) refresh_wave_cache();
+  dive_spd = cur_dive_spd;
+  entry_dur = cur_entry_dur;
+  max_div = cur_max_div;
 
-  for (i = 0; i < MAX_FOES; ++i) {
+  for (i = 0; i < fcap; ++i) {
     if (f_st[i] == F_OFF) continue;
     ++active;
     if (f_st[i] == F_QUEUE) {
@@ -836,14 +994,17 @@ static void update_foes(void) {
       ++entering;
       ++f_t[i];
       if (f_pat[i] == PAT_S) {
-        unsigned int rem = entry_dur > f_t[i] ? (unsigned int)(entry_dur - f_t[i]) : 0u;
+        unsigned int rem =
+          entry_dur > f_t[i] ? (unsigned int)(entry_dur - f_t[i]) : 0u;
         f_ang[i] = (unsigned int)(f_ang[i] + (unsigned int)(dir * 420));
         f_r[i] = 180 + (int)((f_t[i] < 110u ? f_t[i] : rem) * 3u);
       } else if (f_pat[i] == PAT_L) {
         f_ang[i] = (unsigned int)(f_ang[i] + (unsigned int)(dir * 520));
         f_r[i] = 520 - (int)(f_t[i] > 160u ? 320 : f_t[i] * 2u);
       } else if (f_pat[i] == PAT_E) {
-        f_ang[i] = (unsigned int)(f_ang[i] + (unsigned int)(dir * ((f_t[i] & 64u) ? 480 : -480)));
+        f_ang[i] =
+          (unsigned int)(f_ang[i] +
+                         (unsigned int)(dir * ((f_t[i] & 64u) ? 480 : -480)));
         f_r[i] = 360 + ((int)bb_sin((unsigned char)(f_t[i] << 1)) << 1);
       } else {
         /* PAT_D: edge comes in from outside the ring */
@@ -871,6 +1032,7 @@ static void update_foes(void) {
       ++settled;
       f_ang[i] = (unsigned int)(f_ang[i] + 180u);
     } else if (f_st[i] == F_GLOW) {
+      ++diving;
       f_ang[i] = (unsigned int)(f_ang[i] + 180u);
       if (f_t[i] > 0) --f_t[i];
       if (f_t[i] == 0) {
@@ -878,15 +1040,20 @@ static void update_foes(void) {
         f_flags[i] &= (unsigned char)~2;
       }
     } else if (f_st[i] == F_DIVE) {
+      ++diving;
       f_r[i] += (int)dive_spd;
-      f_ang[i] = (unsigned int)(f_ang[i] + (unsigned int)((int)bb_sin((unsigned char)(f_r[i] >> 2)) * 3));
+      f_ang[i] = (unsigned int)(f_ang[i] +
+                                (unsigned int)((int)bb_sin(
+                                                 (unsigned char)(f_r[i] >> 2)) *
+                                               3));
       /* Diver fires once while still deep */
       if (!(f_flags[i] & 2) && f_r[i] >= 350) {
         f_flags[i] |= 2;
         spawn_bolt(p_ang[0], 350);
       }
       /* Collision with ship at rim */
-      if (f_r[i] >= 960 && f_r[i] <= 1060 && ang_dist(f_ang[i], p_ang[0]) <= 2400u) {
+      if (f_r[i] >= 960 && f_r[i] <= 1060 &&
+          ang_dist(f_ang[i], p_ang[0]) <= 2400u) {
         hurt_player();
       }
       if (f_r[i] >= 1080) {
@@ -897,14 +1064,17 @@ static void update_foes(void) {
   }
 
   /* Trigger dives */
-  if (settled > 0 && count_diving() < max_div) {
+  if (settled > 0 && diving < max_div) {
     if (dive_t > 0) --dive_t;
     if (dive_t == 0) {
       unsigned int base = wave_dive_frames(wave);
-      if (sw_spawned < 4 || entering > 0) dive_t = (base * 3u) / 2u;
-      else if (active <= 5) dive_t = base >> 1;
-      else dive_t = base;
-      for (i = 0; i < MAX_FOES; ++i) {
+      if (sw_spawned < 4 || entering > 0)
+        dive_t = (base * 3u) / 2u;
+      else if (active <= 5)
+        dive_t = base >> 1;
+      else
+        dive_t = base;
+      for (i = 0; i < fcap; ++i) {
         if (f_st[i] == F_SETTLED) {
           f_st[i] = F_GLOW;
           f_t[i] = 50u; /* ~1s glow */
@@ -933,22 +1103,23 @@ static void update_foes(void) {
   }
 
   /* Check wave clear */
-  if (sw_spawned >= 4 && count_foes() == 0) {
+  if (sw_spawned >= 4 && active == 0) {
     if (wave == 24 || (wave % 3) == 0) {
       gstate = ST_STOP_INTRO;
       state_t = 160u; /* 3.2s before bonus flight or home */
     } else {
       gstate = ST_WAVE_CLEAR;
-      state_t = 45u;  /* 0.9s before next wave */
+      state_t = 45u; /* 0.9s before next wave */
     }
   }
 }
 
 static void update_bolts_hazards_buoys(void) {
   unsigned char i;
-  unsigned int bolt_spd = (unsigned int)(((unsigned long)105u * wave_pace(wave) + 5000UL) / 10000UL);
+  unsigned int bolt_spd;
   unsigned char s = stop_idx(wave);
-  if (bolt_spd < 4u) bolt_spd = 4u;
+  if (wave != cached_wave || slow_active != cached_slow) refresh_wave_cache();
+  bolt_spd = cur_bolt_spd;
 
   /* Bolts */
   for (i = 0; i < MAX_BOLTS; ++i) {
@@ -1031,19 +1202,18 @@ static void render_play(void) {
     fl_on = 0;
   }
 
-  /* Rush 3D starfield */
+  /* Rush 3D starfield (1 star per frame for locked 50 fps) */
   bb_pen(BB_FLIP);
-  for (i = (unsigned char)(bb_frames & 1); i < STARS; i += 2) {
-    bb_plot(st_x[i], st_y[i]);
-    st_rad[i] += 3;
-    if (st_rad[i] >= cur_rim_r) {
-      st_rad[i] = 6;
-      st_ang[i] = bb_rnd();
-    }
-    st_x[i] = rx_of(st_ang[i], st_rad[i]);
-    st_y[i] = ry_of(st_ang[i], st_rad[i]);
-    bb_plot(st_x[i], st_y[i]);
+  i = (unsigned char)(bb_frames & 7);
+  bb_plot(st_x[i], st_y[i]);
+  st_rad[i] += 7;
+  if (st_rad[i] >= cur_rim_r) {
+    st_rad[i] = 6;
+    st_ang[i] = bb_rnd();
   }
+  st_x[i] = rx_of(st_ang[i], st_rad[i]);
+  st_y[i] = ry_of(st_ang[i], st_rad[i]);
+  bb_plot(st_x[i], st_y[i]);
 
   /* Stop 5: ring draws in */
   if (stop_narrow[stop_idx(wave)]) {
@@ -1055,12 +1225,16 @@ static void render_play(void) {
 
   /* Player 1 */
   if (dead_t || (invuln_t && (bb_frames & 2))) {
-    bb_spr_hide(SLOT_P1);
+    if (spr_vis & (1u << SLOT_P1)) {
+      bb_spr_hide(SLOT_P1);
+      spr_vis &= (unsigned char)~(1u << SLOT_P1);
+    }
   } else {
     x = rx_of((unsigned char)(p_ang[0] >> 8), cur_rim_r);
     y = ry_of((unsigned char)(p_ang[0] >> 8), cur_rim_r);
     bb_spr(SLOT_P1, SPR_SHIP_1, x - 6, y - 6);
     if (shield) bb_spr_color(SLOT_P1, BB_CYAN);
+    spr_vis |= (unsigned char)(1u << SLOT_P1);
   }
 
   /* Player 2 */
@@ -1068,20 +1242,26 @@ static void render_play(void) {
     x = rx_of((unsigned char)(p_ang[1] >> 8), cur_rim_r);
     y = ry_of((unsigned char)(p_ang[1] >> 8), cur_rim_r);
     bb_spr(SLOT_P2, SPR_SHIP_2, x - 6, y - 6);
-  } else {
+    spr_vis |= (unsigned char)(1u << SLOT_P2);
+  } else if (spr_vis & (1u << SLOT_P2)) {
     bb_spr_hide(SLOT_P2);
+    spr_vis &= (unsigned char)~(1u << SLOT_P2);
   }
 
   /* First active shot on SLOT_SHOT */
-  bb_spr_hide(SLOT_SHOT);
   for (i = 0; i < MAX_SHOTS; ++i) {
     if (sh_on[i]) {
       rr = rad_px(sh_r[i]);
       x = rx_of((unsigned char)(sh_ang[i] >> 8), rr);
       y = ry_of((unsigned char)(sh_ang[i] >> 8), rr);
       bb_spr(SLOT_SHOT, SPR_SHOT, x - 2, y - 2);
+      spr_vis |= (unsigned char)(1u << SLOT_SHOT);
       break;
     }
+  }
+  if (i == MAX_SHOTS && (spr_vis & (1u << SLOT_SHOT))) {
+    bb_spr_hide(SLOT_SHOT);
+    spr_vis &= (unsigned char)~(1u << SLOT_SHOT);
   }
 
   /* Cannon flash line */
@@ -1103,8 +1283,9 @@ static void render_play(void) {
     bb_spr_color(slot, i == 1 ? BB_YELLOW : BB_CYAN);
     ++slot;
   }
-  for (i = 0; i < MAX_FOES && slot < 8; ++i) {
-    unsigned char idx = (unsigned char)((i + (bb_frames & 7)) & 31);
+  for (i = 0; i < foe_cap && slot < 8; ++i) {
+    unsigned char idx = (unsigned char)(i + (bb_frames & 7));
+    if (idx >= foe_cap) idx -= foe_cap;
     if (f_st[idx] == F_OFF || f_st[idx] == F_QUEUE) continue;
     if (dusty && f_r[idx] < 240) continue;
     rr = rad_px(f_r[idx]);
@@ -1112,14 +1293,18 @@ static void render_play(void) {
     y = ry_of((unsigned char)(f_ang[idx] >> 8), rr);
     bb_spr(slot, SPR_FOE, x - 6, y - 6);
     if (f_st[idx] == F_GLOW) bb_spr_color(slot, BB_WHITE);
+    spr_vis |= (unsigned char)(1u << slot);
     ++slot;
   }
   while (slot < 8) {
-    bb_spr_hide(slot);
+    if (spr_vis & (1u << slot)) {
+      bb_spr_hide(slot);
+      spr_vis &= (unsigned char)~(1u << slot);
+    }
     ++slot;
   }
 
-  if (hud_dirty) draw_hud();
+  if (hud_dirty && (bb_frames & 3) == 0) draw_hud();
 }
 
 /* ── new game / title ── */
@@ -1153,7 +1338,11 @@ static void run_title(void) {
   bb_splits_clear();
   bb_colors(BB_BLACK, BB_BLACK, BB_DARKGREY, BB_LIGHTGREY);
   bb_spr_all_hide();
-  if (in_bmp) { bb_textmode(); in_bmp = 0; }
+  spr_vis = 0;
+  if (in_bmp) {
+    bb_textmode();
+    in_bmp = 0;
+  }
   bb_room(ROOM_TITLE);
   bb_music(SONG_ORBIT);
   if (best) {
@@ -1166,8 +1355,10 @@ static void run_title(void) {
       two_player ^= 1;
       bb_sfx(SFX_PEW);
     }
-    bb_text(13, 12, two_player ? "  1P SOLO  " : "> 1P SOLO  ", two_player ? BB_GREY : BB_LIGHTGREEN);
-    bb_text(13, 14, two_player ? "> 2P CO-OP " : "  2P CO-OP ", two_player ? BB_LIGHTGREEN : BB_GREY);
+    bb_text(13, 12, two_player ? "  1P SOLO  " : "> 1P SOLO  ",
+            two_player ? BB_GREY : BB_LIGHTGREEN);
+    bb_text(13, 14, two_player ? "> 2P CO-OP " : "  2P CO-OP ",
+            two_player ? BB_LIGHTGREEN : BB_GREY);
     bb_text(14, 22, (bb_frames & 32) ? "PRESS  FIRE" : "           ", BB_WHITE);
     bb_spr(SLOT_P1, SPR_SHIP_1, 154, 74);
     if (bb_btnp(BB_FIRE)) break;
@@ -1190,7 +1381,8 @@ int main(void) {
       j2 = bb_joy2_now;
 
       /* Second pilot may join mid-game */
-      if (!two_player && bb_btnp2(BB_FIRE) && (gstate == ST_PLAY || gstate == ST_BONUS)) {
+      if (!two_player && bb_btnp2(BB_FIRE) &&
+          (gstate == ST_PLAY || gstate == ST_BONUS)) {
         two_player = 1;
         p_ang[1] = 49152u;
         p_vel[1] = 0;
@@ -1227,8 +1419,9 @@ int main(void) {
           /* Cannon trigger: UP+DOWN or hold fire >= 50f when charged */
           can1 = (((j1 & (BB_UP | BB_DOWN)) == (BB_UP | BB_DOWN)) ||
                   (p_fire_hold[0] == 50 && p_cannon[0] >= CANNON_MIN));
-          can2 = two_player && (((j2 & (BB_UP | BB_DOWN)) == (BB_UP | BB_DOWN)) ||
-                  (p_fire_hold[1] == 50 && p_cannon[1] >= CANNON_MIN));
+          can2 =
+            two_player && (((j2 & (BB_UP | BB_DOWN)) == (BB_UP | BB_DOWN)) ||
+                           (p_fire_hold[1] == 50 && p_cannon[1] >= CANNON_MIN));
           if (can1 || can2) fire_cannon(can1, can2);
         }
 

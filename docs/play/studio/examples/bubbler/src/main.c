@@ -13,8 +13,9 @@ unsigned char room_had_monsters;
 unsigned int clear_timer;
 unsigned int cont_timer;
 unsigned int best_score;
+unsigned int cur_catch_frames, cur_angry_frames, cur_skull_frames;
 
-static unsigned char sky;
+static unsigned char sky, prev_slots;
 
 static unsigned char round_step(unsigned char r) {
   if (r <= 1) return 0;
@@ -44,23 +45,39 @@ void add_score(unsigned char p, unsigned int tens) {
 }
 
 void draw_hud(void) {
-  bb_text(1, 0, "SCORE", BB_YELLOW);
-  bb_num(7, 0, pscore[0], 5, BB_WHITE);
-  bb_text(12, 0, "0", BB_WHITE);
-  bb_text(16, 0, "RD", BB_YELLOW);
-  bb_num(19, 0, round_no, 2, BB_WHITE);
-  bb_text(24, 0, "HP", BB_YELLOW);
-  bb_num(27, 0, phearts[0], 1, BB_WHITE);
-  bb_text(29, 0, phat[0] ? "HAT" : "   ", BB_PINK);
+  unsigned char i;
+  bb_num(3, 0, pscore[0], 5, BB_WHITE);
+  for (i = 0; i < 5; ++i) {
+    bb_set_tile_col((unsigned char)(10 + i), 0,
+                    i < phearts[0] ? TILE_HEART : 32,
+                    i < phearts[0] ? BB_RED : BB_BLACK);
+  }
+  bb_text(27, 0, phat[0] ? "HAT" : "   ", BB_PINK);
   if (pactive[1]) {
-    bb_text(34, 0, "P2", BB_CYAN);
-    bb_num(37, 0, phearts[1], 1, BB_WHITE);
-  } else {
-    bb_text(34, 0, "    ", BB_BLACK);
+    bb_text(32, 0, "P2", BB_CYAN);
+    for (i = 0; i < 4; ++i) {
+      bb_set_tile_col((unsigned char)(35 + i), 0,
+                      i < phearts[1] ? TILE_HEART : 32,
+                      i < phearts[1] ? BB_CYAN : BB_BLACK);
+    }
   }
 }
 
+static void init_hud(void) {
+  unsigned char i;
+  for (i = 0; i < 40; ++i) {
+    BB_SCREEN[i] = 32;
+    BB_COLOR[i] = BB_BLACK;
+  }
+  bb_set_tile_col(1, 0, TILE_COIN, BB_YELLOW);
+  bb_text(8, 0, "0", BB_WHITE);
+  bb_text(17, 0, "ROUND", BB_LIGHTGREY);
+  bb_num(23, 0, round_no, 2, BB_WHITE);
+  draw_hud();
+}
+
 void start_round(void) {
+  unsigned char mc1, mc2;
   bubbles_clear();
   room_load(round_no);
   room_had_monsters = enemies_left() ? 1 : 0;
@@ -68,25 +85,36 @@ void start_round(void) {
   if (pactive[1]) player_spawn(1);
   clear_timer = 0;
   gstate = ST_PLAY;
+  cur_catch_frames = round_catch_frames(round_no);
+  cur_angry_frames = round_angry_frames(round_no);
+  cur_skull_frames = round_skull_frames(round_no);
 
-  sky = (0x26a9u >> ((round_no - 1) % 14)) & 1 ? BB_PURPLE : BB_BLUE;
-  bb_colors(BB_BLACK, sky, BB_DARKGREY, sky == BB_PURPLE ? BB_PINK : BB_LIGHTBLUE);
+  /* Deep blue outer cavern with soft purple inner glow on Round 1 */
+  sky = (0x26a8u >> ((round_no - 1) % 14)) & 1 ? BB_PURPLE : BB_BLUE;
+  mc1 = (sky == BB_BLUE) ? BB_PURPLE : BB_BLUE;
+  mc2 = (round_no & 1) ? BB_PINK : BB_LIGHTBLUE;
+  bb_colors(BB_BLACK, sky, mc1, mc2);
   bb_split(0, 0, BB_BLACK, BB_BLACK);
-  bb_split(1, 1, sky, BB_BLACK);
+  bb_split_mc(1, 1, sky, BB_BLACK, mc1, mc2);
   bb_splits_on(2);
-  draw_hud();
+  prev_slots = 8;
+  init_hud();
 }
 
-static int to_sx(int x) {
-  return (ROOM_OX * 8) + (x >> PXSHIFT) - 8;
+static int __fastcall__ to_sx(int x) {
+  unsigned char hi = (unsigned char)((unsigned int)x >> 8);
+  unsigned char lo = (unsigned char)x;
+  return (ROOM_OX * 8 - 8) + (int)(unsigned char)((hi << 2) | (lo >> 6));
 }
 
-static int to_sy(int y) {
-  return (ROOM_OY * 8) + (y >> PXSHIFT) - 13;
+static int __fastcall__ to_sy(int y) {
+  unsigned char hi = (unsigned char)((unsigned int)y >> 8);
+  unsigned char lo = (unsigned char)y;
+  return (ROOM_OY * 8 - 13) + (int)(unsigned char)((hi << 2) | (lo >> 6));
 }
 
 static void render_sprites(void) {
-  unsigned char slot = 0, p, i, img, col;
+  unsigned char slot = 0, p, i, idx, img, col;
 
   for (p = 0; p < 2; ++p) {
     if (!pactive[p]) {
@@ -120,61 +148,74 @@ static void render_sprites(void) {
     ++slot;
   }
 
-  for (i = 0; i < MAX_ENEMIES && slot < 8; ++i) {
-    unsigned char idx = (unsigned char)((i + (tick & 7)) % MAX_ENEMIES);
-    if (ekind[idx] == E_NONE) continue;
-    if (ekind[idx] == E_WALK) {
-      img = (tick & 16) ? SPR_ROBOT : SPR_ROBOT_STEP;
-      col = BB_LIGHTGREY;
-    } else if (ekind[idx] == E_HOP) {
-      img = SPR_BUNNY;
-      col = BB_PINK;
-    } else if (ekind[idx] == E_GHOST) {
-      img = SPR_GHOST;
-      col = BB_LIGHTBLUE;
-    } else {
-      img = (tick & 16) ? SPR_ROBOT : SPR_ROBOT_STEP;
-      col = BB_YELLOW;
+  if (enemy_cap) {
+    idx = (unsigned char)(tick & 7);
+    while (idx >= enemy_cap) idx -= enemy_cap;
+    for (i = 0; i < enemy_cap && slot < 8; ++i) {
+      if (ekind[idx] != E_NONE) {
+        if (ekind[idx] == E_HOP) {
+          img = SPR_BUNNY;
+        } else if (ekind[idx] == E_GHOST) {
+          img = SPR_GHOST;
+        } else {
+          img = (tick & 16) ? SPR_ROBOT : SPR_ROBOT_STEP;
+        }
+        if (edir[idx] < 0) ++img;
+        bb_spr(slot, img, (int)esx[idx], (int)esy[idx]);
+        if (eangry[idx]) {
+          bb_spr_color(slot, (tick & 4) ? BB_RED : BB_WHITE);
+        } else if (ekind[idx] == E_CLEVER) {
+          bb_spr_color(slot, BB_YELLOW);
+        }
+        ++slot;
+      }
+      if (++idx >= enemy_cap) idx = 0;
     }
-    if (edir[idx] < 0) ++img;
-    bb_spr(slot, img, to_sx(ex[idx]), to_sy(ey[idx]));
-    if (eangry[idx]) col = (tick & 4) ? BB_RED : BB_WHITE;
-    bb_spr_color(slot, col);
-    ++slot;
   }
 
-  for (i = 0; i < MAX_BUBBLES && slot < 8; ++i) {
+  for (i = 0; i < bub_cap && slot < 8; ++i) {
     if (bstate[i] == B_NONE) continue;
     if (bstate[i] == B_CAUGHT) {
       img = (tick & 16) ? SPR_TRAPPED : SPR_TRAPPED_WOBBLE;
-      bb_spr(slot, img, to_sx(bx[i]), to_sy(by[i]));
-      if (btime[i] + 50 >= round_catch_frames(round_no) && (tick & 4)) {
+      bb_spr(slot, img, (int)bsx[i], (int)bsy[i]);
+      if (btime[i] + 50 >= cur_catch_frames && (tick & 4)) {
         bb_spr_color(slot, BB_RED);
       }
     } else {
-      bb_spr(slot, SPR_BUBBLE, to_sx(bx[i]), to_sy(by[i]));
+      bb_spr(slot, SPR_BUBBLE, (int)bsx[i], (int)bsy[i]);
     }
     ++slot;
   }
 
-  for (i = 0; i < MAX_SHOTS && slot < 8; ++i) {
-    if (sh_on[i] == SH_NONE) continue;
-    bb_spr(slot, SPR_BUBBLE_POP, to_sx(sh_x[i]), to_sy(sh_y[i]));
-    bb_spr_color(slot, sh_on[i] == SH_ROCK ? BB_ORANGE : BB_YELLOW);
-    ++slot;
+  if (sh_cnt) {
+    for (i = 0; i < MAX_SHOTS && slot < 8; ++i) {
+      if (sh_on[i] == SH_NONE) continue;
+      bb_spr(slot, SPR_BUBBLE_POP, to_sx(sh_x[i]), to_sy(sh_y[i]));
+      bb_spr_color(slot, sh_on[i] == SH_ROCK ? BB_ORANGE : BB_YELLOW);
+      ++slot;
+    }
   }
 
-  for (i = 0; i < MAX_SWEETS && slot < 8; ++i) {
-    if (!sw_on[i]) continue;
-    bb_spr(slot, SPR_CHERRY, to_sx(sw_x[i]), to_sy(sw_y[i]));
-    col = sw_tier[i] == 1 ? BB_RED : sw_tier[i] == 2 ? BB_PINK : sw_tier[i] == 3 ? BB_YELLOW : BB_CYAN;
-    bb_spr_color(slot, col);
-    ++slot;
+  if (sw_cnt) {
+    for (i = 0; i < MAX_SWEETS && slot < 8; ++i) {
+      if (!sw_on[i]) continue;
+      bb_spr(slot, SPR_CHERRY, to_sx(sw_x[i]), to_sy(sw_y[i]));
+      col = sw_tier[i] == 1   ? BB_RED
+            : sw_tier[i] == 2 ? BB_PINK
+            : sw_tier[i] == 3 ? BB_YELLOW
+                              : BB_CYAN;
+      bb_spr_color(slot, col);
+      ++slot;
+    }
   }
 
-  while (slot < 8) {
-    bb_spr_hide(slot);
-    ++slot;
+  {
+    unsigned char lim = prev_slots;
+    prev_slots = slot;
+    while (slot < lim) {
+      bb_spr_hide(slot);
+      ++slot;
+    }
   }
 }
 
@@ -205,7 +246,8 @@ int main(void) {
     tick = (unsigned char)bb_frames;
 
     if (gstate == ST_TITLE) {
-      bb_text(14, 21, (bb_frames & 32) ? "PRESS  FIRE" : "           ", BB_LIGHTGREEN);
+      bb_text(14, 21, (bb_frames & 32) ? "PRESS  FIRE" : "           ",
+              BB_LIGHTGREEN);
       bb_spr(0, (bb_frames & 16) ? SPR_BUB_WALK : SPR_BUB_STAND, 148, 112);
       if (bb_btnp(BB_FIRE)) {
         round_no = 1;

@@ -85,8 +85,8 @@ test('generated assets name everything the code uses', () => {
     music: newMusic(),
   });
   const h = g['gen/assets.h'];
-  for (const line of ['#define SPR_HERO 0', '#define SPR_HERO_FLIP 1', '#define SPR_COUNT 2', '#define TILE_BRICK 64', '#define FLAG_SOLID 0x01', '#define ROOM_ROUND_1 0', '#define SONG_SONG_0 0', '#define SFX_PATTERN_0 0']) {
-    assert.ok(h.includes(line), line);
+  for (const [k, v] of [['SPR_HERO', '0'], ['SPR_HERO_FLIP', '1'], ['SPR_COUNT', '2'], ['TILE_BRICK', '64'], ['FLAG_SOLID', '0x01'], ['ROOM_ROUND_1', '0'], ['SONG_SONG_0', '0'], ['SFX_PATTERN_0', '0']]) {
+    assert.match(h, new RegExp(`#define ${k}\\s+${v}`), `${k} ${v}`);
   }
   assert.ok(!/#define TILE_FONT/.test(h), 'the font tiles get no names');
   assert.match(g['gen/assets.c'], /bb_sprite_data\[128\]/);

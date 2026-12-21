@@ -1,0 +1,480 @@
+/* Bubbler's rules (blip-spec's bubbler.spec) played on the C64 game. */
+#include <math.h>
+#include "spec.h"
+
+#define main game_main
+#define int  short
+#include "rooms.c"
+#include "body.c"
+#include "player.c"
+#include "bubble.c"
+#include "enemies.c"
+#include "main.c"
+#undef int
+#undef main
+
+static int move_start_x;
+static int jump_start_y, jump_min_y;
+static int bub_ref_idx, bub_ref_x, bub_ref_y;
+static int forced_calm;
+
+static void clear_for_test(void) {
+  enemies_clear();
+  bubbles_clear();
+  room_had_monsters = 0;
+  fastest_spd = 0;
+  forced_calm = 0;
+}
+
+void spec_start(void) {
+  tap(1, BB_FIRE);
+  if (gstate != ST_PLAY) frames(2);
+  clear_for_test();
+  move_start_x = px[0];
+  jump_start_y = jump_min_y = py[0];
+  bub_ref_idx = 0;
+  bub_ref_x = px[0];
+  bub_ref_y = py[0];
+}
+
+void spec_wait(double secs) {
+  int n = (int)lround(secs * 50.0);
+  while (n-- > 0) {
+    frames(1);
+    if (py[0] < jump_min_y) jump_min_y = py[0];
+  }
+}
+
+static unsigned char spawn_ahead(unsigned char kind, double tiles) {
+  int x = px[0] + (int)lround(tiles * TILE);
+  unsigned char idx;
+  if (x > (ROOM_W - 2) * TILE) x = (ROOM_W - 2) * TILE;
+  clear_for_test();
+  idx = enemy_add(kind, x, py[0]);
+  if (idx < MAX_ENEMIES) {
+    edir[idx] = 1;
+    ethrow_cd[idx] = 60000u;
+  }
+  return idx;
+}
+
+int spec_given(const char *words, double v) {
+  int r, c;
+  unsigned char idx;
+
+  if (IS("round")) {
+    round_no = (unsigned char)v;
+    start_round();
+    jump_start_y = jump_min_y = py[0];
+    move_start_x = px[0];
+  } else if (IS("tile")) {
+    clear_for_test();
+    px[0] = (int)lround(v * TILE);
+    move_start_x = px[0];
+  } else if (IS("on a slope down to the right")) {
+    clear_for_test();
+    for (r = 0; r < ROOM_H; ++r) {
+      for (c = 0; c < ROOM_W; ++c) {
+        if (room_grid[r][c] == C_SLOPE_R) {
+          px[0] = c << TSHIFT;
+          py[0] = (r - 1) << TSHIFT;
+          pvy[0] = 0;
+          pground[0] = 1;
+          return 1;
+        }
+      }
+    }
+    broken("no slope down to the right in this room");
+  } else if (IS("on a trapdoor")) {
+    clear_for_test();
+    if (trap_count == 0) broken("no trapdoor in this room");
+    px[0] = (int)trap_c0[0] << TSHIFT;
+    py[0] = (int)(trap_row[0] - 1) << TSHIFT;
+    pvy[0] = 0;
+    pground[0] = 1;
+  } else if (IS("pins just down")) {
+    clear_for_test();
+    pin_timer = 0;
+  } else if (IS("walker ahead")) {
+    spawn_ahead(E_WALK, v);
+  } else if (IS("hopper ahead")) {
+    idx = spawn_ahead(E_HOP, v);
+    if (idx < MAX_ENEMIES) etime[idx] = 0;
+  } else if (IS("ghost ahead")) {
+    spawn_ahead(E_GHOST, v);
+    forced_calm = 0;
+  } else if (IS("calm ghost ahead")) {
+    spawn_ahead(E_GHOST, v);
+    forced_calm = 1;
+  } else if (IS("clever ahead")) {
+    spawn_ahead(E_CLEVER, v);
+  } else if (IS("cheeky walker ahead")) {
+    idx = spawn_ahead(E_WALK, v);
+    if (idx < MAX_ENEMIES) {
+      emood[idx] = MOOD_CHEEKY;
+      eact[idx] = ACT_NORMAL;
+    }
+  } else if (IS("sleeper ahead")) {
+    idx = spawn_ahead(E_WALK, v);
+    if (idx < MAX_ENEMIES) {
+      emood[idx] = MOOD_SLEEPER;
+      eact[idx] = ACT_SLEEP;
+    }
+  } else if (IS("flock")) {
+    clear_for_test();
+    idx = enemy_add(E_WALK, 10 * TILE, 22 * TILE);
+    if (idx < MAX_ENEMIES) ethrow_cd[idx] = 60000u;
+    idx = enemy_add(E_WALK, 12 * TILE, 22 * TILE);
+    if (idx < MAX_ENEMIES) ethrow_cd[idx] = 60000u;
+    idx = enemy_add(E_WALK, 14 * TILE, 22 * TILE);
+    if (idx < MAX_ENEMIES) ethrow_cd[idx] = 60000u;
+  } else if (IS("floating bubble")) {
+    clear_for_test();
+    idx = bubble_spawn_float(10 * TILE, 18 * TILE, E_NONE);
+    bub_ref_idx = idx;
+    bub_ref_y = by[idx];
+  } else if (IS("floating catch")) {
+    clear_for_test();
+    idx = bubble_spawn_float(10 * TILE, 18 * TILE, E_WALK);
+    bub_ref_idx = idx;
+    bub_ref_y = by[idx];
+  } else if (IS("bubble near the ceiling")) {
+    clear_for_test();
+    idx = bubble_spawn_float(3 * TILE, 2 * TILE, E_NONE);
+    bub_ref_idx = idx;
+    bub_ref_y = by[idx];
+  } else if (IS("bubble below")) {
+    clear_for_test();
+    px[0] = 5 * TILE;
+    py[0] = 2 * TILE;
+    pvy[0] = 0;
+    pground[0] = 0;
+    idx = bubble_spawn_float(5 * TILE, 4 * TILE + (TILE >> 1), E_NONE);
+    bub_ref_idx = idx;
+  } else if (IS("hat")) {
+    phat[0] = (v != 0.0) ? 1 : 0;
+  } else if (IS("sweet ahead")) {
+    clear_for_test();
+    sweet_add(px[0] + (int)lround(v * TILE), py[0], 1);
+    sw_vy[0] = 0;
+  } else if (IS("dragon cannot be hurt")) {
+    player_god = 1;
+  } else if (IS("rock coming")) {
+    clear_for_test();
+    shot_add(SH_ROCK, px[0] + (int)lround(v * TILE), py[0], -55, 0);
+  } else if (IS("seconds gone")) {
+    room_timer = (unsigned int)lround(v * 50.0);
+  } else if (IS("hearts")) {
+    phearts[0] = (unsigned char)v;
+  } else if (IS("score")) {
+    pscore[0] = (unsigned int)lround(v / 10.0);
+  } else {
+    return 0;
+  }
+  return 1;
+}
+
+int spec_when(const char *words, double v) {
+  int i, n = (int)lround(v);
+  unsigned char idx, saved_cell;
+  int col, row;
+
+  if (IS("right")) {
+    move_start_x = px[0];
+    hold(1, BB_RIGHT);
+    frames((int)lround(v * 50.0));
+    hold(1, 0);
+  } else if (IS("jump")) {
+    jump_start_y = py[0];
+    jump_min_y = py[0];
+    tap(1, BB_UP);
+    if (py[0] < jump_min_y) jump_min_y = py[0];
+  } else if (IS("blow")) {
+    bub_ref_x = px[0];
+    tap(1, BB_FIRE);
+    for (i = MAX_BUBBLES - 1; i >= 0; --i) {
+      if (bstate[i] != B_NONE) {
+        bub_ref_idx = i;
+        break;
+      }
+    }
+  } else if (IS("fall holding jump")) {
+    hold(1, BB_UP);
+    frames((int)lround(v * 50.0));
+    hold(1, 0);
+  } else if (IS("fall")) {
+    hold(1, 0);
+    frames((int)lround(v * 50.0));
+  } else if (IS("pop caught")) {
+    bubbles_clear();
+    for (i = 0; i < MAX_SWEETS; ++i) sw_on[i] = 0;
+    idx = MAX_BUBBLES;
+    for (i = 0; i < n; ++i) {
+      unsigned char b =
+        bubble_spawn_float(8 * TILE + i * (TILE >> 1), 12 * TILE, E_WALK);
+      if (idx == MAX_BUBBLES) idx = b;
+    }
+    if (idx < MAX_BUBBLES) bubble_pop_chain(idx, 0);
+  } else if (IS("pop empty")) {
+    bubbles_clear();
+    idx = MAX_BUBBLES;
+    for (i = 0; i < n; ++i) {
+      unsigned char b =
+        bubble_spawn_float(8 * TILE + i * (TILE >> 1), 12 * TILE, E_NONE);
+      if (idx == MAX_BUBBLES) idx = b;
+    }
+    if (idx < MAX_BUBBLES) bubble_pop_chain(idx, 0);
+  } else if (IS("eat sweet")) {
+    for (i = 0; i < MAX_SWEETS; ++i) sw_on[i] = 0;
+    sweet_add(px[0], py[0], (unsigned char)n);
+    sw_vy[0] = 0;
+    frames(1);
+  } else if (IS("it wants to leap")) {
+    for (i = 0; i < MAX_ENEMIES; ++i) {
+      if (ekind[i] == E_HOP) {
+        eact[i] = ACT_CROUCH;
+        etime[i] = CROUCH_FRAMES;
+      }
+    }
+  } else if (IS("it wants to throw")) {
+    for (i = 0; i < MAX_ENEMIES; ++i) {
+      if (ekind[i] == E_WALK) {
+        edir[i] = (px[0] < ex[i]) ? -1 : 1;
+        eact[i] = ACT_WINDUP;
+        etime[i] = WINDUP_FRAMES;
+      } else if (ekind[i] == E_GHOST) {
+        if (!forced_calm) eangry[i] = 1;
+        ethrow_cd[i] = 0;
+      }
+    }
+  } else if (IS("come near")) {
+    for (i = 0; i < MAX_ENEMIES; ++i) {
+      if (ekind[i] != E_NONE) {
+        px[0] = ex[i] - 2 * TILE;
+        py[0] = ey[i];
+        break;
+      }
+    }
+  } else if (IS("dance begins")) {
+    for (i = 0; i < MAX_ENEMIES; ++i) {
+      if (ekind[i] != E_NONE) {
+        eact[i] = ACT_DANCE;
+        etime[i] = DANCE_FRAMES;
+      }
+    }
+  } else if (IS("catch a dancer")) {
+    for (i = 0; i < MAX_ENEMIES; ++i) {
+      if (ekind[i] != E_NONE && eact[i] == ACT_DANCE) {
+        idx = bubble_blow(0);
+        if (idx < MAX_BUBBLES) {
+          bx[idx] = ex[i] - 64;
+          by[idx] = ey[i];
+          bdir[idx] = 1;
+        }
+        frames(1);
+        break;
+      }
+    }
+  } else if (IS("touch walker")) {
+    idx = enemy_add(E_WALK, px[0], py[0]);
+    frames(1);
+    if (idx < MAX_ENEMIES) ekind[idx] = E_NONE;
+  } else if (IS("touch rock")) {
+    idx = shot_add(SH_ROCK, px[0], py[0], 0, 0);
+    frames(1);
+    if (idx < MAX_SHOTS) sh_on[idx] = SH_NONE;
+  } else if (IS("touch spark")) {
+    idx = shot_add(SH_SPARK, px[0], py[0], 0, 0);
+    frames(1);
+    if (idx < MAX_SHOTS) sh_on[idx] = SH_NONE;
+  } else if (IS("touch skull")) {
+    skull_spawn();
+    skull_x = px[0];
+    skull_y = py[0];
+    frames(1);
+    skull_on = 0;
+  } else if (IS("touch pins")) {
+    col = (px[0] + (TILE >> 1)) >> TSHIFT;
+    row = (py[0] + (TILE >> 1)) >> TSHIFT;
+    saved_cell = room_grid[row][col];
+    room_grid[row][col] = C_PINS;
+    pin_timer = PIN_UP_AT + 5;
+    frames(1);
+    room_grid[row][col] = saved_cell;
+  } else if (IS("clear the room")) {
+    enemies_clear();
+    bubbles_clear();
+    room_had_monsters = 1;
+    frames(1);
+  } else if (IS("press")) {
+    tap(1, BB_FIRE);
+  } else if (IS("second dragon joins")) {
+    tap(2, BB_FIRE);
+  } else {
+    return 0;
+  }
+  return 1;
+}
+
+const char *spec_place(int row, int column) {
+  unsigned char cell;
+  if (row < 1 || row > ROOM_H || column < 1 || column > ROOM_W)
+    return "nothing";
+  cell = room_raw[row - 1][column - 1];
+  switch (cell) {
+  case C_PLAT:
+    return "platform";
+  case C_SLOPE_L:
+    return "slope down to the left";
+  case C_SLOPE_R:
+    return "slope down to the right";
+  case C_TRAP:
+    return "trapdoor";
+  case C_PINS:
+    return "pins";
+  case C_WTOP:
+    return "waterfall's top";
+  case C_WATER:
+    return "waterfall";
+  case C_P1:
+    return "first dragon";
+  case C_P2:
+    return "second dragon";
+  case C_WALK:
+    return "walker";
+  case C_HOP:
+    return "hopper";
+  case C_GHOST:
+    return "ghost";
+  case C_CLEVER:
+    return "clever";
+  default:
+    return "nothing";
+  }
+}
+
+int spec_fact(const char *words, double *v) {
+  int i, n;
+
+  if (IS("hearts")) {
+    *v = phearts[0];
+  } else if (IS("hat")) {
+    *v = phat[0] ? 1.0 : 0.0;
+  } else if (IS("score")) {
+    *v = (double)pscore[0] * 10.0;
+  } else if (IS("round")) {
+    *v = round_no;
+  } else if (IS("went")) {
+    *v = (double)(px[0] - move_start_x) / (double)TILE;
+  } else if (IS("jumped")) {
+    *v = (double)(jump_start_y - jump_min_y) / (double)TILE;
+  } else if (IS("up")) {
+    *v = (double)(22 * TILE - py[0]) / (double)TILE;
+  } else if (IS("slides")) {
+    *v = pslide[0];
+  } else if (IS("trapdoor open")) {
+    *v = (trap_count > 0 && trap_st[0] == 2) ? 1.0 : 0.0;
+  } else if (IS("pins show")) {
+    *v = pins_showing() ? 1.0 : 0.0;
+  } else if (IS("pins up")) {
+    *v = pins_up() ? 1.0 : 0.0;
+  } else if (IS("bubble went")) {
+    *v = fabs((double)(bx[bub_ref_idx] - bub_ref_x)) / (double)TILE;
+  } else if (IS("bubble floats")) {
+    *v = (bstate[bub_ref_idx] == B_FLOAT || bstate[bub_ref_idx] == B_CAUGHT)
+           ? 1.0
+           : 0.0;
+  } else if (IS("bubbles")) {
+    for (n = i = 0; i < MAX_BUBBLES; ++i)
+      if (bstate[i] != B_NONE) ++n;
+    *v = n;
+  } else if (IS("caught")) {
+    for (n = i = 0; i < MAX_BUBBLES; ++i)
+      if (bstate[i] == B_CAUGHT) ++n;
+    *v = n;
+  } else if (IS("bubble rose")) {
+    *v = (double)(bub_ref_y - by[bub_ref_idx]) / (double)TILE;
+  } else if (IS("bubble tile")) {
+    *v = (double)bx[bub_ref_idx] / (double)TILE;
+  } else if (IS("goes up")) {
+    *v = (pvy[0] < 0) ? 1.0 : 0.0;
+  } else if (IS("sweets")) {
+    for (n = i = 0; i < MAX_SWEETS; ++i)
+      if (sw_on[i]) ++n;
+    *v = n;
+  } else if (IS("best sweet")) {
+    for (n = i = 0; i < MAX_SWEETS; ++i)
+      if (sw_on[i] && sw_tier[i] > n) n = sw_tier[i];
+    *v = n;
+  } else if (IS("angry monsters")) {
+    for (n = i = 0; i < MAX_ENEMIES; ++i)
+      if (ekind[i] != E_NONE && eangry[i]) ++n;
+    *v = n;
+  } else if (IS("fastest")) {
+    *v = (double)fastest_spd * 50.0 / (double)TILE;
+  } else if (IS("leaps")) {
+    for (n = i = 0; i < MAX_ENEMIES; ++i)
+      if (ekind[i] == E_HOP && !eground[i]) n = 1;
+    *v = n;
+  } else if (IS("jumps the bubble")) {
+    for (n = i = 0; i < MAX_ENEMIES; ++i)
+      if (ekind[i] == E_CLEVER && ejumped_bub[i]) n = 1;
+    *v = n;
+  } else if (IS("shots")) {
+    for (n = i = 0; i < MAX_SHOTS; ++i)
+      if (sh_on[i] != SH_NONE) ++n;
+    *v = n;
+  } else if (IS("teases")) {
+    for (n = i = 0; i < MAX_ENEMIES; ++i)
+      if (ekind[i] != E_NONE && eact[i] == ACT_TEASE) n = 1;
+    *v = n;
+  } else if (IS("runs off")) {
+    for (n = i = 0; i < MAX_ENEMIES; ++i)
+      if (ekind[i] != E_NONE && eact[i] == ACT_FLEE) n = 1;
+    *v = n;
+  } else if (IS("sleeps")) {
+    for (n = i = 0; i < MAX_ENEMIES; ++i)
+      if (ekind[i] != E_NONE && eact[i] == ACT_SLEEP) n = 1;
+    *v = n;
+  } else if (IS("gasps")) {
+    for (n = i = 0; i < MAX_ENEMIES; ++i)
+      if (ekind[i] != E_NONE && eact[i] == ACT_GASP) n = 1;
+    *v = n;
+  } else if (IS("dancers")) {
+    for (n = i = 0; i < MAX_ENEMIES; ++i)
+      if (ekind[i] != E_NONE && eact[i] == ACT_DANCE) ++n;
+    *v = n;
+  } else if (IS("tile")) {
+    *v = (double)px[0] / (double)TILE;
+  } else if (IS("falls")) {
+    *v = pdying[0] > 0 ? 1.0 : 0.0;
+  } else if (IS("angry after")) {
+    *v = (double)round_angry_frames(round_no) / 50.0;
+  } else if (IS("skull after")) {
+    *v = (double)round_skull_frames(round_no) / 50.0;
+  } else if (IS("skull speed")) {
+    *v = (double)skull_spd * 50.0 / (double)TILE;
+  } else if (IS("skull is at the dragon")) {
+    *v =
+      (skull_on && abs(skull_x - px[0]) < TILE && abs(skull_y - py[0]) < TILE)
+        ? 1.0
+        : 0.0;
+  } else if (IS("pace")) {
+    *v = (double)round_pace(round_no) / 100.0;
+  } else if (IS("a catch lasts")) {
+    *v = (double)round_catch_frames(round_no) / 50.0;
+  } else if (IS("won")) {
+    *v = (gstate == ST_WON) ? 1.0 : 0.0;
+  } else if (IS("game over")) {
+    *v = (gstate == ST_CONTINUE) ? 1.0 : 0.0;
+  } else if (IS("ready for a new game")) {
+    *v = (gstate == ST_TITLE) ? 1.0 : 0.0;
+  } else if (IS("dragons")) {
+    *v = (pactive[0] ? 1 : 0) + (pactive[1] ? 1 : 0);
+  } else if (IS("second hearts")) {
+    *v = phearts[1];
+  } else {
+    return 0;
+  }
+  return 1;
+}

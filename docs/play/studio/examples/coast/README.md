@@ -1,6 +1,6 @@
 # Coast
 
-OutRun-style summer road trip along an imaginary coast with 3 radio stations, forks and nitrous. After blip's Coast.
+OutRun-style summer road trip along an imaginary coast with 3 radio stations, forks and nitrous..
 
 Made with the breadbin Studio: open it in the Hack tab of
 https://jacobandresen.github.io/breadbin/play/#hack, or build it here with

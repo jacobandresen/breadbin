@@ -542,7 +542,7 @@ packs the sysroot. The outputs, like breadbin's other WebAssembly, are not in
 git: the Pages workflow builds them.
 
 The examples are written by `tools/studio/make-examples.mjs` from the C in
-`tools/studio/examples/<id>/src` and assets made in code (the sprites drawn as
+`docs/play/studio/examples/<id>/src` and assets made in code (`assets.mjs`, the sprites drawn as
 rows of pixels, Bubbler's rounds converted from blip's levels, its theme from
 blip's tune).
 

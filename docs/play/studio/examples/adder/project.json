@@ -1,6 +1,1 @@
-{
-  "name": "Adder",
-  "lang": "c",
-  "entry": "src/main.c",
-  "about": "Six vipers in a pit, free-angle trails in bitmap mode, 1P or 2P local. After blip's Adder."
-}
+{ "name": "Adder", "lang": "c", "entry": "src/main.c", "about": "Six vipers in a pit, free-angle trails in bitmap mode, 1P or 2P local.." }

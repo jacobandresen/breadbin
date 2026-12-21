@@ -38,40 +38,40 @@
 #define ROWS         46
 #define LOT_PX       110
 #define LOT_Q2       440
-#define WALL_L       336   /* 84 * 4 */
-#define WALL_R       1584  /* 396 * 4 */
-#define FENCE_L      504   /* 126 * 4 */
-#define FENCE_R      1416  /* 354 * 4 */
-#define CURB_L       600   /* 150 * 4 */
-#define CURB_R       1320  /* 330 * 4 */
-#define BIKE_LANE_L  652   /* 163 * 4 */
-#define BIKE_LANE_R  1268  /* 317 * 4 */
-#define CAR_LANE_L   832   /* 208 * 4 */
-#define CAR_LANE_R   1088  /* 272 * 4 */
-#define RAIL_L       712   /* 178 * 4 */
-#define RAIL_R       1208  /* 302 * 4 */
-#define MID_X        960   /* 240 * 4 */
-#define RIDE_L       640   /* 160 * 4 */
-#define RIDE_R       1280  /* 320 * 4 */
-#define QUAY_L       640   /* (150 + 8 + 2) * 4 */
-#define QUAY_R       960   /* (252 - 8 - 4) * 4 */
-#define QUAY_MID     804   /* 201 * 4 */
-#define BIKE_HW      32    /* 8 * 4 */
-#define BIKE_HL      72    /* 18 * 4 */
-#define BIKE_R_Q2    40    /* 10 * 4 */
-#define STEP_Q2      64    /* 16 * 4 */
-#define BOX_X_L      452   /* 113 * 4 */
-#define BOX_X_R      1468  /* 367 * 4 */
-#define BOX_D_Q2     96    /* 24 * 4 */
-#define BOX_HALF_Q2  36    /* 9 * 4 */
-#define DOOR_HALF_Q2 88    /* 22 * 4 */
-#define SLOT_HALF_Q2 24    /* 6 * 4 */
-#define FLY_Q2       600   /* 150 * 4 */
-#define SKID_Q2      136   /* 34 * 4 */
+#define WALL_L       336  /* 84 * 4 */
+#define WALL_R       1584 /* 396 * 4 */
+#define FENCE_L      504  /* 126 * 4 */
+#define FENCE_R      1416 /* 354 * 4 */
+#define CURB_L       600  /* 150 * 4 */
+#define CURB_R       1320 /* 330 * 4 */
+#define BIKE_LANE_L  652  /* 163 * 4 */
+#define BIKE_LANE_R  1268 /* 317 * 4 */
+#define CAR_LANE_L   832  /* 208 * 4 */
+#define CAR_LANE_R   1088 /* 272 * 4 */
+#define RAIL_L       712  /* 178 * 4 */
+#define RAIL_R       1208 /* 302 * 4 */
+#define MID_X        960  /* 240 * 4 */
+#define RIDE_L       640  /* 160 * 4 */
+#define RIDE_R       1280 /* 320 * 4 */
+#define QUAY_L       640  /* (150 + 8 + 2) * 4 */
+#define QUAY_R       960  /* (252 - 8 - 4) * 4 */
+#define QUAY_MID     804  /* 201 * 4 */
+#define BIKE_HW      32   /* 8 * 4 */
+#define BIKE_HL      72   /* 18 * 4 */
+#define BIKE_R_Q2    40   /* 10 * 4 */
+#define STEP_Q2      64   /* 16 * 4 */
+#define BOX_X_L      452  /* 113 * 4 */
+#define BOX_X_R      1468 /* 367 * 4 */
+#define BOX_D_Q2     96   /* 24 * 4 */
+#define BOX_HALF_Q2  36   /* 9 * 4 */
+#define DOOR_HALF_Q2 88   /* 22 * 4 */
+#define SLOT_HALF_Q2 24   /* 6 * 4 */
+#define FLY_Q2       600  /* 150 * 4 */
+#define SKID_Q2      136  /* 34 * 4 */
 
 /* landmarks & junctions in Q2 */
 #define JUNCTION_ROW   11
-#define STOP_D_Q2      4824  /* (11*110 + 16 - 18 - 2) * 4 */
+#define STOP_D_Q2      4824 /* (11*110 + 16 - 18 - 2) * 4 */
 #define TURN_ROW       28
 #define NEW_STREET_ROW 30
 #define JD_Q2          12760 /* 29 * 440 */
@@ -83,46 +83,46 @@
 #define END_D_Q2       19360 /* 44 * 440 */
 
 /* speeds in 1/10 px/s */
-#define SPEED_MIN    820
-#define CRUISE       1320
-#define SPEED_MAX    2050
-#define MARKET_MAX   1480
-#define STEER_V_MAX  2150
-#define STEER_ACC    2100
+#define SPEED_MIN   820
+#define CRUISE      1320
+#define SPEED_MAX   2050
+#define MARKET_MAX  1480
+#define STEER_V_MAX 2150
+#define STEER_ACC   2100
 
 /* timers in frames (50 Hz) */
-#define THROW_GAP_F  11   /* 0.22 s */
-#define FLIGHT_F     25   /* 0.50 s */
-#define CRASH_F      80   /* 1.60 s */
-#define SAFE_F       100  /* 2.00 s */
-#define CARD_F       150  /* 3.00 s */
-#define TALLY_F      225  /* 4.50 s */
-#define CANAL_F      900  /* 18.0 s */
-#define CONT_F       450  /* 9.00 s */
-#define SPLASH_F     25   /* 0.50 s */
-#define LIGHT_CYCLE  550  /* 11.0 s */
-#define LIGHT_GREEN  275  /* 5.50 s */
-#define LIGHT_AMBER  335  /* 6.70 s */
-#define ASSIST_F     150  /* 3.00 s */
+#define THROW_GAP_F 11  /* 0.22 s */
+#define FLIGHT_F    25  /* 0.50 s */
+#define CRASH_F     80  /* 1.60 s */
+#define SAFE_F      100 /* 2.00 s */
+#define CARD_F      150 /* 3.00 s */
+#define TALLY_F     225 /* 4.50 s */
+#define CANAL_F     900 /* 18.0 s */
+#define CONT_F      450 /* 9.00 s */
+#define SPLASH_F    25  /* 0.50 s */
+#define LIGHT_CYCLE 550 /* 11.0 s */
+#define LIGHT_GREEN 275 /* 5.50 s */
+#define LIGHT_AMBER 335 /* 6.70 s */
+#define ASSIST_F    150 /* 3.00 s */
 
 /* hazard timing in frames */
-#define CAR_TELL_F   60   /* 1.20 s */
-#define DOG_TELL_F   45   /* 0.90 s */
-#define DOG_CHASE_F  130  /* 2.60 s */
-#define SPRAY_OFF_F  80   /* 1.60 s */
-#define SPRAY_HISS_F 45   /* 0.90 s */
-#define SPRAY_GO_F   90   /* 1.80 s */
-#define SPRAY_CYC_F  215  /* 4.30 s */
-#define BUS_DWELL_F  160  /* 3.20 s */
+#define CAR_TELL_F   60  /* 1.20 s */
+#define DOG_TELL_F   45  /* 0.90 s */
+#define DOG_CHASE_F  130 /* 2.60 s */
+#define SPRAY_OFF_F  80  /* 1.60 s */
+#define SPRAY_HISS_F 45  /* 0.90 s */
+#define SPRAY_GO_F   90  /* 1.80 s */
+#define SPRAY_CYC_F  215 /* 4.30 s */
+#define BUS_DWELL_F  160 /* 3.20 s */
 
 /* scoring & limits */
-#define MAX_PAPERS   40
-#define START_LIVES  3
-#define PTS_LBOX     250
-#define PTS_STEP     100
-#define PTS_SAMPLE   150
-#define PTS_PERFECT  1000
-#define PTS_KEPT     200
+#define MAX_PAPERS  40
+#define START_LIVES 3
+#define PTS_LBOX    250
+#define PTS_STEP    100
+#define PTS_SAMPLE  150
+#define PTS_PERFECT 1000
+#define PTS_KEPT    200
 
 /* weather */
 #define W_CLEAR   0
@@ -179,9 +179,9 @@
 #define HZF_BUS      0x08
 #define HZF_HELD     0x10
 
-#define MAX_HAZARDS 36
-#define MAX_PAP     6
-#define MAX_TARGETS 20
+#define MAX_HAZARDS  36
+#define MAX_PAP      6
+#define MAX_TARGETS  20
 
 typedef struct {
   unsigned char row;
@@ -227,111 +227,110 @@ typedef struct {
 /* The 46-house Copenhagen route: Left side, Right side */
 static const char route_str[2][ROWS + 1] = {
   "PPHhhDhhBhHCHdhHhhhH==hRdHhBhJJXHdhMhdhHAAHhPP",
-  "PPhhDhhHhHdChhHBhdPP==HdhHhhHhHdhhHhhhHhAADhPP"
-};
+  "PPhhDhhHhHdChhHBhdPP==HdhHhhHhHdhhHhhhHhAADhPP"};
 
 static const unsigned char day_weather[7] = {
-  W_CLEAR, W_CLEAR, W_WIND, W_RAIN, W_FOG, W_MARKET, W_BUNDLES
-};
+  W_CLEAR, W_CLEAR, W_WIND, W_RAIN, W_FOG, W_MARKET, W_BUNDLES};
 
-static const char *const day_names[7] = {
-  "MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"
-};
+static const char *const day_names[7] = {"MON", "TUE", "WED", "THU",
+                                         "FRI", "SAT", "SUN"};
 
-static const char *const weather_names[6] = {
-  "DAWN", "WIND", "RAIN", "FOG ", "MRKT", "BNDL"
-};
+static const char *const weather_names[6] = {"DAWN", "WIND", "RAIN",
+                                             "FOG ", "MRKT", "BNDL"};
 
 /* Bus stops: (row, side) */
 static const unsigned char bus_stops[5][2] = {
-  { 6, SIDE_R }, { 14, SIDE_L }, { 26, SIDE_R }, { 33, SIDE_L }, { 37, SIDE_R }
-};
+  {6, SIDE_R}, {14, SIDE_L}, {26, SIDE_R}, {33, SIDE_L}, {37, SIDE_R}};
 
 /* Day hazard tables (matching blip-spec/rounds.spec) */
 static const DayHz hz_mon[] = {
-  {5,SIDE_L,HZ_CAR,0}, {7,SIDE_R,HZ_PIGEONS,232}, {10,SIDE_R,HZ_DOG,0},
-  {14,SIDE_L,HZ_CART,0}, {17,SIDE_R,HZ_CAR,0}, {28,SIDE_R,HZ_PIGEONS,260},
-  {33,SIDE_L,HZ_CAR,0}, {38,SIDE_R,HZ_BLADER,0}, {8,SIDE_R,HZ_CYCLIST,0},
-  {17,SIDE_L,HZ_CYCLIST,0}, {30,SIDE_R,HZ_CYCLIST,0}, {23,SIDE_R,HZ_TOURIST,0}
-};
-static const unsigned char tr_mon[] = { 26, 36 };
+  {5, SIDE_L, HZ_CAR, 0},      {7, SIDE_R, HZ_PIGEONS, 232},
+  {10, SIDE_R, HZ_DOG, 0},     {14, SIDE_L, HZ_CART, 0},
+  {17, SIDE_R, HZ_CAR, 0},     {28, SIDE_R, HZ_PIGEONS, 260},
+  {33, SIDE_L, HZ_CAR, 0},     {38, SIDE_R, HZ_BLADER, 0},
+  {8, SIDE_R, HZ_CYCLIST, 0},  {17, SIDE_L, HZ_CYCLIST, 0},
+  {30, SIDE_R, HZ_CYCLIST, 0}, {23, SIDE_R, HZ_TOURIST, 0}};
+static const unsigned char tr_mon[] = {26, 36};
 
 static const DayHz hz_tue[] = {
-  {4,SIDE_R,HZ_CAR,0}, {6,SIDE_L,HZ_SPRINKLER,0}, {13,SIDE_L,HZ_CAR,0},
-  {15,SIDE_L,HZ_CART,0}, {16,SIDE_R,HZ_SPRINKLER,0}, {24,SIDE_R,HZ_VAN,0},
-  {26,SIDE_L,HZ_BLADER,0}, {31,SIDE_R,HZ_CAR,0}, {34,SIDE_L,HZ_SPRINKLER,0},
-  {37,SIDE_L,HZ_CAR,0}, {7,SIDE_L,HZ_CYCLIST,0}, {12,SIDE_R,HZ_CYCLIST,0},
-  {28,SIDE_R,HZ_CYCLIST,0}, {36,SIDE_L,HZ_CYCLIST,0}, {22,SIDE_L,HZ_TOURIST,0},
-  {34,SIDE_R,HZ_TOURIST,0}
-};
-static const unsigned char tr_tue[] = { 12, 27, 38 };
+  {4, SIDE_R, HZ_CAR, 0},        {6, SIDE_L, HZ_SPRINKLER, 0},
+  {13, SIDE_L, HZ_CAR, 0},       {15, SIDE_L, HZ_CART, 0},
+  {16, SIDE_R, HZ_SPRINKLER, 0}, {24, SIDE_R, HZ_VAN, 0},
+  {26, SIDE_L, HZ_BLADER, 0},    {31, SIDE_R, HZ_CAR, 0},
+  {34, SIDE_L, HZ_SPRINKLER, 0}, {37, SIDE_L, HZ_CAR, 0},
+  {7, SIDE_L, HZ_CYCLIST, 0},    {12, SIDE_R, HZ_CYCLIST, 0},
+  {28, SIDE_R, HZ_CYCLIST, 0},   {36, SIDE_L, HZ_CYCLIST, 0},
+  {22, SIDE_L, HZ_TOURIST, 0},   {34, SIDE_R, HZ_TOURIST, 0}};
+static const unsigned char tr_tue[] = {12, 27, 38};
 
 static const DayHz hz_wed[] = {
-  {5,SIDE_L,HZ_CAR,0}, {8,SIDE_R,HZ_BLADER,0}, {12,SIDE_R,HZ_PIGEONS,250},
-  {16,SIDE_L,HZ_CART,0}, {17,SIDE_R,HZ_CAR,0}, {23,SIDE_R,HZ_DOG,0},
-  {25,SIDE_L,HZ_VAN,0}, {30,SIDE_R,HZ_BLADER,0}, {33,SIDE_L,HZ_CAR,0},
-  {36,SIDE_R,HZ_SPRINKLER,0}, {42,SIDE_R,HZ_CAR,0}, {6,SIDE_R,HZ_CYCLIST,0},
-  {14,SIDE_L,HZ_CYCLIST,0}, {27,SIDE_R,HZ_CYCLIST,0}, {23,SIDE_R,HZ_TOURIST,0},
-  {38,SIDE_L,HZ_TOURIST,0}
-};
-static const unsigned char tr_wed[] = { 14, 26, 34 };
+  {5, SIDE_L, HZ_CAR, 0},        {8, SIDE_R, HZ_BLADER, 0},
+  {12, SIDE_R, HZ_PIGEONS, 250}, {16, SIDE_L, HZ_CART, 0},
+  {17, SIDE_R, HZ_CAR, 0},       {23, SIDE_R, HZ_DOG, 0},
+  {25, SIDE_L, HZ_VAN, 0},       {30, SIDE_R, HZ_BLADER, 0},
+  {33, SIDE_L, HZ_CAR, 0},       {36, SIDE_R, HZ_SPRINKLER, 0},
+  {42, SIDE_R, HZ_CAR, 0},       {6, SIDE_R, HZ_CYCLIST, 0},
+  {14, SIDE_L, HZ_CYCLIST, 0},   {27, SIDE_R, HZ_CYCLIST, 0},
+  {23, SIDE_R, HZ_TOURIST, 0},   {38, SIDE_L, HZ_TOURIST, 0}};
+static const unsigned char tr_wed[] = {14, 26, 34};
 
 static const DayHz hz_thu[] = {
-  {4,SIDE_R,HZ_CAR,0}, {6,SIDE_L,HZ_PUDDLE,200}, {9,SIDE_R,HZ_PUDDLE,286},
-  {13,SIDE_L,HZ_CAR,0}, {16,SIDE_R,HZ_CART,0}, {18,SIDE_R,HZ_PUDDLE,230},
-  {23,SIDE_R,HZ_CAR,0}, {28,SIDE_L,HZ_PUDDLE,190}, {31,SIDE_R,HZ_CAR,0},
-  {33,SIDE_R,HZ_PUDDLE,262}, {36,SIDE_L,HZ_BLADER,0}, {37,SIDE_L,HZ_CAR,0},
-  {11,SIDE_R,HZ_CYCLIST,0}, {26,SIDE_L,HZ_CYCLIST,0}
-};
-static const unsigned char tr_thu[] = { 10, 25, 30, 38 };
+  {4, SIDE_R, HZ_CAR, 0},      {6, SIDE_L, HZ_PUDDLE, 200},
+  {9, SIDE_R, HZ_PUDDLE, 286}, {13, SIDE_L, HZ_CAR, 0},
+  {16, SIDE_R, HZ_CART, 0},    {18, SIDE_R, HZ_PUDDLE, 230},
+  {23, SIDE_R, HZ_CAR, 0},     {28, SIDE_L, HZ_PUDDLE, 190},
+  {31, SIDE_R, HZ_CAR, 0},     {33, SIDE_R, HZ_PUDDLE, 262},
+  {36, SIDE_L, HZ_BLADER, 0},  {37, SIDE_L, HZ_CAR, 0},
+  {11, SIDE_R, HZ_CYCLIST, 0}, {26, SIDE_L, HZ_CYCLIST, 0}};
+static const unsigned char tr_thu[] = {10, 25, 30, 38};
 
 static const DayHz hz_fri[] = {
-  {5,SIDE_L,HZ_CAR,0}, {10,SIDE_R,HZ_CAR,0}, {13,SIDE_L,HZ_BLADER,0},
-  {15,SIDE_L,HZ_CART,0}, {17,SIDE_R,HZ_CAR,0}, {24,SIDE_L,HZ_CAR,0},
-  {26,SIDE_R,HZ_BLADER,0}, {31,SIDE_R,HZ_CAR,0}, {34,SIDE_L,HZ_DOG,0},
-  {38,SIDE_R,HZ_VAN,0}, {42,SIDE_R,HZ_CAR,0}, {12,SIDE_R,HZ_CYCLIST,0},
-  {29,SIDE_L,HZ_CYCLIST,0}, {24,SIDE_L,HZ_TOURIST,0}, {36,SIDE_R,HZ_TOURIST,0}
-};
-static const unsigned char tr_fri[] = { 16, 27, 36 };
+  {5, SIDE_L, HZ_CAR, 0},      {10, SIDE_R, HZ_CAR, 0},
+  {13, SIDE_L, HZ_BLADER, 0},  {15, SIDE_L, HZ_CART, 0},
+  {17, SIDE_R, HZ_CAR, 0},     {24, SIDE_L, HZ_CAR, 0},
+  {26, SIDE_R, HZ_BLADER, 0},  {31, SIDE_R, HZ_CAR, 0},
+  {34, SIDE_L, HZ_DOG, 0},     {38, SIDE_R, HZ_VAN, 0},
+  {42, SIDE_R, HZ_CAR, 0},     {12, SIDE_R, HZ_CYCLIST, 0},
+  {29, SIDE_L, HZ_CYCLIST, 0}, {24, SIDE_L, HZ_TOURIST, 0},
+  {36, SIDE_R, HZ_TOURIST, 0}};
+static const unsigned char tr_fri[] = {16, 27, 36};
 
 static const DayHz hz_sat[] = {
-  {4,SIDE_L,HZ_STALL,0}, {6,SIDE_R,HZ_PIGEONS,246}, {7,SIDE_R,HZ_STALL,0},
-  {9,SIDE_L,HZ_WALKER,0}, {12,SIDE_L,HZ_STALL,0}, {14,SIDE_R,HZ_WALKER,0},
-  {16,SIDE_L,HZ_CART,0}, {17,SIDE_R,HZ_STALL,0}, {19,SIDE_L,HZ_WALKER,0},
-  {23,SIDE_L,HZ_STALL,0}, {25,SIDE_R,HZ_WALKER,0}, {27,SIDE_R,HZ_STALL,0},
-  {28,SIDE_L,HZ_PIGEONS,214}, {31,SIDE_L,HZ_WALKER,0}, {33,SIDE_R,HZ_STALL,0},
-  {35,SIDE_L,HZ_STALL,0}, {37,SIDE_R,HZ_WALKER,0}, {39,SIDE_L,HZ_STALL,0},
-  {10,SIDE_R,HZ_TOURIST,0}, {22,SIDE_R,HZ_TOURIST,0}, {26,SIDE_L,HZ_TOURIST,0},
-  {34,SIDE_R,HZ_TOURIST,0}
-};
+  {4, SIDE_L, HZ_STALL, 0},      {6, SIDE_R, HZ_PIGEONS, 246},
+  {7, SIDE_R, HZ_STALL, 0},      {9, SIDE_L, HZ_WALKER, 0},
+  {12, SIDE_L, HZ_STALL, 0},     {14, SIDE_R, HZ_WALKER, 0},
+  {16, SIDE_L, HZ_CART, 0},      {17, SIDE_R, HZ_STALL, 0},
+  {19, SIDE_L, HZ_WALKER, 0},    {23, SIDE_L, HZ_STALL, 0},
+  {25, SIDE_R, HZ_WALKER, 0},    {27, SIDE_R, HZ_STALL, 0},
+  {28, SIDE_L, HZ_PIGEONS, 214}, {31, SIDE_L, HZ_WALKER, 0},
+  {33, SIDE_R, HZ_STALL, 0},     {35, SIDE_L, HZ_STALL, 0},
+  {37, SIDE_R, HZ_WALKER, 0},    {39, SIDE_L, HZ_STALL, 0},
+  {10, SIDE_R, HZ_TOURIST, 0},   {22, SIDE_R, HZ_TOURIST, 0},
+  {26, SIDE_L, HZ_TOURIST, 0},   {34, SIDE_R, HZ_TOURIST, 0}};
 
 static const DayHz hz_sun[] = {
-  {6,SIDE_R,HZ_BLADER,0}, {14,SIDE_L,HZ_CART,0}, {17,SIDE_R,HZ_CAR,0},
-  {22,SIDE_R,HZ_DOG,0}, {26,SIDE_L,HZ_BLADER,0}, {30,SIDE_R,HZ_CART,0},
-  {33,SIDE_L,HZ_CAR,0}, {36,SIDE_R,HZ_BLADER,0}, {5,SIDE_R,HZ_CYCLIST,0},
-  {11,SIDE_L,HZ_CYCLIST,0}, {19,SIDE_R,HZ_CYCLIST,0}, {28,SIDE_L,HZ_CYCLIST,0},
-  {35,SIDE_R,HZ_CYCLIST,0}, {13,SIDE_L,HZ_TOURIST,0}, {23,SIDE_L,HZ_TOURIST,0},
-  {31,SIDE_R,HZ_TOURIST,0}, {38,SIDE_R,HZ_TOURIST,0}
-};
-static const unsigned char tr_sun[] = { 26 };
+  {6, SIDE_R, HZ_BLADER, 0},   {14, SIDE_L, HZ_CART, 0},
+  {17, SIDE_R, HZ_CAR, 0},     {22, SIDE_R, HZ_DOG, 0},
+  {26, SIDE_L, HZ_BLADER, 0},  {30, SIDE_R, HZ_CART, 0},
+  {33, SIDE_L, HZ_CAR, 0},     {36, SIDE_R, HZ_BLADER, 0},
+  {5, SIDE_R, HZ_CYCLIST, 0},  {11, SIDE_L, HZ_CYCLIST, 0},
+  {19, SIDE_R, HZ_CYCLIST, 0}, {28, SIDE_L, HZ_CYCLIST, 0},
+  {35, SIDE_R, HZ_CYCLIST, 0}, {13, SIDE_L, HZ_TOURIST, 0},
+  {23, SIDE_L, HZ_TOURIST, 0}, {31, SIDE_R, HZ_TOURIST, 0},
+  {38, SIDE_R, HZ_TOURIST, 0}};
+static const unsigned char tr_sun[] = {26};
 
-static const DayHz *const day_hz_ptr[7] = {
-  hz_mon, hz_tue, hz_wed, hz_thu, hz_fri, hz_sat, hz_sun
-};
-static const unsigned char day_hz_len[7] = {
-  12, 16, 16, 14, 15, 22, 17
-};
+static const DayHz *const day_hz_ptr[7] = {hz_mon, hz_tue, hz_wed, hz_thu,
+                                           hz_fri, hz_sat, hz_sun};
+static const unsigned char day_hz_len[7] = {12, 16, 16, 14, 15, 22, 17};
 static const unsigned char *const day_tr_ptr[7] = {
-  tr_mon, tr_tue, tr_wed, tr_thu, tr_fri, 0, tr_sun
-};
-static const unsigned char day_tr_len[7] = {
-  2, 3, 3, 4, 3, 0, 1
-};
+  tr_mon, tr_tue, tr_wed, tr_thu, tr_fri, 0, tr_sun};
+static const unsigned char day_tr_len[7] = {2, 3, 3, 4, 3, 0, 1};
 
 /* ---- game state ---- */
 static unsigned char state;
-static unsigned char day;       /* 0..6 (Mon..Sun) */
-static unsigned char week;      /* 1.. */
+static unsigned char day;  /* 0..6 (Mon..Sun) */
+static unsigned char week; /* 1.. */
 static unsigned char lives;
 static unsigned char papers;
 static unsigned char two_player;
@@ -340,23 +339,24 @@ static unsigned char run_count; /* consecutive letterboxes */
 
 static unsigned long score, score2, best;
 
-static int bike_x, bike_d;      /* Q2 (1/4 px) */
+static int bike_x, bike_d; /* Q2 (1/4 px) */
 static int bike_x_rem, bike_d_rem;
-static int steer_v;             /* 1/10 px/s */
-static int speed;               /* 1/10 px/s */
-static int heading;             /* 1/16 of bb_sin unit; 1024 = 90 deg left */
+static int steer_v; /* 1/10 px/s */
+static int speed;   /* 1/10 px/s */
+static int heading; /* 1/16 of bb_sin unit; 1024 = 90 deg left */
 
-static unsigned int ride_t;     /* frames since day start */
-static unsigned int state_t;    /* timer for current state */
-static unsigned int cont_t;     /* continue offer timer (frames) */
-static unsigned int stuck_t;    /* frames stuck at corner barrier */
-static unsigned char safe_t;    /* invulnerability frames */
-static unsigned char splash_t;  /* puddle slowdown frames */
+static unsigned int ride_t;    /* frames since day start */
+static unsigned int state_t;   /* timer for current state */
+static unsigned int cont_t;    /* continue offer timer (frames) */
+static unsigned int stuck_t;   /* frames stuck at corner barrier */
+static unsigned char safe_t;   /* invulnerability frames */
+static unsigned char splash_t; /* puddle slowdown frames */
 static unsigned char throw_cd[2];
 static unsigned int cycle_next[2];
 static unsigned int cross_next[2];
 
-static unsigned char tally_lbox, tally_step, tally_misses, tally_lost, tally_won;
+static unsigned char tally_lbox, tally_step, tally_misses, tally_lost,
+  tally_won;
 static unsigned char house_st[2][ROWS];
 
 static Hazard hazards[MAX_HAZARDS];
@@ -399,7 +399,8 @@ static int wind_now(void) {
 }
 
 static unsigned char pace_10(void) {
-  unsigned char p = (unsigned char)(10 + (week > 1 ? (week - 1 > 4 ? 4 : week - 1) : 0));
+  unsigned char p =
+    (unsigned char)(10 + (week > 1 ? (week - 1 > 4 ? 4 : week - 1) : 0));
   return p;
 }
 
@@ -429,8 +430,10 @@ static unsigned int worth_pts(unsigned int pts) {
 }
 
 static void add_score(unsigned char by, unsigned int pts) {
-  if (by == 1) score2 += pts;
-  else score += pts;
+  if (by == 1)
+    score2 += pts;
+  else
+    score += pts;
 }
 
 static unsigned char light_is_green(void) {
@@ -438,7 +441,8 @@ static unsigned char light_is_green(void) {
 }
 
 static unsigned char in_junction(void) {
-  return state == ST_PLAY && !turned && bike_d > (JD_Q2 - MOUTH_HALF_Q2 - BIKE_HL);
+  return state == ST_PLAY && !turned &&
+         bike_d > (JD_Q2 - MOUTH_HALF_Q2 - BIKE_HL);
 }
 
 static unsigned char on_bridge(void) {
@@ -455,55 +459,109 @@ static unsigned char hz_is_rider(unsigned char k) {
 
 static void hud(void) {
   unsigned int sc = score > 65535UL ? 65535U : (unsigned int)score;
-  bb_text(1, 0, day_names[day], BB_CYAN);
-  bb_text(5, 0, "SCR", BB_YELLOW);
-  bb_num(9, 0, sc, 5, BB_WHITE);
-  bb_text(15, 0, "PAP", BB_YELLOW);
-  bb_num(19, 0, papers, 2, BB_WHITE);
-  bb_text(22, 0, "X", BB_YELLOW);
-  bb_num(23, 0, run_multiple(), 1, BB_YELLOW);
-  bb_text(25, 0, "S", BB_LIGHTGREEN);
-  bb_num(26, 0, subscribers_count(), 2, BB_WHITE);
-  bb_text(29, 0, "L", BB_RED);
-  bb_num(30, 0, lives, 1, BB_WHITE);
-  bb_text(33, 0, weather_names[weather_now()], BB_WHITE);
+  unsigned char i, prog;
+  /* Top bar (row 0): gold coin + score on left, 3 red hearts on right */
+  bb_set_tile_col(1, 0, TILE_COIN, BB_YELLOW);
+  bb_num(3, 0, sc, 5, BB_WHITE);
+  if (run_multiple() > 1) {
+    bb_text(10, 0, "X", BB_YELLOW);
+    bb_num(11, 0, run_multiple(), 1, BB_YELLOW);
+  } else {
+    bb_text(10, 0, "  ", BB_BLACK);
+  }
+  for (i = 0; i < 3; ++i) {
+    bb_set_tile_col((unsigned char)(35 + i), 0, i < lives ? TILE_HEART : 32,
+                    i < lives ? BB_RED : BB_BLACK);
+  }
+  /* Bottom bar (row 24): day, papers, subscribers, route progress gauge */
+  bb_text(1, 24, day_names[day], BB_LIGHTGREY);
+  bb_text(6, 24, "P", BB_WHITE);
+  bb_num(8, 24, papers, 2, papers <= 3 ? BB_RED : BB_WHITE);
+  bb_text(12, 24, "H", BB_ORANGE);
+  bb_num(14, 24, subscribers_count(), 2, BB_WHITE);
+  prog = (unsigned char)((
+    bike_d > 0 ? (unsigned long)bike_d * 14UL / (unsigned long)END_D_Q2 : 0UL));
+  if (prog > 14) prog = 14;
+  for (i = 0; i < 14; ++i) {
+    BB_SCREEN[24 * 40 + 19 + i] = (i == prog) ? 42 : 45;
+    BB_COLOR[24 * 40 + 19 + i] = (i <= prog) ? BB_ORANGE : BB_DARKGREY;
+  }
+}
+
+static void put_row1(unsigned char x, unsigned char t) {
+  BB_SCREEN[40 + x] = t;
+  BB_COLOR[40 + x] = bb_tile_color[t];
 }
 
 static void draw_top_street(int top_d) {
-  unsigned char x, s, tile_l, tile_r;
+  unsigned char x, s, tile_l, tile_r, wall_l, wall_r, is_cross;
   signed char r = row_at_q2(top_d);
   char cl, cr;
   ++row_cnt;
   cl = (r >= 0) ? route_str[0][r] : 'P';
   cr = (r >= 0) ? route_str[1][r] : 'P';
+  wall_l = (row_cnt >> 2) % 3 == 0   ? TILE_HOUSE
+           : (row_cnt >> 2) % 3 == 1 ? TILE_OCHRE
+                                     : TILE_CREAM;
+  wall_r = ((row_cnt + 2) >> 2) % 3 == 0   ? TILE_OCHRE
+           : ((row_cnt + 2) >> 2) % 3 == 1 ? TILE_CREAM
+                                           : TILE_HOUSE;
+  is_cross = (row_cnt % 14 == 0);
 
-  for (x = 0; x < 7; ++x) {
-    if (cl == '=') bb_set_tile(x, 1, 32);
-    else if (cl == 'P') bb_set_tile(x, 1, (x == 3 && (row_cnt & 1)) ? TILE_TREE : 32);
-    else bb_set_tile(x, 1, (x == 2 || x == 4) && (row_cnt & 1) ? TILE_WIN : TILE_HOUSE);
+  for (x = 0; x < 6; ++x) {
+    if (cl == '=')
+      put_row1(x, 32);
+    else if (cl == 'P')
+      put_row1(x, (x == 2 && (row_cnt & 1)) ? TILE_TREE : TILE_LAWN);
+    else
+      put_row1(x, (x == 2 || x == 4) && (row_cnt & 1) ? TILE_WIN : wall_l);
   }
-  for (x = 7; x < 33; ++x) bb_set_tile(x, 1, 32);
-  for (x = 33; x < 40; ++x) {
-    if (cr == '=') bb_set_tile(x, 1, 32);
-    else if (cr == 'P') bb_set_tile(x, 1, (x == 36 && (row_cnt & 1)) ? TILE_TREE : 32);
-    else bb_set_tile(x, 1, (x == 35 || x == 37) && (row_cnt & 1) ? TILE_WIN : TILE_HOUSE);
+  for (x = 6; x < 34; ++x) put_row1(x, 32);
+  for (x = 34; x < 40; ++x) {
+    if (cr == '=')
+      put_row1(x, 32);
+    else if (cr == 'P')
+      put_row1(x, (x == 37 && (row_cnt & 1)) ? TILE_TREE : TILE_LAWN);
+    else
+      put_row1(x, (x == 35 || x == 37) && (row_cnt & 1) ? TILE_WIN : wall_r);
   }
 
-  bb_set_tile(7, 1, (cl == 'P' && (row_cnt % 3 == 0)) ? TILE_TREE : TILE_CURB);
-  bb_set_tile(8, 1, TILE_CURB);
-  bb_set_tile(31, 1, TILE_CURB);
-  bb_set_tile(32, 1, (cr == 'P' && (row_cnt % 3 == 1)) ? TILE_TREE : TILE_CURB);
-  bb_set_tile(20, 1, (row_cnt & 1) ? TILE_DASH : 32);
+  /* Wide light-grey Copenhagen pavements + curb street trees + kerbs */
+  put_row1(6, TILE_CURB);
+  put_row1(7, TILE_CURB);
+  put_row1(8, (row_cnt % 5 == 0) ? TILE_TREE : TILE_CURB);
+  put_row1(9, TILE_KERB_L);
+  put_row1(30, TILE_KERB_R);
+  put_row1(31, (row_cnt % 5 == 2) ? TILE_TREE : TILE_CURB);
+  put_row1(32, TILE_CURB);
+  put_row1(33, TILE_CURB);
+
+  /* Cycle lanes, crosswalks & road dashes */
+  put_row1(11, TILE_LANE_L);
+  put_row1(28, TILE_LANE_R);
+  if (is_cross) {
+    put_row1(10, TILE_CROSSING);
+    put_row1(29, TILE_CROSSING);
+    for (x = 12; x <= 27; ++x)
+      if (x & 1) put_row1(x, TILE_ZEBRA);
+  } else {
+    put_row1(15, TILE_ASPHALT);
+    put_row1(24, TILE_ASPHALT);
+    if (row_cnt & 1) put_row1(20, TILE_DASH);
+  }
 
   if (r >= 0 && (row_cnt & 3) == 0) {
     for (s = 0; s < 2; ++s) {
       char ch = (s == 0) ? cl : cr;
       if (is_house_char(ch)) {
-        if (house_st[s][r] & HF_DONE) tile_l = TILE_DONE_DOOR;
-        else if (house_st[s][r] & HF_SUB) tile_l = TILE_SUB_DOOR;
-        else tile_l = TILE_DOOR;
-        tile_r = (s == 0) ? 6 : 33;
-        bb_set_tile(tile_r, 1, tile_l);
+        if (house_st[s][r] & HF_DONE)
+          tile_l = TILE_DONE_DOOR;
+        else if (house_st[s][r] & HF_SUB)
+          tile_l = TILE_SUB_DOOR;
+        else
+          tile_l = TILE_DOOR;
+        tile_r = (s == 0) ? 5 : 34;
+        put_row1(tile_r, tile_l);
       }
     }
   }
@@ -522,7 +580,8 @@ static void reset_route(void) {
   }
 }
 
-static void init_hazard(Hazard *h, unsigned char kind, unsigned char side, unsigned char row, int xpx) {
+static void init_hazard(Hazard *h, unsigned char kind, unsigned char side,
+                        unsigned char row, int xpx) {
   int d = door_d_q2(row);
   int x;
   if (kind == HZ_CAR) {
@@ -534,7 +593,8 @@ static void init_hazard(Hazard *h, unsigned char kind, unsigned char side, unsig
   } else if (kind == HZ_SPRINKLER) {
     x = (side == SIDE_L) ? (112 * 4) : (368 * 4);
     d -= 34 * 4;
-  } else if (kind == HZ_BLADER || kind == HZ_CART || kind == HZ_CYCLIST || kind == HZ_TOURIST) {
+  } else if (kind == HZ_BLADER || kind == HZ_CART || kind == HZ_CYCLIST ||
+             kind == HZ_TOURIST) {
     x = (side == SIDE_L) ? BIKE_LANE_L : BIKE_LANE_R;
   } else if (kind == HZ_VAN) {
     x = (side == SIDE_L) ? BIKE_LANE_L : CAR_LANE_R;
@@ -569,7 +629,8 @@ static void load_day(void) {
 
   n = day_hz_len[day];
   for (i = 0; i < n && haz_n < MAX_HAZARDS; ++i) {
-    init_hazard(&hazards[haz_n++], dh[i].kind, dh[i].side, dh[i].row, dh[i].xpx);
+    init_hazard(&hazards[haz_n++], dh[i].kind, dh[i].side, dh[i].row,
+                dh[i].xpx);
   }
   n = day_tr_len[day];
   for (i = 0; i < n && haz_n < MAX_HAZARDS; ++i) {
@@ -605,15 +666,17 @@ static void load_day(void) {
 
   for (s = 0; s < 2; ++s)
     for (r = 0; r < ROWS; ++r)
-      house_st[s][r] &= (unsigned char)~(HF_DONE | HF_SAMP | HF_JUDGED | HF_SAD);
+      house_st[s][r] &=
+        (unsigned char)~(HF_DONE | HF_SAMP | HF_JUDGED | HF_SAD);
 }
 
 static void setup_street_gfx(void) {
   bb_spr_all_hide();
   bb_room(ROOM_STREET);
-  bb_split(0, 0, BB_BLACK, BB_BLUE);
-  bb_split(1, 1, BB_DARKGREY, BB_BLUE);
-  bb_splits_on(2);
+  bb_split(0, 0, BB_BLACK, BB_BLACK);
+  bb_split_mc(1, 1, BB_DARKGREY, BB_BLACK, BB_GREY, BB_LIGHTGREY);
+  bb_split(2, 24, BB_BLACK, BB_BLACK);
+  bb_splits_on(3);
   hud();
 }
 
@@ -627,6 +690,7 @@ static void begin_day(void) {
   state = ST_CARD;
   state_t = CARD_F;
   setup_street_gfx();
+  bb_music((unsigned char)(day % 3));
   bb_text(12, 11, day_names[day], BB_YELLOW);
   bb_text(16, 11, weather_names[weather_now()], BB_WHITE);
 }
@@ -651,8 +715,10 @@ static void join_tandem(void) {
 
 /* ---- papers & throwing ---- */
 
-static void calc_flight(int x, int d, int spd, unsigned char side, int wind, unsigned char rain,
-                        int *fx, int *fd, unsigned char *wall, unsigned char *slid, unsigned char *ft) {
+static void calc_flight(int x, int d, int spd, unsigned char side, int wind,
+                        unsigned char rain, int *fx, int *fd,
+                        unsigned char *wall, unsigned char *slid,
+                        unsigned char *ft) {
   int vd = (spd / 2) + wind; /* 1/10 px/s */
   int w = (side == SIDE_L) ? WALL_L : WALL_R;
   int reach = (side == SIDE_L) ? (x - w) : (w - x);
@@ -687,8 +753,9 @@ static void calc_flight(int x, int d, int spd, unsigned char side, int wind, uns
   *ft = FLIGHT_F;
 }
 
-static unsigned char paper_outcome(unsigned char side, int fx, int fd, unsigned char wall,
-                                   unsigned char slid, signed char *out_row) {
+static unsigned char paper_outcome(unsigned char side, int fx, int fd,
+                                   unsigned char wall, unsigned char slid,
+                                   signed char *out_row) {
   signed char r = row_at_q2(fd);
   char ch;
   int off, wx;
@@ -717,8 +784,8 @@ static void dog_fetches(int px, int pd) {
   for (i = 0; i < haz_n; ++i) {
     Hazard *h = &hazards[i];
     if (h->kind == HZ_DOG && (h->phase == PH_TELL || h->phase == PH_GO) &&
-        !(h->flags & HZF_GONE) &&
-        bb_abs(h->x - px) < 360 && bb_abs(h->d - pd) < 360) {
+        !(h->flags & HZF_GONE) && bb_abs(h->x - px) < 360 &&
+        bb_abs(h->d - pd) < 360) {
       h->phase = PH_AWAY;
       h->t = 0;
       return;
@@ -748,8 +815,9 @@ static void throw_paper(unsigned char side, unsigned char by) {
   paps[i].by = by;
   paps[i].x = bike_x;
   paps[i].d = bike_d + 40; /* +10 px */
-  calc_flight(paps[i].x, paps[i].d, speed, side, wind_now(), weather_now() == W_RAIN,
-              &paps[i].fx, &paps[i].fd, &paps[i].wall, &paps[i].slid, &paps[i].ft);
+  calc_flight(paps[i].x, paps[i].d, speed, side, wind_now(),
+              weather_now() == W_RAIN, &paps[i].fx, &paps[i].fd, &paps[i].wall,
+              &paps[i].slid, &paps[i].ft);
   last_flew_q2 = paps[i].fd - bike_d;
   last_flew_valid = 1;
 
@@ -762,13 +830,15 @@ static void throw_paper(unsigned char side, unsigned char by) {
 
 static void land_paper(Paper *p) {
   signed char r;
-  unsigned char out = paper_outcome(p->side, p->fx, p->fd, p->wall, p->slid, &r);
+  unsigned char out =
+    paper_outcome(p->side, p->fx, p->fd, p->wall, p->slid, &r);
   unsigned char mult;
   unsigned int pts;
   p->landed = 1;
   if (r >= 0) {
     unsigned char st = house_st[p->side][r];
-    if ((out == OUT_LETTERBOX || out == OUT_DOORSTEP) && (st & HF_SUB) && !(st & HF_DONE)) {
+    if ((out == OUT_LETTERBOX || out == OUT_DOORSTEP) && (st & HF_SUB) &&
+        !(st & HF_DONE)) {
       mult = run_multiple();
       if (out == OUT_LETTERBOX) {
         if (run_count < 250) ++run_count;
@@ -837,31 +907,57 @@ static void judge_houses(void) {
 
 static void hz_size(const Hazard *h, int *hw, int *hl) {
   switch (h->kind) {
-    case HZ_CAR:
-      if (h->flags & HZF_BUS) { *hw = 52; *hl = 160; }
-      else if ((h->flags & HZF_ONCOMING) || h->phase >= PH_PAUSE) { *hw = 44; *hl = 80; }
-      else { *hw = 76; *hl = 40; }
-      return;
-    case HZ_DOG:
-      if (h->phase >= PH_GO) { *hw = 28; *hl = 36; }
-      else { *hw = 0; *hl = 0; }
-      return;
-    case HZ_BLADER:
-    case HZ_WALKER:
-      *hw = 24; *hl = 28; return;
-    case HZ_CYCLIST:
-    case HZ_TOURIST:
-      *hw = 24; *hl = 52; return;
-    case HZ_CROSSCAR:
-      *hw = 80; *hl = 40; return;
-    case HZ_BUS:
-      *hw = 52; *hl = 176; return;
-    case HZ_VAN:
-      *hw = 52; *hl = 120; return;
-    case HZ_STALL:
-      *hw = 100; *hl = 128; return;
-    default:
-      *hw = 0; *hl = 0; return;
+  case HZ_CAR:
+    if (h->flags & HZF_BUS) {
+      *hw = 52;
+      *hl = 160;
+    } else if ((h->flags & HZF_ONCOMING) || h->phase >= PH_PAUSE) {
+      *hw = 44;
+      *hl = 80;
+    } else {
+      *hw = 76;
+      *hl = 40;
+    }
+    return;
+  case HZ_DOG:
+    if (h->phase >= PH_GO) {
+      *hw = 28;
+      *hl = 36;
+    } else {
+      *hw = 0;
+      *hl = 0;
+    }
+    return;
+  case HZ_BLADER:
+  case HZ_WALKER:
+    *hw = 24;
+    *hl = 28;
+    return;
+  case HZ_CYCLIST:
+  case HZ_TOURIST:
+    *hw = 24;
+    *hl = 52;
+    return;
+  case HZ_CROSSCAR:
+    *hw = 80;
+    *hl = 40;
+    return;
+  case HZ_BUS:
+    *hw = 52;
+    *hl = 176;
+    return;
+  case HZ_VAN:
+    *hw = 52;
+    *hl = 120;
+    return;
+  case HZ_STALL:
+    *hw = 100;
+    *hl = 128;
+    return;
+  default:
+    *hw = 0;
+    *hl = 0;
+    return;
   }
 }
 
@@ -870,15 +966,20 @@ static unsigned char hz_solid(const Hazard *h) {
   if (h->flags & HZF_GONE) return 0;
   hz_size(h, &hw, &hl);
   if (hw == 0) return 0;
-  if (h->kind == HZ_CAR) return ((h->flags & HZF_ONCOMING) || h->phase >= PH_GO) ? 1 : 0;
-  if (h->kind == HZ_DOG) return (h->phase == PH_GO || h->phase == PH_HOME || h->phase == PH_AWAY) ? 1 : 0;
+  if (h->kind == HZ_CAR)
+    return ((h->flags & HZF_ONCOMING) || h->phase >= PH_GO) ? 1 : 0;
+  if (h->kind == HZ_DOG)
+    return (h->phase == PH_GO || h->phase == PH_HOME || h->phase == PH_AWAY)
+             ? 1
+             : 0;
   return 1;
 }
 
 /* velocity in 1/10 px/s */
 static void hz_velocity(const Hazard *h, int *vx, int *vd) {
   int sgn = (h->side == SIDE_L) ? -1 : 1;
-  *vx = 0; *vd = 0;
+  *vx = 0;
+  *vd = 0;
   if ((h->flags & HZF_HELD) && h->kind != HZ_DOG) return;
   if (h->kind == HZ_CAR) {
     if (h->flags & HZF_ONCOMING) {
@@ -889,7 +990,8 @@ static void hz_velocity(const Hazard *h, int *vx, int *vd) {
       *vd = (h->side == SIDE_R) ? 1600 : -1200;
     }
   } else if (h->kind == HZ_DOG && h->phase == PH_GO) {
-    int tx = (h->side == SIDE_L) ? (bike_x < 856 ? bike_x : 856) : (bike_x > 1064 ? bike_x : 1064);
+    int tx = (h->side == SIDE_L) ? (bike_x < 856 ? bike_x : 856)
+                                 : (bike_x > 1064 ? bike_x : 1064);
     int dx = tx - h->x;
     int dd = bike_d - h->d;
     *vx = (dx > 0) ? 1200 : (dx < 0 ? -1200 : 0);
@@ -918,10 +1020,15 @@ static unsigned int cycle_gap_frames(unsigned char side) {
   unsigned int base_cs; /* hundredths of a second */
   unsigned int pct;     /* 60..140 */
   unsigned char w = weather_now();
-  if (w == W_RAIN) busy = 55;
-  else if (w == W_MARKET) busy = 60;
-  else if (w == W_BUNDLES) busy = 80;
-  base_cs = (unsigned int)(((unsigned long)(side == SIDE_L ? 180 : 280) * 100UL) / busy);
+  if (w == W_RAIN)
+    busy = 55;
+  else if (w == W_MARKET)
+    busy = 60;
+  else if (w == W_BUNDLES)
+    busy = 80;
+  base_cs =
+    (unsigned int)(((unsigned long)(side == SIDE_L ? 180 : 280) * 100UL) /
+                   busy);
   pct = (unsigned int)(60 + (((unsigned int)bb_rnd() * 81U) >> 8));
   /* convert cs * pct / 100 to frames (* 50 / 100 = / 2) */
   return (unsigned int)(((unsigned long)base_cs * pct) / 200UL);
@@ -974,37 +1081,70 @@ static void update_hazards(void) {
       if (h->flags & HZF_ONCOMING) {
         if (h->phase == PH_WAIT && ahead < 2480) h->phase = PH_GO;
       } else {
-        if (h->phase == PH_WAIT && ahead < 1320) { h->phase = PH_TELL; h->t = 0; }
-        else if (h->phase == PH_TELL && h->t > CAR_TELL_F) { h->phase = PH_GO; h->t = 0; }
-        else if (h->phase == PH_GO && bb_abs(h->x - (h->side == SIDE_L ? CAR_LANE_L : CAR_LANE_R)) < 12) {
-          h->phase = PH_PAUSE; h->t = 0;
+        if (h->phase == PH_WAIT && ahead < 1320) {
+          h->phase = PH_TELL;
+          h->t = 0;
+        } else if (h->phase == PH_TELL && h->t > CAR_TELL_F) {
+          h->phase = PH_GO;
+          h->t = 0;
+        } else if (h->phase == PH_GO &&
+                   bb_abs(h->x -
+                          (h->side == SIDE_L ? CAR_LANE_L : CAR_LANE_R)) < 12) {
+          h->phase = PH_PAUSE;
+          h->t = 0;
         } else if (h->phase == PH_PAUSE && h->t > 25) {
-          h->phase = PH_AWAY; h->t = 0;
+          h->phase = PH_AWAY;
+          h->t = 0;
         }
       }
     } else if (h->kind == HZ_DOG) {
-      if (h->phase == PH_WAIT && ahead < 1080) { h->phase = PH_TELL; h->t = 0; }
-      else if (h->phase == PH_TELL && h->t > DOG_TELL_F) { h->phase = PH_GO; h->t = 0; }
-      else if (h->phase == PH_GO && h->t > DOG_CHASE_F) { h->phase = PH_HOME; h->t = 0; }
+      if (h->phase == PH_WAIT && ahead < 1080) {
+        h->phase = PH_TELL;
+        h->t = 0;
+      } else if (h->phase == PH_TELL && h->t > DOG_TELL_F) {
+        h->phase = PH_GO;
+        h->t = 0;
+      } else if (h->phase == PH_GO && h->t > DOG_CHASE_F) {
+        h->phase = PH_HOME;
+        h->t = 0;
+      }
     } else if (h->kind == HZ_SPRINKLER) {
       if (ahead < 2080 && ahead > -800) {
         unsigned int cyc = h->t % SPRAY_CYC_F;
-        unsigned char ph = (cyc < SPRAY_OFF_F) ? PH_WAIT : (cyc < SPRAY_OFF_F + SPRAY_HISS_F ? PH_TELL : PH_GO);
+        unsigned char ph =
+          (cyc < SPRAY_OFF_F)
+            ? PH_WAIT
+            : (cyc < SPRAY_OFF_F + SPRAY_HISS_F ? PH_TELL : PH_GO);
         if (ph != PH_GO) h->flags &= (unsigned char)~HZF_TOUCHED;
         h->phase = ph;
       } else {
         h->t = 0;
       }
     } else if (h->kind == HZ_BUS) {
-      if (h->phase == PH_WAIT && ahead < 1680) { h->phase = PH_TELL; h->t = 0; }
-      else if (h->phase == PH_TELL && h->t > BUS_DWELL_F) { h->phase = PH_AWAY; h->t = 0; }
+      if (h->phase == PH_WAIT && ahead < 1680) {
+        h->phase = PH_TELL;
+        h->t = 0;
+      } else if (h->phase == PH_TELL && h->t > BUS_DWELL_F) {
+        h->phase = PH_AWAY;
+        h->t = 0;
+      }
     } else if (h->kind == HZ_VAN) {
-      if (h->side == SIDE_R && h->phase == PH_WAIT && ahead < 1680) { h->phase = PH_GO; h->t = 0; }
+      if (h->side == SIDE_R && h->phase == PH_WAIT && ahead < 1680) {
+        h->phase = PH_GO;
+        h->t = 0;
+      }
     } else if (h->kind == HZ_PIGEONS) {
-      if (h->phase == PH_WAIT && ahead < 520 && bb_abs(h->x - bike_x) < 360) { h->phase = PH_GO; h->t = 0; }
-    } else if (h->kind == HZ_BLADER || h->kind == HZ_CART || h->kind == HZ_WALKER ||
-               h->kind == HZ_CYCLIST || h->kind == HZ_TOURIST) {
-      if (h->phase == PH_WAIT && ahead < 2000) { h->phase = PH_GO; h->t = 0; }
+      if (h->phase == PH_WAIT && ahead < 520 && bb_abs(h->x - bike_x) < 360) {
+        h->phase = PH_GO;
+        h->t = 0;
+      }
+    } else if (h->kind == HZ_BLADER || h->kind == HZ_CART ||
+               h->kind == HZ_WALKER || h->kind == HZ_CYCLIST ||
+               h->kind == HZ_TOURIST) {
+      if (h->phase == PH_WAIT && ahead < 2000) {
+        h->phase = PH_GO;
+        h->t = 0;
+      }
     }
 
     /* move */
@@ -1016,24 +1156,32 @@ static void update_hazards(void) {
       if (h->side == SIDE_L && h->x > lane) h->x = lane;
       if (h->side == SIDE_R && h->x < lane) h->x = lane;
     }
-    if (h->d < bike_d - 2400) { h->flags |= HZF_GONE; continue; }
+    if (h->d < bike_d - 2400) {
+      h->flags |= HZF_GONE;
+      continue;
+    }
 
     /* collision with bike */
     if (state != ST_PLAY || h->seg != turned) continue;
     nx = bb_abs(h->x - bike_x);
     nd = bb_abs(h->d - bike_d);
     if (h->kind == HZ_PUDDLE) {
-      if (!(h->flags & HZF_TOUCHED) && nx < 80 + BIKE_HW && nd < 56 + BIKE_HL) touch = 1;
+      if (!(h->flags & HZF_TOUCHED) && nx < 80 + BIKE_HW && nd < 56 + BIKE_HL)
+        touch = 1;
     } else if (h->kind == HZ_SPRINKLER) {
-      if (h->phase == PH_GO && !(h->flags & HZF_TOUCHED) && nd < 184 + BIKE_HL) {
-        if (h->side == SIDE_L ? (bike_x - BIKE_HW < CURB_L + 184) : (bike_x + BIKE_HW > CURB_R - 184))
+      if (h->phase == PH_GO && !(h->flags & HZF_TOUCHED) &&
+          nd < 184 + BIKE_HL) {
+        if (h->side == SIDE_L ? (bike_x - BIKE_HW < CURB_L + 184)
+                              : (bike_x + BIKE_HW > CURB_R - 184))
           touch = 1;
       }
     } else if (h->kind == HZ_CART) {
       if (nx < 56 + BIKE_HW && nd < 56 + BIKE_HL) touch = 1;
     } else if (h->kind == HZ_BUS && h->phase == PH_TELL) {
       int bl = (h->side == SIDE_L) ? BIKE_LANE_L : BIKE_LANE_R;
-      if (bb_abs(bike_x - bl) < 52 + BIKE_HW && nd < 48 + BIKE_HL && safe_t == 0) touch = 2;
+      if (bb_abs(bike_x - bl) < 52 + BIKE_HW && nd < 48 + BIKE_HL &&
+          safe_t == 0)
+        touch = 2;
       else if (hz_solid(h)) {
         hz_size(h, &hw, &hl);
         if (nx < hw + BIKE_HW - 4 && nd < hl + BIKE_HL - 6) touch = 2;
@@ -1076,8 +1224,11 @@ static void update_hazards(void) {
 /* ---- riding, junction & canal ---- */
 
 static unsigned char open_at_junction(int x, int d) {
-  unsigned char road = (x > CURB_L + BIKE_R_Q2 && x < CURB_R - BIKE_R_Q2 && d < WORKS_D_Q2 - BIKE_R_Q2);
-  unsigned char mouth = (d > JD_Q2 - MOUTH_HALF_Q2 + BIKE_R_Q2 && d < JD_Q2 + MOUTH_HALF_Q2 - BIKE_R_Q2 && x < CURB_R - BIKE_R_Q2);
+  unsigned char road = (x > CURB_L + BIKE_R_Q2 && x < CURB_R - BIKE_R_Q2 &&
+                        d < WORKS_D_Q2 - BIKE_R_Q2);
+  unsigned char mouth =
+    (d > JD_Q2 - MOUTH_HALF_Q2 + BIKE_R_Q2 &&
+     d < JD_Q2 + MOUTH_HALF_Q2 - BIKE_R_Q2 && x < CURB_R - BIKE_R_Q2);
   return road || mouth;
 }
 
@@ -1101,8 +1252,10 @@ static void ride_junction(signed char steer, signed char pedal) {
   unsigned char a;
   signed char eff_steer = steer;
 
-  if (steer != 0 || pedal < 0) stuck_t = 0;
-  else if (blocked) ++stuck_t;
+  if (steer != 0 || pedal < 0)
+    stuck_t = 0;
+  else if (blocked)
+    ++stuck_t;
 
   if (stuck_t > ASSIST_F) {
     unsigned char past = (bike_d > JD_Q2 + MOUTH_HALF_Q2 - BIKE_R_Q2 - 32);
@@ -1112,9 +1265,12 @@ static void ride_junction(signed char steer, signed char pedal) {
       speed = 0;
     }
     target = (past || bike_d <= JD_Q2 - 120) ? 0 : 1024;
-    if (heading < target - 20) eff_steer = -1;
-    else if (heading > target + 20) eff_steer = 1;
-    else eff_steer = 0;
+    if (heading < target - 20)
+      eff_steer = -1;
+    else if (heading > target + 20)
+      eff_steer = 1;
+    else
+      eff_steer = 0;
   }
 
   ds = (stuck_t > ASSIST_F) ? 15 : 25; /* TURN_RATE ~ 1.9 rad/s */
@@ -1199,8 +1355,8 @@ static void ride_bike(signed char steer, signed char pedal) {
     steer_v = -(int)(((long)steer_v * 45) / 100);
   }
 
-  if (pedal < 0 && state == ST_PLAY && !turned &&
-      STOP_D_Q2 >= bike_d - 2 && (STOP_D_Q2 - bike_d) < 640 && !light_is_green()) {
+  if (pedal < 0 && state == ST_PLAY && !turned && STOP_D_Q2 >= bike_d - 2 &&
+      (STOP_D_Q2 - bike_d) < 640 && !light_is_green()) {
     stop_red = 1;
   }
 
@@ -1322,7 +1478,8 @@ static void update_canal(void) {
     if (!paps[i].landed && paps[i].t >= FLIGHT_F) {
       paps[i].landed = 1;
       for (k = 0; k < targ_n; ++k) {
-        if (!targets[k].hit && bb_abs(targets[k].x - paps[i].fx) < 60 && bb_abs(targets[k].d - paps[i].fd) < 60) {
+        if (!targets[k].hit && bb_abs(targets[k].x - paps[i].fx) < 60 &&
+            bb_abs(targets[k].d - paps[i].fd) < 60) {
           targets[k].hit = 1;
           add_score(paps[i].by, target_points(targets[k].x));
           bb_sfx(SFX_DELIVER);
@@ -1346,8 +1503,10 @@ static void end_game(void) {
   cont_t = subscribers_count() > 0 ? CONT_F : 0;
   bb_music(BB_STOP);
   bb_text(15, 11, "GAME  OVER", BB_RED);
-  if (cont_t) bb_text(11, 14, "FIRE TO CONTINUE", BB_WHITE);
-  else bb_text(14, 14, "PRESS  FIRE", BB_WHITE);
+  if (cont_t)
+    bb_text(11, 14, "FIRE TO CONTINUE", BB_WHITE);
+  else
+    bb_text(14, 14, "PRESS  FIRE", BB_WHITE);
 }
 
 static void continue_day(void) {
@@ -1373,7 +1532,8 @@ static void end_day(void) {
     for (r = 0; r < ROWS; ++r) {
       if ((house_st[s][r] & HF_SAMP) && !(house_st[s][r] & HF_SUB)) {
         if (bb_rnd() < 154) { /* ~60% */
-          house_st[s][r] = (unsigned char)((house_st[s][r] & ~HF_HEARTS) | HF_SUB | 2);
+          house_st[s][r] =
+            (unsigned char)((house_st[s][r] & ~HF_HEARTS) | HF_SUB | 2);
           ++tally_won;
         }
       }
@@ -1437,7 +1597,8 @@ static void update_crash(void) {
     return;
   }
   for (i = 0; i < haz_n; ++i) {
-    if (hz_solid(&hazards[i]) && hazards[i].d > bike_d - 640 && hazards[i].d < bike_d + 1040) {
+    if (hz_solid(&hazards[i]) && hazards[i].d > bike_d - 640 &&
+        hazards[i].d < bike_d + 1040) {
       hazards[i].flags |= HZF_GONE;
     }
   }
@@ -1473,10 +1634,14 @@ static void draw_sprites(void) {
   for (i = 0; i < MAX_PAP && slot < 2; ++i) {
     int px, pd;
     if (!paps[i].active) continue;
-    if (paps[i].landed) { px = paps[i].fx; pd = paps[i].fd; }
-    else {
-      px = paps[i].x + (int)(((long)(paps[i].fx - paps[i].x) * paps[i].t) / paps[i].ft);
-      pd = paps[i].d + (int)(((long)(paps[i].fd - paps[i].d) * paps[i].t) / paps[i].ft);
+    if (paps[i].landed) {
+      px = paps[i].fx;
+      pd = paps[i].fd;
+    } else {
+      px = paps[i].x +
+           (int)(((long)(paps[i].fx - paps[i].x) * paps[i].t) / paps[i].ft);
+      pd = paps[i].d +
+           (int)(((long)(paps[i].fd - paps[i].d) * paps[i].t) / paps[i].ft);
     }
     sx = (px >> 2) - 86;
     sy = 154 - ((pd - bike_d) >> 3);
@@ -1485,7 +1650,10 @@ static void draw_sprites(void) {
       ++slot;
     }
   }
-  while (slot < 2) { bb_spr_hide((unsigned char)(SLOT_PAP0 + slot)); ++slot; }
+  while (slot < 2) {
+    bb_spr_hide((unsigned char)(SLOT_PAP0 + slot));
+    ++slot;
+  }
 
   /* visible hazards (slots 3, 4, 5, 7) */
   slot = 0;
@@ -1497,7 +1665,11 @@ static void draw_sprites(void) {
     sx = (hazards[i].x >> 2) - 86;
     if (sx < 8 || sx > 304) continue;
     sp = (slot == 3) ? SLOT_HZ3 : (unsigned char)(SLOT_HZ0 + slot);
-    bb_spr(sp, (hazards[i].kind == HZ_CART || hazards[i].kind == HZ_PUDDLE) ? SPR_BUNDLE : SPR_CAR, sx, sy);
+    bb_spr(sp,
+           (hazards[i].kind == HZ_CART || hazards[i].kind == HZ_PUDDLE)
+             ? SPR_BUNDLE
+             : SPR_CAR,
+           sx, sy);
     ++slot;
   }
   while (slot < 4) {
@@ -1533,9 +1705,12 @@ int main(void) {
         two_player ^= 1;
         bb_sfx(SFX_THROW);
       }
-      bb_text(12, 12, two_player ? "  1P SOLO   " : "> 1P SOLO   ", two_player ? BB_GREY : BB_LIGHTGREEN);
-      bb_text(12, 14, two_player ? "> 2P TANDEM " : "  2P TANDEM ", two_player ? BB_LIGHTGREEN : BB_GREY);
-      bb_text(14, 22, (bb_frames & 32) ? "PRESS  FIRE" : "           ", BB_WHITE);
+      bb_text(12, 12, two_player ? "  1P SOLO   " : "> 1P SOLO   ",
+              two_player ? BB_GREY : BB_LIGHTGREEN);
+      bb_text(12, 14, two_player ? "> 2P TANDEM " : "  2P TANDEM ",
+              two_player ? BB_LIGHTGREEN : BB_GREY);
+      bb_text(14, 22, (bb_frames & 32) ? "PRESS  FIRE" : "           ",
+              BB_WHITE);
       bb_spr(SLOT_BIKE, SPR_BIKE, 152, 72);
       if (bb_btnp(BB_FIRE)) start_game(two_player);
       continue;
@@ -1545,31 +1720,38 @@ int main(void) {
       if (--state_t == 0 || (state_t < CARD_F - 40 && bb_btnp(BB_FIRE))) {
         state = ST_PLAY;
         setup_street_gfx();
+        bb_music((unsigned char)(day % 3));
       }
       continue;
     }
 
     if (state == ST_PLAY || state == ST_CANAL) {
       if ((bb_frames & 1) == 0) bb_char_scroll_down(TILE_DASH);
-      if ((bb_frames & 7) == 0) bb_split(1, 1, BB_DARKGREY, BB_ORANGE);
+      if ((bb_frames & 7) == 0)
+        bb_split_mc(1, 1, BB_DARKGREY, BB_BLACK, BB_GREY, BB_LIGHTGREY);
 
       if (!two_player && bb_btnp2(BB_FIRE)) join_tandem();
 
       steer = 0;
-      if (two_player ? bb_btn1(BB_LEFT) : bb_btn(BB_LEFT)) steer = -1;
-      else if (two_player ? bb_btn1(BB_RIGHT) : bb_btn(BB_RIGHT)) steer = 1;
+      if (two_player ? bb_btn1(BB_LEFT) : bb_btn(BB_LEFT))
+        steer = -1;
+      else if (two_player ? bb_btn1(BB_RIGHT) : bb_btn(BB_RIGHT))
+        steer = 1;
 
       pedal = 0;
-      if (two_player ? bb_btn2(BB_UP) : bb_btn(BB_UP)) pedal = 1;
-      else if (two_player ? bb_btn2(BB_DOWN) : bb_btn(BB_DOWN)) pedal = -1;
+      if (two_player ? bb_btn2(BB_UP) : bb_btn(BB_UP))
+        pedal = 1;
+      else if (two_player ? bb_btn2(BB_DOWN) : bb_btn(BB_DOWN))
+        pedal = -1;
 
       ride_bike(steer, pedal);
 
-      /* scroll street tiles */
+      /* scroll street tiles (rows 1..23, preserving row 24 bottom HUD bar) */
       while (bike_d - scroll_d >= 56) {
         scroll_d += 56;
-        bb_scroll_down(1, 24);
+        bb_scroll_down(1, 23);
         draw_top_street(bike_d + 1120);
+        if ((row_cnt & 3) == 0) hud();
       }
 
       /* throwing */
@@ -1578,9 +1760,12 @@ int main(void) {
           if (bb_btnp1(BB_FIRE)) throw_paper(SIDE_L, 0);
           if (bb_btnp2(BB_FIRE)) throw_paper(SIDE_R, 1);
         } else if (bb_btnp(BB_FIRE)) {
-          if (bb_btn(BB_LEFT)) throw_paper(SIDE_L, 0);
-          else if (bb_btn(BB_RIGHT)) throw_paper(SIDE_R, 0);
-          else throw_paper(bike_x < MID_X ? SIDE_L : SIDE_R, 0);
+          if (bb_btn(BB_LEFT))
+            throw_paper(SIDE_L, 0);
+          else if (bb_btn(BB_RIGHT))
+            throw_paper(SIDE_R, 0);
+          else
+            throw_paper(bike_x < MID_X ? SIDE_L : SIDE_R, 0);
         }
         update_play();
       } else {

@@ -13,20 +13,22 @@
 #include "bb.h"
 #include "assets.h"
 
-#define BALL_W 3                         /* the ball: 16x16, in a 24-pixel (3-byte) box */
-#define BALL_H 16
+#define BALL_W     3 /* the ball: 16x16, in a 24-pixel (3-byte) box */
+#define BALL_H     16
 #define BALL_BYTES (BALL_W * BALL_H)
-#define BALLS 8
+#define BALLS      8
 
 /* The ball, shifted 0..7 pixels right: blits go a byte at a time, so a
  * thing that moves a pixel at a time needs a copy for each of the 8 offsets. */
 unsigned char ball[8][BALL_BYTES];
 
 unsigned int frames_taken;
-unsigned int plot_frames, blit_frames;   /* the race's result (the Variables panel shows them) */
+unsigned int plot_frames,
+  blit_frames; /* the race's result (the Variables panel shows them) */
 
 static void wait_fire(void) {
-  do bb_frame(); while (!bb_btnp(BB_FIRE));
+  do bb_frame();
+  while (!bb_btnp(BB_FIRE));
 }
 
 /* A heading across the top: white letters on blue cells. */
@@ -62,7 +64,8 @@ static void shapes(void) {
   for (i = 0; i <= 16; ++i) bb_line(80, 100, i * 10, 184);
 
   /* rectangles inside each other, and a filled one */
-  for (i = 0; i < 6; ++i) bb_rect(176 + i * 6, 16 + i * 6, 128 - i * 12, 72 - i * 12);
+  for (i = 0; i < 6; ++i)
+    bb_rect(176 + i * 6, 16 + i * 6, 128 - i * 12, 72 - i * 12);
   bb_fill(232, 44, 16, 16);
 
   /* circles, and discs: the colours come from the cells they're in */
@@ -87,11 +90,11 @@ static void make_balls(void) {
   unsigned char s;
   bb_pen(BB_DRAW);
   for (s = 0; s < 8; ++s) {
-    bb_pen(BB_ERASE);                     /* a clear box... */
+    bb_pen(BB_ERASE); /* a clear box... */
     bb_fill(0, 96, 24, 16);
     bb_pen(BB_DRAW);
-    bb_disc(s + 7, 103, 7);               /* ...a ball in it, s pixels further right... */
-    bb_grab(0, 96, ball[s], BALL_W, BALL_H);  /* ...taken into ball[s] */
+    bb_disc(s + 7, 103, 7); /* ...a ball in it, s pixels further right... */
+    bb_grab(0, 96, ball[s], BALL_W, BALL_H); /* ...taken into ball[s] */
   }
   bb_pen(BB_ERASE);
   bb_fill(0, 96, 24, 16);
@@ -111,7 +114,8 @@ static void race(void) {
   for (i = 0; i < 40; ++i) {
     for (y = 0; y < BALL_H; ++y)
       for (x = 0; x < 16; ++x)
-        if (ball[0][y * BALL_W + (x >> 3)] & (0x80 >> (x & 7))) bb_plot(8 + (i % 8) * 18 + x, 24 + (i / 8) * 26 + y);
+        if (ball[0][y * BALL_W + (x >> 3)] & (0x80 >> (x & 7)))
+          bb_plot(8 + (i % 8) * 18 + x, 24 + (i / 8) * 26 + y);
   }
   frames_taken = bb_frames - t;
   plot_frames = frames_taken;
@@ -122,7 +126,9 @@ static void race(void) {
   /* the same 40 balls as blits: 3 bytes x 16 rows each */
   bb_ink(20, 2, 20, 21, BB_LIGHTGREEN, BB_BLACK);
   t = bb_frames;
-  for (i = 0; i < 40; ++i) bb_blit(168 + (i % 8) * 18, 24 + (i / 8) * 26, ball[(i % 8) * 2 & 7], BALL_W, BALL_H);
+  for (i = 0; i < 40; ++i)
+    bb_blit(168 + (i % 8) * 18, 24 + (i / 8) * 26, ball[(i % 8) * 2 & 7],
+            BALL_W, BALL_H);
   frames_taken = bb_frames - t;
   blit_frames = frames_taken;
   bb_btext(21, 22, "BLIT");
@@ -161,12 +167,12 @@ static void balls(void) {
   for (;;) {
     bb_frame();
     for (i = 0; i < BALLS; ++i) {
-      draw_ball(i);                       /* off: flipped back */
+      draw_ball(i); /* off: flipped back */
       bx[i] += bdx[i];
       by[i] += bdy[i];
       if (bx[i] < 2 || bx[i] > 300) bdx[i] = -bdx[i], bb_sfx(SFX_PING);
       if (by[i] < 10 || by[i] > 174) bdy[i] = -bdy[i];
-      draw_ball(i);                       /* on again, moved */
+      draw_ball(i); /* on again, moved */
     }
     /* a hardware sprite over the bitmap */
     if (++ux > 340) ux = -24;
@@ -188,7 +194,7 @@ static void memory(void) {
   bb_text(1, 12, "BB_POKE(0XD020, C), THE BORDER:", BB_GREY);
   bb_text(1, 23, "FIRE: BACK TO THE START", BB_LIGHTBLUE);
   for (;;) {
-    bb_frame();                           /* (first: the press that got us here is old news) */
+    bb_frame(); /* (first: the press that got us here is old news) */
     if (bb_btnp(BB_FIRE)) break;
     bb_num(3, 5, bb_peek(0xd012), 3, BB_WHITE);
     bb_num(3, 9, bb_peek(0xdc00), 3, BB_WHITE);

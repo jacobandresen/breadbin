@@ -1,6 +1,6 @@
 # Adder
 
-Six vipers in a pit, free-angle trails in bitmap mode, 1P or 2P local. After blip's Adder.
+Six vipers in a pit, free-angle trails in bitmap mode, 1P or 2P local..
 
 Made with the breadbin Studio: open it in the Hack tab of
 https://jacobandresen.github.io/breadbin/play/#hack, or build it here with

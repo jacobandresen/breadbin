@@ -15,6 +15,16 @@
 #define TILE    512
 #define TSHIFT  9
 #define PXSHIFT 6
+#define NEAR_TILE(a, b)                                                        \
+  ((unsigned int)((a) - (b) + (TILE - 1)) < (unsigned int)(2 * TILE - 1))
+#define TO_SX_U8(x)                                                            \
+  ((unsigned char)((ROOM_OX * 8 - 8) +                                         \
+                   (((unsigned char)((unsigned int)(x) >> 8) << 2) |           \
+                    ((unsigned char)(x) >> 6))))
+#define TO_SY_U8(y)                                                            \
+  ((unsigned char)((ROOM_OY * 8 - 13) +                                        \
+                   (((unsigned char)((unsigned int)(y) >> 8) << 2) |           \
+                    ((unsigned char)(y) >> 6))))
 
 /* Cell types stored in room_raw / room_grid. */
 enum {
@@ -35,13 +45,7 @@ enum {
 };
 
 /* Game states. */
-enum {
-  ST_TITLE = 0,
-  ST_PLAY,
-  ST_CLEAR,
-  ST_CONTINUE,
-  ST_WON
-};
+enum { ST_TITLE = 0, ST_PLAY, ST_CLEAR, ST_CONTINUE, ST_WON };
 
 /* Entity capacities. */
 #define MAX_ENEMIES 12
@@ -52,12 +56,12 @@ enum {
 #define MAX_ROUNDS  14
 
 /* Physics (50 Hz, TILE = 512). */
-#define RUN_SPD        49
+#define RUN_SPD       49
 #define WATER_JUMP_VY -243
 extern int jump;
 extern unsigned char gravity;
 extern unsigned char max_fall;
-#define SLIDE_SPD      24
+#define SLIDE_SPD 24
 
 /* Timers (in frames at 50 Hz). */
 #define BLOW_CD           12
@@ -116,6 +120,7 @@ extern unsigned char room_had_monsters;
 extern unsigned int clear_timer;
 extern unsigned int cont_timer;
 extern unsigned int best_score;
+extern unsigned int cur_catch_frames, cur_angry_frames, cur_skull_frames;
 
 unsigned char round_pace(unsigned char r);
 unsigned int round_catch_frames(unsigned char r);
@@ -126,8 +131,11 @@ void draw_hud(void);
 void start_round(void);
 
 /* rooms.c */
+#define ROOM_STRIDE 32
+#ifdef BB_TEST
 extern unsigned char room_raw[ROOM_H][ROOM_W];
-extern unsigned char room_grid[ROOM_H][ROOM_W];
+#endif
+extern unsigned char room_grid[ROOM_H][ROOM_STRIDE];
 extern unsigned char trap_count;
 extern unsigned char trap_row[MAX_TRAPS];
 extern unsigned char trap_c0[MAX_TRAPS];
@@ -150,8 +158,8 @@ unsigned char pins_up(void);
 extern int bx_, by_, bvy_;
 extern unsigned char bground_, bslide_;
 void body_fall(void);
-unsigned char body_blocked(int dx);
-unsigned char body_edge(signed char dir);
+unsigned char __fastcall__ body_blocked(int dx);
+unsigned char __fastcall__ body_edge(signed char dir);
 
 /* player.c */
 extern int px[2], py[2], pvy[2];
@@ -168,7 +176,8 @@ void player_hit(unsigned char p);
 void player_update(void);
 
 /* bubble.c */
-extern unsigned char bstate[MAX_BUBBLES];
+extern unsigned char bstate[MAX_BUBBLES], bub_cap;
+extern unsigned char bsx[MAX_BUBBLES], bsy[MAX_BUBBLES];
 extern int bx[MAX_BUBBLES], by[MAX_BUBBLES];
 extern signed char bdir[MAX_BUBBLES];
 extern unsigned int btime[MAX_BUBBLES];
@@ -182,7 +191,8 @@ void bubble_pop_chain(unsigned char idx, unsigned char p);
 void bubble_update(void);
 
 /* enemies.c */
-extern unsigned char ekind[MAX_ENEMIES];
+extern unsigned char ekind[MAX_ENEMIES], enemy_cap, sw_cnt, sh_cnt;
+extern unsigned char esx[MAX_ENEMIES], esy[MAX_ENEMIES];
 extern int ex[MAX_ENEMIES], ey[MAX_ENEMIES], evy[MAX_ENEMIES];
 extern signed char edir[MAX_ENEMIES], edy[MAX_ENEMIES];
 extern unsigned char eangry[MAX_ENEMIES], eground[MAX_ENEMIES];

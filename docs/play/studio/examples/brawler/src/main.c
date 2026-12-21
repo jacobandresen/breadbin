@@ -13,55 +13,89 @@
 #include "assets.h"
 
 /* Extra button bit for 2-button pads / rule runner (C64 1-button joystick uses BB_FIRE). */
-#define BTN_PUNCH BB_FIRE
-#define BTN_KICK  0x20
+#define BTN_PUNCH   BB_FIRE
+#define BTN_KICK    0x20
 
-#define SLOT_P1_HI 0
-#define SLOT_P2_HI 1
-#define SLOT_FB1   2
-#define SLOT_FB2   3
-#define SLOT_SPARK 4
-#define SLOT_P1    5
-#define SLOT_P2    6
-#define SLOT_EXTRA 7
+#define SLOT_P1_HI  0
+#define SLOT_P2_HI  1
+#define SLOT_FB1    2
+#define SLOT_FB2    3
+#define SLOT_SPARK  4
+#define SLOT_P1     5
+#define SLOT_P2     6
+#define SLOT_EXTRA  7
 
-#define FLOOR_Y     126           /* top of 42px double-height fighter (pixels) */
+#define FLOOR_Y     126 /* top of 42px double-height fighter (pixels) */
 #define FLOOR_SUB   (FLOOR_Y * 16)
-#define STAGE_LEFT  (16 * 16)     /* 256 subpx = 16 px */
-#define STAGE_RIGHT (256 * 16)    /* 4096 subpx = 256 px */
+#define STAGE_LEFT  (16 * 16)                  /* 256 subpx = 16 px */
+#define STAGE_RIGHT (256 * 16)                 /* 4096 subpx = 256 px */
 #define STAGE_W     (STAGE_RIGHT - STAGE_LEFT) /* 3840 subpx = 240 px */
-#define THROW_DIST  326           /* 0.085 of stage width */
-#define BASE_REACH  (44 * 16)     /* Ryuka melee reach in subpx */
-#define JUMP_GRAV   4             /* subpx/frame^2 -> Ryuka v0=80 -> 40 frames (0.8s) */
+#define THROW_DIST  326                        /* 0.085 of stage width */
+#define BASE_REACH  (44 * 16)                  /* Ryuka melee reach in subpx */
+#define JUMP_GRAV   4 /* subpx/frame^2 -> Ryuka v0=80 -> 40 frames (0.8s) */
 
 #define ROSTER      14
 #define LADDER_LEN  13
 #define ROUND_SECS  45
 #define ROUND_TIME  (ROUND_SECS * 50)
-#define BOW_FRAMES  105           /* 2.1s round-start bow */
-#define FRUIT_AT    (33 * 50)     /* spawns at 33s left */
-#define FRUIT_LIFE  (9 * 50)      /* lasts 9s */
-#define BONUS_TIME  (20 * 50)     /* 20s barrel bonus */
-#define CONT_TIME   (9 * 50)      /* 9s continue countdown */
+#define BOW_FRAMES  105       /* 2.1s round-start bow */
+#define FRUIT_AT    (33 * 50) /* spawns at 33s left */
+#define FRUIT_LIFE  (9 * 50)  /* lasts 9s */
+#define BONUS_TIME  (20 * 50) /* 20s barrel bonus */
+#define CONT_TIME   (9 * 50)  /* 9s continue countdown */
 #define MAX_BARRELS 10
 
 /* Fighter IDs */
 enum {
-  F_RYUKA, F_BRUTUS, F_KESTREL, F_GIOTTO, F_WEBBER, F_GAMMA, F_ZENITH,
-  F_JADE, F_REGENT, F_KITE, F_AURELIA, F_MACK, F_DRAKE, F_LANCER
+  F_RYUKA,
+  F_BRUTUS,
+  F_KESTREL,
+  F_GIOTTO,
+  F_WEBBER,
+  F_GAMMA,
+  F_ZENITH,
+  F_JADE,
+  F_REGENT,
+  F_KITE,
+  F_AURELIA,
+  F_MACK,
+  F_DRAKE,
+  F_LANCER
 };
 
 /* Home stages */
 enum {
-  STG_ISLAND, STG_DOCKS, STG_AIRBASE, STG_BATHHOUSE, STG_ROOFTOP,
-  STG_VILLAGE, STG_FORTRESS, STG_TEMPLE, STG_STREET, STG_PAGODA, STG_COLOSSEUM
+  STG_ISLAND,
+  STG_DOCKS,
+  STG_AIRBASE,
+  STG_BATHHOUSE,
+  STG_ROOFTOP,
+  STG_VILLAGE,
+  STG_FORTRESS,
+  STG_TEMPLE,
+  STG_STREET,
+  STG_PAGODA,
+  STG_COLOSSEUM
 };
 
 /* Trick kinds */
 enum {
-  TRK_NONE, TRK_BOLT, TRK_RISE, TRK_COUNTER, TRK_CHARGE, TRK_GRAB,
-  TRK_QUAKE, TRK_LEAP, TRK_FLURRY, TRK_SLIDE, TRK_STEP, TRK_BROTHERS,
-  TRK_LASER, TRK_DRIVEBY, TRK_NUNCHAKU, TRK_ONEINCH
+  TRK_NONE,
+  TRK_BOLT,
+  TRK_RISE,
+  TRK_COUNTER,
+  TRK_CHARGE,
+  TRK_GRAB,
+  TRK_QUAKE,
+  TRK_LEAP,
+  TRK_FLURRY,
+  TRK_SLIDE,
+  TRK_STEP,
+  TRK_BROTHERS,
+  TRK_LASER,
+  TRK_DRIVEBY,
+  TRK_NUNCHAKU,
+  TRK_ONEINCH
 };
 
 /* Game modes */
@@ -69,119 +103,286 @@ enum { MODE_LADDER, MODE_VS, MODE_TRAIN };
 
 /* High-level game states */
 enum {
-  GS_TITLE, GS_SELECT, GS_BOW, GS_FIGHT, GS_ROUND_END,
-  GS_BONUS, GS_CONTINUE, GS_GAMEOVER, GS_CHAMPION, GS_CHALLENGER
+  GS_TITLE,
+  GS_SELECT,
+  GS_BOW,
+  GS_FIGHT,
+  GS_ROUND_END,
+  GS_BONUS,
+  GS_CONTINUE,
+  GS_GAMEOVER,
+  GS_CHAMPION,
+  GS_CHALLENGER
 };
 
 /* Fighter states */
 enum {
-  ST_IDLE, ST_GUARD, ST_LGUARD, ST_CROUCH, ST_ATK, ST_HURT, ST_DOWN, ST_DIZZY,
-  ST_STUN, ST_COUNTER
+  ST_IDLE,
+  ST_GUARD,
+  ST_LGUARD,
+  ST_CROUCH,
+  ST_ATK,
+  ST_HURT,
+  ST_DOWN,
+  ST_DIZZY,
+  ST_STUN,
+  ST_COUNTER
 };
 
 /* Attack kinds */
 enum {
-  ATK_NONE, ATK_LPUNCH, ATK_LKICK, ATK_HPUNCH, ATK_HKICK,
-  ATK_SWEEP, ATK_UPPER, ATK_THROW, ATK_JPUNCH, ATK_JKICK, ATK_FLYKICK,
-  ATK_HOOK, ATK_ROUNDHOUSE, ATK_SPINKICK,
-  ATK_TRICK1, ATK_TRICK2, ATK_TRICK3
+  ATK_NONE,
+  ATK_LPUNCH,
+  ATK_LKICK,
+  ATK_HPUNCH,
+  ATK_HKICK,
+  ATK_SWEEP,
+  ATK_UPPER,
+  ATK_THROW,
+  ATK_JPUNCH,
+  ATK_JKICK,
+  ATK_FLYKICK,
+  ATK_HOOK,
+  ATK_ROUNDHOUSE,
+  ATK_SPINKICK,
+  ATK_TRICK1,
+  ATK_TRICK2,
+  ATK_TRICK3
 };
 
 /* Combo button codes (2 bits each, packed into 1 byte: b0 | b1<<2 | b2<<4) */
-#define CB_P 1
-#define CB_K 2
+#define CB_P            1
+#define CB_K            2
 #define COMBO3(a, b, c) ((unsigned char)((a) | ((b) << 2) | ((c) << 4)))
 
 typedef struct {
   const char *name;
   unsigned char col;
   unsigned char hp;
-  unsigned char walk_spd;   /* subpx/frame forward */
-  unsigned char jump_v0;    /* initial upward speed (subpx/frame) */
-  unsigned int  str_pct;    /* 100 = 1.00 */
-  unsigned char reach_pct;  /* 100 = 1.00 */
-  unsigned char size_pct;   /* 100 = 1.00 */
+  unsigned char walk_spd;  /* subpx/frame forward */
+  unsigned char jump_v0;   /* initial upward speed (subpx/frame) */
+  unsigned int str_pct;    /* 100 = 1.00 */
+  unsigned char reach_pct; /* 100 = 1.00 */
+  unsigned char size_pct;  /* 100 = 1.00 */
   unsigned char stage;
   unsigned char trick[3];
-  unsigned char combo;      /* 0 = none */
+  unsigned char combo; /* 0 = none */
 } FighterDef;
 
 static const FighterDef roster[ROSTER] = {
-  { "RYUKA ", BB_WHITE,      100, 17,  80, 100, 100, 100, STG_ISLAND,    { TRK_BOLT,    TRK_RISE,     TRK_COUNTER }, COMBO3(CB_P, CB_P, CB_K) },
-  { "BRUTUS", BB_ORANGE,     120, 13,  70, 128,  88, 100, STG_DOCKS,     { TRK_CHARGE,  TRK_GRAB,     TRK_QUAKE   }, COMBO3(CB_K, CB_P, CB_P) },
-  { "KESTRL", BB_CYAN,       108, 23,  89,  96, 112, 100, STG_AIRBASE,   { TRK_LEAP,    TRK_FLURRY,   TRK_SLIDE   }, COMBO3(CB_K, CB_K, CB_K) },
-  { "GIOTTO", BB_RED,         88, 31, 104, 100,  56,  50, STG_BATHHOUSE, { TRK_BOLT,    TRK_BROTHERS, TRK_SLIDE   }, COMBO3(CB_P, CB_K, CB_K) },
-  { "WEBBER", BB_LIGHTBLUE,   90, 43,  96,  92, 108, 100, STG_ROOFTOP,   { TRK_BOLT,    TRK_FLURRY,   TRK_STEP    }, COMBO3(CB_K, CB_P, CB_K) },
-  { "GAMMA ", BB_LIGHTGREEN,  92, 12,  72, 145, 123, 150, STG_VILLAGE,   { TRK_CHARGE,  TRK_GRAB,     TRK_QUAKE   }, COMBO3(CB_P, CB_P, CB_P) },
-  { "ZENITH", BB_PURPLE,     200, 45,  80, 300, 100, 100, STG_FORTRESS,  { TRK_LASER,   TRK_QUAKE,    TRK_STEP    }, 0                        },
-  { "JADE  ", BB_GREEN,       96, 25,  94,  94, 114, 100, STG_TEMPLE,    { TRK_LEAP,    TRK_COUNTER,  TRK_FLURRY  }, COMBO3(CB_K, CB_P, CB_K) },
-  { "REGENT", BB_YELLOW,     106, 16,  77, 106, 102, 100, STG_AIRBASE,   { TRK_CHARGE,  TRK_GRAB,     TRK_STEP    }, COMBO3(CB_P, CB_P, CB_K) },
-  { "KITE  ", BB_LIGHTGREY,   98, 28,  93,  98, 112, 100, STG_AIRBASE,   { TRK_LEAP,    TRK_COUNTER,  TRK_SLIDE   }, COMBO3(CB_K, CB_K, CB_P) },
-  { "AURELA", BB_BROWN,      106, 12,  69, 108, 102, 108, STG_DOCKS,     { TRK_CHARGE,  TRK_COUNTER,  TRK_QUAKE   }, COMBO3(CB_P, CB_K, CB_P) },
-  { "MACK  ", BB_PINK,       108, 20,  82, 105, 100, 100, STG_STREET,    { TRK_DRIVEBY, TRK_RISE,     TRK_FLURRY  }, COMBO3(CB_P, CB_P, CB_P) },
-  { "DRAKE ", BB_YELLOW,     110, 27,  91, 108, 106, 100, STG_PAGODA,    { TRK_NUNCHAKU,TRK_ONEINCH,  TRK_LEAP    }, COMBO3(CB_P, CB_K, CB_K) },
-  { "LANCER", BB_CYAN,       112, 21,  87, 110, 108, 102, STG_COLOSSEUM, { TRK_LEAP,    TRK_GRAB,     TRK_SLIDE   }, COMBO3(CB_K, CB_K, CB_K) }
-};
+  {"RYUKA ",
+   BB_WHITE,
+   100,
+   17,
+   80,
+   100,
+   100,
+   100,
+   STG_ISLAND,
+   {TRK_BOLT, TRK_RISE, TRK_COUNTER},
+   COMBO3(CB_P, CB_P, CB_K)},
+  {"BRUTUS",
+   BB_ORANGE,
+   120,
+   13,
+   70,
+   128,
+   88,
+   100,
+   STG_DOCKS,
+   {TRK_CHARGE, TRK_GRAB, TRK_QUAKE},
+   COMBO3(CB_K, CB_P, CB_P)},
+  {"KESTRL",
+   BB_CYAN,
+   108,
+   23,
+   89,
+   96,
+   112,
+   100,
+   STG_AIRBASE,
+   {TRK_LEAP, TRK_FLURRY, TRK_SLIDE},
+   COMBO3(CB_K, CB_K, CB_K)},
+  {"GIOTTO",
+   BB_RED,
+   88,
+   31,
+   104,
+   100,
+   56,
+   50,
+   STG_BATHHOUSE,
+   {TRK_BOLT, TRK_BROTHERS, TRK_SLIDE},
+   COMBO3(CB_P, CB_K, CB_K)},
+  {"WEBBER",
+   BB_LIGHTBLUE,
+   90,
+   43,
+   96,
+   92,
+   108,
+   100,
+   STG_ROOFTOP,
+   {TRK_BOLT, TRK_FLURRY, TRK_STEP},
+   COMBO3(CB_K, CB_P, CB_K)},
+  {"GAMMA ",
+   BB_LIGHTGREEN,
+   92,
+   12,
+   72,
+   145,
+   123,
+   150,
+   STG_VILLAGE,
+   {TRK_CHARGE, TRK_GRAB, TRK_QUAKE},
+   COMBO3(CB_P, CB_P, CB_P)},
+  {"ZENITH",
+   BB_PURPLE,
+   200,
+   45,
+   80,
+   300,
+   100,
+   100,
+   STG_FORTRESS,
+   {TRK_LASER, TRK_QUAKE, TRK_STEP},
+   0},
+  {"JADE  ",
+   BB_GREEN,
+   96,
+   25,
+   94,
+   94,
+   114,
+   100,
+   STG_TEMPLE,
+   {TRK_LEAP, TRK_COUNTER, TRK_FLURRY},
+   COMBO3(CB_K, CB_P, CB_K)},
+  {"REGENT",
+   BB_YELLOW,
+   106,
+   16,
+   77,
+   106,
+   102,
+   100,
+   STG_AIRBASE,
+   {TRK_CHARGE, TRK_GRAB, TRK_STEP},
+   COMBO3(CB_P, CB_P, CB_K)},
+  {"KITE  ",
+   BB_LIGHTGREY,
+   98,
+   28,
+   93,
+   98,
+   112,
+   100,
+   STG_AIRBASE,
+   {TRK_LEAP, TRK_COUNTER, TRK_SLIDE},
+   COMBO3(CB_K, CB_K, CB_P)},
+  {"AURELA",
+   BB_BROWN,
+   106,
+   12,
+   69,
+   108,
+   102,
+   108,
+   STG_DOCKS,
+   {TRK_CHARGE, TRK_COUNTER, TRK_QUAKE},
+   COMBO3(CB_P, CB_K, CB_P)},
+  {"MACK  ",
+   BB_PINK,
+   108,
+   20,
+   82,
+   105,
+   100,
+   100,
+   STG_STREET,
+   {TRK_DRIVEBY, TRK_RISE, TRK_FLURRY},
+   COMBO3(CB_P, CB_P, CB_P)},
+  {"DRAKE ",
+   BB_YELLOW,
+   110,
+   27,
+   91,
+   108,
+   106,
+   100,
+   STG_PAGODA,
+   {TRK_NUNCHAKU, TRK_ONEINCH, TRK_LEAP},
+   COMBO3(CB_P, CB_K, CB_K)},
+  {"LANCER",
+   BB_CYAN,
+   112,
+   21,
+   87,
+   110,
+   108,
+   102,
+   STG_COLOSSEUM,
+   {TRK_LEAP, TRK_GRAB, TRK_SLIDE},
+   COMBO3(CB_K, CB_K, CB_K)}};
 
 static const char *const stage_names[11] = {
-  "THE ISLAND", "THE DOCKS ", " AIR BASE ", "BATH HOUSE", " ROOFTOP  ",
-  "RIVER VLG ", " FORTRESS ", "  TEMPLE  ", "THE STREET", "  PAGODA  ", "COLOSSEUM "
-};
+  "THE ISLAND", "THE DOCKS ", " AIR BASE ", "BATH HOUSE",
+  " ROOFTOP  ", "RIVER VLG ", " FORTRESS ", "  TEMPLE  ",
+  "THE STREET", "  PAGODA  ", "COLOSSEUM "};
 
 static const unsigned char stage_sky[11][3] = {
-  { BB_BLUE,      BB_LIGHTBLUE, BB_CYAN      }, /* island */
-  { BB_PURPLE,    BB_RED,       BB_PINK      }, /* docks */
-  { BB_BLUE,      BB_CYAN,      BB_LIGHTGREY }, /* air base */
-  { BB_BROWN,     BB_ORANGE,    BB_YELLOW    }, /* bath house */
-  { BB_BLACK,     BB_BLUE,      BB_PURPLE    }, /* rooftop */
-  { BB_GREEN,     BB_LIGHTGREEN,BB_YELLOW    }, /* village */
-  { BB_BLACK,     BB_PURPLE,    BB_LIGHTBLUE }, /* fortress */
-  { BB_BLACK,     BB_BLUE,      BB_CYAN      }, /* temple */
-  { BB_DARKGREY,  BB_RED,       BB_ORANGE    }, /* street */
-  { BB_RED,       BB_ORANGE,    BB_YELLOW    }, /* pagoda */
-  { BB_BLUE,      BB_ORANGE,    BB_YELLOW    }  /* colosseum */
+  {BB_BLUE, BB_LIGHTBLUE, BB_CYAN}, /* island */
+  {BB_RED, BB_PINK, BB_PINK}, /* docks: warm sunset crimson -> coral horizon */
+  {BB_BLUE, BB_CYAN, BB_LIGHTGREY},     /* air base */
+  {BB_BROWN, BB_ORANGE, BB_YELLOW},     /* bath house */
+  {BB_BLACK, BB_BLUE, BB_PURPLE},       /* rooftop */
+  {BB_GREEN, BB_LIGHTGREEN, BB_YELLOW}, /* village */
+  {BB_BLACK, BB_PURPLE, BB_LIGHTBLUE},  /* fortress */
+  {BB_BLACK, BB_BLUE, BB_CYAN},         /* temple */
+  {BB_DARKGREY, BB_RED, BB_ORANGE},     /* street */
+  {BB_RED, BB_ORANGE, BB_YELLOW},       /* pagoda */
+  {BB_BLUE, BB_ORANGE, BB_YELLOW}       /* colosseum */
 };
 
 /* Base ladder order (Brutus first, Gamma 12th, Zenith 13th) */
 static const unsigned char base_order[ROSTER] = {
-  F_BRUTUS, F_KESTREL, F_GIOTTO, F_REGENT, F_WEBBER, F_AURELIA,
-  F_JADE, F_KITE, F_MACK, F_DRAKE, F_LANCER, F_RYUKA, F_GAMMA, F_ZENITH
-};
+  F_BRUTUS, F_KESTREL, F_GIOTTO, F_REGENT, F_WEBBER, F_AURELIA, F_JADE,
+  F_KITE,   F_MACK,    F_DRAKE,  F_LANCER, F_RYUKA,  F_GAMMA,   F_ZENITH};
 
 /* ── Game State ── */
 
-static unsigned char mode;          /* MODE_LADDER, MODE_VS, MODE_TRAIN */
-static unsigned char gstate;        /* GS_* */
-static unsigned int  gtimer;        /* state timer (bow, round end, continue, etc.) */
-static unsigned char bout;          /* 0..12 (fight = bout + 1) */
+static unsigned char mode;   /* MODE_LADDER, MODE_VS, MODE_TRAIN */
+static unsigned char gstate; /* GS_* */
+static unsigned int gtimer;  /* state timer (bow, round end, continue, etc.) */
+static unsigned char bout;   /* 0..12 (fight = bout + 1) */
 static unsigned char ladder[LADDER_LEN];
 static unsigned char rounds_won, rounds_lost;
-static unsigned int  round_timer;   /* frames left in round (2250 = 45s) */
+static unsigned int round_timer;    /* frames left in round (2250 = 45s) */
 static unsigned char first_blow;    /* 1 once first blow of round has landed */
 static unsigned long points;        /* P1 score */
 static unsigned char continue_ease; /* increases when player continues */
 static unsigned char train_done;    /* bitmask: 0=t1, 1=t2, 2=t3, 3=combo */
-static unsigned int  train_end_t;   /* countdown after all 4 lessons done */
+static unsigned int train_end_t;    /* countdown after all 4 lessons done */
 static unsigned char p_confirm[2];  /* 2P character select confirm flags */
 
 /* Fighter state (0 = P1, 1 = P2) */
-static int fx[2], fy[2];            /* subpixels (1/16 px) */
-static int fvx[2], fvy[2];          /* subpixels/frame */
+static int fx[2], fy[2];   /* subpixels (1/16 px) */
+static int fvx[2], fvy[2]; /* subpixels/frame */
 static unsigned char fid[2];
-static unsigned int  fhp[2];
-static unsigned char facing[2];     /* 0=right, 1=left */
-static unsigned char fst[2];        /* ST_* */
-static unsigned char fatk[2];       /* current ATK_* */
-static unsigned char fatk_kind[2];  /* active TRK_* if trick */
-static unsigned char fatk_weak[2];  /* 1 if weak/tired trick */
-static unsigned char fatk_fin[2];   /* 1 if own-combo finisher */
-static unsigned char fbase_dmg[2];  /* base strength of current/last attack */
-static unsigned char ftimer[2];     /* frames left in current state */
-static unsigned char fatk_age[2];   /* frames elapsed in current attack */
-static unsigned char fhit[2];       /* 1 if current attack already checked/hit */
+static unsigned int fhp[2];
+static unsigned char facing[2];    /* 0=right, 1=left */
+static unsigned char fst[2];       /* ST_* */
+static unsigned char fatk[2];      /* current ATK_* */
+static unsigned char fatk_kind[2]; /* active TRK_* if trick */
+static unsigned char fatk_weak[2]; /* 1 if weak/tired trick */
+static unsigned char fatk_fin[2];  /* 1 if own-combo finisher */
+static unsigned char fbase_dmg[2]; /* base strength of current/last attack */
+static unsigned char ftimer[2];    /* frames left in current state */
+static unsigned char fatk_age[2];  /* frames elapsed in current attack */
+static unsigned char fhit[2];      /* 1 if current attack already checked/hit */
 static unsigned char fhit_clean[2]; /* 1 if current attack landed unblocked */
 static unsigned char fflurry_n[2];  /* hits landed in current flurry */
-static unsigned char air_jkick[2];  /* 1 if jump kick used during current jump */
+static unsigned char air_jkick[2]; /* 1 if jump kick used during current jump */
 static unsigned char blows_landed[2];
 static unsigned char last_trick[2]; /* 1, 2, or 3 */
 
@@ -193,14 +394,14 @@ static unsigned char run_seq[2];    /* packed CB_P / CB_K */
 static unsigned char run_t[2];      /* frames left to continue run */
 static unsigned char combo_hits[2]; /* consecutive unblocked hits taken */
 static unsigned char stagger_t[2];  /* 75 frames = 1.5s */
-static unsigned int  recent_dmg[2]; /* damage taken lately (for dizzy) */
+static unsigned int recent_dmg[2];  /* damage taken lately (for dizzy) */
 static unsigned char recent_dec[2]; /* decay counter */
 static unsigned char been_dizzy[2]; /* 1 if already dizzy this round */
 static unsigned char invuln_t[2];   /* cannot-be-hit timer */
 static unsigned char throw_cd[2];   /* 125 frames = 2.5s */
 static unsigned char parry_t[2];    /* 6 frames = 0.12s */
 static unsigned char trick_cd[2];   /* 100 frames = 2.0s */
-static unsigned int  web_t[2];      /* 250 frames = 5.0s */
+static unsigned int web_t[2];       /* 250 frames = 5.0s */
 static unsigned char web_hits[2];   /* hits taken while webbed */
 
 /* Stick history for motion inputs (last 16 frames of relative dirs: bit0=D, bit1=F, bit2=B) */
@@ -216,12 +417,13 @@ static unsigned char fb_weak[2];
 
 /* Giotto's brothers */
 static unsigned char bro_used[2];
-static unsigned char bro_left[2];   /* brothers still to spawn */
-static unsigned char bro_wait[2];   /* frames until next brother */
-static unsigned char bro_on[2];     /* active brother on screen */
+static unsigned char bro_left[2]; /* brothers still to spawn */
+static unsigned char bro_wait[2]; /* frames until next brother */
+static unsigned char bro_on[2];   /* active brother on screen */
 static int bro_x[2];
 static int bro_vx[2];
-static unsigned char bro_came[2];   /* total brothers that have arrived this round */
+static unsigned char
+  bro_came[2]; /* total brothers that have arrived this round */
 
 /* Fruit pickup */
 static unsigned char fruit_spawned;
@@ -230,18 +432,19 @@ static int fruit_x;
 static unsigned int fruit_t;
 
 /* Bonus barrels */
-static unsigned char bonus_type;    /* 0=none, 1=5 standing, 2=10 falling */
-static unsigned char bonus_n;       /* total barrels (5 or 10) */
+static unsigned char bonus_type; /* 0=none, 1=5 standing, 2=10 falling */
+static unsigned char bonus_n;    /* total barrels (5 or 10) */
 static unsigned char barrels_left;
 static unsigned char barrels_broken;
-static unsigned char bar_st[MAX_BARRELS]; /* 0=off, 1=active, 2=waiting to fall */
+static unsigned char
+  bar_st[MAX_BARRELS]; /* 0=off, 1=active, 2=waiting to fall */
 static unsigned char bar_hp[MAX_BARRELS];
 static int bar_x[MAX_BARRELS], bar_y[MAX_BARRELS];
 static int bar_vx[MAX_BARRELS], bar_vy[MAX_BARRELS];
 static unsigned char bar_drop_t;
 
 /* AI */
-static unsigned int  ai_timer;
+static unsigned int ai_timer;
 static unsigned char ai_joy;
 
 /* Visual effects */
@@ -274,8 +477,10 @@ static void build_ladder(unsigned char player_id) {
       for (k = 0; k < LADDER_LEN - 2; ++k) {
         if (k == i || k == i - 1) continue;
         if (roster[ladder[k]].stage != roster[ladder[i - 1]].stage &&
-            (i + 1 >= LADDER_LEN || roster[ladder[k]].stage != roster[ladder[i + 1]].stage) &&
-            (k == 0 || roster[ladder[i]].stage != roster[ladder[k - 1]].stage) &&
+            (i + 1 >= LADDER_LEN ||
+             roster[ladder[k]].stage != roster[ladder[i + 1]].stage) &&
+            (k == 0 ||
+             roster[ladder[i]].stage != roster[ladder[k - 1]].stage) &&
             roster[ladder[i]].stage != roster[ladder[k + 1]].stage) {
           tmp = ladder[i];
           ladder[i] = ladder[k];
@@ -290,44 +495,51 @@ static void build_ladder(unsigned char player_id) {
 static void draw_hud(void) {
   unsigned char i, max0, max1, fill0, fill1;
   unsigned char stg = roster[fid[1]].stage;
-  bb_text(2, 1, roster[fid[0]].name, roster[fid[0]].col);
-  bb_text(32, 1, roster[fid[1]].name, roster[fid[1]].col);
   max0 = roster[fid[0]].hp;
   max1 = roster[fid[1]].hp;
-  fill0 = (unsigned char)((unsigned long)fhp[0] * 12 / max0);
-  fill1 = (unsigned char)((unsigned long)fhp[1] * 12 / max1);
+  fill0 = (unsigned char)((unsigned long)fhp[0] * 14 / max0);
+  fill1 = (unsigned char)((unsigned long)fhp[1] * 14 / max1);
   if (fhp[0] && fill0 == 0) fill0 = 1;
   if (fhp[1] && fill1 == 0) fill1 = 1;
-  for (i = 0; i < 12; ++i) {
-    bb_set_tile(2 + i, 2, i < fill0 ? TILE_HP : TILE_HP_EMPTY);
-    bb_set_tile(26 + i, 2, (11 - i) < fill1 ? TILE_HP : TILE_HP_EMPTY);
+  for (i = 0; i < 14; ++i) {
+    bb_set_tile((unsigned char)(2 + i), 1, i < fill0 ? TILE_HP : TILE_HP_EMPTY);
+    bb_set_tile((unsigned char)(24 + i), 1,
+                (13 - i) < fill1 ? TILE_HP : TILE_HP_EMPTY);
   }
+  bb_text(2, 2, roster[fid[0]].name, BB_WHITE);
+  bb_text(32, 2, roster[fid[1]].name, BB_WHITE);
+  bb_set_tile_col(2, 3, TILE_COIN, BB_YELLOW);
+  bb_num32(4, 3, points, 5, BB_YELLOW);
   if (gstate == GS_BONUS) {
-    bb_text(16, 2, "BONUS ", BB_YELLOW);
-    bb_num(19, 3, round_timer / 50, 2, BB_WHITE);
+    bb_text(16, 1, "BONUS ", BB_YELLOW);
+    bb_num(19, 2, round_timer / 50, 2, BB_WHITE);
   } else {
-    bb_num(19, 2, round_timer / 50, 2, BB_YELLOW);
-    bb_text(15, 3, stage_names[stg], BB_YELLOW);
+    bb_num(19, 1, round_timer / 50, 2, BB_WHITE);
+    bb_text(15, 3, stage_names[stg], BB_LIGHTGREY);
   }
 }
 
 static void setup_stage(unsigned char stg) {
   bb_spr_all_hide();
   bb_room(ROOM_ARENA);
-  bb_split(0, 0,  BB_BLACK, BB_BLACK);
-  bb_split(1, 2,  stage_sky[stg][0], BB_BLACK);
-  bb_split(2, 5,  stage_sky[stg][1], BB_BLACK);
-  bb_split(3, 8,  stage_sky[stg][2], BB_BLACK);
-  bb_split(4, 15, BB_DARKGREY, BB_BLACK);
-  bb_split(5, 21, BB_BLACK, BB_BLACK);
-  bb_splits_on(6);
-  bb_spr_size(SLOT_P1_HI, roster[fid[0]].size_pct > 75, roster[fid[0]].size_pct > 75);
-  bb_spr_size(SLOT_P1,    roster[fid[0]].size_pct > 75, roster[fid[0]].size_pct > 75);
-  bb_spr_size(SLOT_P2_HI, roster[fid[1]].size_pct > 75, roster[fid[1]].size_pct > 75);
-  bb_spr_size(SLOT_P2,    roster[fid[1]].size_pct > 75, roster[fid[1]].size_pct > 75);
+  bb_split(0, 0, stage_sky[stg][0], BB_BLACK);
+  bb_split(1, 4, stage_sky[stg][1], BB_BLACK);
+  bb_split(2, 8, stage_sky[stg][2], BB_BLACK);
+  bb_split(3, 13, BB_BLUE, BB_BLACK);
+  bb_split(4, 17, BB_DARKGREY, BB_BLACK);
+  bb_splits_on(5);
+  bb_spr_size(SLOT_P1_HI, roster[fid[0]].size_pct > 75,
+              roster[fid[0]].size_pct > 75);
+  bb_spr_size(SLOT_P1, roster[fid[0]].size_pct > 75,
+              roster[fid[0]].size_pct > 75);
+  bb_spr_size(SLOT_P2_HI, roster[fid[1]].size_pct > 75,
+              roster[fid[1]].size_pct > 75);
+  bb_spr_size(SLOT_P2, roster[fid[1]].size_pct > 75,
+              roster[fid[1]].size_pct > 75);
 }
 
-static void reset_fighter_round(unsigned char p, int start_x, unsigned char face) {
+static void reset_fighter_round(unsigned char p, int start_x,
+                                unsigned char face) {
   unsigned char i;
   fx[p] = start_x;
   fy[p] = FLOOR_SUB;
@@ -378,6 +590,7 @@ static void reset_fighter_round(unsigned char p, int start_x, unsigned char face
 
 static void start_round(void) {
   setup_stage(roster[fid[1]].stage);
+  bb_music((unsigned char)(roster[fid[1]].stage % 3));
   reset_fighter_round(0, STAGE_LEFT + 768, 0);
   reset_fighter_round(1, STAGE_RIGHT - 768, 1);
   round_timer = ROUND_TIME;
@@ -397,8 +610,10 @@ static void start_round(void) {
 static void start_fight(void) {
   rounds_won = 0;
   rounds_lost = 0;
-  if (mode == MODE_LADDER) fid[1] = ladder[bout];
-  else if (mode == MODE_TRAIN) fid[1] = (fid[0] == F_BRUTUS) ? F_RYUKA : F_BRUTUS;
+  if (mode == MODE_LADDER)
+    fid[1] = ladder[bout];
+  else if (mode == MODE_TRAIN)
+    fid[1] = (fid[0] == F_BRUTUS) ? F_RYUKA : F_BRUTUS;
   start_round();
 }
 
@@ -441,65 +656,109 @@ static void start_bonus(unsigned char type) {
 
 static unsigned char atk_startup(unsigned char a) {
   switch (a) {
-    case ATK_LPUNCH:     return 4;  /* 0.08s (~0.083) */
-    case ATK_LKICK:      return 5;  /* 0.10s (~0.100) */
-    case ATK_HPUNCH:     return 9;  /* 0.18s (~0.183) */
-    case ATK_HKICK:      return 12; /* 0.24s (~0.233) */
-    case ATK_SWEEP:      return 8;
-    case ATK_UPPER:      return 7;
-    case ATK_THROW:      return 4;
-    case ATK_JPUNCH:     return 4;
-    case ATK_JKICK:      return 5;
-    case ATK_FLYKICK:    return 6;
-    case ATK_HOOK:       return 7;
-    case ATK_ROUNDHOUSE: return 7;
-    case ATK_SPINKICK:   return 9;
-    default:             return 6;
+  case ATK_LPUNCH:
+    return 4; /* 0.08s (~0.083) */
+  case ATK_LKICK:
+    return 5; /* 0.10s (~0.100) */
+  case ATK_HPUNCH:
+    return 9; /* 0.18s (~0.183) */
+  case ATK_HKICK:
+    return 12; /* 0.24s (~0.233) */
+  case ATK_SWEEP:
+    return 8;
+  case ATK_UPPER:
+    return 7;
+  case ATK_THROW:
+    return 4;
+  case ATK_JPUNCH:
+    return 4;
+  case ATK_JKICK:
+    return 5;
+  case ATK_FLYKICK:
+    return 6;
+  case ATK_HOOK:
+    return 7;
+  case ATK_ROUNDHOUSE:
+    return 7;
+  case ATK_SPINKICK:
+    return 9;
+  default:
+    return 6;
   }
 }
 
 static unsigned char atk_recovery(unsigned char a) {
   /* Active (2) + recovery frames = open after a miss */
   switch (a) {
-    case ATK_LPUNCH:     return 6;  /* +2 = 8 (0.16s, ~0.15) */
-    case ATK_LKICK:      return 6;  /* +2 = 8 (0.16s, ~0.167) */
-    case ATK_HPUNCH:     return 11; /* +2 = 13 (0.26s, ~0.267) */
-    case ATK_HKICK:      return 16; /* +2 = 18 (0.36s, ~0.367) */
-    case ATK_SWEEP:      return 12;
-    case ATK_UPPER:      return 14;
-    case ATK_THROW:      return 12;
-    case ATK_JPUNCH:     return 6;
-    case ATK_JKICK:      return 6;
-    case ATK_FLYKICK:    return 10;
-    case ATK_HOOK:       return 10;
-    case ATK_ROUNDHOUSE: return 10;
-    case ATK_SPINKICK:   return 12;
-    default:             return 12;
+  case ATK_LPUNCH:
+    return 6; /* +2 = 8 (0.16s, ~0.15) */
+  case ATK_LKICK:
+    return 6; /* +2 = 8 (0.16s, ~0.167) */
+  case ATK_HPUNCH:
+    return 11; /* +2 = 13 (0.26s, ~0.267) */
+  case ATK_HKICK:
+    return 16; /* +2 = 18 (0.36s, ~0.367) */
+  case ATK_SWEEP:
+    return 12;
+  case ATK_UPPER:
+    return 14;
+  case ATK_THROW:
+    return 12;
+  case ATK_JPUNCH:
+    return 6;
+  case ATK_JKICK:
+    return 6;
+  case ATK_FLYKICK:
+    return 10;
+  case ATK_HOOK:
+    return 10;
+  case ATK_ROUNDHOUSE:
+    return 10;
+  case ATK_SPINKICK:
+    return 12;
+  default:
+    return 12;
   }
 }
 
 static unsigned char atk_base_dmg(unsigned char a) {
   switch (a) {
-    case ATK_LPUNCH:     return 5;
-    case ATK_LKICK:      return 7;
-    case ATK_HPUNCH:     return 9;
-    case ATK_HKICK:      return 17;
-    case ATK_SWEEP:      return 13;
-    case ATK_UPPER:      return 15;
-    case ATK_THROW:      return 18;
-    case ATK_JPUNCH:     return 9;
-    case ATK_JKICK:      return 13;
-    case ATK_FLYKICK:    return 15;
-    case ATK_HOOK:       return 12;
-    case ATK_ROUNDHOUSE: return 12;
-    case ATK_SPINKICK:   return 16;
-    default:             return 16;
+  case ATK_LPUNCH:
+    return 5;
+  case ATK_LKICK:
+    return 7;
+  case ATK_HPUNCH:
+    return 9;
+  case ATK_HKICK:
+    return 17;
+  case ATK_SWEEP:
+    return 13;
+  case ATK_UPPER:
+    return 15;
+  case ATK_THROW:
+    return 18;
+  case ATK_JPUNCH:
+    return 9;
+  case ATK_JKICK:
+    return 13;
+  case ATK_FLYKICK:
+    return 15;
+  case ATK_HOOK:
+    return 12;
+  case ATK_ROUNDHOUSE:
+    return 12;
+  case ATK_SPINKICK:
+    return 16;
+  default:
+    return 16;
   }
 }
 
 static unsigned char atk_is_low(unsigned char a, unsigned char trk) {
   if (a == ATK_LPUNCH || a == ATK_LKICK || a == ATK_SWEEP) return 1;
-  if (a >= ATK_TRICK1 && (trk == TRK_QUAKE || trk == TRK_SLIDE || trk == TRK_BROTHERS)) return 1;
+  if (a >= ATK_TRICK1 &&
+      (trk == TRK_QUAKE || trk == TRK_SLIDE || trk == TRK_BROTHERS))
+    return 1;
   return 0;
 }
 
@@ -524,10 +783,11 @@ static void apply_knockback(unsigned char atk, unsigned char def, int kb) {
   }
 }
 
-static void deal_hit(unsigned char atk, unsigned char def, unsigned char base_dmg,
-                     unsigned char low, unsigned char knock, unsigned char is_trick,
-                     unsigned char unblockable, unsigned char is_heavy, unsigned char is_laser,
-                     unsigned char is_web) {
+static void deal_hit(unsigned char atk, unsigned char def,
+                     unsigned char base_dmg, unsigned char low,
+                     unsigned char knock, unsigned char is_trick,
+                     unsigned char unblockable, unsigned char is_heavy,
+                     unsigned char is_laser, unsigned char is_web) {
   unsigned long d;
   unsigned int dmg;
   unsigned char blocked;
@@ -539,7 +799,8 @@ static void deal_hit(unsigned char atk, unsigned char def, unsigned char base_dm
   if (fst[def] == ST_COUNTER && !unblockable && !is_laser) {
     fst[def] = ST_IDLE;
     ftimer[def] = 0;
-    fst[atk] = ST_IDLE; /* counter already has its own damage, no extra counter-hit bonus */
+    fst[atk] =
+      ST_IDLE; /* counter already has its own damage, no extra counter-hit bonus */
     deal_hit(def, atk, 16, 0, 1, 1, 1, 1, 0, 0);
     return;
   }
@@ -559,8 +820,10 @@ static void deal_hit(unsigned char atk, unsigned char def, unsigned char base_dm
   /* Check guard */
   blocked = 0;
   if (!unblockable) {
-    if (low && fst[def] == ST_LGUARD) blocked = 1;
-    else if (!low && fst[def] == ST_GUARD) blocked = 1;
+    if (low && fst[def] == ST_LGUARD)
+      blocked = 1;
+    else if (!low && fst[def] == ST_GUARD)
+      blocked = 1;
   }
 
   if (blocked) {
@@ -590,8 +853,10 @@ static void deal_hit(unsigned char atk, unsigned char def, unsigned char base_dm
   ++blows_landed[atk];
 
   if (is_laser) {
-    if (fid[def] == F_DRAKE) dmg = 19; /* Drake lives through the laser (110 -> 91) */
-    else dmg = fhp[def];               /* Ends the round (120 for Brutus) */
+    if (fid[def] == F_DRAKE)
+      dmg = 19; /* Drake lives through the laser (110 -> 91) */
+    else
+      dmg = fhp[def]; /* Ends the round (120 for Brutus) */
   } else {
     /* Scale by attacker's strength */
     d = (unsigned long)base_dmg * roster[fid[atk]].str_pct;
@@ -602,13 +867,17 @@ static void deal_hit(unsigned char atk, unsigned char def, unsigned char base_dm
 
     /* Drake vs Zenith: 2.5x damage */
     if (fid[atk] == F_DRAKE && fid[def] == F_ZENITH) {
-      dmg = (unsigned int)((unsigned long)base_dmg * roster[fid[atk]].str_pct * 5 / 200);
+      dmg = (unsigned int)((unsigned long)base_dmg * roster[fid[atk]].str_pct *
+                           5 / 200);
     }
 
     /* Counter-hit: hitting someone in the middle of their own blow */
     if (fst[def] == ST_ATK) {
       if (fid[atk] == F_DRAKE) {
-        dmg = (unsigned int)(((unsigned long)base_dmg * roster[fid[atk]].str_pct * 3 + 100) / 200);
+        dmg = (unsigned int)(((unsigned long)base_dmg *
+                                roster[fid[atk]].str_pct * 3 +
+                              100) /
+                             200);
       } else {
         dmg = (dmg * 5) / 4;
       }
@@ -620,8 +889,10 @@ static void deal_hit(unsigned char atk, unsigned char def, unsigned char base_dm
     }
 
     /* Combo scaling: 2nd hit = 3/4, 3rd+ = 1/2 */
-    if (combo_hits[def] == 1) dmg = (dmg * 3 + 2) / 4;
-    else if (combo_hits[def] >= 2) dmg = (dmg + 1) / 2;
+    if (combo_hits[def] == 1)
+      dmg = (dmg * 3 + 2) / 4;
+    else if (combo_hits[def] >= 2)
+      dmg = (dmg + 1) / 2;
   }
 
   if (dmg < 1 && base_dmg > 0) dmg = 1;
@@ -683,8 +954,10 @@ static void deal_hit(unsigned char atk, unsigned char def, unsigned char base_dm
     ftimer[def] = 14;
   }
 
-  if (fatk_kind[atk] == TRK_FLURRY && !knock) apply_knockback(atk, def, 16);
-  else apply_knockback(atk, def, knock ? 192 : (is_heavy ? 96 : 48));
+  if (fatk_kind[atk] == TRK_FLURRY && !knock)
+    apply_knockback(atk, def, 16);
+  else
+    apply_knockback(atk, def, knock ? 192 : (is_heavy ? 96 : 48));
 
   spark_x = (fx[def] >> 4) + 16;
   spark_y = (fy[def] >> 4) + 12;
@@ -700,26 +973,32 @@ static void record_stick(unsigned char p, unsigned char joy) {
   unsigned char back = facing[p] ? BB_RIGHT : BB_LEFT;
   unsigned char d = 0;
   if (joy & BB_DOWN) d |= 1;
-  if (joy & fwd)     d |= 2;
-  if (joy & back)    d |= 4;
+  if (joy & fwd) d |= 2;
+  if (joy & back) d |= 4;
   stick_pos[p] = (stick_pos[p] + 1) & 15;
   stick_hist[p][stick_pos[p]] = d;
 }
 
 /* Check stick history for sequence of 2 or 3 bits (oldest to newest within 16 frames). */
-static unsigned char has_motion(unsigned char p, unsigned char a, unsigned char b, unsigned char c) {
+static unsigned char has_motion(unsigned char p, unsigned char a,
+                                unsigned char b, unsigned char c) {
   unsigned char i, idx, stage = 0, d;
   for (i = 0; i < 16; ++i) {
     idx = (stick_pos[p] + 1 + i) & 15;
     d = stick_hist[p][idx];
-    if (stage == 0) { if (d & a) stage = 1; }
-    else if (stage == 1) { if (d & b) stage = 2; }
-    else if (stage == 2 && c) { if (d & c) return 1; }
+    if (stage == 0) {
+      if (d & a) stage = 1;
+    } else if (stage == 1) {
+      if (d & b) stage = 2;
+    } else if (stage == 2 && c) {
+      if (d & c) return 1;
+    }
   }
   return c ? 0 : (stage == 2);
 }
 
-static void start_attack(unsigned char p, unsigned char atk, unsigned char weak) {
+static void start_attack(unsigned char p, unsigned char atk,
+                         unsigned char weak) {
   unsigned char opp = p ^ 1;
   unsigned char trk = TRK_NONE;
   unsigned char tslot = 0;
@@ -740,7 +1019,7 @@ static void start_attack(unsigned char p, unsigned char atk, unsigned char weak)
     fatk_kind[p] = trk;
     last_trick[p] = (unsigned char)(tslot + 1);
     if (trick_cd[p] > 0) fatk_weak[p] = 1; /* tired trick! */
-    trick_cd[p] = 100; /* 2.0s cooldown */
+    trick_cd[p] = 100;                     /* 2.0s cooldown */
     if (mode == MODE_TRAIN && p == 0) train_done |= (unsigned char)(1 << tslot);
     bb_sfx(SFX_SPEC);
 
@@ -752,8 +1031,10 @@ static void start_attack(unsigned char p, unsigned char atk, unsigned char weak)
     }
     if (trk == TRK_STEP) {
       /* Step ends behind opponent's back */
-      if (fx[p] <= fx[opp]) fx[p] = fx[opp] + 384;
-      else fx[p] = fx[opp] - 384;
+      if (fx[p] <= fx[opp])
+        fx[p] = fx[opp] + 384;
+      else
+        fx[p] = fx[opp] - 384;
       if (fx[p] < STAGE_LEFT) fx[p] = STAGE_LEFT;
       if (fx[p] > STAGE_RIGHT) fx[p] = STAGE_RIGHT;
       ftimer[p] = 12;
@@ -813,7 +1094,8 @@ static void start_attack(unsigned char p, unsigned char atk, unsigned char weak)
   /* Auto-throw: low punch up close against grounded opponent off cooldown */
   if (atk == ATK_LPUNCH && fy[p] == FLOOR_SUB) {
     dist = bb_abs(fx[p] - fx[opp]);
-    if (dist <= THROW_DIST && fy[opp] == FLOOR_SUB && throw_cd[opp] == 0 && gstate == GS_FIGHT) {
+    if (dist <= THROW_DIST && fy[opp] == FLOOR_SUB && throw_cd[opp] == 0 &&
+        gstate == GS_FIGHT) {
       atk = ATK_THROW;
       fatk[p] = ATK_THROW;
     }
@@ -849,7 +1131,8 @@ static void start_attack(unsigned char p, unsigned char atk, unsigned char weak)
 
   if (atk == ATK_JKICK) air_jkick[p] = 1;
   if (atk == ATK_FLYKICK) {
-    fvx[p] = facing[p] ? -64 : 64; /* crosses 1/3 stage (~1280 subpx in 20 frames) */
+    fvx[p] =
+      facing[p] ? -64 : 64; /* crosses 1/3 stage (~1280 subpx in 20 frames) */
     fvy[p] = -36;
   }
 
@@ -857,7 +1140,9 @@ static void start_attack(unsigned char p, unsigned char atk, unsigned char weak)
   ftimer[p] = (unsigned char)(atk_startup(atk) + 2 + atk_recovery(atk));
 }
 
-static unsigned char pick_attack_from_input(unsigned char p, unsigned char joy, unsigned char jp, unsigned char *weak_out) {
+static unsigned char pick_attack_from_input(unsigned char p, unsigned char joy,
+                                            unsigned char jp,
+                                            unsigned char *weak_out) {
   unsigned char fwd = facing[p] ? BB_LEFT : BB_RIGHT;
   unsigned char p_press = (jp & BTN_PUNCH) != 0;
   unsigned char k_press = (jp & BTN_KICK) != 0;
@@ -871,9 +1156,12 @@ static unsigned char pick_attack_from_input(unsigned char p, unsigned char joy, 
 
   /* Motion tricks (grounded) */
   if (fy[p] == FLOOR_SUB) {
-    if (k_press && has_motion(p, 4, 1, 2)) return ATK_TRICK3; /* back, down, fwd + K */
-    if (k_press && has_motion(p, 1, 4, 0)) return ATK_TRICK2; /* down, back + K */
-    if (p_press && has_motion(p, 1, 2, 0)) return ATK_TRICK1; /* down, fwd + P */
+    if (k_press && has_motion(p, 4, 1, 2))
+      return ATK_TRICK3; /* back, down, fwd + K */
+    if (k_press && has_motion(p, 1, 4, 0))
+      return ATK_TRICK2; /* down, back + K */
+    if (p_press && has_motion(p, 1, 2, 0))
+      return ATK_TRICK1; /* down, fwd + P */
     /* 1-button C64 joystick convenience for tricks 2 & 3 */
     if (p_press && !k_press && has_motion(p, 4, 1, 2)) return ATK_TRICK3;
     if (p_press && !k_press && has_motion(p, 1, 4, 0)) return ATK_TRICK2;
@@ -889,20 +1177,21 @@ static unsigned char pick_attack_from_input(unsigned char p, unsigned char joy, 
   /* Grounded normals */
   if (k_press) {
     if (joy & BB_DOWN) return ATK_SWEEP;
-    if (joy & BB_UP)   return ATK_HKICK;
-    if (joy & fwd)     return ATK_FLYKICK;
+    if (joy & BB_UP) return ATK_HKICK;
+    if (joy & fwd) return ATK_FLYKICK;
     return ATK_LKICK;
   }
   if (p_press) {
     if ((joy & BB_UP) && (joy & fwd)) return ATK_UPPER;
-    if (joy & BB_UP)   return ATK_HPUNCH;
+    if (joy & BB_UP) return ATK_HPUNCH;
     if (joy & BB_DOWN) return ATK_LKICK; /* 1-button C64 low kick */
     return ATK_LPUNCH;
   }
   return ATK_NONE;
 }
 
-static void control_fighter(unsigned char p, unsigned char joy, unsigned char jp) {
+static void control_fighter(unsigned char p, unsigned char joy,
+                            unsigned char jp) {
   unsigned char fwd = facing[p] ? BB_LEFT : BB_RIGHT;
   unsigned char back = facing[p] ? BB_RIGHT : BB_LEFT;
   unsigned char req, weak = 0;
@@ -923,7 +1212,8 @@ static void control_fighter(unsigned char p, unsigned char joy, unsigned char jp
       if (req != ATK_NONE) {
         /* Quick blow that landed unblocked can cancel immediately into a harder blow */
         if (fhit_clean[p] && (fatk[p] == ATK_LPUNCH || fatk[p] == ATK_LKICK) &&
-            (req == ATK_HPUNCH || req == ATK_HKICK || req == ATK_SWEEP || req == ATK_UPPER || req >= ATK_TRICK1)) {
+            (req == ATK_HPUNCH || req == ATK_HKICK || req == ATK_SWEEP ||
+             req == ATK_UPPER || req >= ATK_TRICK1)) {
           start_attack(p, req, weak);
           return;
         }
@@ -950,7 +1240,8 @@ static void control_fighter(unsigned char p, unsigned char joy, unsigned char jp
   }
 
   /* Parry: fresh tap toward opponent */
-  if ((jp & fwd) && !(joy & (BB_UP | BB_DOWN | BTN_PUNCH | BTN_KICK)) && fy[p] == FLOOR_SUB) {
+  if ((jp & fwd) && !(joy & (BB_UP | BB_DOWN | BTN_PUNCH | BTN_KICK)) &&
+      fy[p] == FLOOR_SUB) {
     parry_t[p] = 6; /* 0.12s window */
   }
 
@@ -990,9 +1281,12 @@ static void control_fighter(unsigned char p, unsigned char joy, unsigned char jp
   /* Jump */
   if ((jp & BB_UP) && fy[p] == FLOOR_SUB) {
     fvy[p] = -(int)roster[fid[p]].jump_v0;
-    if (joy & fwd) fvx[p] = facing[p] ? -spd : spd;
-    else if (joy & back) fvx[p] = facing[p] ? spd : -spd;
-    else fvx[p] = 0;
+    if (joy & fwd)
+      fvx[p] = facing[p] ? -spd : spd;
+    else if (joy & back)
+      fvx[p] = facing[p] ? spd : -spd;
+    else
+      fvx[p] = 0;
   }
 }
 
@@ -1037,8 +1331,10 @@ static void ai_step(void) {
     unsigned char r = bb_rnd();
     if (r < 60 + f_num * 6) {
       jp = (r & 1) ? BTN_PUNCH : BTN_KICK;
-      if (r & 2) ai_joy = BB_UP;
-      else if (r & 4) ai_joy = BB_DOWN;
+      if (r & 2)
+        ai_joy = BB_UP;
+      else if (r & 4)
+        ai_joy = BB_DOWN;
     } else if (r < 140) {
       ai_joy = back;
     } else {
@@ -1085,8 +1381,17 @@ static void update_fighter_combat(unsigned char p) {
   int reach, dist;
 
   /* Tick down timers */
-  if (buf_t[p] > 0) { --buf_t[p]; if (buf_t[p] == 0) buf_atk[p] = ATK_NONE; }
-  if (run_t[p] > 0) { --run_t[p]; if (run_t[p] == 0) { run_len[p] = 0; run_seq[p] = 0; } }
+  if (buf_t[p] > 0) {
+    --buf_t[p];
+    if (buf_t[p] == 0) buf_atk[p] = ATK_NONE;
+  }
+  if (run_t[p] > 0) {
+    --run_t[p];
+    if (run_t[p] == 0) {
+      run_len[p] = 0;
+      run_seq[p] = 0;
+    }
+  }
   if (stagger_t[p] > 0) --stagger_t[p];
   if (invuln_t[p] > 0) --invuln_t[p];
   if (throw_cd[p] > 0) --throw_cd[p];
@@ -1094,7 +1399,10 @@ static void update_fighter_combat(unsigned char p) {
   if (trick_cd[p] > 0) --trick_cd[p];
   if (web_t[p] > 0) --web_t[p];
   if (recent_dmg[p] > 0) {
-    if (++recent_dec[p] >= 12) { recent_dec[p] = 0; --recent_dmg[p]; }
+    if (++recent_dec[p] >= 12) {
+      recent_dec[p] = 0;
+      --recent_dmg[p];
+    }
   }
 
   /* Horizontal & vertical physics */
@@ -1113,7 +1421,8 @@ static void update_fighter_combat(unsigned char p) {
         }
       }
       air_jkick[p] = 0;
-      if (fst[p] == ST_ATK && (fatk[p] == ATK_JPUNCH || fatk[p] == ATK_JKICK || fatk[p] == ATK_FLYKICK)) {
+      if (fst[p] == ST_ATK && (fatk[p] == ATK_JPUNCH || fatk[p] == ATK_JKICK ||
+                               fatk[p] == ATK_FLYKICK)) {
         fst[p] = ST_IDLE;
         ftimer[p] = 0;
       }
@@ -1128,7 +1437,8 @@ static void update_fighter_combat(unsigned char p) {
 
     /* Flurry: 6 hits, last hit knocks down */
     if (trk == TRK_FLURRY) {
-      if (fatk_age[p] >= 4 && ((fatk_age[p] - 4) % 4) == 0 && fflurry_n[p] < 6) {
+      if (fatk_age[p] >= 4 && ((fatk_age[p] - 4) % 4) == 0 &&
+          fflurry_n[p] < 6) {
         reach = (int)((long)BASE_REACH * roster[fid[p]].reach_pct / 100);
         if (bb_abs(fx[p] - fx[opp]) <= reach) {
           ++fflurry_n[p];
@@ -1174,7 +1484,8 @@ static void update_fighter_combat(unsigned char p) {
 
       /* Melee reach check */
       reach = (int)((long)BASE_REACH * roster[fid[p]].reach_pct / 100);
-      if (fatk[p] == ATK_FLYKICK || trk == TRK_CHARGE || trk == TRK_SLIDE || trk == TRK_LEAP || trk == TRK_GRAB) {
+      if (fatk[p] == ATK_FLYKICK || trk == TRK_CHARGE || trk == TRK_SLIDE ||
+          trk == TRK_LEAP || trk == TRK_GRAB) {
         reach += 256;
       }
       dist = bb_abs(fx[p] - fx[opp]);
@@ -1184,14 +1495,16 @@ static void update_fighter_combat(unsigned char p) {
         fhit[p] = 1;
         {
           unsigned char low = atk_is_low(fatk[p], trk);
-          unsigned char knock = fatk_fin[p] || fatk[p] == ATK_SWEEP || fatk[p] == ATK_UPPER ||
-                                fatk[p] == ATK_THROW || trk == TRK_RISE || trk == TRK_CHARGE ||
-                                trk == TRK_GRAB || trk == TRK_SLIDE || trk == TRK_LEAP ||
-                                trk == TRK_ONEINCH;
+          unsigned char knock = fatk_fin[p] || fatk[p] == ATK_SWEEP ||
+                                fatk[p] == ATK_UPPER || fatk[p] == ATK_THROW ||
+                                trk == TRK_RISE || trk == TRK_CHARGE ||
+                                trk == TRK_GRAB || trk == TRK_SLIDE ||
+                                trk == TRK_LEAP || trk == TRK_ONEINCH;
           unsigned char unblock = (fatk[p] == ATK_THROW) || (trk == TRK_GRAB);
           unsigned char is_trk = (fatk[p] >= ATK_TRICK1);
           unsigned char heavy = atk_is_heavy(fatk[p]);
-          deal_hit(p, opp, fbase_dmg[p], low, knock, is_trk, unblock, heavy, 0, 0);
+          deal_hit(p, opp, fbase_dmg[p], low, knock, is_trk, unblock, heavy, 0,
+                   0);
         }
       }
     }
@@ -1318,7 +1631,10 @@ static void update_bonus(void) {
       if (bar_y[i] < FLOOR_SUB + 256) {
         bar_vy[i] += 4;
         bar_y[i] += bar_vy[i];
-        if (bar_y[i] >= FLOOR_SUB + 256) { bar_y[i] = FLOOR_SUB + 256; bar_vy[i] = 0; }
+        if (bar_y[i] >= FLOOR_SUB + 256) {
+          bar_y[i] = FLOOR_SUB + 256;
+          bar_vy[i] = 0;
+        }
       } else {
         bar_x[i] += bar_vx[i];
         if (bar_x[i] < STAGE_LEFT - 128) {
@@ -1352,16 +1668,22 @@ static void update_bonus(void) {
 
 static unsigned char pose_spr(unsigned char p) {
   unsigned char base;
-  if (fst[p] == ST_HURT || fst[p] == ST_DOWN || fst[p] == ST_DIZZY || fst[p] == ST_STUN) base = SPR_HURT;
+  if (fst[p] == ST_HURT || fst[p] == ST_DOWN || fst[p] == ST_DIZZY ||
+      fst[p] == ST_STUN)
+    base = SPR_HURT;
   else if (fst[p] == ST_ATK) {
     if (fatk[p] == ATK_LKICK || fatk[p] == ATK_HKICK || fatk[p] == ATK_SWEEP ||
-        fatk[p] == ATK_JKICK || fatk[p] == ATK_FLYKICK || fatk[p] == ATK_ROUNDHOUSE ||
-        fatk[p] == ATK_SPINKICK) base = SPR_KICK;
-    else base = SPR_PUNCH;
-  }
-  else if (fst[p] == ST_LGUARD || fst[p] == ST_CROUCH) base = SPR_CROUCH;
-  else if (fst[p] == ST_GUARD || fst[p] == ST_COUNTER) base = SPR_GUARD;
-  else base = SPR_STAND;
+        fatk[p] == ATK_JKICK || fatk[p] == ATK_FLYKICK ||
+        fatk[p] == ATK_ROUNDHOUSE || fatk[p] == ATK_SPINKICK)
+      base = SPR_KICK;
+    else
+      base = SPR_PUNCH;
+  } else if (fst[p] == ST_LGUARD || fst[p] == ST_CROUCH)
+    base = SPR_CROUCH;
+  else if (fst[p] == ST_GUARD || fst[p] == ST_COUNTER)
+    base = SPR_GUARD;
+  else
+    base = SPR_STAND;
   return facing[p] ? (unsigned char)(base + 1) : base;
 }
 
@@ -1378,20 +1700,24 @@ static void draw_fighters(void) {
     py = fy[p] >> 4;
     if (fst[p] == ST_DOWN) py += 16;
     spr = pose_spr(p);
-    bb_spr(SLOT_P1_HI + p, (unsigned char)(SPR_STAND_HI + (spr - SPR_STAND)), px, py);
+    bb_spr(SLOT_P1_HI + p, (unsigned char)(SPR_STAND_HI + (spr - SPR_STAND)),
+           px, py);
     bb_spr(SLOT_P1 + p, spr, px, py);
     bb_spr_color(SLOT_P1 + p, roster[fid[p]].col);
   }
 
   if (spark_t > 0) {
     --spark_t;
-    if (spark_t) bb_spr(SLOT_SPARK, SPR_SPARK, spark_x, spark_y);
-    else bb_spr_hide(SLOT_SPARK);
+    if (spark_t)
+      bb_spr(SLOT_SPARK, SPR_SPARK, spark_x, spark_y);
+    else
+      bb_spr_hide(SLOT_SPARK);
   }
   if (flash_t > 0) {
     --flash_t;
-    bb_split(1, 2, stage_sky[roster[fid[1]].stage][0],
-             flash_t ? ((fhp[0] == 0 || fhp[1] == 0) ? BB_RED : BB_WHITE) : BB_BLACK);
+    bb_split(1, 4, stage_sky[roster[fid[1]].stage][1],
+             flash_t ? ((fhp[0] == 0 || fhp[1] == 0) ? BB_RED : BB_WHITE)
+                     : BB_BLACK);
   }
 }
 
@@ -1405,13 +1731,17 @@ static void finish_round(void) {
     ++rounds_won;
     /* Round-win points: base 2000 + 100/sec + health bonus (7000 perfect, 1500 >=50%, 500 <50%) */
     points += 2000 + secs * 100;
-    if (fhp[0] == roster[fid[0]].hp) points += 7000;
-    else if (fhp[0] * 2 >= roster[fid[0]].hp) points += 1500;
-    else points += 500;
+    if (fhp[0] == roster[fid[0]].hp)
+      points += 7000;
+    else if (fhp[0] * 2 >= roster[fid[0]].hp)
+      points += 1500;
+    else
+      points += 500;
     bb_text(13, 10, "PLAYER 1 WINS!", BB_YELLOW);
   } else if (fhp[1] > fhp[0]) {
     ++rounds_lost;
-    bb_text(13, 10, mode == MODE_VS ? "PLAYER 2 WINS!" : "   YOU LOSE   ", BB_RED);
+    bb_text(13, 10, mode == MODE_VS ? "PLAYER 2 WINS!" : "   YOU LOSE   ",
+            BB_RED);
   } else {
     /* A draw counts for both */
     ++rounds_won;
@@ -1436,8 +1766,14 @@ static void on_fight_won(void) {
     return;
   }
   /* After 3rd fight (bout==2) -> 5 standing barrels; after 6th (bout==5) -> 10 falling barrels */
-  if (bout == 2) { start_bonus(1); return; }
-  if (bout == 5) { start_bonus(2); return; }
+  if (bout == 2) {
+    start_bonus(1);
+    return;
+  }
+  if (bout == 5) {
+    start_bonus(2);
+    return;
+  }
   ++bout;
   start_fight();
 }
@@ -1479,13 +1815,28 @@ static void enter_select(void) {
 }
 
 static void step_title(void) {
-  if (bb_btnp(BB_UP))    { mode = (mode + 2) % 3; bb_sfx(SFX_HIT); }
-  if (bb_btnp(BB_DOWN))  { mode = (mode + 1) % 3; bb_sfx(SFX_HIT); }
-  if (bb_btnp(BB_LEFT))  { fid[0] = (fid[0] + ROSTER - 1) % ROSTER; bb_sfx(SFX_BLOCK); }
-  if (bb_btnp(BB_RIGHT)) { fid[0] = (fid[0] + 1) % ROSTER; bb_sfx(SFX_BLOCK); }
-  bb_text(13, 11, mode == 0 ? "> 1P LADDER  " : "  1P LADDER  ", mode == 0 ? BB_LIGHTGREEN : BB_GREY);
-  bb_text(13, 13, mode == 1 ? "> 2P VERSUS  " : "  2P VERSUS  ", mode == 1 ? BB_LIGHTGREEN : BB_GREY);
-  bb_text(13, 15, mode == 2 ? "> TRAINING   " : "  TRAINING   ", mode == 2 ? BB_LIGHTGREEN : BB_GREY);
+  if (bb_btnp(BB_UP)) {
+    mode = (mode + 2) % 3;
+    bb_sfx(SFX_HIT);
+  }
+  if (bb_btnp(BB_DOWN)) {
+    mode = (mode + 1) % 3;
+    bb_sfx(SFX_HIT);
+  }
+  if (bb_btnp(BB_LEFT)) {
+    fid[0] = (fid[0] + ROSTER - 1) % ROSTER;
+    bb_sfx(SFX_BLOCK);
+  }
+  if (bb_btnp(BB_RIGHT)) {
+    fid[0] = (fid[0] + 1) % ROSTER;
+    bb_sfx(SFX_BLOCK);
+  }
+  bb_text(13, 11, mode == 0 ? "> 1P LADDER  " : "  1P LADDER  ",
+          mode == 0 ? BB_LIGHTGREEN : BB_GREY);
+  bb_text(13, 13, mode == 1 ? "> 2P VERSUS  " : "  2P VERSUS  ",
+          mode == 1 ? BB_LIGHTGREEN : BB_GREY);
+  bb_text(13, 15, mode == 2 ? "> TRAINING   " : "  TRAINING   ",
+          mode == 2 ? BB_LIGHTGREEN : BB_GREY);
   bb_text(9, 21, "FIGHTER: <", BB_YELLOW);
   bb_text(19, 21, roster[fid[0]].name, roster[fid[0]].col);
   bb_text(25, 21, ">  FIRE!", BB_YELLOW);
@@ -1507,12 +1858,12 @@ static void step_title(void) {
 
 static void step_select(void) {
   if (!p_confirm[0]) {
-    if (bb_btnp1(BB_LEFT))  fid[0] = (fid[0] + ROSTER - 1) % ROSTER;
+    if (bb_btnp1(BB_LEFT)) fid[0] = (fid[0] + ROSTER - 1) % ROSTER;
     if (bb_btnp1(BB_RIGHT)) fid[0] = (fid[0] + 1) % ROSTER;
-    if (bb_btnp1(BB_FIRE))  p_confirm[0] = 1;
+    if (bb_btnp1(BB_FIRE)) p_confirm[0] = 1;
   }
   if (!p_confirm[1]) {
-    if (bb_btnp2(BB_LEFT))  fid[1] = (fid[1] + ROSTER - 1) % ROSTER;
+    if (bb_btnp2(BB_LEFT)) fid[1] = (fid[1] + ROSTER - 1) % ROSTER;
     if (bb_btnp2(BB_RIGHT)) fid[1] = (fid[1] + 1) % ROSTER;
     if (bb_btnp2(BB_FIRE)) {
       /* Two players cannot choose the same fighter */
@@ -1520,8 +1871,8 @@ static void step_select(void) {
       p_confirm[1] = 1;
     }
   }
-  bb_text(5,  14, "P1:", BB_WHITE);
-  bb_text(9,  14, roster[fid[0]].name, roster[fid[0]].col);
+  bb_text(5, 14, "P1:", BB_WHITE);
+  bb_text(9, 14, roster[fid[0]].name, roster[fid[0]].col);
   bb_text(24, 14, "P2:", BB_WHITE);
   bb_text(28, 14, roster[fid[1]].name, roster[fid[1]].col);
   if (p_confirm[0] && p_confirm[1]) {
@@ -1580,9 +1931,12 @@ int main(void) {
       draw_fighters();
       if (gtimer > 0) --gtimer;
       if (gtimer == 0) {
-        if (rounds_won >= 2 && rounds_won >= rounds_lost) on_fight_won();
-        else if (rounds_lost >= 2) on_fight_lost();
-        else start_round();
+        if (rounds_won >= 2 && rounds_won >= rounds_lost)
+          on_fight_won();
+        else if (rounds_lost >= 2)
+          on_fight_lost();
+        else
+          start_round();
       }
       continue;
     }
@@ -1591,7 +1945,8 @@ int main(void) {
     if ((bb_frames & 15) == 0) bb_char_scroll_down(TILE_CROWD);
 
     /* 2P join in the middle of a 1P fight */
-    if (mode != MODE_VS && (gstate == GS_FIGHT || gstate == GS_BOW) && bb_btnp2(BB_FIRE)) {
+    if (mode != MODE_VS && (gstate == GS_FIGHT || gstate == GS_BOW) &&
+        bb_btnp2(BB_FIRE)) {
       gstate = GS_CHALLENGER;
       gtimer = 100; /* 2.0s */
       bb_text(9, 10, "NEW CHALLENGER!", BB_YELLOW);
@@ -1618,12 +1973,16 @@ int main(void) {
     }
 
     /* Active fight (GS_FIGHT) */
-    if (fy[0] == FLOOR_SUB && fst[0] != ST_ATK) facing[0] = fx[0] > fx[1] ? 1 : 0;
-    if (fy[1] == FLOOR_SUB && fst[1] != ST_ATK) facing[1] = fx[1] > fx[0] ? 1 : 0;
+    if (fy[0] == FLOOR_SUB && fst[0] != ST_ATK)
+      facing[0] = fx[0] > fx[1] ? 1 : 0;
+    if (fy[1] == FLOOR_SUB && fst[1] != ST_ATK)
+      facing[1] = fx[1] > fx[0] ? 1 : 0;
 
     control_fighter(0, bb_joy1_now, bb_joy1_now & ~bb_joy1_was);
-    if (mode == MODE_VS) control_fighter(1, bb_joy2_now, bb_joy2_now & ~bb_joy2_was);
-    else ai_step();
+    if (mode == MODE_VS)
+      control_fighter(1, bb_joy2_now, bb_joy2_now & ~bb_joy2_was);
+    else
+      ai_step();
 
     for (p = 0; p < 2; ++p) update_fighter_combat(p);
     update_projectiles();
@@ -1633,7 +1992,8 @@ int main(void) {
     /* Training completion check */
     if (mode == MODE_TRAIN) {
       if (train_done == 0x0F) {
-        if (train_end_t == 0) train_end_t = 125; /* 2.5s */
+        if (train_end_t == 0)
+          train_end_t = 125; /* 2.5s */
         else {
           --train_end_t;
           if (train_end_t == 0) {

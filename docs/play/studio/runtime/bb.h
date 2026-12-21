@@ -50,15 +50,15 @@ unsigned char bb_joy1(void);
 /* Player 2's joystick (C64 port 1, $DC01), as BB_ bits. */
 unsigned char bb_joy2(void);
 /* Held now? `b` is BB_ bits; true if any of them is held. Updated by bb_frame(). */
-#define bb_btn(b)   (bb_joy_now & (b))
+#define bb_btn(b) (bb_joy_now & (b))
 /* Pressed since the last frame (held now, not before)? */
-#define bb_btnp(b)  (bb_joy_now & ~bb_joy_was & (b))
+#define bb_btnp(b) (bb_joy_now & ~bb_joy_was & (b))
 /* Player 1 (port 2) held now? Updated by bb_frame(). */
-#define bb_btn1(b)  (bb_joy1_now & (b))
+#define bb_btn1(b) (bb_joy1_now & (b))
 /* Player 1 (port 2) pressed since the last frame? */
 #define bb_btnp1(b) (bb_joy1_now & ~bb_joy1_was & (b))
 /* Player 2 (port 1) held now? Updated by bb_frame(). */
-#define bb_btn2(b)  (bb_joy2_now & (b))
+#define bb_btn2(b) (bb_joy2_now & (b))
 /* Player 2 (port 1) pressed since the last frame? */
 #define bb_btnp2(b) (bb_joy2_now & ~bb_joy2_was & (b))
 /* The joystick bits of this frame and of the one before (bb_frame reads them). */
@@ -84,18 +84,38 @@ extern volatile unsigned int bb_frames;
 #endif
 
 /* Border, background and the two shared multicolours of the tiles. */
-void bb_colors(unsigned char border, unsigned char bg, unsigned char mc1, unsigned char mc2);
+void bb_colors(unsigned char border, unsigned char bg, unsigned char mc1,
+               unsigned char mc2);
 /* Clear all VIC-II raster colour splits. */
 void bb_splits_clear(void);
-/* Set VIC-II raster colour split `i` (0..7) at screen row `cy` (0..24) to `bg` and `border`. */
-void __fastcall__ bb_split(unsigned char i, unsigned char cy, unsigned char bg, unsigned char border);
-/* Enable `n` (0..8) raster colour splits configured with bb_split() (ordered by increasing row). */
+/* Set VIC-II raster colour split `i` (0..11) at screen row `cy` (0..24) to `bg` and `border`. */
+void __fastcall__ bb_split(unsigned char i, unsigned char cy, unsigned char bg,
+                           unsigned char border);
+/* Set VIC-II raster colour split `i` (0..11) at screen row `cy` (0..24) to `bg`, `border`, `mc1` and `mc2`. */
+void __fastcall__ bb_split_mc(unsigned char i, unsigned char cy,
+                              unsigned char bg, unsigned char border,
+                              unsigned char mc1, unsigned char mc2);
+/* Enable `n` (0..12) raster colour splits configured with bb_split()/bb_split_mc() (ordered by increasing row). */
 void __fastcall__ bb_splits_on(unsigned char n);
 
 /* C64 colours. */
 enum {
-  BB_BLACK, BB_WHITE, BB_RED, BB_CYAN, BB_PURPLE, BB_GREEN, BB_BLUE, BB_YELLOW,
-  BB_ORANGE, BB_BROWN, BB_PINK, BB_DARKGREY, BB_GREY, BB_LIGHTGREEN, BB_LIGHTBLUE, BB_LIGHTGREY
+  BB_BLACK,
+  BB_WHITE,
+  BB_RED,
+  BB_CYAN,
+  BB_PURPLE,
+  BB_GREEN,
+  BB_BLUE,
+  BB_YELLOW,
+  BB_ORANGE,
+  BB_BROWN,
+  BB_PINK,
+  BB_DARKGREY,
+  BB_GREY,
+  BB_LIGHTGREEN,
+  BB_LIGHTBLUE,
+  BB_LIGHTGREY
 };
 
 /* ── sprites (the eight hardware sprites, slots 0..7) ─────────────────── */
@@ -109,10 +129,12 @@ void bb_spr_all_hide(void);
 /* Change slot `n`'s colour (bb_spr sets the image's own colour). */
 void __fastcall__ bb_spr_color(unsigned char n, unsigned char color);
 /* Set slot `n`'s hardware double-width (`dw`) and double-height (`dh`) flags. */
-void __fastcall__ bb_spr_size(unsigned char n, unsigned char dw, unsigned char dh);
+void __fastcall__ bb_spr_size(unsigned char n, unsigned char dw,
+                              unsigned char dh);
 /* Do two boxes overlap? (x, y, w, h each) - for sprite-against-sprite hits. */
-unsigned char __fastcall__ bb_overlap(int ax, int ay, unsigned char aw, unsigned char ah,
-                                      int bx, int by, unsigned char bw, unsigned char bh);
+unsigned char __fastcall__ bb_overlap(int ax, int ay, unsigned char aw,
+                                      unsigned char ah, int bx, int by,
+                                      unsigned char bw, unsigned char bh);
 
 /* ── tiles and rooms ──────────────────────────────────────────────────── */
 
@@ -121,11 +143,14 @@ void __fastcall__ bb_room(unsigned char n);
 /* The tile in cell cx, cy (0..39, 0..24). */
 unsigned char __fastcall__ bb_tile(unsigned char cx, unsigned char cy);
 /* Put tile `t` in cell cx, cy, in its own colour. */
-void __fastcall__ bb_set_tile(unsigned char cx, unsigned char cy, unsigned char t);
+void __fastcall__ bb_set_tile(unsigned char cx, unsigned char cy,
+                              unsigned char t);
 /* Put tile `t` in cell cx, cy, in explicit `color` (0..15; +8 for multicolour). */
-void __fastcall__ bb_set_tile_col(unsigned char cx, unsigned char cy, unsigned char t, unsigned char color);
+void __fastcall__ bb_set_tile_col(unsigned char cx, unsigned char cy,
+                                  unsigned char t, unsigned char color);
 /* Change only the colour of cell cx, cy without altering its tile. */
-void __fastcall__ bb_tile_color_at(unsigned char cx, unsigned char cy, unsigned char color);
+void __fastcall__ bb_tile_color_at(unsigned char cx, unsigned char cy,
+                                   unsigned char color);
 /* Scroll tile rows `top`..`bot` (0..24) down by one row; row `top` is left to redraw. */
 void __fastcall__ bb_scroll_down(unsigned char top, unsigned char bot);
 /* Charset animation: rotate tile `t`'s 8x8 pixels down by 1 pixel in-place (animates every copy on screen!). */
@@ -137,15 +162,19 @@ void __fastcall__ bb_char_scroll_left(unsigned char t);
 /* The flags of the tile under screen pixel x, y (0 off the screen). */
 unsigned char __fastcall__ bb_flags_at(int x, int y);
 extern const unsigned char bb_tile_flags[256];
+extern const unsigned char bb_tile_color[256];
 
 /* ── text (the font is tiles 0..63, in screen-code order) ─────────────── */
 
 /* Write `s` (letters, digits, punctuation) at cell cx, cy in `color`. */
-void __fastcall__ bb_text(unsigned char cx, unsigned char cy, const char *s, unsigned char color);
+void __fastcall__ bb_text(unsigned char cx, unsigned char cy, const char *s,
+                          unsigned char color);
 /* Write `n` with `digits` digits (leading zeros) at cell cx, cy. */
-void __fastcall__ bb_num(unsigned char cx, unsigned char cy, unsigned int n, unsigned char digits, unsigned char color);
+void __fastcall__ bb_num(unsigned char cx, unsigned char cy, unsigned int n,
+                         unsigned char digits, unsigned char color);
 /* Write 32-bit `n` with `digits` digits (1..10, leading zeros) at cell cx, cy — for scores over 65535. */
-void __fastcall__ bb_num32(unsigned char cx, unsigned char cy, unsigned long n, unsigned char digits, unsigned char color);
+void __fastcall__ bb_num32(unsigned char cx, unsigned char cy, unsigned long n,
+                           unsigned char digits, unsigned char color);
 /* Fill the screen with tile `t` in `color`. */
 void __fastcall__ bb_cls(unsigned char t, unsigned char color);
 
@@ -184,7 +213,8 @@ void __fastcall__ bb_plot(int x, int y);
 unsigned char __fastcall__ bb_pget(int x, int y);
 /* How many pixels are free from x, y on the way `a` (256ths of a turn: 0 right, 64 down) before a set
  * pixel or the screen's edge: looks in steps of 2, and no further than `max` (which means free). */
-unsigned char __fastcall__ bb_ray(int x, int y, unsigned char a, unsigned char max);
+unsigned char __fastcall__ bb_ray(int x, int y, unsigned char a,
+                                  unsigned char max);
 /* A line from x0, y0 to x1, y1. */
 void __fastcall__ bb_line(int x0, int y0, int x1, int y1);
 /* A rectangle's outline, w x h pixels from x, y. */
@@ -196,24 +226,29 @@ void __fastcall__ bb_circle(int cx, int cy, unsigned char r);
 /* A filled circle (a disc) around cx, cy. */
 void __fastcall__ bb_disc(int cx, int cy, unsigned char r);
 /* The colours of the cells cx, cy (w x h cells): `ink` for set pixels, `paper` for the rest. */
-void __fastcall__ bb_ink(unsigned char cx, unsigned char cy, unsigned char w, unsigned char h,
-                         unsigned char ink, unsigned char paper);
+void __fastcall__ bb_ink(unsigned char cx, unsigned char cy, unsigned char w,
+                         unsigned char h, unsigned char ink,
+                         unsigned char paper);
 /* Text in the bitmap, with the font tiles, at cell cx, cy (in the cells' colours). */
 void __fastcall__ bb_btext(unsigned char cx, unsigned char cy, const char *s);
 /* Write 32-bit `n` with `digits` digits (1..10, leading zeros) in the bitmap at cell cx, cy. */
-void __fastcall__ bb_bnum(unsigned char cx, unsigned char cy, unsigned long n, unsigned char digits);
+void __fastcall__ bb_bnum(unsigned char cx, unsigned char cy, unsigned long n,
+                          unsigned char digits);
 
 /* Blit: copy a picture `src` onto the bitmap at x, y with the pen, fast (a
  * byte, 8 pixels, at a time). It is `wb` bytes (8 x wb pixels) wide and h
  * rows tall, row after row; x is rounded down to a multiple of 8. A tile
  * from the TILES mode is a picture of 1 x 8: bb_tile_picture(t). */
-void __fastcall__ bb_blit(int x, int y, const unsigned char *src, unsigned char wb, unsigned char h);
+void __fastcall__ bb_blit(int x, int y, const unsigned char *src,
+                          unsigned char wb, unsigned char h);
 /* The opposite: copy the bitmap at x, y into `dst` (wb x h bytes, as for
  * bb_blit), to put back later what something drawn over it hid. */
-void __fastcall__ bb_grab(int x, int y, unsigned char *dst, unsigned char wb, unsigned char h);
+void __fastcall__ bb_grab(int x, int y, unsigned char *dst, unsigned char wb,
+                          unsigned char h);
 /* The 8 bytes of tile `t`'s picture, for bb_blit. */
 #ifdef __CC65__
-#define bb_tile_picture(t) ((const unsigned char *)(0xc800 + (unsigned int)(unsigned char)(t) * 8))
+#define bb_tile_picture(t)                                                     \
+  ((const unsigned char *)(0xc800 + (unsigned int)(unsigned char)(t) * 8))
 #endif
 
 /* ── memory ───────────────────────────────────────────────────────────── */

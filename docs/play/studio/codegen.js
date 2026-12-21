@@ -37,10 +37,23 @@ export function constName(prefix, name, taken) {
   return n;
 }
 
-const cbytes = (b) => {
+const cbytes = (b, cols = 12) => {
   const out = [];
-  for (let i = 0; i < b.length; i += 16) out.push(`  ${[...b.subarray(i, i + 16)].map((v) => `0x${v.toString(16).padStart(2, '0')}`).join(', ')},`);
+  for (let i = 0; i < b.length; i += cols) {
+    out.push(`  ${[...b.subarray(i, i + cols)].map((v) => `0x${v.toString(16).padStart(2, '0')}`).join(', ')},`);
+  }
   return out.join('\n');
+};
+const cnums = (arr, cols = 12) => {
+  if (!arr.length) return '0';
+  if (arr.length <= cols) return arr.join(', ');
+  const out = [];
+  for (let i = 0; i < arr.length; i += cols) out.push(`  ${arr.slice(i, i + cols).join(', ')},`);
+  return `\n${out.join('\n')}\n`;
+};
+const alignDefines = (pairs) => {
+  const width = pairs.reduce((m, [k]) => Math.max(m, k.length), 0);
+  return pairs.map(([k, v]) => `#define ${k.padEnd(width)} ${v}`);
 };
 const comment = (s) => String(s ?? '').replace(/\*\//g, '* /').replace(/[^\x20-\x7e]/g, '?');
 
@@ -58,54 +71,68 @@ export function generateAssets({ sprites, tiles, map, music }) {
     '#define ASSETS_H',
     '',
   ];
-  const c = ['/* gen/assets.c - written by the breadbin Studio from the assets/ folder. */', ''];
+  const c = [
+    '/* gen/assets.c - written by the breadbin Studio from the assets/ folder. */',
+    '',
+  ];
 
   // sprites
   const imgs = images(sprites);
   if (imgs.length > 64) throw new Error(`${imgs.length} sprite images: the runtime has room for 64 (at $D000)`);
-  h.push('/* sprite images, for bb_spr() */');
-  imgs.forEach((s, i) => h.push(`#define ${constName('SPR', s.constName, taken)} ${i}`));
-  h.push(`#define SPR_COUNT ${imgs.length}`, '');
+  const sprDefs = imgs.map((s, i) => [constName('SPR', s.constName, taken), i]);
+  sprDefs.push(['SPR_COUNT', imgs.length]);
+  h.push('/* sprite images, for bb_spr() */', ...alignDefines(sprDefs), '');
+
   const data = new Uint8Array(Math.max(1, imgs.length) * 64);
   imgs.forEach((s, i) => data.set(encodeSprite(s), i * 64));
+  if (imgs.length) {
+    c.push('/* Sprites (64 bytes each):');
+    imgs.forEach((s, i) => c.push(` *   [${i}] ${comment(s.constName || s.name)}`));
+    c.push(' */');
+  }
   c.push(`const unsigned char bb_sprite_count = ${imgs.length};`);
   c.push(`const unsigned char bb_sprite_data[${data.length}] = {`, cbytes(data), '};');
-  c.push(`const unsigned char bb_sprite_color[${Math.max(1, imgs.length)}] = { ${imgs.map((s) => s.color & 15).join(', ') || 0} };`);
-  c.push(`const unsigned char bb_sprite_multi[${Math.max(1, imgs.length)}] = { ${imgs.map((s) => (s.multi ? 1 : 0)).join(', ') || 0} };`);
-  c.push(`const unsigned char bb_sprite_mc[2] = { ${sprites.mc1 & 15}, ${sprites.mc2 & 15} };`, '');
+  const sprCols = cnums(imgs.map((s) => s.color & 15));
+  const sprMulti = cnums(imgs.map((s) => (s.multi ? 1 : 0)));
+  c.push(`const unsigned char bb_sprite_color[${Math.max(1, imgs.length)}] = {${sprCols}};`);
+  c.push(`const unsigned char bb_sprite_multi[${Math.max(1, imgs.length)}] = {${sprMulti}};`);
+  c.push(`/* mc1, mc2 */`);
+  c.push(`const unsigned char bb_sprite_mc[2] = {${sprites.mc1 & 15}, ${sprites.mc2 & 15}};`, '');
 
   // tiles
-  h.push('/* tiles (0..63 are the font, in screen-code order), for bb_set_tile() */');
+  const tileDefs = [];
   tiles.tiles.forEach((t, i) => {
-    if (i >= FONT && t && t.name) h.push(`#define ${constName('TILE', t.name, taken)} ${i}`);
+    if (i >= FONT && t && t.name) tileDefs.push([constName('TILE', t.name, taken), i]);
   });
-  h.push('', '/* tile flags, for bb_fget() and bb_flags_at() */');
-  (tiles.flags || []).slice(0, 8).forEach((f, i) => h.push(`#define ${constName('FLAG', f, taken)} 0x${(1 << i).toString(16).padStart(2, '0')}`));
-  h.push('');
+  h.push('/* tiles (0..63 are the font, in screen-code order), for bb_set_tile() */', ...alignDefines(tileDefs), '');
+  const flagDefs = (tiles.flags || []).slice(0, 8).map((f, i) => [constName('FLAG', f, taken), `0x${(1 << i).toString(16).padStart(2, '0')}`]);
+  h.push('/* tile flags, for bb_fget() and bb_flags_at() */', ...alignDefines(flagDefs), '');
   const col = tiles.colors || {};
-  c.push(`const unsigned char bb_screen_colors[4] = { ${col.border & 15}, ${col.bg & 15}, ${col.mc1 & 15}, ${col.mc2 & 15} };`);
+  c.push('/* border, bg, mc1, mc2 */');
+  c.push(`const unsigned char bb_screen_colors[4] = {${col.border & 15}, ${col.bg & 15}, ${col.mc1 & 15}, ${col.mc2 & 15}};`);
   c.push(`const unsigned char bb_multicolor_tiles = ${tiles.tiles.some((t) => t?.multi) ? 1 : 0};`);
   c.push('const unsigned char bb_charset_rle[] = {', cbytes(rle(encodeCharset(tiles))), '};');
   c.push('const unsigned char bb_tile_color[256] = {', cbytes(Uint8Array.from(tileColors(tiles))), '};');
   c.push('const unsigned char bb_tile_flags[256] = {', cbytes(Uint8Array.from(tileFlags(tiles))), '};', '');
 
   // rooms
-  h.push('/* rooms, for bb_room() */');
   const rooms = map.rooms || [];
+  const roomDefs = rooms.map((r, i) => [constName('ROOM', r.name, taken), i]);
+  roomDefs.push(['ROOM_COUNT', rooms.length]);
+  h.push('/* rooms, for bb_room() */', ...alignDefines(roomDefs), '');
   rooms.forEach((r, i) => {
-    h.push(`#define ${constName('ROOM', r.name, taken)} ${i}`);
-    c.push(`/* ${comment(r.name)} */`, `static const unsigned char room${i}[] = {`, cbytes(rle(roomTiles(map, r))), '};');
+    c.push(`/* [${i}] ${comment(r.name)} */`, `static const unsigned char room${i}[] = {`, cbytes(rle(roomTiles(map, r))), '};');
   });
-  h.push(`#define ROOM_COUNT ${rooms.length}`, '');
   c.push(`const unsigned char bb_room_count = ${rooms.length};`);
-  c.push(`const unsigned char *const bb_rooms[${Math.max(1, rooms.length)}] = { ${rooms.map((_, i) => `room${i}`).join(', ') || '0'} };`, '');
+  const roomPtrs = cnums(rooms.map((_, i) => `room${i}`), 8);
+  c.push(`const unsigned char *const bb_rooms[${Math.max(1, rooms.length)}] = {${roomPtrs}};`, '');
 
   // music
-  h.push('/* songs, for bb_music() */');
-  (music.songs || []).forEach((s, i) => h.push(`#define ${constName('SONG', s.name, taken)} ${i}`));
-  h.push('', '/* patterns, for bb_sfx() */');
-  (music.patterns || []).forEach((p, i) => h.push(`#define ${constName('SFX', p.name, taken)} ${i}`));
-  h.push('', '#endif', '');
+  const songDefs = (music.songs || []).map((s, i) => [constName('SONG', s.name, taken), i]);
+  h.push('/* songs, for bb_music() */', ...alignDefines(songDefs), '');
+  const sfxDefs = (music.patterns || []).map((p, i) => [constName('SFX', p.name, taken), i]);
+  h.push('/* patterns, for bb_sfx() */', ...alignDefines(sfxDefs), '');
+  h.push('#endif /* ASSETS_H */', '');
 
   const out = { 'gen/assets.h': h.join('\n'), 'gen/assets.c': c.join('\n'), 'gen/music.s': musicSource(music) };
   // (not a file: what the Studio shows as warnings about the assets)

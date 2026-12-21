@@ -21,8 +21,8 @@
 #define MAX_POT   6
 
 enum { D_UP, D_RIGHT, D_DOWN, D_LEFT };
-static const signed char ddx[4] = { 0, 1, 0, -1 };
-static const signed char ddy[4] = { -1, 0, 1, 0 };
+static const signed char ddx[4] = {0, 1, 0, -1};
+static const signed char ddy[4] = {-1, 0, 1, 0};
 
 enum { C_FLOOR, C_WALL, C_STONE, C_CLEAN, C_EXIT, C_GATE, C_CIRCLE };
 enum { ST_TITLE, ST_PLAY, ST_SPELL, ST_CONT };
@@ -30,100 +30,43 @@ enum { MK_NONE, MK_IMP, MK_WRAITH, MK_HOUND, MK_GARGOYLE };
 enum { PK_NONE, PK_GOLD, PK_HASTE, PK_LIFE };
 
 static const char *const chamber_maps[6][MAP_H] = {
-  { /* Chamber 1: The Undercroft */
-    "===============",
-    "=A            =",
-    "=  ==    ==   =",
-    "=          i  =",
-    "=    ==       =",
-    "=         ==  =",
-    "= ==   o   == =",
-    "=         =   =",
-    "=   ==        =",
-    "=           i =",
-    "=      ==  == =",
-    "=            >=",
-    "==============="
-  },
-  { /* Chamber 2: The Bone Crypt */
-    "===============",
-    "=A     o      =",
-    "= ==== ====   =",
-    "=    =   w=   =",
-    "=    =    =   =",
-    "=             =",
-    "= ==== ====   =",
-    "=   w  o      =",
-    "=   === ===   =",
-    "=             =",
-    "=             =",
-    "=            >=",
-    "==============="
-  },
-  { /* Chamber 3: The Kennels */
-    "===============",
-    "=A  ===h  === =",
-    "=   =     =   =",
-    "=   =  =  =   =",
-    "=      o      =",
-    "= ==  ==  === =",
-    "=          i  =",
-    "= ===    ===  =",
-    "=      o      =",
-    "=   ==  ==    =",
-    "=             =",
-    "=            >=",
-    "==============="
-  },
-  { /* Chamber 4: The Hall of Gates */
-    "===============",
-    "=A   i   i   *=",
-    "=   ===   === =",
-    "=   =     =   =",
-    "=   =     =   =",
-    "=      o   w  =",
-    "=   ===   === =",
-    "=      o      =",
-    "=   =     =   =",
-    "=   =     =   =",
-    "=   ===   === =",
-    "=*           >=",
-    "==============="
-  },
-  { /* Chamber 5: The Gargoyle Gallery */
-    "===============",
-    "=A   = o =    =",
-    "= == = = = == =",
-    "= =      = =  =",
-    "= = === = ==  =",
-    "=  i=  g=  =  =",
-    "=    ===      =",
-    "=  = = = =    =",
-    "= ==   g  =   =",
-    "= =  = =  =   =",
-    "=    = = =    =",
-    "=      o     >=",
-    "==============="
-  },
-  { /* Chamber 6: The Warlock's Sanctum */
-    "===============",
-    "=A     O     o=",
-    "= ====  ====  =",
-    "= =        =  =",
-    "= =  ====  =  =",
-    "= =  =  =  =  =",
-    "= = O=  = O=  =",
-    "=  ==    ==   =",
-    "=   =  ==     =",
-    "=  w =  =  w  =",
-    "=             =",
-    "=      >     o=",
-    "==============="
-  }
-};
+  {/* Chamber 1: The Undercroft */
+   "===============", "=A            =", "=  ==    ==   =", "=          i  =",
+   "=    ==       =", "=         ==  =", "= ==   o   == =", "=         =   =",
+   "=   ==        =", "=           i =", "=      ==  == =", "=            >=",
+   "==============="},
+  {/* Chamber 2: The Bone Crypt */
+   "===============", "=A     o      =", "= ==== ====   =", "=    =   w=   =",
+   "=    =    =   =", "=             =", "= ==== ====   =", "=   w  o      =",
+   "=   === ===   =", "=             =", "=             =", "=            >=",
+   "==============="},
+  {/* Chamber 3: The Kennels */
+   "===============", "=A  ===h  === =", "=   =     =   =", "=   =  =  =   =",
+   "=      o      =", "= ==  ==  === =", "=          i  =", "= ===    ===  =",
+   "=      o      =", "=   ==  ==    =", "=             =", "=            >=",
+   "==============="},
+  {/* Chamber 4: The Hall of Gates */
+   "===============", "=A   i   i   *=", "=   ===   === =", "=   =     =   =",
+   "=   =     =   =", "=      o   w  =", "=   ===   === =", "=      o      =",
+   "=   =     =   =", "=   =     =   =", "=   ===   === =", "=*           >=",
+   "==============="},
+  {/* Chamber 5: The Gargoyle Gallery */
+   "===============", "=A   = o =    =", "= == = = = == =", "= =      = =  =",
+   "= = === = ==  =", "=  i=  g=  =  =", "=    ===      =", "=  = = = =    =",
+   "= ==   g  =   =", "= =  = =  =   =", "=    = = =    =", "=      o     >=",
+   "==============="},
+  {/* Chamber 6: The Warlock's Sanctum */
+   "===============", "=A     O     o=", "= ====  ====  =", "= =        =  =",
+   "= =  ====  =  =", "= =  =  =  =  =", "= = O=  = O=  =", "=  ==    ==   =",
+   "=   =  ==     =", "=  w =  =  w  =", "=             =", "=      >     o=",
+   "==============="}};
 
-static const unsigned char sc_sx[5] = { 7, 11, 9, 5, 3 };
-static const unsigned char sc_sy[5] = { 3, 5, 9, 9, 5 };
+static const char *const chamber_names[6] = {
+  "THE UNDERCROFT",    "THE BONE CRYPT",   "THE KENNELS",
+  "THE HALL OF GATES", "GARGOYLE GALLERY", "WARLOCK'S SANCTUM"};
+
+static const unsigned char sc_sx[5] = {7, 11, 9, 5, 3};
+static const unsigned char sc_sy[5] = {3, 5, 9, 9, 5};
 
 static unsigned char grid[MAP_H][MAP_W];
 static unsigned char state;
@@ -139,7 +82,8 @@ static unsigned char wdown[2], whurt[2], wbolt_cd[2], wfire_hold[2];
 static unsigned int whaste[2];
 static unsigned char wstart_tx[2], wstart_ty[2];
 
-static unsigned char bon[MAX_BOLTS], bdir[MAX_BOLTS], blance[MAX_BOLTS], bowner[MAX_BOLTS];
+static unsigned char bon[MAX_BOLTS], bdir[MAX_BOLTS], blance[MAX_BOLTS],
+  bowner[MAX_BOLTS];
 static int bx[MAX_BOLTS], by[MAX_BOLTS];
 static unsigned int bolts_cast;
 
@@ -148,14 +92,16 @@ static int fbx[MAX_FB], fby[MAX_FB];
 static unsigned int fireballs_cast;
 static unsigned char last_fb_dir;
 
-static unsigned char mkind[MAX_MON], mtx[MAX_MON], mty[MAX_MON], mdir[MAX_MON], mroam[MAX_MON];
+static unsigned char mkind[MAX_MON], mtx[MAX_MON], mty[MAX_MON], mdir[MAX_MON],
+  mroam[MAX_MON];
 static unsigned char mstep[MAX_MON], mflick[MAX_MON], mpounce[MAX_MON];
 static unsigned char malert[MAX_MON], mdestx[MAX_MON], mdesty[MAX_MON];
 static unsigned char mwings[MAX_MON], mfire_t[MAX_MON];
 static unsigned int msteps[MAX_MON];
 static unsigned char mon_left, mon_init;
 
-static unsigned char whelp_on, whelp_done, whelp_tx, whelp_ty, whelp_dir, whelp_step_t;
+static unsigned char whelp_on, whelp_done, whelp_tx, whelp_ty, whelp_dir,
+  whelp_step_t;
 static unsigned int whelp_t, whelp_steps;
 
 static unsigned char warlock_wards, warlock_circle, warlock_phase, warlock_t;
@@ -186,93 +132,304 @@ static unsigned char extra_imp_count(unsigned char ch) {
 }
 
 static unsigned char way_down_open(void) {
-  return (unsigned char)(stones_left == 0 && mon_left == 0 && !whelp_on && warlock_wards == 0);
+  return (unsigned char)(stones_left == 0 && mon_left == 0 && !whelp_on &&
+                         warlock_wards == 0);
 }
 
 static void add_score(unsigned int pts) {
   score += double_active ? (unsigned long)pts * 2UL : (unsigned long)pts;
 }
 
-static void draw_cell(unsigned char tx, unsigned char ty) {
-  unsigned char cx = (unsigned char)(OX_CHAR + tx * 2);
-  unsigned char c = grid[ty][tx];
-  unsigned char t = TILE_COBBLE, col = BB_DARKGREY;
-  unsigned char cy, k;
+static unsigned char is_torch_cell(unsigned char tx, unsigned char ty) {
+  return (
+    unsigned char)(((tx == 0 || tx == MAP_W - 1) && (ty == 3 || ty == 9)) ||
+                   (tx == 4 && ty == 2) || (tx == 10 && ty == 2) ||
+                   (tx == 5 && ty == 8) || (tx == 10 && ty == 8));
+}
 
-  if (c == C_WALL) { t = TILE_WALL; col = BB_GREY; }
-  else if (c == C_STONE) { t = TILE_RUNE; col = BB_PURPLE; }
-  else if (c == C_CLEAN) { t = TILE_LIT_RUNE; col = BB_CYAN; }
-  else if (c == C_EXIT) {
-    t = way_down_open() ? TILE_LIT_RUNE : TILE_COBBLE;
-    col = way_down_open() ? BB_YELLOW : BB_DARKGREY;
+static unsigned char near_light(unsigned char tx, unsigned char ty) {
+  unsigned char r = 0, v;
+  if (ty > 0) {
+    v = grid[ty - 1][tx];
+    if (v == C_CLEAN) return 2;
+    if (v == C_STONE || v == C_CIRCLE || is_torch_cell(tx, ty - 1)) r = 1;
+  }
+  if (ty + 1 < MAP_H) {
+    v = grid[ty + 1][tx];
+    if (v == C_CLEAN) return 2;
+    if (v == C_STONE || v == C_CIRCLE || is_torch_cell(tx, ty + 1)) r = 1;
+  }
+  if (tx > 0) {
+    v = grid[ty][tx - 1];
+    if (v == C_CLEAN) return 2;
+    if (v == C_STONE || v == C_CIRCLE || is_torch_cell(tx - 1, ty)) r = 1;
+  }
+  if (tx + 1 < MAP_W) {
+    v = grid[ty][tx + 1];
+    if (v == C_CLEAN) return 2;
+    if (v == C_STONE || v == C_CIRCLE || is_torch_cell(tx + 1, ty)) r = 1;
+  }
+  return r;
+}
+
+static void draw_cell(unsigned char tx, unsigned char ty) {
+  unsigned char cx = (unsigned char)(OX_CHAR + (tx << 1));
+  unsigned char c = grid[ty][tx];
+  unsigned char t = 32, col = BB_BLACK;
+  unsigned char cy, k, lt;
+  unsigned int off;
+
+  if (ty == 0 || ty == MAP_H - 1) return;
+  cy = (unsigned char)(1 + ((ty - 1) << 1));
+  off = (unsigned int)cy * 40 + cx;
+
+  if (c == C_WALL) {
+    t = TILE_WALL;
+    lt = near_light(tx, ty);
+    col = lt == 2 ? BB_ORANGE : lt == 1 ? BB_GREY : BB_DARKGREY;
+  } else if (c == C_FLOOR) {
+    lt = near_light(tx, ty);
+    if (lt == 2) {
+      t = TILE_COBBLE;
+      col = BB_ORANGE;
+    } else if (lt == 1) {
+      t = TILE_COBBLE;
+      col = BB_BROWN;
+    } else if (((tx + ty) & 1) == 0) {
+      t = TILE_COBBLE;
+      col = BB_DARKGREY;
+    }
+  } else if (c == C_STONE) {
+    t = TILE_RUNE;
+    col = BB_PURPLE;
+  } else if (c == C_CLEAN) {
+    t = TILE_LIT_RUNE;
+    col = BB_CYAN;
+  } else if (c == C_EXIT) {
+    t = way_down_open() ? TILE_LIT_RUNE : 32;
+    col = way_down_open() ? BB_YELLOW : BB_BLACK;
   } else if (c == C_GATE) {
     t = TILE_RUNE;
     col = gate_cd ? BB_RED : BB_LIGHTBLUE;
   } else if (c == C_CIRCLE) {
     t = TILE_LIT_RUNE;
-    col = BB_PURPLE;
+    col = BB_ORANGE;
   }
 
   for (k = 0; k < MAX_POT; ++k) {
     if (pot_kind[k] && pot_tx[k] == tx && pot_ty[k] == ty) {
       t = TILE_TORCH;
-      col = pot_kind[k] == PK_GOLD ? BB_YELLOW : pot_kind[k] == PK_HASTE ? BB_CYAN : BB_PINK;
+      col = pot_kind[k] == PK_GOLD    ? BB_YELLOW
+            : pot_kind[k] == PK_HASTE ? BB_CYAN
+                                      : BB_PINK;
       break;
     }
   }
 
-  if (ty == 0) {
-    bb_set_tile_col(cx, 1, t, col);
-    bb_set_tile_col((unsigned char)(cx + 1), 1, t, col);
-  } else if (ty == MAP_H - 1) {
-    bb_set_tile_col(cx, 24, t, col);
-    bb_set_tile_col((unsigned char)(cx + 1), 24, t, col);
-  } else {
-    cy = (unsigned char)(2 + (ty - 1) * 2);
-    bb_set_tile_col(cx, cy, t, col);
-    bb_set_tile_col((unsigned char)(cx + 1), cy, t, col);
-    bb_set_tile_col(cx, (unsigned char)(cy + 1), t, col);
-    bb_set_tile_col((unsigned char)(cx + 1), (unsigned char)(cy + 1), t, col);
+  /* Wall torches & red dungeon banners on perimeter and interior ledges */
+  if (c == C_WALL && (((tx == 0 || tx == MAP_W - 1) && (ty == 3 || ty == 9)) ||
+                      (tx == 4 && ty == 2) || (tx == 10 && ty == 2) ||
+                      (tx == 5 && ty == 8) || (tx == 10 && ty == 8))) {
+    if (tx == 0) {
+      BB_SCREEN[off] = TILE_WALL;
+      BB_COLOR[off] = BB_DARKGREY;
+      BB_SCREEN[off + 40] = TILE_WALL;
+      BB_COLOR[off + 40] = BB_DARKGREY;
+      BB_SCREEN[off + 1] = TILE_TORCH;
+      BB_COLOR[off + 1] = BB_ORANGE;
+      BB_SCREEN[off + 41] = TILE_WALL;
+      BB_COLOR[off + 41] = BB_BROWN;
+    } else if (tx == MAP_W - 1) {
+      BB_SCREEN[off] = TILE_TORCH;
+      BB_COLOR[off] = BB_ORANGE;
+      BB_SCREEN[off + 40] = TILE_WALL;
+      BB_COLOR[off + 40] = BB_BROWN;
+      BB_SCREEN[off + 1] = TILE_WALL;
+      BB_COLOR[off + 1] = BB_DARKGREY;
+      BB_SCREEN[off + 41] = TILE_WALL;
+      BB_COLOR[off + 41] = BB_DARKGREY;
+    } else {
+      BB_SCREEN[off] = TILE_BANNER;
+      BB_COLOR[off] = BB_RED;
+      BB_SCREEN[off + 1] = TILE_TORCH;
+      BB_COLOR[off + 1] = BB_ORANGE;
+      BB_SCREEN[off + 40] = TILE_WALL;
+      BB_COLOR[off + 40] = BB_BROWN;
+      BB_SCREEN[off + 41] = TILE_WALL;
+      BB_COLOR[off + 41] = BB_BROWN;
+    }
+    return;
+  }
+
+  /* Slimmer perimeter walls: outer edge black, inner edge dark stone for a spacious crypt */
+  if (c == C_WALL && (tx == 0 || tx == MAP_W - 1)) {
+    if (tx == 0) {
+      BB_SCREEN[off] = 32;
+      BB_COLOR[off] = BB_BLACK;
+      BB_SCREEN[off + 40] = 32;
+      BB_COLOR[off + 40] = BB_BLACK;
+      BB_SCREEN[off + 1] = TILE_WALL;
+      BB_COLOR[off + 1] = col;
+      BB_SCREEN[off + 41] = TILE_WALL;
+      BB_COLOR[off + 41] = col;
+    } else {
+      BB_SCREEN[off] = TILE_WALL;
+      BB_COLOR[off] = col;
+      BB_SCREEN[off + 40] = TILE_WALL;
+      BB_COLOR[off + 40] = col;
+      BB_SCREEN[off + 1] = 32;
+      BB_COLOR[off + 1] = BB_BLACK;
+      BB_SCREEN[off + 41] = 32;
+      BB_COLOR[off + 41] = BB_BLACK;
+    }
+    return;
+  }
+
+  BB_SCREEN[off] = t;
+  BB_COLOR[off] = col;
+  BB_SCREEN[off + 1] = t;
+  BB_COLOR[off + 1] = col;
+  BB_SCREEN[off + 40] = t;
+  BB_COLOR[off + 40] = col;
+  BB_SCREEN[off + 41] = t;
+  BB_COLOR[off + 41] = col;
+}
+
+static void draw_cell_and_neighbors(unsigned char tx, unsigned char ty) {
+  unsigned char d, nx, ny;
+  draw_cell(tx, ty);
+  for (d = 0; d < 4; ++d) {
+    nx = (unsigned char)(tx + ddx[d]);
+    ny = (unsigned char)(ty + ddy[d]);
+    if (nx < MAP_W && ny < MAP_H) draw_cell(nx, ny);
   }
 }
 
 static void draw_map(void) {
   unsigned char x, y;
-  bb_cls(TILE_COBBLE, BB_BLACK);
-  for (y = 0; y < MAP_H; ++y) {
+  bb_cls(32, BB_BLACK);
+  for (y = 1; y < MAP_H - 1; ++y) {
     for (x = 0; x < MAP_W; ++x) draw_cell(x, y);
   }
 }
 
-static void hud(void) {
-  bb_text(0, 0, "SC", BB_YELLOW);
-  bb_num32(2, 0, score, 5, BB_WHITE);
-  bb_text(8, 0, "CH", BB_YELLOW);
-  bb_num(10, 0, chamber, 2, BB_WHITE);
-  bb_text(13, 0, "ST", BB_CYAN);
-  bb_num(15, 0, stones_left, 1, BB_WHITE);
-  bb_text(17, 0, "FOE", BB_YELLOW);
-  bb_num(20, 0, mon_left, 2, BB_WHITE);
-  bb_text(23, 0, "L1:", BB_CYAN);
-  bb_num(26, 0, wlives[0], 1, BB_WHITE);
-  if (two_player) {
-    bb_text(28, 0, "L2:", BB_LIGHTGREEN);
-    bb_num(31, 0, wlives[1], 1, BB_WHITE);
-  } else {
-    bb_text(28, 0, "    ", BB_BLACK);
-  }
-  if (lance_win) bb_text(33, 0, "LNC", BB_CYAN);
-  else if (double_active) bb_text(33, 0, " 2X", BB_YELLOW);
-  else bb_text(33, 0, "   ", BB_BLACK);
-  if (warlock_wards) {
-    bb_text(37, 0, "W", BB_PURPLE);
-    bb_num(38, 0, warlock_wards, 1, BB_WHITE);
-  } else {
-    bb_text(37, 0, "  ", BB_BLACK);
+static unsigned char str_len(const char *s) {
+  unsigned char n = 0;
+  while (s[n]) ++n;
+  return n;
+}
+
+static void clear_chamber_banner(void) {
+  unsigned char x, y;
+  for (y = 4; y <= 7; ++y) {
+    for (x = 0; x < MAP_W; ++x) draw_cell(x, y);
   }
 }
 
-static unsigned char mon_at(unsigned char tx, unsigned char ty, unsigned char skip) {
+static void draw_chamber_banner(void) {
+  const char *name = chamber_names[(chamber - 1) % 6];
+  unsigned char len = str_len(name);
+  unsigned char x, y, cx;
+  for (y = 9; y <= 13; ++y) {
+    for (x = 7; x <= 32; ++x) bb_set_tile_col(x, y, 32, BB_BLACK);
+  }
+  cx = (unsigned char)((40 - len) >> 1);
+  bb_text(cx, 10, name, BB_YELLOW);
+  if (double_active) {
+    bb_text(8, 12, "THIS CHAMBER PAYS DOUBLE", BB_GREY);
+  } else {
+    bb_text(15, 12, "CHAMBER", BB_ORANGE);
+    bb_num(23, 12, chamber, 2, BB_WHITE);
+  }
+}
+
+static void hud(void) {
+  const char *name;
+  unsigned char i, len, cx;
+
+  /* Top bar (row 0): gold score on left, red hearts on right */
+  bb_set_tile_col(1, 0, TILE_LIT_RUNE, BB_YELLOW);
+  bb_num32(3, 0, score, 5, BB_WHITE);
+  bb_text(10, 0, "CH", BB_ORANGE);
+  bb_num(12, 0, chamber, 2, BB_YELLOW);
+
+  if (two_player) {
+    bb_text(20, 0, "P2", BB_LIGHTGREEN);
+    for (i = 0; i < 6; ++i) {
+      bb_set_tile_col((unsigned char)(23 + i), 0,
+                      i < wlives[1] ? TILE_BANNER : 32,
+                      i < wlives[1] ? BB_LIGHTGREEN : BB_BLACK);
+    }
+  } else {
+    bb_text(20, 0, "         ", BB_BLACK);
+  }
+  for (i = 0; i < 6; ++i) {
+    bb_set_tile_col((unsigned char)(33 + i), 0,
+                    i < wlives[0] ? TILE_BANNER : 32,
+                    i < wlives[0] ? BB_RED : BB_BLACK);
+  }
+
+  /* Bottom status bar (rows 23-24) */
+  bb_text(1, 23, "P1", BB_LIGHTBLUE);
+  bb_text(9, 23, "                     ", BB_BLACK);
+  name =
+    (state == ST_SPELL) ? "SPELL CIRCLE" : chamber_names[(chamber - 1) % 6];
+  len = str_len(name);
+  cx = (unsigned char)((40 - len) >> 1);
+  bb_text(cx, 23, name, BB_ORANGE);
+  bb_text(31, 23, "F:", BB_ORANGE);
+  bb_num(33, 23, mon_left, 2, BB_WHITE);
+  bb_text(36, 23, "S:", BB_PURPLE);
+  bb_num(38, 23, stones_left, 1, BB_WHITE);
+
+  if (lance_win)
+    bb_text(1, 24, "LANCE! ", BB_CYAN);
+  else if (reveal_cd)
+    bb_text(1, 24, "REVEAL ", BB_DARKGREY);
+  else
+    bb_text(1, 24, "REVEAL ", BB_LIGHTBLUE);
+
+  if (warlock_wards) {
+    bb_text(15, 24, "WARDS ", BB_PURPLE);
+    bb_num(21, 24, warlock_wards, 1, BB_WHITE);
+    bb_text(22, 24, "   ", BB_BLACK);
+  } else if (way_down_open()) {
+    bb_text(15, 24, "EXIT OPEN!", BB_YELLOW);
+  } else {
+    /* Compact live gold-framed chamber minimap strip */
+    unsigned char mx, my, pcol = (unsigned char)(16 + (wtx[0] >> 1));
+    BB_SCREEN[24 * 40 + 15] = 91;
+    BB_COLOR[24 * 40 + 15] = BB_ORANGE;
+    BB_SCREEN[24 * 40 + 24] = 93;
+    BB_COLOR[24 * 40 + 24] = BB_ORANGE;
+    for (mx = 0; mx < 8; ++mx) {
+      unsigned char ch = 45, cc = BB_DARKGREY;
+      for (my = 2; my < MAP_H - 2; ++my) {
+        if (grid[my][(unsigned char)(mx << 1)] == C_STONE) {
+          ch = 42;
+          cc = BB_PURPLE;
+          break;
+        }
+      }
+      if ((unsigned char)(16 + mx) == pcol) {
+        ch = 42;
+        cc = BB_YELLOW;
+      }
+      BB_SCREEN[24 * 40 + 16 + mx] = ch;
+      BB_COLOR[24 * 40 + 16 + mx] = cc;
+    }
+  }
+
+  if (double_active)
+    bb_text(31, 24, "DOUBLE  ", BB_YELLOW);
+  else if (two_player)
+    bb_text(31, 24, "2P CO-OP", BB_LIGHTGREEN);
+  else
+    bb_text(31, 24, "        ", BB_BLACK);
+}
+
+static unsigned char mon_at(unsigned char tx, unsigned char ty,
+                            unsigned char skip) {
   unsigned char i;
   for (i = 0; i < MAX_MON; ++i) {
     if (i != skip && mkind[i] && mtx[i] == tx && mty[i] == ty) return 1;
@@ -296,14 +453,17 @@ static unsigned char cell_blocked_walk(unsigned char tx, unsigned char ty) {
 }
 
 static unsigned char mon_step_interval(unsigned char i) {
-  unsigned char fast = (unsigned char)(mon_init > 1 && mon_left <= (mon_init >> 1));
+  unsigned char fast =
+    (unsigned char)(mon_init > 1 && mon_left <= (mon_init >> 1));
   if (mkind[i] == MK_IMP) return fast ? 21 : 25;
   if (mkind[i] == MK_WRAITH) return fast ? 18 : 22;
   if (mkind[i] == MK_HOUND) return malert[i] ? 13 : 27;
   return 0;
 }
 
-static unsigned char spawn_monster(unsigned char kind, unsigned char tx, unsigned char ty, unsigned char dir, unsigned char roam) {
+static unsigned char spawn_monster(unsigned char kind, unsigned char tx,
+                                   unsigned char ty, unsigned char dir,
+                                   unsigned char roam) {
   unsigned char i;
   for (i = 0; i < MAX_MON; ++i) {
     if (!mkind[i]) {
@@ -337,8 +497,10 @@ static unsigned char wraith_visible(unsigned char i) {
   for (y = 0; y < MAP_H; ++y) {
     for (x = 0; x < MAP_W; ++x) {
       if (grid[y][x] == C_CLEAN) {
-        dx = mtx[i] > x ? (unsigned char)(mtx[i] - x) : (unsigned char)(x - mtx[i]);
-        dy = mty[i] > y ? (unsigned char)(mty[i] - y) : (unsigned char)(y - mty[i]);
+        dx = mtx[i] > x ? (unsigned char)(mtx[i] - x)
+                        : (unsigned char)(x - mtx[i]);
+        dy = mty[i] > y ? (unsigned char)(mty[i] - y)
+                        : (unsigned char)(y - mty[i]);
         if ((unsigned char)(dx + dy) <= 2) return 1;
       }
     }
@@ -351,9 +513,12 @@ static unsigned char try_drop_potion(unsigned char tx, unsigned char ty) {
   if (bb_rnd() >= 46) return PK_NONE;
   bb_rnd();
   r = bb_rnd();
-  if (r < 128) kind = PK_GOLD;
-  else if (r < 231) kind = PK_HASTE;
-  else kind = PK_LIFE;
+  if (r < 128)
+    kind = PK_GOLD;
+  else if (r < 231)
+    kind = PK_HASTE;
+  else
+    kind = PK_LIFE;
   for (k = 0; k < MAX_POT; ++k) {
     if (!pot_kind[k]) {
       pot_kind[k] = kind;
@@ -381,16 +546,25 @@ static void spawn_whelp(void) {
   if (grid[whelp_ty][whelp_tx] == C_WALL) {
     for (y = 1; y < MAP_H - 1; ++y) {
       for (x = 1; x < MAP_W - 1; ++x) {
-        if (grid[y][x] != C_WALL) { whelp_tx = x; whelp_ty = y; y = MAP_H; break; }
+        if (grid[y][x] != C_WALL) {
+          whelp_tx = x;
+          whelp_ty = y;
+          y = MAP_H;
+          break;
+        }
       }
     }
   }
+  bb_music(SONG_WHELP);
   bb_sfx(SFX_REVEAL);
 }
 
 static void kill_monster(unsigned char i) {
   unsigned char k = mkind[i];
-  unsigned int pts = k == MK_IMP ? 100 : k == MK_WRAITH ? 200 : k == MK_HOUND ? 250 : 300;
+  unsigned int pts = k == MK_IMP      ? 100
+                     : k == MK_WRAITH ? 200
+                     : k == MK_HOUND  ? 250
+                                      : 300;
   if (!k) return;
   add_score(pts);
   mkind[i] = MK_NONE;
@@ -402,7 +576,8 @@ static void kill_monster(unsigned char i) {
   hud();
 }
 
-static void spawn_fireball(unsigned char tx, unsigned char ty, unsigned char dir) {
+static void spawn_fireball(unsigned char tx, unsigned char ty,
+                           unsigned char dir) {
   unsigned char i;
   for (i = 0; i < MAX_FB; ++i) {
     if (!fbon[i]) {
@@ -426,7 +601,8 @@ static void start_chamber(void) {
   bb_spr_all_hide();
   bb_split(0, 0, BB_BLACK, BB_BLACK);
   bb_split(1, 1, BB_BLACK, BB_BLACK);
-  bb_splits_on(2);
+  bb_split(2, 23, BB_BLACK, BB_BLACK);
+  bb_splits_on(3);
 
   double_active = double_next;
   double_next = 0;
@@ -462,23 +638,45 @@ static void start_chamber(void) {
       tx = mir ? (unsigned char)(MAP_W - 1 - x) : x;
       c = (unsigned char)chamber_maps[idx][y][x];
       grid[y][tx] = C_FLOOR;
-      if (c == '=') grid[y][tx] = C_WALL;
-      else if (c == 'A') { wstart_tx[0] = tx; wstart_ty[0] = y; }
-      else if (c == 'o') { grid[y][tx] = C_STONE; ++stones_left; }
-      else if (c == '>') {
+      if (c == '=')
+        grid[y][tx] = C_WALL;
+      else if (c == 'A') {
+        wstart_tx[0] = tx;
+        wstart_ty[0] = y;
+      } else if (c == 'o') {
+        grid[y][tx] = C_STONE;
+        ++stones_left;
+      } else if (c == '>') {
         grid[y][tx] = C_EXIT;
-        exit_x = tx; exit_y = y;
-        if (idx == 5 && ci < 4) { circle_x[ci] = tx; circle_y[ci] = y; ++ci; }
+        exit_x = tx;
+        exit_y = y;
+        if (idx == 5 && ci < 4) {
+          circle_x[ci] = tx;
+          circle_y[ci] = y;
+          ++ci;
+        }
       } else if (c == '*') {
         grid[y][tx] = C_GATE;
-        if (gate_n < 2) { gate_x[gate_n] = tx; gate_y[gate_n] = y; ++gate_n; }
+        if (gate_n < 2) {
+          gate_x[gate_n] = tx;
+          gate_y[gate_n] = y;
+          ++gate_n;
+        }
       } else if (c == 'O') {
         grid[y][tx] = C_CIRCLE;
-        if (ci < 4) { circle_x[ci] = tx; circle_y[ci] = y; ++ci; }
-      } else if (c == 'i') spawn_monster(MK_IMP, tx, y, mir ? D_RIGHT : D_LEFT, 1);
-      else if (c == 'w') spawn_monster(MK_WRAITH, tx, y, mir ? D_RIGHT : D_LEFT, 1);
-      else if (c == 'h') spawn_monster(MK_HOUND, tx, y, D_DOWN, 1);
-      else if (c == 'g') spawn_monster(MK_GARGOYLE, tx, y, D_UP, 1);
+        if (ci < 4) {
+          circle_x[ci] = tx;
+          circle_y[ci] = y;
+          ++ci;
+        }
+      } else if (c == 'i')
+        spawn_monster(MK_IMP, tx, y, mir ? D_RIGHT : D_LEFT, 1);
+      else if (c == 'w')
+        spawn_monster(MK_WRAITH, tx, y, mir ? D_RIGHT : D_LEFT, 1);
+      else if (c == 'h')
+        spawn_monster(MK_HOUND, tx, y, D_DOWN, 1);
+      else if (c == 'g')
+        spawn_monster(MK_GARGOYLE, tx, y, D_UP, 1);
     }
   }
 
@@ -487,8 +685,7 @@ static void start_chamber(void) {
   for (y = MAP_H - 2; y >= 1 && ex > 0; --y) {
     for (x = MAP_W - 2; x >= 1 && ex > 0; --x) {
       if (grid[y][x] == C_FLOOR && !mon_at(x, y, MAX_MON) &&
-          (x != wstart_tx[0] || y != wstart_ty[0]) &&
-          (x > 3 || y > 3)) {
+          (x != wstart_tx[0] || y != wstart_ty[0]) && (x > 3 || y > 3)) {
         spawn_monster(MK_IMP, x, y, D_LEFT, 1);
         --ex;
       }
@@ -530,6 +727,7 @@ static void start_chamber(void) {
 
   state = ST_PLAY;
   draw_map();
+  draw_chamber_banner();
   hud();
 }
 
@@ -540,21 +738,33 @@ static void start_spell_circle(void) {
   sc_showing = 1;
   sc_t = 175;
   sc_idx = 0;
-  for (i = 0; i < 5; ++i) { sc_order[i] = i; sc_done[i] = 0; }
+  for (i = 0; i < 5; ++i) {
+    sc_order[i] = i;
+    sc_done[i] = 0;
+  }
   for (i = 4; i > 0; --i) {
     j = (unsigned char)(bb_rnd() % (unsigned char)(i + 1));
-    tmp = sc_order[i]; sc_order[i] = sc_order[j]; sc_order[j] = tmp;
+    tmp = sc_order[i];
+    sc_order[i] = sc_order[j];
+    sc_order[j] = tmp;
   }
   for (i = 0; i < MAP_H; ++i) {
     for (j = 0; j < MAP_W; ++j) {
-      grid[i][j] = (i == 0 || i == MAP_H - 1 || j == 0 || j == MAP_W - 1) ? C_WALL : C_FLOOR;
+      grid[i][j] = (i == 0 || i == MAP_H - 1 || j == 0 || j == MAP_W - 1)
+                     ? C_WALL
+                     : C_FLOOR;
     }
   }
   for (i = 0; i < 5; ++i) grid[sc_sy[i]][sc_sx[i]] = C_STONE;
   for (i = 0; i < 2; ++i) {
     if (i == 1 && !two_player) continue;
-    wtx[i] = 7; wty[i] = 6; wpx[i] = 7; wpy[i] = 6;
-    wdir[i] = D_UP; wstep[i] = 0; wdown[i] = 0;
+    wtx[i] = 7;
+    wty[i] = 6;
+    wpx[i] = 7;
+    wpy[i] = 6;
+    wdir[i] = D_UP;
+    wstep[i] = 0;
+    wdown[i] = 0;
   }
   draw_map();
   hud();
@@ -612,9 +822,11 @@ static void cast_reveal(unsigned char p) {
   reveal_y = wty[p];
   ++reveals_cast;
   bb_sfx(SFX_REVEAL);
+  bb_split(1, 1, BB_BLUE, BB_CYAN);
 
   /* Cleanse any cursed stone orthogonally adjacent (or under wizard) */
-  tx = wtx[p]; ty = wty[p];
+  tx = wtx[p];
+  ty = wty[p];
   for (i = 0; i < 4; ++i) {
     nx = (unsigned char)(tx + ddx[i]);
     ny = (unsigned char)(ty + ddy[i]);
@@ -622,7 +834,7 @@ static void cast_reveal(unsigned char p) {
       grid[ny][nx] = C_CLEAN;
       if (stones_left) --stones_left;
       add_score(150);
-      draw_cell(nx, ny);
+      draw_cell_and_neighbors(nx, ny);
       bb_sfx(SFX_RUNE);
     }
   }
@@ -630,7 +842,7 @@ static void cast_reveal(unsigned char p) {
     grid[ty][tx] = C_CLEAN;
     if (stones_left) --stones_left;
     add_score(150);
-    draw_cell(tx, ty);
+    draw_cell_and_neighbors(tx, ty);
     bb_sfx(SFX_RUNE);
   }
   draw_cell(exit_x, exit_y);
@@ -672,7 +884,8 @@ static void relocate_from_start(unsigned char sx, unsigned char sy) {
     if (mkind[i] && mtx[i] == sx && mty[i] == sy) {
       for (y = MAP_H - 2; y >= 1; --y) {
         for (x = MAP_W - 2; x >= 1; --x) {
-          if (grid[y][x] != C_WALL && (x != sx || y != sy) && !mon_at(x, y, i)) {
+          if (grid[y][x] != C_WALL && (x != sx || y != sy) &&
+              !mon_at(x, y, i)) {
             mtx[i] = x;
             mty[i] = y;
             y = 1;
@@ -688,9 +901,12 @@ static void check_potions(unsigned char p) {
   unsigned char k;
   for (k = 0; k < MAX_POT; ++k) {
     if (pot_kind[k] && pot_tx[k] == wtx[p] && pot_ty[k] == wty[p]) {
-      if (pot_kind[k] == PK_GOLD) add_score(500);
-      else if (pot_kind[k] == PK_HASTE) whaste[p] = 300;
-      else if (pot_kind[k] == PK_LIFE && wlives[p] < 6) ++wlives[p];
+      if (pot_kind[k] == PK_GOLD)
+        add_score(500);
+      else if (pot_kind[k] == PK_HASTE)
+        whaste[p] = 300;
+      else if (pot_kind[k] == PK_LIFE && wlives[p] < 6)
+        ++wlives[p];
       pot_kind[k] = PK_NONE;
       draw_cell(wtx[p], wty[p]);
       bb_sfx(SFX_RUNE);
@@ -737,7 +953,8 @@ static void break_warlock_ward(void) {
 }
 
 static unsigned char hound_step_dir(unsigned char i) {
-  unsigned char head = 0, tail = 0, idx, x, y, d, nx, ny, nidx, best_d, best_dist;
+  unsigned char head = 0, tail = 0, idx, x, y, d, nx, ny, nidx, best_d,
+                best_dist;
   unsigned char tx = mtx[i], ty = mty[i];
   unsigned char gx = mdestx[i], gy = mdesty[i];
 
@@ -798,10 +1015,14 @@ static void update_monsters(void) {
       if (mfire_t[i] <= 46 && mfire_t[i] > 0) mwings[i] = 1;
       if (mfire_t[i] == 0) {
         mwings[i] = 0;
-        if (grid[mty[i] - 1][mtx[i]] != C_WALL) dir = D_UP;
-        else if (grid[mty[i] + 1][mtx[i]] != C_WALL) dir = D_DOWN;
-        else if (grid[mty[i]][mtx[i] - 1] != C_WALL) dir = D_LEFT;
-        else dir = D_RIGHT;
+        if (grid[mty[i] - 1][mtx[i]] != C_WALL)
+          dir = D_UP;
+        else if (grid[mty[i] + 1][mtx[i]] != C_WALL)
+          dir = D_DOWN;
+        else if (grid[mty[i]][mtx[i] - 1] != C_WALL)
+          dir = D_LEFT;
+        else
+          dir = D_RIGHT;
         spawn_fireball(mtx[i], mty[i], dir);
         mfire_t[i] = 200;
       }
@@ -834,18 +1055,30 @@ static void update_monsters(void) {
         if (mstep[i] > 0 && --mstep[i] > 0) continue;
         mstep[i] = 5;
         /* step toward wizard 0 (or alive wizard) */
-        p = (walive[0] && !wdown[0]) ? 0 : (two_player && walive[1] && !wdown[1]) ? 1 : 2;
-        if (p == 2) { mpounce[i] = 0; continue; }
+        p = (walive[0] && !wdown[0])                 ? 0
+            : (two_player && walive[1] && !wdown[1]) ? 1
+                                                     : 2;
+        if (p == 2) {
+          mpounce[i] = 0;
+          continue;
+        }
         dx = (int)wtx[p] - (int)mtx[i];
         dy = (int)wty[p] - (int)mty[i];
-        if (dx > 0) dir = D_RIGHT;
-        else if (dx < 0) dir = D_LEFT;
-        else if (dy > 0) dir = D_DOWN;
-        else dir = D_UP;
+        if (dx > 0)
+          dir = D_RIGHT;
+        else if (dx < 0)
+          dir = D_LEFT;
+        else if (dy > 0)
+          dir = D_DOWN;
+        else
+          dir = D_UP;
         nx = (unsigned char)(mtx[i] + ddx[dir]);
         ny = (unsigned char)(mty[i] + ddy[dir]);
         if (!cell_blocked_walk(nx, ny) && !mon_at(nx, ny, i)) {
-          mtx[i] = nx; mty[i] = ny; mdir[i] = dir; ++msteps[i];
+          mtx[i] = nx;
+          mty[i] = ny;
+          mdir[i] = dir;
+          ++msteps[i];
           if (wtx[p] == nx && wty[p] == ny) {
             hurt_wizard(p);
             mpounce[i] = 0;
@@ -869,9 +1102,13 @@ static void update_monsters(void) {
       if (dir < 4) {
         nx = (unsigned char)(mtx[i] + ddx[dir]);
         ny = (unsigned char)(mty[i] + ddy[dir]);
-        mtx[i] = nx; mty[i] = ny; mdir[i] = dir; ++msteps[i];
+        mtx[i] = nx;
+        mty[i] = ny;
+        mdir[i] = dir;
+        ++msteps[i];
         for (p = 0; p < (two_player ? 2 : 1); ++p) {
-          if (walive[p] && !wdown[p] && wtx[p] == nx && wty[p] == ny) hurt_wizard(p);
+          if (walive[p] && !wdown[p] && wtx[p] == nx && wty[p] == ny)
+            hurt_wizard(p);
         }
       }
       continue;
@@ -895,9 +1132,13 @@ static void update_monsters(void) {
     nx = (unsigned char)(mtx[i] + ddx[dir]);
     ny = (unsigned char)(mty[i] + ddy[dir]);
     if (!cell_blocked_walk(nx, ny) && !mon_at(nx, ny, i)) {
-      mtx[i] = nx; mty[i] = ny; mdir[i] = dir; ++msteps[i];
+      mtx[i] = nx;
+      mty[i] = ny;
+      mdir[i] = dir;
+      ++msteps[i];
       for (p = 0; p < (two_player ? 2 : 1); ++p) {
-        if (walive[p] && !wdown[p] && wtx[p] == nx && wty[p] == ny) hurt_wizard(p);
+        if (walive[p] && !wdown[p] && wtx[p] == nx && wty[p] == ny)
+          hurt_wizard(p);
       }
     }
   }
@@ -969,7 +1210,10 @@ static void update_bolts(void) {
     if (!bon[i]) continue;
     bx[i] += ddx[bdir[i]] * 8;
     by[i] += ddy[bdir[i]] * 8;
-    if (bx[i] < 0 || by[i] < 0) { bon[i] = 0; continue; }
+    if (bx[i] < 0 || by[i] < 0) {
+      bon[i] = 0;
+      continue;
+    }
     tx = (unsigned char)(bx[i] >> 4);
     ty = (unsigned char)(by[i] >> 4);
     if (tx >= MAP_W || ty >= MAP_H || grid[ty][tx] == C_WALL) {
@@ -980,7 +1224,10 @@ static void update_bolts(void) {
     for (m = 0; m < MAX_MON; ++m) {
       if (mkind[m] && mtx[m] == tx && mty[m] == ty) {
         kill_monster(m);
-        if (!blance[i]) { bon[i] = 0; break; }
+        if (!blance[i]) {
+          bon[i] = 0;
+          break;
+        }
       }
     }
     if (!bon[i]) continue;
@@ -992,14 +1239,20 @@ static void update_bolts(void) {
       bb_sfx(SFX_BOOM);
       draw_cell(exit_x, exit_y);
       hud();
-      if (!blance[i]) { bon[i] = 0; continue; }
+      if (!blance[i]) {
+        bon[i] = 0;
+        continue;
+      }
     }
     /* Hit Warlock (only while lingering!) */
-    if (warlock_wards > 0 &&
-        circle_x[warlock_circle] == tx && circle_y[warlock_circle] == ty) {
+    if (warlock_wards > 0 && circle_x[warlock_circle] == tx &&
+        circle_y[warlock_circle] == ty) {
       if (warlock_phase == 1) {
         break_warlock_ward();
-        if (!blance[i]) { bon[i] = 0; continue; }
+        if (!blance[i]) {
+          bon[i] = 0;
+          continue;
+        }
       }
     }
   }
@@ -1011,7 +1264,10 @@ static void update_fireballs(void) {
     if (!fbon[i]) continue;
     fbx[i] += ddx[fbdir[i]] * 3;
     fby[i] += ddy[fbdir[i]] * 3;
-    if (fbx[i] < 0 || fby[i] < 0) { fbon[i] = 0; continue; }
+    if (fbx[i] < 0 || fby[i] < 0) {
+      fbon[i] = 0;
+      continue;
+    }
     tx = (unsigned char)(fbx[i] >> 4);
     ty = (unsigned char)(fby[i] >> 4);
     if (tx >= MAP_W || ty >= MAP_H || grid[ty][tx] == C_WALL) {
@@ -1101,10 +1357,14 @@ static void update_wizards(void) {
     }
 
     if (wstep[p] == 0 && (joy & (BB_UP | BB_DOWN | BB_LEFT | BB_RIGHT))) {
-      if (joy & BB_UP) wdir[p] = D_UP;
-      else if (joy & BB_DOWN) wdir[p] = D_DOWN;
-      else if (joy & BB_LEFT) wdir[p] = D_LEFT;
-      else wdir[p] = D_RIGHT;
+      if (joy & BB_UP)
+        wdir[p] = D_UP;
+      else if (joy & BB_DOWN)
+        wdir[p] = D_DOWN;
+      else if (joy & BB_LEFT)
+        wdir[p] = D_LEFT;
+      else
+        wdir[p] = D_RIGHT;
 
       nx = (unsigned char)(wtx[p] + ddx[wdir[p]]);
       ny = (unsigned char)(wty[p] + ddy[wdir[p]]);
@@ -1165,10 +1425,12 @@ static void render_sprites(void) {
     if (!walive[p] || wdown[p]) continue;
     if (whurt[p] && (bb_frames & 2)) continue;
     sx = OX_PX + (int)wtx[p] * 16 + 2;
-    sy = (int)wty[p] * 16 + 2;
+    sy = (int)wty[p] * 16 - 6;
     if (wstep[p] > 0 && wstep_max[p] > 0) {
-      sx -= ((int)wtx[p] - (int)wpx[p]) * 16 * (int)wstep[p] / (int)wstep_max[p];
-      sy -= ((int)wty[p] - (int)wpy[p]) * 16 * (int)wstep[p] / (int)wstep_max[p];
+      sx -=
+        ((int)wtx[p] - (int)wpx[p]) * 16 * (int)wstep[p] / (int)wstep_max[p];
+      sy -=
+        ((int)wty[p] - (int)wpy[p]) * 16 * (int)wstep[p] / (int)wstep_max[p];
     }
     bb_spr(slot, p == 0 ? SPR_WIZ_1 : SPR_WIZ_2, sx, sy);
     ++slot;
@@ -1177,7 +1439,7 @@ static void render_sprites(void) {
   /* Bolts */
   for (i = 0; i < MAX_BOLTS && slot < 8; ++i) {
     if (!bon[i]) continue;
-    bb_spr(slot, SPR_BOLT, OX_PX + bx[i] - 3, by[i] - 3);
+    bb_spr(slot, SPR_BOLT, OX_PX + bx[i] - 3, by[i] - 11);
     bb_spr_color(slot, blance[i] ? BB_CYAN : BB_YELLOW);
     ++slot;
   }
@@ -1185,7 +1447,7 @@ static void render_sprites(void) {
   /* Fireballs */
   for (i = 0; i < MAX_FB && slot < 8; ++i) {
     if (!fbon[i]) continue;
-    bb_spr(slot, SPR_BOLT, OX_PX + fbx[i] - 3, fby[i] - 3);
+    bb_spr(slot, SPR_BOLT, OX_PX + fbx[i] - 3, fby[i] - 11);
     bb_spr_color(slot, BB_RED);
     ++slot;
   }
@@ -1193,14 +1455,15 @@ static void render_sprites(void) {
   /* Warlock */
   if (warlock_wards > 0 && slot < 8) {
     bb_spr(slot, SPR_WIZ_2, OX_PX + (int)circle_x[warlock_circle] * 16 + 2,
-           (int)circle_y[warlock_circle] * 16 + 2);
+           (int)circle_y[warlock_circle] * 16 - 6);
     bb_spr_color(slot, warlock_phase == 1 ? BB_WHITE : BB_PURPLE);
     ++slot;
   }
 
   /* Dragon Whelp */
   if (whelp_on && slot < 8) {
-    bb_spr(slot, SPR_WHELP, OX_PX + (int)whelp_tx * 16 + 2, (int)whelp_ty * 16 + 2);
+    bb_spr(slot, SPR_WHELP, OX_PX + (int)whelp_tx * 16 + 2,
+           (int)whelp_ty * 16 - 6);
     bb_spr_color(slot, BB_LIGHTGREEN);
     ++slot;
   }
@@ -1211,11 +1474,20 @@ static void render_sprites(void) {
     idx = (unsigned char)((start + i) % MAX_MON);
     if (!mkind[idx]) continue;
     if (mkind[idx] == MK_WRAITH && !wraith_visible(idx)) continue;
-    if (mkind[idx] == MK_IMP) { spr = SPR_HOUND; col = BB_LIGHTGREEN; }
-    else if (mkind[idx] == MK_WRAITH) { spr = SPR_WRAITH; col = BB_CYAN; }
-    else if (mkind[idx] == MK_HOUND) { spr = SPR_HOUND; col = malert[idx] ? BB_YELLOW : BB_ORANGE; }
-    else { spr = SPR_WHELP; col = mwings[idx] ? BB_WHITE : BB_GREY; }
-    bb_spr(slot, spr, OX_PX + (int)mtx[idx] * 16 + 2, (int)mty[idx] * 16 + 2);
+    if (mkind[idx] == MK_IMP) {
+      spr = SPR_HOUND;
+      col = BB_LIGHTGREEN;
+    } else if (mkind[idx] == MK_WRAITH) {
+      spr = SPR_WRAITH;
+      col = BB_CYAN;
+    } else if (mkind[idx] == MK_HOUND) {
+      spr = SPR_HOUND;
+      col = malert[idx] ? BB_YELLOW : BB_ORANGE;
+    } else {
+      spr = SPR_WHELP;
+      col = mwings[idx] ? BB_WHITE : BB_GREY;
+    }
+    bb_spr(slot, spr, OX_PX + (int)mtx[idx] * 16 + 2, (int)mty[idx] * 16 - 6);
     bb_spr_color(slot, col);
     ++slot;
   }
@@ -1238,8 +1510,10 @@ static void title_screen(void) {
       two_player ^= 1;
       bb_sfx(SFX_BOLT);
     }
-    bb_text(13, 12, two_player ? "  1P SOLO  " : "> 1P SOLO  ", two_player ? BB_GREY : BB_LIGHTGREEN);
-    bb_text(13, 14, two_player ? "> 2P CO-OP " : "  2P CO-OP ", two_player ? BB_LIGHTGREEN : BB_GREY);
+    bb_text(13, 12, two_player ? "  1P SOLO  " : "> 1P SOLO  ",
+            two_player ? BB_GREY : BB_LIGHTGREEN);
+    bb_text(13, 14, two_player ? "> 2P CO-OP " : "  2P CO-OP ",
+            two_player ? BB_LIGHTGREEN : BB_GREY);
     bb_text(14, 22, (bb_frames & 32) ? "PRESS  FIRE" : "           ", BB_WHITE);
     bb_spr(0, SPR_WIZ_1, 152, 72);
     if (bb_btnp(BB_FIRE)) break;
@@ -1254,8 +1528,10 @@ static void start_new_game(void) {
   bolts_cast = 0;
   fireballs_cast = 0;
   reveals_cast = 0;
-  wlives[0] = 3; walive[0] = 1;
-  wlives[1] = two_player ? 3 : 0; walive[1] = two_player;
+  wlives[0] = 3;
+  walive[0] = 1;
+  wlives[1] = two_player ? 3 : 0;
+  walive[1] = two_player;
   start_chamber();
 }
 
@@ -1298,15 +1574,25 @@ int main(void) {
 
       if (state == ST_PLAY) {
         if (chamber_wait > 0) {
-          --chamber_wait;
+          if (--chamber_wait == 0) {
+            clear_chamber_banner();
+            hud();
+          }
           render_sprites();
           continue;
         }
         if (reveal_t > 0) {
           --reveal_t;
-          bb_split(1, 1, BB_BLACK, reveal_t > 167 ? BB_BLUE : BB_BLACK);
+          if (reveal_t > 171)
+            bb_split(1, 1, BB_BLUE, BB_CYAN);
+          else if (reveal_t > 165)
+            bb_split(1, 1, BB_BLACK, BB_BLUE);
+          else
+            bb_split(1, 1, BB_BLACK, BB_BLACK);
         }
-        if (reveal_cd > 0) --reveal_cd;
+        if (reveal_cd > 0) {
+          if (--reveal_cd == 0) hud();
+        }
         if (lance_win > 0) {
           if (--lance_win == 0) hud();
         }
@@ -1334,8 +1620,12 @@ int main(void) {
         bb_num(24, 11, (unsigned int)(cont_t / 50 + 1), 1, BB_WHITE);
         if (bb_btnp(BB_FIRE)) {
           score = 0;
-          wlives[0] = 3; walive[0] = 1;
-          if (two_player) { wlives[1] = 3; walive[1] = 1; }
+          wlives[0] = 3;
+          walive[0] = 1;
+          if (two_player) {
+            wlives[1] = 3;
+            walive[1] = 1;
+          }
           start_chamber();
         } else if (--cont_t == 0) {
           if (score > best) best = score;

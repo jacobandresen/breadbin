@@ -1,6 +1,6 @@
 # Bouncer
 
-Bricks, a bat and a ball: catch the falling pickups. After blip's Bouncer.
+Bricks, a bat and a ball: catch the falling pickups..
 
 Made with the breadbin Studio: open it in the Hack tab of
 https://jacobandresen.github.io/breadbin/play/#hack, or build it here with
