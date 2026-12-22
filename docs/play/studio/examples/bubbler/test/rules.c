@@ -16,14 +16,65 @@
 static int move_start_x;
 static int jump_start_y, jump_min_y;
 static int bub_ref_idx, bub_ref_x, bub_ref_y;
-static int forced_calm;
+static int forced_calm, god;
+static double fastest;
+
+/* A frame, with what the rules ask about it. */
+static void step_frame(void) {
+  int i;
+  if (god) pinvul[0] = 250;
+  frames(1);
+  if (py[0] < jump_min_y) jump_min_y = py[0];
+  for (i = 0; i < MAX_ENEMIES; ++i)
+    if (ekind[i] && speed[eangry[i] ? ekind[i] + 5 : ekind[i]] > fastest)
+      fastest = speed[eangry[i] ? ekind[i] + 5 : ekind[i]];
+}
+
+static void steps(double secs) {
+  int n = (int)lround(secs * 50.0);
+  while (n-- > 0) step_frame();
+}
+
+/* A bubble that floats, with a monster in it or none. */
+static unsigned char bubble_spawn_float(int x, int y, unsigned char mon) {
+  unsigned char i = bubble_blow(0);
+  if (i == MAX_BUBBLES) return i;
+  bstate[i] = mon ? B_CAUGHT : B_FLOAT;
+  bx[i] = x;
+  by[i] = y;
+  bmon[i] = mon;
+  return i;
+}
+
+/* A shot at x tiles from the first dragon. */
+static void put_shot(unsigned char kind, double x, int vx) {
+  bx_ = px[0] + (int)lround(x * TILE);
+  by_ = py[0];
+  shot_add(kind, vx, 0);
+}
+
+/* The way the first dragon slides: it is on a slope of that kind. */
+static int slid(void) {
+  bx_ = px[0];
+  by_ = py[0];
+  bvy_ = pvy[0];
+  body_fall();
+  return bslide_;
+}
+
+/* It throws nothing and has no moods. */
+static void calm(unsigned char i) {
+  ethrow_cd[i] = 60000u;
+  erest[i] = 255;
+}
 
 static void clear_for_test(void) {
   enemies_clear();
   bubbles_clear();
   room_had_monsters = 0;
-  fastest_spd = 0;
+  fastest = 0;
   forced_calm = 0;
+  party_t = 60000u;
 }
 
 void spec_start(void) {
@@ -38,11 +89,7 @@ void spec_start(void) {
 }
 
 void spec_wait(double secs) {
-  int n = (int)lround(secs * 50.0);
-  while (n-- > 0) {
-    frames(1);
-    if (py[0] < jump_min_y) jump_min_y = py[0];
-  }
+  steps(secs);
 }
 
 static unsigned char spawn_ahead(unsigned char kind, double tiles) {
@@ -53,7 +100,7 @@ static unsigned char spawn_ahead(unsigned char kind, double tiles) {
   idx = enemy_add(kind, x, py[0]);
   if (idx < MAX_ENEMIES) {
     edir[idx] = 1;
-    ethrow_cd[idx] = 60000u;
+    calm(idx);
   }
   return idx;
 }
@@ -112,22 +159,21 @@ int spec_given(const char *words, double v) {
     idx = spawn_ahead(E_WALK, v);
     if (idx < MAX_ENEMIES) {
       emood[idx] = MOOD_CHEEKY;
-      eact[idx] = ACT_NORMAL;
+      erest[idx] = 0;
     }
   } else if (IS("sleeper ahead")) {
     idx = spawn_ahead(E_WALK, v);
     if (idx < MAX_ENEMIES) {
-      emood[idx] = MOOD_SLEEPER;
-      eact[idx] = ACT_SLEEP;
+      do_act(idx, ACT_SLEEP, 250);
     }
   } else if (IS("flock")) {
     clear_for_test();
     idx = enemy_add(E_WALK, 10 * TILE, 22 * TILE);
-    if (idx < MAX_ENEMIES) ethrow_cd[idx] = 60000u;
+    if (idx < MAX_ENEMIES) calm(idx);
     idx = enemy_add(E_WALK, 12 * TILE, 22 * TILE);
-    if (idx < MAX_ENEMIES) ethrow_cd[idx] = 60000u;
+    if (idx < MAX_ENEMIES) calm(idx);
     idx = enemy_add(E_WALK, 14 * TILE, 22 * TILE);
-    if (idx < MAX_ENEMIES) ethrow_cd[idx] = 60000u;
+    if (idx < MAX_ENEMIES) calm(idx);
   } else if (IS("floating bubble")) {
     clear_for_test();
     idx = bubble_spawn_float(10 * TILE, 18 * TILE, E_NONE);
@@ -158,10 +204,10 @@ int spec_given(const char *words, double v) {
     sweet_add(px[0] + (int)lround(v * TILE), py[0], 1);
     sw_vy[0] = 0;
   } else if (IS("dragon cannot be hurt")) {
-    player_god = 1;
+    god = 1;
   } else if (IS("rock coming")) {
     clear_for_test();
-    shot_add(SH_ROCK, px[0] + (int)lround(v * TILE), py[0], -55, 0);
+    put_shot(SH_ROCK, v, -55);
   } else if (IS("seconds gone")) {
     room_timer = (unsigned int)lround(v * 50.0);
   } else if (IS("hearts")) {
@@ -182,7 +228,7 @@ int spec_when(const char *words, double v) {
   if (IS("right")) {
     move_start_x = px[0];
     hold(1, BB_RIGHT);
-    frames((int)lround(v * 50.0));
+    steps(v);
     hold(1, 0);
   } else if (IS("jump")) {
     jump_start_y = py[0];
@@ -200,11 +246,11 @@ int spec_when(const char *words, double v) {
     }
   } else if (IS("fall holding jump")) {
     hold(1, BB_UP);
-    frames((int)lround(v * 50.0));
+    steps(v);
     hold(1, 0);
   } else if (IS("fall")) {
     hold(1, 0);
-    frames((int)lround(v * 50.0));
+    steps(v);
   } else if (IS("pop caught")) {
     bubbles_clear();
     for (i = 0; i < MAX_SWEETS; ++i) sw_on[i] = 0;
@@ -214,7 +260,7 @@ int spec_when(const char *words, double v) {
         bubble_spawn_float(8 * TILE + i * (TILE >> 1), 12 * TILE, E_WALK);
       if (idx == MAX_BUBBLES) idx = b;
     }
-    if (idx < MAX_BUBBLES) bubble_pop_chain(idx, 0);
+    if (idx < MAX_BUBBLES) bubble_pop(idx, 0);
   } else if (IS("pop empty")) {
     bubbles_clear();
     idx = MAX_BUBBLES;
@@ -223,7 +269,7 @@ int spec_when(const char *words, double v) {
         bubble_spawn_float(8 * TILE + i * (TILE >> 1), 12 * TILE, E_NONE);
       if (idx == MAX_BUBBLES) idx = b;
     }
-    if (idx < MAX_BUBBLES) bubble_pop_chain(idx, 0);
+    if (idx < MAX_BUBBLES) bubble_pop(idx, 0);
   } else if (IS("eat sweet")) {
     for (i = 0; i < MAX_SWEETS; ++i) sw_on[i] = 0;
     sweet_add(px[0], py[0], (unsigned char)n);
@@ -280,13 +326,11 @@ int spec_when(const char *words, double v) {
     frames(1);
     if (idx < MAX_ENEMIES) ekind[idx] = E_NONE;
   } else if (IS("touch rock")) {
-    idx = shot_add(SH_ROCK, px[0], py[0], 0, 0);
+    put_shot(SH_ROCK, 0, 0);
     frames(1);
-    if (idx < MAX_SHOTS) sh_on[idx] = SH_NONE;
   } else if (IS("touch spark")) {
-    idx = shot_add(SH_SPARK, px[0], py[0], 0, 0);
+    put_shot(SH_SPARK, 0, 0);
     frames(1);
-    if (idx < MAX_SHOTS) sh_on[idx] = SH_NONE;
   } else if (IS("touch skull")) {
     skull_spawn();
     skull_x = px[0];
@@ -317,10 +361,15 @@ int spec_when(const char *words, double v) {
 }
 
 const char *spec_place(int row, int column) {
+  const unsigned char *from;
   unsigned char cell;
+  int n;
   if (row < 1 || row > ROOM_H || column < 1 || column > ROOM_W)
     return "nothing";
-  cell = room_raw[row - 1][column - 1];
+  from = room_ptrs[round_no - 1];
+  for (n = (row - 1) * ROOM_W + column - 1; n > *from >> 4; ++from)
+    n -= (*from >> 4) + 1;
+  cell = *from & 15;
   switch (cell) {
   case C_PLAT:
     return "platform";
@@ -371,7 +420,7 @@ int spec_fact(const char *words, double *v) {
   } else if (IS("up")) {
     *v = (double)(22 * TILE - py[0]) / (double)TILE;
   } else if (IS("slides")) {
-    *v = pslide[0];
+    *v = slid();
   } else if (IS("trapdoor open")) {
     *v = (trap_count > 0 && trap_st[0] == 2) ? 1.0 : 0.0;
   } else if (IS("pins show")) {
@@ -411,14 +460,14 @@ int spec_fact(const char *words, double *v) {
       if (ekind[i] != E_NONE && eangry[i]) ++n;
     *v = n;
   } else if (IS("fastest")) {
-    *v = (double)fastest_spd * 50.0 / (double)TILE;
+    *v = fastest * 50.0 / (double)TILE;
   } else if (IS("leaps")) {
     for (n = i = 0; i < MAX_ENEMIES; ++i)
       if (ekind[i] == E_HOP && !eground[i]) n = 1;
     *v = n;
   } else if (IS("jumps the bubble")) {
     for (n = i = 0; i < MAX_ENEMIES; ++i)
-      if (ekind[i] == E_CLEVER && ejumped_bub[i]) n = 1;
+      if (ekind[i] == E_CLEVER && !eground[i]) n = 1;
     *v = n;
   } else if (IS("shots")) {
     for (n = i = 0; i < MAX_SHOTS; ++i)
@@ -449,11 +498,11 @@ int spec_fact(const char *words, double *v) {
   } else if (IS("falls")) {
     *v = pdying[0] > 0 ? 1.0 : 0.0;
   } else if (IS("angry after")) {
-    *v = (double)round_angry_frames(round_no) / 50.0;
+    *v = (double)angry_frames / 50.0;
   } else if (IS("skull after")) {
-    *v = (double)round_skull_frames(round_no) / 50.0;
+    *v = (double)skull_frames / 50.0;
   } else if (IS("skull speed")) {
-    *v = (double)skull_spd * 50.0 / (double)TILE;
+    *v = (double)skull_speed() * 50.0 / (double)TILE;
   } else if (IS("skull is at the dragon")) {
     *v =
       (skull_on && abs(skull_x - px[0]) < TILE && abs(skull_y - py[0]) < TILE)
@@ -462,7 +511,7 @@ int spec_fact(const char *words, double *v) {
   } else if (IS("pace")) {
     *v = (double)round_pace(round_no) / 100.0;
   } else if (IS("a catch lasts")) {
-    *v = (double)round_catch_frames(round_no) / 50.0;
+    *v = (double)catch_frames / 50.0;
   } else if (IS("won")) {
     *v = (gstate == ST_WON) ? 1.0 : 0.0;
   } else if (IS("game over")) {

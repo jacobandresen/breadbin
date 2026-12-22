@@ -2,31 +2,20 @@
 // crystal, shots, and classic heartbeat SID SFX.
 import {
   newTileset, blankRoom, setCell, COLS, EMPTY,
-  hires, paint, putText, addLogoTiles, putBigWord, note, sfx, drumSteps,
+  mc, hires, paint, putText, addLogoTiles, putBigWord, note, sfx, drumSteps,
 } from '../_lib.mjs';
 
 function rotatedShip(i) {
   const ang = (i * Math.PI * 2) / 16;
   const ca = Math.cos(ang);
   const sa = Math.sin(ang);
-  // Vector ship vertices around (12, 10.5): nose, left wing, rear notch, right wing
-  const pts = [[8, 0], [-6, -5], [-3, 0], [-6, 5]].map(([x, y]) => [
-    12 + x * ca - y * sa,
-    10.5 + x * sa + y * ca,
-  ]);
-  const distSeg = (px, py, a, b) => {
-    const vx = b[0] - a[0];
-    const vy = b[1] - a[1];
-    const l2 = vx * vx + vy * vy || 1;
-    let t = ((px - a[0]) * vx + (py - a[1]) * vy) / l2;
-    t = Math.max(0, Math.min(1, t));
-    return Math.hypot(px - (a[0] + t * vx), py - (a[1] + t * vy));
-  };
+  // A small solid dart: nose, left wing, the notch behind, right wing, about (12, 10.5)
+  const pts = [[7, 0], [-5, -4.5], [-2.5, 0], [-5, 4.5]].map(([x, y]) => [12 + x * ca - y * sa, 10.5 + x * sa + y * ca]);
+  const side = (x, y, [ax, ay], [bx, by]) => (bx - ax) * (y - ay) - (by - ay) * (x - ax) <= 0.6;
+  const half = (x, y, a, b, c) => side(x, y, a, b) && side(x, y, b, c) && side(x, y, c, a);
   return hires(`ship ${i}`, 1, paint((x, y) => {
-    for (let k = 0; k < 4; k++) {
-      if (distSeg(x, y, pts[k], pts[(k + 1) & 3]) < 0.85) return '1';
-    }
-    return '.';
+    const on = half(x, y, pts[0], pts[1], pts[2]) || half(x, y, pts[0], pts[2], pts[3]);
+    return on && Math.hypot(x - 12 - ca, y - 10.5 - sa) > 1.2 ? '1' : '.';
   }, false));
 }
 
@@ -45,9 +34,9 @@ export function meteorsAssets() {
   const title = blankRoom(map, 'title');
   putBigWord(map, title, 'METEORS', 3, 80);
   putText(map, title, 8, 9, 'SPIN  THRUST  SPLIT THE ROCKS');
-  putText(map, title, 5, 12, 'LEFT/RIGHT: TURN    UP: THRUST');
-  putText(map, title, 5, 14, 'FIRE: SHOOT   DOWN: HYPERSPACE');
-  putText(map, title, 6, 16, 'CATCH CRYSTALS FOR 500 POINTS');
+  putText(map, title, 5, 14, 'LEFT/RIGHT: TURN    UP: THRUST');
+  putText(map, title, 5, 16, 'FIRE: SHOOT   DOWN: HYPERSPACE');
+  putText(map, title, 6, 18, 'CATCH CRYSTALS FOR 500 POINTS');
   for (let x = 0; x < COLS; x++) {
     setCell(map, title, x, 1, 64);
     setCell(map, title, x, 24, 64);
@@ -57,14 +46,11 @@ export function meteorsAssets() {
   const ships = [...Array(16)].map((_, i) => rotatedShip(i));
   const shot = hires('shot', 7, paint((x, y) => (x >= 1 && x <= 3 && y >= 1 && y <= 3 ? '1' : '.'), false));
   const eshot = hires('eshot', 10, paint((x, y) => (Math.hypot(x - 2.5, y - 2.5) <= 2.2 ? '1' : '.'), false));
-  const saucer = hires('saucer', 10, paint((x, y) => {
-    const dome = Math.hypot((x - 10) / 4, (y - 5) / 2.5);
-    if (dome >= 0.7 && dome <= 1.15 && y < 6.5) return '1';
-    const body = Math.hypot((x - 10) / 8.5, (y - 8) / 2.4);
-    if (body >= 0.75 && body <= 1.1) return '1';
-    if (y > 7.5 && y < 8.5 && x >= 2 && x <= 18) return '1';
+  const saucer = mc('saucer', 8, paint((x, y) => {
+    if (Math.hypot((x - 10) / 4, (y - 5) / 3) < 1 && y < 6) return x < 10 ? '3' : '2';
+    if (Math.hypot((x - 10) / 9.5, (y - 8) / 3) < 1) return y > 7 && y < 9 && (x >> 1) % 2 ? '3' : '1';
     return '.';
-  }, false));
+  }, true));
   const crystal = hires('crystal', 3, paint((x, y) => {
     const d = Math.abs(x - 5) + Math.abs(y - 5);
     return d <= 4.2 && d >= 2.2 ? '1' : '.';
@@ -72,7 +58,7 @@ export function meteorsAssets() {
 
   return {
     sprites: {
-      mc1: 0,
+      mc1: 14,
       mc2: 1,
       sprites: [...ships, shot, eshot, saucer, crystal],
     },

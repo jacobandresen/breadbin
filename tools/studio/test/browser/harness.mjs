@@ -97,15 +97,15 @@ export async function openSite(browser, base, { hash = '', width = 1500, height 
 /**
  * Open the Studio in a new page (a new, empty profile each browser). Errors
  * on the page are collected in `page.errors`. With `folder`, the folder
- * picker returns an OPFS directory instead of asking.
+ * picker returns an OPFS directory instead of asking; with `touch`, it is a phone.
  */
-export async function openStudio(browser, base, { folder = true, width = 1500, height = 920, keepPlace = false, ctx = null } = {}) {
+export async function openStudio(browser, base, { folder = true, width = 1500, height = 920, touch = false, keepPlace = false, ctx = null } = {}) {
   ctx ??= await browser.createBrowserContext();
   opened.add(ctx);
   const page = await ctx.newPage();
   page.errors = [];
   page.on('pageerror', (e) => page.errors.push(e.message));
-  await page.setViewport({ width, height });
+  await page.setViewport({ width, height, hasTouch: touch, isMobile: touch });
   if (process.env.BLIP_DECK) {
     const deck = fs.readFileSync(process.env.BLIP_DECK, 'utf8');
     await page.setRequestInterception(true);

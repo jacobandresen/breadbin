@@ -4,51 +4,41 @@
 #define ASSETS_H
 
 /* sprite images, for bb_spr() */
-#define SPR_STAND          0
-#define SPR_STAND_FLIP     1
-#define SPR_PUNCH          2
-#define SPR_PUNCH_FLIP     3
-#define SPR_KICK           4
-#define SPR_KICK_FLIP      5
-#define SPR_CROUCH         6
-#define SPR_CROUCH_FLIP    7
-#define SPR_GUARD          8
-#define SPR_GUARD_FLIP     9
-#define SPR_HURT           10
-#define SPR_HURT_FLIP      11
-#define SPR_FIREBALL       12
-#define SPR_BARREL         13
-#define SPR_SPARK          14
-#define SPR_STAND_HI       15
-#define SPR_STAND_HI_FLIP  16
-#define SPR_PUNCH_HI       17
-#define SPR_PUNCH_HI_FLIP  18
-#define SPR_KICK_HI        19
-#define SPR_KICK_HI_FLIP   20
-#define SPR_CROUCH_HI      21
-#define SPR_CROUCH_HI_FLIP 22
-#define SPR_GUARD_HI       23
-#define SPR_GUARD_HI_FLIP  24
-#define SPR_HURT_HI        25
-#define SPR_HURT_HI_FLIP   26
-#define SPR_COUNT          27
+#define SPR_P1_OVER         0
+#define SPR_P1_OVER_2       1
+#define SPR_P1_UNDER        2
+#define SPR_P1_UNDER_2      3
+#define SPR_P1B_OVER        4
+#define SPR_P1B_OVER_2      5
+#define SPR_P1B_UNDER       6
+#define SPR_P1B_UNDER_2     7
+#define SPR_P2_OVER         8
+#define SPR_P2_OVER_2       9
+#define SPR_P2_UNDER        10
+#define SPR_P2_UNDER_2      11
+#define SPR_P2B_OVER        12
+#define SPR_P2B_OVER_2      13
+#define SPR_P2B_UNDER       14
+#define SPR_P2B_UNDER_2     15
+#define SPR_FIREBALL        16
+#define SPR_FIREBALL_FLIP   17
+#define SPR_FIREBALL_2      18
+#define SPR_FIREBALL_2_FLIP 19
+#define SPR_STAR            20
+#define SPR_STAR_2          21
+#define SPR_BARREL          22
+#define SPR_APPLE           23
+#define SPR_COUNT           24
 
 /* tiles (0..63 are the font, in screen-code order), for bb_set_tile() */
-#define TILE_FLOOR        64
-#define TILE_CRANE        65
-#define TILE_HP           66
-#define TILE_HP_EMPTY     67
-#define TILE_SUN          68
-#define TILE_CROWD        69
-#define TILE_SUN_CORNER_1 70
-#define TILE_SUN_CORNER_2 71
-#define TILE_SUN_CORNER_3 72
-#define TILE_SUN_CORNER_4 73
-#define TILE_WAREHOUSE    74
-#define TILE_CROWD_LO     75
-#define TILE_RAIL         76
-#define TILE_COIN         77
-#define TILE_LOGO         95
+#define TILE_HP       64
+#define TILE_HP_EMPTY 65
+#define TILE_COIN     66
+#define TILE_WON      67
+#define TILE_TO_WIN   68
+#define TILE_FACE     69
+#define TILE_LOGO     95
+#define TILE_DIGIT    96
 
 /* tile flags, for bb_fget() and bb_flags_at() */
 #define FLAG_SOLID 0x01
@@ -61,8 +51,8 @@
 #define FLAG_FLAG7 0x80
 
 /* rooms, for bb_room() */
-#define ROOM_TITLE 0
-#define ROOM_ARENA 1
+#define ROOM_ARENA 0
+#define ROOM_TITLE 1
 #define ROOM_COUNT 2
 
 /* songs, for bb_music() */

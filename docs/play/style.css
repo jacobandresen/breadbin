@@ -479,7 +479,7 @@ dialog[open] { animation: rise 160ms ease-out; }
   gap: 10px;
   flex: 1;
   min-height: 200px;
-  padding: 6px 14px calc(14px + env(safe-area-inset-bottom));
+  padding: 6px 14px 14px;
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
@@ -500,7 +500,7 @@ dialog[open] { animation: rise 160ms ease-out; }
   .emu.touch .emu-frame { width: calc((100vh - 140px) * 1.333); width: calc((100dvh - 140px) * 1.333); box-shadow: 0 0 0 6px var(--raised), 0 0 0 8px var(--edge); }
   /* Sideways the deck lies over the whole screen with its stick and FIRE in the gutters (layout="landscape"),
      so the pad holds only the key row: given the upright pad's 200px it squeezed the stage. */
-  .emu.touch .pad { flex: none; min-height: 0; padding: 6px 10px calc(8px + env(safe-area-inset-bottom)); }
+  .emu.touch .pad { flex: none; min-height: 0; padding: 6px 10px 8px; }
   .emu.touch .pad blip-deck { position: fixed; inset: 0; z-index: 5; align-self: stretch; }
 }
 
@@ -652,3 +652,15 @@ button, a, label, select, .card, .tune { -webkit-tap-highlight-color: transparen
 .studio-side .emu-tools { width: auto; max-height: none; border-radius: var(--radius); box-shadow: inset 0 0 0 1px var(--raised-hi); }
 
 } /* @layer base */
+
+/* The page runs under a phone's notch and home bar (viewport-fit=cover, index.html): the C64's border is as wide as they need, there */
+@layer theme {
+:root[data-theme="classic"] {
+  --in-top: max(var(--border), env(safe-area-inset-top));
+  --in-right: max(var(--border), env(safe-area-inset-right));
+  --in-bottom: max(var(--border), env(safe-area-inset-bottom));
+  --in-left: max(var(--border), env(safe-area-inset-left));
+  & body { margin: var(--in-top) var(--in-right) var(--in-bottom) var(--in-left); height: calc(100% - var(--in-top) - var(--in-bottom)); }
+  & .emu { inset: var(--in-top) var(--in-right) var(--in-bottom) var(--in-left); }
+}
+}

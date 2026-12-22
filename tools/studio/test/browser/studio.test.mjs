@@ -461,27 +461,6 @@ test('History: each Run keeps a version; restore puts the project back as it was
   assert.deepEqual(page.errors, []);
 });
 
-test('on a phone: code and C64 take turns (Run shows the C64)', { skip: offline, timeout: 120000 }, async () => {
-  const page = await (await browser.createBrowserContext()).newPage();
-  page.errors = [];
-  page.on('pageerror', (e) => page.errors.push(e.message));
-  await page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true });
-  await page.goto(`${server.url}#hack`, { waitUntil: 'domcontentloaded' });
-  await page.waitForFunction(() => window.breadbinStudio?.files?.['project.json']);
-  const visible = (sel) => page.$eval(sel, (e) => e.offsetParent !== null);
-  assert.ok(await visible('.studio-phonebar'));
-  assert.ok(await visible('.studio-vscode'), 'the code first');
-  assert.ok(await page.$eval('.studio-vscode', (e) => e.getBoundingClientRect().height > 400), 'the editor has the screen\'s height, not an iframe\'s 150px');
-  assert.equal(await visible('.studio-stage'), false, 'the C64 waits');
-  // ▶ Run in the bar: the C64 takes the screen; Code brings the code back
-  await page.evaluate(() => document.activeElement.blur());
-  await page.evaluate(() => [...document.querySelectorAll('.studio-phonebar button')].find((b) => /Run/.test(b.textContent)).click());
-  await page.waitForFunction(() => document.querySelector('.studio-stage')?.offsetParent && !document.querySelector('.studio-vscode').offsetParent, { timeout: 60000 });
-  await page.click('.studio-phoneview[data-view=work]');
-  assert.ok(await visible('.studio-vscode'));
-  assert.deepEqual(page.errors, []);
-});
-
 test('the cheat sheet: a call tapped goes into the code at the cursor', async () => {
   const page = await openStudio(browser, server.url);
   await page.evaluate(() => window.breadbinStudio.openFile('src/main.c', { line: 1 }));
@@ -531,16 +510,6 @@ test('the editors fit a narrower window: Music\'s transport over its columns, th
     assert.deepEqual(page.errors, []);
     await page.close();
   }
-});
-
-test('a phone held sideways: the editor starting up leaves the Studio\'s bar in sight', async () => {
-  const page = await openStudio(browser, server.url, { width: 844, height: 390 });
-  // the workbench takes the focus a few seconds in (that used to scroll the view to it)
-  await page.waitForFunction(() => document.activeElement?.classList.contains('studio-vscode-frame'), { timeout: 30000 });
-  await sleep(1500);
-  assert.equal(await page.$eval('#hack', (v) => v.scrollTop), 0);
-  const bar = await page.$eval('.studio-modes', (e) => e.getBoundingClientRect().top);
-  assert.ok(bar >= 0 && bar < 390, `the mode tabs at y ${bar}`);
 });
 
 test('every editor reads: its text at 4.5:1 or more on its background, no smaller than 11px, no button cutting its label (1100 and 1400 wide)', async () => {

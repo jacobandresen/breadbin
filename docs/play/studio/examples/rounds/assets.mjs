@@ -1,184 +1,130 @@
 // Rounds assets - Copenhagen dawn cargo-bike paper round (1P or 2P tandem).
 import {
-  newTileset, blankRoom, setCell, COLS, EMPTY,
-  mc, hires, hiresOutline, paint, putText, addLogoTiles, putBigWord, note, sfx,
+  newTileset, blankRoom, EMPTY,
+  mc, hires, hiresOutline, paint, addLogoTiles, putBigWord, note, sfx, COIN, HEART,
 } from '../_lib.mjs';
 
 export function roundsAssets() {
   const tiles = newTileset();
-  // Copenhagen street palette: '.'=darkgrey asphalt, '2'=grey stone/shade, '3'=lightgrey pavement, '1'=tile color(0..7)
-  tiles.colors = { border: 0, bg: 11, mc1: 12, mc2: 15 };
-  tiles.flags = ['solid', 'sub', 'door', 'flag3', 'flag4', 'flag5', 'flag6', 'flag7'];
+  // The street seen from above: '.' the road's dark grey, '1' the tile's own colour, '2' light grey, '3' orange.
+  tiles.colors = { border: 0, bg: 11, mc1: 15, mc2: 8 };
+  const put = (n, name, color, rows, multi = true) => { tiles.tiles[n] = { name, multi, color, flags: 0, rows }; };
+  const all = (row) => Array(8).fill(row);
 
-  // 64: Warm Copenhagen brick/terracotta facade (smooth shaded courses, not noisy)
-  tiles.tiles[64] = {
-    name: 'house', multi: true, color: 2, flags: 1,
-    rows: ['1111', '1111', '1111', '1211', '1111', '1111', '1111', '2222'],
+  // 64-79: four kinds of wall, each with two windows, the line between two houses, and its foot along the pavement
+  [['1', 2, '3', '2'], ['3', 7, '1', '.'], ['2', 6, '1', '3'], ['1', 7, '.', '3']].forEach(([w, color, glass, other], n) => {
+    const win = (g) => [w.repeat(4), w + g + g + w, w + g + g + w, w + '.' + g + w, w + g + g + w, w + g + g + w, w.repeat(4), w.repeat(4)];
+    put(64 + n * 4, n ? '' : 'window', color, win(glass));
+    put(65 + n * 4, '', color, win(other));
+    put(66 + n * 4, n ? '' : 'party wall', color, [...Array(6).fill(w.repeat(4)), '....', '2222']);
+    put(67 + n * 4, n ? '' : 'wall', color, all(w.repeat(4)));
+  });
+  put(80, 'roof', 2, ['.1.1', '.1.1', '.1.1', '....', '1.1.', '1.1.', '1.1.', '....']);
+  put(81, 'door', 6, ['1111', '1..1', '1111', '1..1', '1..1', '1.21', '1..1', '1111']);
+  put(82, 'sub door', 7, ['1111', '1331', '1111', '1331', '1331', '1321', '1331', '1111']);
+  put(83, 'done door', 5, ['1111', '1221', '1111', '1121', '1211', '1121', '1111', '1111']);
+  put(84, 'glow', 7, ['2222', '1212', '1121', '1112', '1112', '1121', '1212', '2222']);
+  put(85, 'love', 2, ['2222', '1212', '1112', '1112', '2122', '2222', '2222', '2222']);
+  put(86, 'letterbox', 2, ['2222', '2112', '1111', '1221', '1111', '1111', '2..2', '2222']);
+  put(87, 'bin', 6, ['2222', '2222', '1111', '1331', '1111', '1111', '....', '2222']);
+  put(88, 'pave', 0, [...Array(7).fill('2222'), '2223']);
+  put(89, 'fence', 0, ['2122', '1112', '2122', '2122', '1112', '2122', '2122', '1112']);
+  put(90, 'awning', 2, ['1111', '1111', '1111', '1111', '2222', '2222', '2222', '2222']);
+  put(91, 'lawn', 5, ['1111', '1111', '1121', '1111', '1111', '1.11', '1111', '1111']);
+  put(92, 'bush', 5, ['1..1', '.11.', '1111', '1111', '1111', '.11.', '....', '1..1']);
+  put(93, 'water', 6, ['1111', '1111', '1331', '1111', '1111', '1111', '1111', '1111'].map((r) => r.replace(/3/g, '2')));
+  put(94, 'ripple', 6, ['1111', '1111', '1111', '1111', '1111', '1111', '1121', '1111']);
+  put(95, 'dash', 1, ['111.....', '111.....', '111.....', '111.....', '111.....', '111.....', '........', '........'], false);
+  put(96, 'side dash', 7, ['........', '........', '........', '1111....', '1111....', '........', '........', '........'], false);
+  put(97, 'zebra', 1, ['........', '.111111.', '.111111.', '.111111.', '.111111.', '.111111.', '.111111.', '........'], false);
+  put(98, 'crossing', 6, ['1111', '1111', '1111', '1111', '2222', '2222', '2222', '1111']);
+  put(99, 'bike mark', 1, ['..111...', '..1.1...', '..111...', '...1....', '...1....', '..111...', '..1.1...', '..111...'], false);
+  // 100-109: the left side's; the right side has the next one (n ^ 1)
+  const pair = (n, name, color, rows, multi) => {
+    put(n, name, color, rows, multi);
+    put(n + 1, '', color, rows.map((r) => [...r].reverse().join('')), multi);
   };
-  // 65: Lit subscriber door (warm yellow doorway)
-  tiles.tiles[65] = {
-    name: 'sub door', multi: false, color: 7, flags: 2,
-    rows: ['11111111', '1.1111.1', '1.1111.1', '11111111', '111111.1', '11111111', '11111111', '11111111'],
+  pair(100, 'kerb', 0, all('221.'));
+  pair(102, 'lane', 1, all('.....11.'), false);
+  const tree = (x, y) => {
+    const d = Math.hypot(x - 7.5, y - 7);
+    return d < 4 && x < 8 && y < 7 ? '1' : d < 7.4 ? ((x * 3 + y * 5) % 11 < 1 ? '.' : '1') : Math.hypot(x - 10, y - 10) < 6 ? '.' : '2';
   };
-  // 66: Delivered door (green checkmark)
-  tiles.tiles[66] = {
-    name: 'done door', multi: false, color: 5, flags: 0,
-    rows: ['11111111', '1......1', '1..11..1', '1.1..1.1', '1..11..1', '1......1', '11111111', '11111111'],
-  };
-  // 67: Dark neighbour door (blue/cyan sample door)
-  tiles.tiles[67] = {
-    name: 'door', multi: false, color: 3, flags: 4,
-    rows: ['11111111', '1......1', '1......1', '1.....11', '1......1', '1......1', '1......1', '11111111'],
-  };
-  // 68: Bright light-grey Copenhagen pavement slabs ('3'=lightgrey, '2'=grey joint)
-  tiles.tiles[68] = {
-    name: 'curb', multi: true, color: 0, flags: 0,
-    rows: ['3333', '3333', '3333', '3333', '3333', '3333', '3333', '2332'],
-  };
-  // 69: Dashed white road centreline
-  tiles.tiles[69] = {
-    name: 'dash', multi: false, color: 1, flags: 0,
-    rows: ['...11...', '...11...', '...11...', '...11...', '...11...', '........', '........', '........'],
-  };
-  // 70: Warm lit Copenhagen apartment window ('1'=yellow glass, '.'=dark frame, '2'=grey sill)
-  tiles.tiles[70] = {
-    name: 'win', multi: true, color: 7, flags: 1,
-    rows: ['2222', '.11.', '.11.', '.11.', '....', '.11.', '.11.', '2222'],
-  };
-  // 71: Round green Copenhagen street tree on lightgrey pavement ('1'=green canopy, '3'=lightgrey pavement, '.'=shadow)
-  tiles.tiles[71] = {
-    name: 'tree', multi: true, color: 5, flags: 0,
-    rows: ['3113', '1111', '1111', '1111', '1111', '111.', '311.', '33.3'],
-  };
-  // 72: Nyboder golden-ochre Copenhagen terrace facade ('1'=yellow, '3'=cream highlight, '2'=grey cornice)
-  tiles.tiles[72] = {
-    name: 'ochre', multi: true, color: 7, flags: 1,
-    rows: ['1111', '1311', '1111', '1111', '1131', '1111', '1111', '2222'],
-  };
-  // 73: Left pavement kerb edge meeting cycle lane ('3'=lightgrey curb, '2'=grey shadow, '1'=black gutter)
-  tiles.tiles[73] = {
-    name: 'kerb l', multi: true, color: 0, flags: 0,
-    rows: ['332.', '332.', '332.', '332.', '332.', '332.', '332.', '221.'],
-  };
-  // 74: Right pavement kerb edge meeting cycle lane
-  tiles.tiles[74] = {
-    name: 'kerb r', multi: true, color: 0, flags: 0,
-    rows: ['.233', '.233', '.233', '.233', '.233', '.233', '.233', '.122'],
-  };
-  // 75: Cycle lane painted white edge line on asphalt
-  tiles.tiles[75] = {
-    name: 'lane l', multi: false, color: 1, flags: 0,
-    rows: ['......1.', '......1.', '......1.', '......1.', '......1.', '......1.', '......1.', '......1.'],
-  };
-  // 76: Cycle lane right painted white edge line
-  tiles.tiles[76] = {
-    name: 'lane r', multi: false, color: 1, flags: 0,
-    rows: ['.1......', '.1......', '.1......', '.1......', '.1......', '.1......', '.1......', '.1......'],
-  };
-  // 77: Zebra pedestrian crosswalk bars (white on asphalt)
-  tiles.tiles[77] = {
-    name: 'zebra', multi: false, color: 1, flags: 0,
-    rows: ['........', '.111111.', '.111111.', '.111111.', '.111111.', '.111111.', '........', '........'],
-  };
-  // 78: Copenhagen blue cycle crossing strip ('1'=blue, '3'=white/lightgrey dashes)
-  tiles.tiles[78] = {
-    name: 'crossing', multi: true, color: 6, flags: 0,
-    rows: ['3113', '1111', '1111', '3113', '1111', '1111', '3113', '1111'],
-  };
-  // 79: Road wear / subtle asphalt sheen ('2'=grey track)
-  tiles.tiles[79] = {
-    name: 'asphalt', multi: true, color: 0, flags: 0,
-    rows: ['..2.', '..2.', '....', '..2.', '..2.', '....', '..2.', '....'],
-  };
-  // 80: HUD gold coin
-  tiles.tiles[80] = {
-    name: 'coin', multi: false, color: 7, flags: 0,
-    rows: ['........', '..1111..', '.11..11.', '.11.111.', '.111.11.', '.11..11.', '..1111..', '........'],
-  };
-  // 81: HUD red heart
-  tiles.tiles[81] = {
-    name: 'heart', multi: false, color: 2, flags: 0,
-    rows: ['........', '.11..11.', '11111111', '11111111', '11111111', '.111111.', '..1111..', '...11...'],
-  };
-  // 82: Green park lawn tile ('1'=green grass, '3'=path edge)
-  tiles.tiles[82] = {
-    name: 'lawn', multi: true, color: 5, flags: 0,
-    rows: ['1111', '1111', '11.1', '1111', '1.11', '1111', '1111', '1111'],
-  };
-  // 83: Warm stone-grey & muted plaster Copenhagen facade ('2'=grey plaster, '3'=lightgrey trim, '1'=terracotta cornice)
-  tiles.tiles[83] = {
-    name: 'cream', multi: true, color: 2, flags: 1,
-    rows: ['2222', '2322', '2222', '2222', '2232', '2222', '2222', '1111'],
-  };
-  addLogoTiles(tiles, 84, 7);
+  const leaf = (x0, y0) => [...Array(8)].map((_, y) => [0, 1, 2, 3].map((x) => tree(x0 + x * 2 + 1, y0 + y)).join(''));
+  put(104, 'tree', 5, leaf(0, 0));
+  put(105, '', 5, leaf(8, 0));
+  put(106, 'tree foot', 5, leaf(0, 8));
+  put(107, '', 5, leaf(8, 8));
+  pair(108, 'railing', 0, ['1122', '1122', '1122', '1122', '1112', '1112', '1122', '1122']);
+  // The bars at the top and the bottom
+  put(110, 'coin', 7, COIN, false);
+  put(111, 'heart', 2, HEART, false);
+  put(112, 'papers', 1, ['........', '111.111.', '1.1.1.1.', '111.111.', '1.1.1.1.', '111.111.', '........', '........'], false);
+  put(113, 'homes', 2, ['........', '...1....', '..111...', '.11111..', '1111111.', '.11.11..', '.11.11..', '........'], false);
+  put(114, 'way', 1, ['........', '........', '........', '11111111', '........', '........', '........', '........'], false);
+  put(115, 'here', 1, ['........', '..111...', '.11111..', '1111111.', '.11111..', '..111...', '........', '........'], false);
+  addLogoTiles(tiles, 116, 7);
 
   const map = { legend: { ' ': 32 }, rooms: [] };
   const title = blankRoom(map, 'title');
-  putBigWord(map, title, 'ROUNDS', 3, 84);
-  putText(map, title, 5, 9, 'COPENHAGEN CARGO-BIKE PAPER ROUND');
-  putText(map, title, 4, 16, 'STEER  UP/DOWN PEDAL  FIRE THROWS');
-  putText(map, title, 5, 18, 'HIT YELLOW DOORS  DODGE TRAFFIC');
-  for (let x = 0; x < COLS; x++) setCell(map, title, x, 24, x & 1 ? 64 : 72);
+  putBigWord(map, title, 'ROUNDS', 2, 116);
   map.rooms.push(title);
 
-  const street = blankRoom(map, 'street');
-  for (let y = 1; y < 24; y++) {
-    const wallL = [64, 72, 83][(y >> 2) % 3];
-    const wallR = [72, 83, 64][((y + 2) >> 2) % 3];
-    for (let x = 0; x < 6; x++) setCell(map, street, x, y, (x === 2 || x === 4) && (y & 1) ? 70 : wallL);
-    for (let x = 34; x < 40; x++) setCell(map, street, x, y, (x === 35 || x === 37) && (y & 1) ? 70 : wallR);
-    // Wide lightgrey Copenhagen pavements + curb street trees + kerbs
-    setCell(map, street, 6, y, 68);
-    setCell(map, street, 7, y, 68);
-    setCell(map, street, 8, y, (y % 5 === 0) ? 71 : 68);
-    setCell(map, street, 9, y, 73);
-    setCell(map, street, 30, y, 74);
-    setCell(map, street, 31, y, (y % 5 === 2) ? 71 : 68);
-    setCell(map, street, 32, y, 68);
-    setCell(map, street, 33, y, 68);
-    // Cycle track edge lines & road markings
-    setCell(map, street, 11, y, 75);
-    setCell(map, street, 28, y, 76);
-    if (y === 10) {
-      setCell(map, street, 10, y, 78);
-      setCell(map, street, 29, y, 78);
-      for (let x = 12; x <= 27; x++) if (x & 1) setCell(map, street, x, y, 77);
-    } else {
-      setCell(map, street, 15, y, 79);
-      setCell(map, street, 24, y, 79);
-      if (y & 1) setCell(map, street, 20, y, 69);
-    }
-  }
-  map.rooms.push(street);
-
-  // Cargo bike (Christiania bike with warm wooden front box + stacked white papers)
+  // Looking down on the traffic, everybody on the way up (or down: the picture after it)
+  const at = (x, y, cx, cy, rx, ry) => Math.abs(x - cx) <= rx && Math.abs(y - cy) <= ry;
   const bike = paint((x, y) => {
-    if (x > 14 || y > 18) return '.';
-    if (y >= 2 && y <= 8 && x >= 3 && x <= 11) return '1';  // front cargo box
-    if (y >= 4 && y <= 6 && x >= 5 && x <= 9) return '3';   // stacked papers
-    if (y >= 9 && y <= 10 && x >= 2 && x <= 12) return '2'; // handlebars
-    if (y >= 11 && y <= 17 && x >= 5 && x <= 9) return '2'; // rider & rear wheel
-    return '.';
+    if (at(x, y, 12, 5, 7, 4)) return x > 6 && x < 18 && y > 1.6 && y < 8.4 && (y | 0) % 2 ? '3' : '1'; // the box, in stripes
+    if (at(x, y, 12, 10, 9, 0.6) || at(x, y, 5, 6, 1, 2.5) || at(x, y, 19, 6, 1, 2.5)) return '2';
+    if (Math.hypot(x - 12, y - 13) < 2.6) return '3'; // a white helmet
+    if (Math.hypot((x - 12) / 1.5, y - 14.5) < 3.4) return '1';
+    return at(x, y, 12, 19, 1, 2) ? '2' : '.';
   }, true);
-  const paper = paint((x, y) => (x >= 1 && x <= 6 && y >= 1 && y <= 4 ? '1' : '.'), false);
-  // Copenhagen yellow bus / sedan sprite (dark windshield & wheels, bright roof shine)
-  const car = paint((x, y) => {
-    if (x > 18 || y > 19) return '.';
-    if ((x === 1 || x === 17) && ((y >= 4 && y <= 7) || (y >= 13 && y <= 16))) return '2'; // wheels
-    if (x >= 2 && x <= 16 && y >= 2 && y <= 18) {
-      if (y >= 5 && y <= 7 && x >= 4 && x <= 14) return '2';  // front windshield
-      if (y >= 14 && y <= 15 && x >= 5 && x <= 13) return '2'; // rear window
-      if (y >= 9 && y <= 12 && x >= 5 && x <= 13) return '3';  // sunlit roof panel
-      if ((y === 2 || y === 18) && (x === 4 || x === 14)) return '3'; // headlights / taillights
-      return '1';
-    }
-    return '.';
+  const cyclist = (up) => paint((x, y0) => {
+    const y = up ? y0 : 21 - y0;
+    if (Math.hypot(x - 12, y - 9) < 2.4) return '2';
+    if (Math.hypot((x - 12) / 1.6, y - 11) < 3.2) return '1';
+    return at(x, y, 12, 4, 1, 3) || at(x, y, 12, 17, 1, 3) ? '2' : at(x, y, 12, 7, 5, 0.6) ? '3' : '.';
   }, true);
-  const bundle = paint((x, y) => {
-    if (x > 10 || y > 9) return '.';
-    if (x >= 1 && x <= 9 && y >= 1 && y <= 8) return (x === 5 || y === 4) ? '2' : '3';
-    return '.';
+  const auto = paint((x, y) => {
+    if (!at(x, y, 12, 10.5, 8, 10)) return '.';
+    if (at(x, y, 12, 6.5, 5, 1.6) || at(x, y, 12, 16.5, 5, 1.1)) return '2';
+    if (at(x, y, 12, 11.5, 5, 2.5)) return at(x, y, 12, 11.5, 3, 1.5) ? '3' : '1';
+    return (y < 1.6 || y > 19.6) && Math.abs(x - 12) > 4 ? '3' : '1';
   }, true);
+  const across = paint((x, y) => {
+    if (!at(x, y, 12, 10.5, 11, 6)) return '.';
+    if (at(x, y, 18, 10.5, 1.5, 4) || at(x, y, 5, 10.5, 1, 4)) return '2';
+    return at(x, y, 11, 10.5, 3, 2) ? '3' : '1';
+  }, true);
+  const bus = paint((x, y) => { // shown twice as tall
+    if (!at(x, y, 12, 10.5, 10, 10.2)) return '.';
+    if (at(x, y, 12, 1.5, 7, 0.6)) return '2';
+    if (at(x, y, 12, 11, 5, 7)) return (y | 0) % 5 === 1 ? '2' : '3';
+    return '1';
+  }, true);
+  const dog = paint((x, y) => (at(x, y, 12, 11, 3, 4) || at(x, y, 12, 5, 2, 2) ? '1' : at(x, y, 12, 17, 1, 2) || (at(x, y, 12, 11, 5, 5) && ((y | 0) === 7 || (y | 0) === 14)) ? '2' : '.'), true);
+  const spray = (turn) => paint((x, y) => {
+    const d = Math.hypot(x - 12, y - 10.5);
+    return d < 2 ? '2' : d < 10 && (Math.floor(d) + turn) % 3 === 0 && Math.floor(Math.atan2(y - 10.5, x - 12) * 4) % 2 ? '1' : '.';
+  }, true);
+  const walker = paint((x, y) => (Math.hypot(x - 12, y - 9.5) < 2.6 ? '2' : Math.hypot((x - 12) / 1.8, y - 11) < 3 ? '1' : at(x, y, 9, 15, 1, 2) || at(x, y, 15, 7, 1, 2) ? '2' : '.'), true);
+  const puddle = paint((x, y) => {
+    const d = Math.hypot((x - 12) / 1.3, y - 10.5) + Math.sin(x) * 0.8;
+    return d < 7.5 ? (d > 4 && d < 5 && x < 12 ? '3' : '1') : '.';
+  }, true);
+  const pigeons = paint((x, y) => ([[5, 5], [14, 4], [9, 10], [18, 11], [6, 16], [15, 17]].some(([px, py]) => at(x, y, px, py, 2, 1)) ? '1'
+    : [[5, 3], [14, 2], [9, 8], [18, 9], [6, 14], [15, 15]].some(([px, py]) => at(x, y, px, py, 0.9, 0.6)) ? '3' : '.'), true);
+  const stall = paint((x, y) => (at(x, y, 12, 10.5, 11, 9.5) ? (at(x, y, 12, 10.5, 9.5, 8.5) ? ((y | 0) % 6 < 3 ? '1' : '3') : '2') : '.'), true);
+  const table = paint((x, y) => {
+    const d = Math.hypot(x - 12, y - 10.5);
+    return d < 1.5 ? '2' : d < 9 ? (Math.floor((Math.atan2(y - 10.5, x - 12) + 7) * 4 / Math.PI) % 2 ? '1' : '3') : '.';
+  }, true);
+  const boat = paint((x, y) => {
+    const w = y < 7 ? 2 + y : 9;
+    if (Math.abs(x - 12) > w || y > 19.5) return '.';
+    return Math.abs(x - 12) > w - 2 || y > 18 ? '1' : at(x, y, 12, 13, 4, 3) ? '3' : '2';
+  }, true);
+  const paper = (wide) => paint((x, y) => (at(x, y, 12, 10.5, wide ? 5 : 2.5, wide ? 2.5 : 4.5) ? ((x + y | 0) % 4 === 0 ? '2' : '3') : '.'), true);
 
   return {
     sprites: {
@@ -187,9 +133,22 @@ export function roundsAssets() {
       sprites: [
         mc('bike', 2, bike),
         hires('bike hi', 0, hiresOutline(bike)),
-        hires('paper', 1, paper),
-        mc('car', 7, car),
-        mc('bundle', 7, bundle),
+        mc('paper', 1, paper(true)),
+        mc('paper 2', 1, paper(false)),
+        mc('auto', 2, auto),
+        mc('across', 5, across),
+        mc('bus', 7, bus),
+        mc('cyclist', 8, cyclist(true)),
+        mc('cyclist down', 8, cyclist(false)),
+        mc('dog', 9, dog),
+        mc('spray', 14, spray(0)),
+        mc('spray 2', 14, spray(1)),
+        mc('walker', 10, walker),
+        mc('puddle', 6, puddle),
+        mc('pigeons', 12, pigeons),
+        mc('stall', 2, stall),
+        mc('table', 2, table),
+        mc('boat', 9, boat),
       ],
     },
     tiles,

@@ -8,6 +8,7 @@
 #   make test-linux    # headless smoke-test all 14 native Linux builds
 #   make playtest      # run automated C64 playtester across all 14 games
 #   make graphics      # how far each game's pictures are from Blip's, as numbers
+#   make look-<game>   # one game: its assets and program made again, its score and its sheet target/graphics/<game>.png
 #   make rules         # play every game's rules (<game>.spec in the blip-spec repository) on its C code
 #   make rules-<game>  # one game's
 #   make clean         # remove built binaries and object files
@@ -23,12 +24,15 @@ CC65_H ?= $(abspath $(dir $(CL65))/..)
 CC     ?= gcc
 SDL_CF := $(shell pkg-config --cflags sdl2 2>/dev/null)
 SDL_LD := $(shell pkg-config --libs sdl2 2>/dev/null || echo -lSDL2)
+CL65ABS = $(CC65_H)/bin/cl65
+# each game is compiled in a folder of its own, so they can be built at the same time (make -j)
+OBJ    := ../../../target/c64
 RULES  := ../../../target/specs
 
 RT_BASE  = runtime/bb.c runtime/bbfast.s runtime/bbirq.s runtime/bbsound.s
 RT_PIXEL = $(RT_BASE) runtime/bbpixel.c runtime/bbdraw.s
 
-.PHONY: all c64 linux test-linux playtest graphics rules clean $(GAMES) $(addprefix rules-,$(GAMES)) $(addprefix linux-,$(GAMES)) $(addprefix run-,$(GAMES))
+.PHONY: $(addprefix look-,bubbler bouncer rally serpent adder defender meteors kubo warlock raider rounds orbit brawler coast) all c64 linux test-linux playtest graphics rules clean $(GAMES) $(addprefix rules-,$(GAMES)) $(addprefix linux-,$(GAMES)) $(addprefix run-,$(GAMES))
 
 all: c64
 c64: $(GAMES)
@@ -36,9 +40,9 @@ c64: $(GAMES)
 $(GAMES):
 	@RT_SRCS="$(if $(filter $@,$(PIXEL_GAMES)),$(RT_PIXEL),$(RT_BASE))"; \
 	C64_SRCS=$$(ls examples/$@/src/*.c examples/$@/src/*.s examples/$@/gen/*.s examples/$@/gen/*.c 2>/dev/null | grep -v 'music_linux\.c$$' | sort); \
-	CC65_HOME=$(CC65_H) $(CL65) -t c64 -Oirs -Cl -I examples/$@/src -I examples/$@/gen -I runtime \
-	  -Wl -D,__HIMEM__=0xC000 -m examples/$@/game.map -o examples/$@/game.prg $$C64_SRCS $$RT_SRCS && \
-	rm -f examples/$@/src/*.o examples/$@/gen/*.o runtime/*.o
+	rm -rf $(OBJ)/$@ && mkdir -p $(OBJ)/$@ && cp examples/$@/src/*.[chs] examples/$@/gen/*.[chs] runtime/*.[chs] $(OBJ)/$@ 2>/dev/null; \
+	OUT=$$PWD/examples/$@; cd $(OBJ)/$@ && CC65_HOME=$(CC65_H) $(CL65ABS) -t c64 -Oirs -Cl \
+	  -Wl -D,__HIMEM__=0xC000 -m $$OUT/game.map -o $$OUT/game.prg $$(basename -a $$C64_SRCS $$RT_SRCS)
 	@echo "C64   examples/$@/game.prg ($$(wc -c < examples/$@/game.prg) bytes)"
 
 linux: $(addprefix linux-,$(GAMES))
@@ -63,6 +67,12 @@ playtest: c64
 graphics: c64
 	@BLIP=$(BLIP) python3 test/graphics.py
 
+# One game while its looks are worked on: its assets, its program, its score and its sheet (target/graphics/<game>.png)
+$(addprefix look-,$(GAMES)): look-%:
+	@node ../../../tools/studio/make-examples.mjs $* >/dev/null
+	@$(MAKE) -s $*
+	@BLIP=$(BLIP) python3 test/graphics.py $*
+
 # Every game that has its rules connected is played, also after one that breaks a rule; the others are named.
 RULED = $(patsubst examples/%/test/rules.c,%,$(wildcard examples/*/test/rules.c))
 rules:
@@ -78,4 +88,4 @@ $(addprefix rules-,$(GAMES)): rules-%:
 
 clean:
 	@for g in $(GAMES); do rm -f examples/$$g/game.prg examples/$$g/game.map examples/$$g/game-linux examples/$$g/src/*.o examples/$$g/gen/*.o; done
-	@rm -f runtime/*.o
+	@rm -rf $(OBJ)

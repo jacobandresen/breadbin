@@ -220,7 +220,6 @@
   & .studio-toolbtn span { font-family: system-ui, sans-serif; }
   /* the Studio at the C64's size: its tips may take two fifths of it, scrolling, the code or the C64 the rest */
   & .studio-hint { display: none; } /* (a line of shortcuts that wraps at this size: the cheat sheet, ?, has them) */
-  & .studio[data-turns] .studio-banner { flex: 0 1 auto; max-height: 40%; overflow-y: auto; align-items: start; }
   & .studio-banner-text { flex: 1 1 100%; } /* the tips the full width, their buttons on a row under them */
   /* the Studio (and the player's Tools) is a workbench: there, as in 80-column C64 software, all its type is half as wide (PXL 80, 4x8),
      on the C64's own pixel, as big as everywhere else */

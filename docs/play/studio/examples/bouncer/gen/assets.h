@@ -4,51 +4,47 @@
 #define ASSETS_H
 
 /* sprite images, for bb_spr() */
-#define SPR_BAT_L    0
-#define SPR_BAT_M    1
-#define SPR_BAT_R    2
-#define SPR_BALL     3
-#define SPR_PICKUP_W 4
-#define SPR_PICKUP_N 5
-#define SPR_PICKUP_S 6
-#define SPR_PICKUP_M 7
-#define SPR_PICKUP_F 8
-#define SPR_PICKUP_L 9
-#define SPR_COUNT    10
+#define SPR_BAT_L       0
+#define SPR_BAT_M       1
+#define SPR_BAT_R       2
+#define SPR_BALL        3
+#define SPR_BALL_TURNED 4
+#define SPR_PICKUP_W    5
+#define SPR_PICKUP_N    6
+#define SPR_PICKUP_S    7
+#define SPR_PICKUP_M    8
+#define SPR_PICKUP_F    9
+#define SPR_PICKUP_L    10
+#define SPR_COUNT       11
 
 /* tiles (0..63 are the font, in screen-code order), for bb_set_tile() */
-#define TILE_RED_BRICK           64
-#define TILE_RED_BRICK_MIDDLE    65
-#define TILE_RED_BRICK_RIGHT     66
-#define TILE_YELLOW_BRICK        67
-#define TILE_YELLOW_BRICK_MIDDLE 68
-#define TILE_YELLOW_BRICK_RIGHT  69
-#define TILE_GREEN_BRICK         70
-#define TILE_GREEN_BRICK_MIDDLE  71
-#define TILE_GREEN_BRICK_RIGHT   72
-#define TILE_CYAN_BRICK          73
-#define TILE_CYAN_BRICK_MIDDLE   74
-#define TILE_CYAN_BRICK_RIGHT    75
-#define TILE_BLUE_BRICK          76
-#define TILE_BLUE_BRICK_MIDDLE   77
-#define TILE_BLUE_BRICK_RIGHT    78
-#define TILE_PURPLE_BRICK        79
-#define TILE_PURPLE_BRICK_MIDDLE 80
-#define TILE_PURPLE_BRICK_RIGHT  81
-#define TILE_STEEL               82
-#define TILE_STEEL_MIDDLE        83
-#define TILE_STEEL_RIGHT         84
-#define TILE_CRACKED             85
-#define TILE_CRACKED_MIDDLE      86
-#define TILE_CRACKED_RIGHT       87
-#define TILE_BOMB                88
-#define TILE_BOMB_MIDDLE         89
-#define TILE_BOMB_RIGHT          90
-#define TILE_FRAME               91
-#define TILE_COIN                92
-#define TILE_HEART               93
-#define TILE_RAIL_L              94
-#define TILE_RAIL_R              95
+#define TILE_BRICK        64
+#define TILE_BRICK_MIDDLE 65
+#define TILE_BRICK_RIGHT  66
+#define TILE_CRUMB        67
+#define TILE_CRUMB_SMALL  68
+#define TILE_STEEL        69
+#define TILE_STEEL_RIGHT  70
+#define TILE_CRACKED      71
+#define TILE_BOMB         72
+#define TILE_BOMB_RIGHT   73
+#define TILE_LINE         91
+#define TILE_COIN         92
+#define TILE_HEART        93
+#define TILE_FLOOR_0      96
+#define TILE_FLOOR_1      97
+#define TILE_FLOOR_2      98
+#define TILE_FLOOR_3      99
+#define TILE_FLOOR_4      100
+#define TILE_FLOOR_5      101
+#define TILE_FLOOR_6      102
+#define TILE_FLOOR_7      103
+#define TILE_FLOOR_8      104
+#define TILE_FLOOR_9      105
+#define TILE_FLOOR_10     106
+#define TILE_FLOOR_11     107
+#define TILE_FLOOR_12     108
+#define TILE_LOGO         175
 
 /* tile flags, for bb_fget() and bb_flags_at() */
 #define FLAG_SOLID 0x01
@@ -62,7 +58,8 @@
 
 /* rooms, for bb_room() */
 #define ROOM_COURT 0
-#define ROOM_COUNT 1
+#define ROOM_TITLE 1
+#define ROOM_COUNT 2
 
 /* songs, for bb_music() */
 #define SONG_MARCH  0

@@ -61,7 +61,7 @@ function handlers(studio, state) {
     delete({ path }) {
       const gone = Object.keys(studio.files).filter((p) => p === path || p.startsWith(`${path}/`));
       if (!gone.length) throw notFound();
-      for (const p of gone) delete studio.files[p], studio.code.forget(p);
+      for (const p of gone) delete studio.files[p];
       studio.queueSave(Object.fromEntries(gone.map((p) => [p, null])));
       return true;
     },
@@ -73,7 +73,6 @@ function handlers(studio, state) {
         const q = to + p.slice(path.length);
         studio.files[q] = studio.files[p];
         delete studio.files[p];
-        studio.code.forget(p);
         changed[p] = null;
         changed[q] = studio.files[q];
       }

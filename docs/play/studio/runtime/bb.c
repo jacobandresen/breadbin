@@ -28,8 +28,14 @@ extern const unsigned char bb_room_count;
 
 /* From bbirq.s. */
 void bb_irq_on(void);
-extern unsigned char bb_split_line[12], bb_split_bg[12], bb_split_bd[12];
-extern unsigned char bb_split_mc1[12], bb_split_mc2[12], bb_split_n, bb_split_i;
+extern unsigned char bb_split_line[BB_SPLITS], bb_split_bg[BB_SPLITS],
+  bb_split_bd[BB_SPLITS];
+extern unsigned char bb_split_mc1[BB_SPLITS], bb_split_mc2[BB_SPLITS],
+  bb_split_mode[BB_SPLITS];
+extern unsigned char bb_split_n, bb_split_i;
+
+/* $D016: multicolour characters when any tile uses them, 40 columns. */
+#define TILE_MODE (bb_multicolor_tiles ? 0x18 : 0x08)
 
 unsigned char bb_joy_now, bb_joy_was;
 unsigned char bb_joy1_now, bb_joy1_was;
@@ -124,31 +130,42 @@ void bb_splits_clear(void) {
   bb_split_n = 0;
   bb_split_i = 0;
   VIC[0x12] = 250;
+  VIC[0x16] = TILE_MODE;
   __asm__("cli");
 }
 
 void __fastcall__ bb_split(unsigned char i, unsigned char cy, unsigned char bg,
                            unsigned char border) {
-  if (i >= 12 || cy >= 25) return;
+  if (i >= BB_SPLITS || cy >= 25) return;
   bb_split_line[i] = (unsigned char)(50 + cy * 8);
   bb_split_bg[i] = bg & 15;
   bb_split_bd[i] = border & 15;
   bb_split_mc1[i] = 0xff;
+  bb_split_mode[i] = TILE_MODE;
+}
+
+void __fastcall__ bb_split_text(unsigned char i, unsigned char cy,
+                                unsigned char bg, unsigned char border) {
+  if (i >= BB_SPLITS) return;
+  bb_split(i, cy, bg, border);
+  bb_split_mode[i] = 0x08;
 }
 
 void __fastcall__ bb_split_mc(unsigned char i, unsigned char cy,
                               unsigned char bg, unsigned char border,
                               unsigned char mc1, unsigned char mc2) {
-  if (i >= 12 || cy >= 25) return;
-  bb_split_line[i] = (unsigned char)(50 + cy * 8);
-  bb_split_bg[i] = bg & 15;
-  bb_split_bd[i] = border & 15;
+  if (i >= BB_SPLITS || cy >= 25) return;
+  bb_split(i, cy, bg, border);
   bb_split_mc1[i] = mc1 & 15;
   bb_split_mc2[i] = mc2 & 15;
 }
 
+void __fastcall__ bb_split_x(unsigned char i, unsigned char x) {
+  bb_split_mode[i] = (bb_split_mode[i] & 0x10) | x; /* and 38 columns */
+}
+
 void __fastcall__ bb_splits_on(unsigned char n) {
-  unsigned char k = n > 12 ? 12 : n;
+  unsigned char k = n > BB_SPLITS ? BB_SPLITS : n;
   __asm__("sei");
   bb_split_i = k;
   bb_split_n = k;
@@ -190,8 +207,7 @@ void bb_init(void) {
   VIC[0x1b] = 0; /* sprites in front of the tiles */
   VIC[0x25] = bb_sprite_mc[0];
   VIC[0x26] = bb_sprite_mc[1];
-  /* multicolour character mode when any tile uses it, 40 columns */
-  VIC[0x16] = bb_multicolor_tiles ? 0x18 : 0x08;
+  VIC[0x16] = TILE_MODE;
   bb_colors(bb_screen_colors[0], bb_screen_colors[1], bb_screen_colors[2],
             bb_screen_colors[3]);
   bb_cls(32, BB_WHITE);
@@ -320,6 +336,22 @@ void __fastcall__ bb_num(unsigned char cx, unsigned char cy, unsigned int n,
     buf[--i] = '0' + (unsigned char)(n % 10);
     n /= 10;
   }
+  bb_text(cx, cy, buf, color);
+}
+
+void __fastcall__ bb_score(unsigned char cx, unsigned char cy, unsigned int n,
+                           unsigned char tens, unsigned char color) {
+  char buf[7];
+  unsigned char i = 5, k = 0;
+  char digit[5];
+  do {
+    digit[--i] = '0' + (unsigned char)(n % 10);
+    n /= 10;
+  } while (n);
+  while (i < 5) buf[k++] = digit[i++];
+  if (tens && !(k == 1 && buf[0] == '0')) buf[k++] = '0';
+  while (k < 6) buf[k++] = ' ';
+  buf[6] = 0;
   bb_text(cx, cy, buf, color);
 }
 

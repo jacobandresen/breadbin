@@ -19,30 +19,50 @@ export function orbitAssets() {
   const title = blankRoom(map, 'title');
   putBigWord(map, title, 'ORBIT', 3, 80);
   putText(map, title, 5, 9, '100 LIGHT-HOURS HOME ON ONE COIN');
-  putText(map, title, 4, 16, 'LEFT/RIGHT: ORBIT RIM   FIRE: SHOOT');
-  putText(map, title, 5, 18, 'DOWN: CHARGE CANNON  1P OR 2P');
+  putText(map, title, 4, 16, 'STICK: FLY THE RIM   FIRE: SHOOT');
+  putText(map, title, 4, 17, 'HOLD FIRE: CANNON, WHEN IT IS FULL');
   for (let x = 0; x < COLS; x++) {
     setCell(map, title, x, 1, 64);
     setCell(map, title, x, 24, 64);
   }
   map.rooms.push(title);
 
-  // Player ship (12x12 centered at 6,6)
-  const ship = paint((x, y) => {
-    if (x > 12 || y > 12) return '.';
-    const d = Math.hypot(x - 6, y - 6);
-    if (d < 2.4) return '3';
-    if (d < 4.8) return '1';
-    if (Math.abs(x - 6) < 1.5 || Math.abs(y - 6) < 1.5) return '2';
-    return '.';
+  // The rocket, on 16 places round the rim: it points to the middle. Along it u, across it v.
+  const rocket = (i) => paint((x, y) => {
+    const a = ((i + 8) * Math.PI * 2) / 16;
+    const [dx, dy] = [x - 12, y - 10.5];
+    const u = dx * Math.cos(a) + dy * Math.sin(a);
+    const v = Math.abs(dy * Math.cos(a) - dx * Math.sin(a));
+    if (u > 9.5 || u < -9.5) return '.';
+    if (u < -5.5 && v < 1.6) return '2'; // its flame
+    if (u < -1 && u > -8 && v < 7.2 + u * 0.35 && v > 2.4) return '2'; // fins
+    if (v > 3.4 - Math.max(0, u - 2) * 0.42 || u < -6) return '.';
+    return u > 6 ? '2' : u > 0.5 && u < 4 && v < 1.7 ? '3' : '1';
   }, true);
-  // Swirling alien saucer/bug
-  const foe = paint((x, y) => {
-    if (x > 12 || y > 12) return '.';
-    if (Math.hypot((x - 6) / 5, (y - 6) / 3) < 1) return Math.hypot(x - 6, y - 6) < 2 ? '3' : '1';
-    if (y >= 8 && y <= 10 && (x === 3 || x === 9)) return '2';
-    return '.';
+  // A round beetle, a rock and an explosion, each in three sizes
+  const foe = (r) => paint((x, y) => {
+    const [dx, dy] = [x - 12, y - 10.5];
+    const d = Math.hypot(dx / (r * 1.25), dy / r);
+    if (d < 1) {
+      if (dy < -r * 0.25 && Math.abs(Math.abs(dx) - r * 0.5) < Math.max(1, r * 0.24)) return '3';
+      return dy > -r * 0.2 && (Math.abs(dx) < 1 || Math.abs(dy - r * 0.35) < 0.6) ? '2' : '1';
+    }
+    return d < 1.4 && Math.abs(dx) > r * 0.8 && Math.round(dy + r) % 4 === 0 ? '2' : '.';
   }, true);
+  const rock = (r) => paint((x, y) => {
+    const [dx, dy] = [x - 12, y - 10.5];
+    const a = Math.atan2(dy, dx);
+    if (Math.hypot(dx / 1.2, dy) > r * (0.88 + 0.13 * Math.sin(a * 5 + 1))) return '.';
+    return Math.hypot(dx / 1.2 - r * 0.3, dy + r * 0.2) < r * 0.28 || dx + dy > r * 0.95 ? '2' : '1';
+  }, true);
+  const boom = (r0, r1) => paint((x, y) => {
+    const d = Math.hypot(x - 12, (y - 10.5) * 1.1);
+    const a = Math.atan2(y - 10.5, x - 12);
+    if (d < r0 * 0.55 && r0 > 3) return (x + y) % 4 < 2 ? '1' : '.';
+    if (d > r0 && d < r1) return d > r1 - 1.6 ? '2' : '1';
+    return d < r1 + 2.6 && d > r1 + 0.6 && Math.abs(Math.sin(a * 5)) < 0.35 ? '2' : '.';
+  }, true);
+  const bolt = paint((x, y) => (Math.hypot(x - 12, y - 10.5) < 2.6 ? '1' : '.'), false);
   const shot = paint((x, y) => (x >= 1 && x <= 3 && y >= 1 && y <= 3 ? '1' : '.'), false);
 
   // Driving D-minor Toccata-inspired SID arpeggio
@@ -55,11 +75,15 @@ export function orbitAssets() {
   return {
     sprites: {
       mc1: 2,
-      mc2: 1,
+      mc2: 3,
       sprites: [
-        mc('ship 1', 1, ship),
-        mc('ship 2', 3, ship),
-        mc('foe', 8, foe),
+        ...[...Array(16)].map((_, i) => mc(`ship ${i}`, 1, rocket(i))),
+        ...[3, 5.5, 8].map((r, i) => mc(`foe ${['far', 'mid', 'near'][i]}`, 8, foe(r))),
+        ...[3, 5.5, 8.5].map((r, i) => mc(`rock ${['far', 'mid', 'near'][i]}`, 15, rock(r))),
+        mc('boom 1', 7, boom(0, 5)),
+        mc('boom 2', 8, boom(4, 7.5)),
+        mc('boom 3', 8, boom(7, 8.6)),
+        hires('bolt', 10, bolt),
         hires('shot', 7, shot),
       ],
     },

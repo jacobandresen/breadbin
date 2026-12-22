@@ -1,270 +1,130 @@
 // Brawler assets - 1-on-1 martial arts fighter (1P ladder, 2P versus, training).
 import {
   newTileset, blankRoom, setCell, COLS, EMPTY,
-  mc, hires, hiresOutline, paint, putText, addLogoTiles, putBigWord, note, sfx,
+  mc, hires, paint, putText, addLogoTiles, putBigWord, note, sfx, COIN, glyph, scene,
 } from '../_lib.mjs';
 
 export function brawlerAssets() {
   const tiles = newTileset();
-  tiles.colors = { border: 0, bg: 2, mc1: 11, mc2: 15 };
+  tiles.colors = { border: 0, bg: 4, mc1: 0, mc2: 10 };
   tiles.flags = ['solid', 'flag1', 'flag2', 'flag3', 'flag4', 'flag5', 'flag6', 'flag7'];
 
-  // 64: weathered wooden dock planks (subtle grey plank lines over darkgrey dock deck)
-  tiles.tiles[64] = {
-    name: 'floor', multi: false, color: 12, flags: 1,
-    rows: ['11111111', '........', '........', '........', '11111111', '........', '........', '........'],
-  };
-  // 65: harbour crane lattice silhouette
-  tiles.tiles[65] = {
-    name: 'crane', multi: false, color: 2, flags: 0,
-    rows: ['11111111', '1.1..1.1', '1..11..1', '1.1..1.1', '11111111', '1.1..1.1', '1..11..1', '1.1..1.1'],
-  };
-  // 66: health bar full block (bright yellow)
-  tiles.tiles[66] = {
-    name: 'hp', multi: false, color: 7, flags: 0,
-    rows: ['........', '11111111', '11111111', '11111111', '11111111', '11111111', '11111111', '........'],
-  };
-  // 67: health bar empty block (dark red)
-  tiles.tiles[67] = {
-    name: 'hp empty', multi: false, color: 2, flags: 0,
-    rows: ['........', '11111111', '1......1', '1......1', '1......1', '1......1', '11111111', '........'],
-  };
-  // 68: golden sunset sun disc
-  tiles.tiles[68] = {
-    name: 'sun', multi: false, color: 7, flags: 0,
-    rows: ['11111111', '11111111', '11111111', '11111111', '11111111', '11111111', '11111111', '11111111'],
-  };
-  // 69: cheering harbour crowd silhouettes (heads & raised fists)
-  tiles.tiles[69] = {
-    name: 'crowd', multi: false, color: 9, flags: 0,
-    rows: ['..11....', '.1111.11', '..11.111', '.1111.11', '11111111', '11111111', '11111111', '11111111'],
-  };
-  // 70-73: the sun's round corners
-  [0, 1, 2, 3].forEach((k) => {
-    const rows = [...Array(8)].map((_, y) => [...Array(8)].map((_, x) => {
-      const dx = (k & 1 ? x : 7 - x) + 0.5, dy = (k & 2 ? y : 7 - y) + 0.5;
-      return Math.hypot(dx, dy) < 8 ? '1' : '.';
-    }).join(''));
-    tiles.tiles[70 + k] = { name: `sun corner ${k + 1}`, multi: false, color: 7, flags: 0, rows };
-  });
-  // 74: distant harbour warehouse & shipping containers
-  tiles.tiles[74] = {
-    name: 'warehouse', multi: false, color: 2, flags: 0,
-    rows: ['....1111', '..111111', '11111111', '11.11.11', '11111111', '11.11.11', '11111111', '11111111'],
-  };
-  // 75: foreground spectator bodies along the dock rail
-  tiles.tiles[75] = {
-    name: 'crowd lo', multi: false, color: 11, flags: 0,
-    rows: ['111.1111', '111.1111', '111.1111', '11111111', '11.11.11', '11.11.11', '11.11.11', '11111111'],
-  };
-  // 76: wooden pier beam / dock border
-  tiles.tiles[76] = {
-    name: 'rail', multi: false, color: 9, flags: 0,
-    rows: ['11111111', '11111111', '........', '11111111', '11111111', '........', '11111111', '........'],
-  };
-  // 77: HUD gold coin
-  tiles.tiles[77] = {
-    name: 'coin', multi: false, color: 7, flags: 0,
-    rows: ['........', '..1111..', '.11..11.', '.11.111.', '.111.11.', '.11..11.', '..1111..', '........'],
-  };
+  const put = (n, name, color, rows) => { tiles.tiles[n] = { name, multi: false, color, flags: 0, rows }; };
+  put(64, 'hp', 7, ['11111111', '........', '11111111', '11111111', '11111111', '11111111', '11111111', '........']);
+  put(65, 'hp empty', 2, ['11111111', '........', '11111111', '11111111', '11111111', '11111111', '11111111', '........']);
+  put(66, 'coin', 7, COIN);
+  put(67, 'won', 7, ['........', '..1111..', '.111111.', '.111111.', '.111111.', '.111111.', '..1111..', '........']);
+  put(68, 'to win', 0, ['........', '..1111..', '.111111.', '.111111.', '.111111.', '.111111.', '..1111..', '........']);
+  // 69-76: the two fighters' faces, which main.c puts there
+  for (let n = 69; n < 77; n++) tiles.tiles[n] = { name: n === 69 ? 'face' : '', multi: true, color: 2, flags: 0, rows: Array(8).fill('....') };
+  // 96-115: the clock's digits, two tiles high
+  for (let d = 0; d < 10; d++) {
+    const g = glyph(48 + d);
+    for (const half of [0, 1]) put(96 + d * 2 + half, d + half ? '' : 'digit', 1, [...Array(8)].map((_, y) => g[half * 4 + (y >> 1)]));
+  }
   addLogoTiles(tiles, 80, 7);
 
   const map = { legend: { ' ': 32 }, rooms: [] };
-  const title = blankRoom(map, 'title');
-  putBigWord(map, title, 'BRAWLER', 3, 80);
-  putText(map, title, 7, 9, 'ONE-ON-ONE MARTIAL ARTS  1P/2P');
-  putText(map, title, 3, 17, 'FIRE:PUNCH  DN+F:LOW  UP+F:HI  FW+F:SPEC');
-  putText(map, title, 6, 19, 'HOLD BACK: GUARD   DOWN: CROUCH');
-  for (let x = 0; x < COLS; x++) setCell(map, title, x, 24, 64);
-  map.rooms.push(title);
+  const deck = (x, y) => { // planks from y 152 on, wider towards the front
+    if (y === 152) return 1;
+    const lines = [156, 162, 170, 180, 191];
+    const row = lines.findIndex((l) => y < l), top = row < 0 ? 191 : lines[row - 1] ?? 152;
+    if (lines.includes(y)) return 0;
+    if (y > top + 1 && y < top + 4 && x % 80 === (row * 37 + 80) % 80) return 0; // a joint
+    return y < 176 ? 8 : 9;
+  };
 
+  // THE DOCKS at sunset: the sky in bands, cranes, the sun behind the town and a ship, a crowd along the quay, more
+  // people in front of the water, and the deck. main.c gives other stages other skies.
   const arena = blankRoom(map, 'arena');
-  // THE DOCKS sunset harbour: cranes, golden sun, warehouses, cheering crowd, weathered wooden dock deck
-  for (let y = 5; y < 13; y++) {
-    setCell(map, arena, 5, y, 65);
-    setCell(map, arena, 34, y, 65);
-  }
-  for (let x = 5; x < 14; x++) setCell(map, arena, x, 5, 65);
-  for (let x = 27; x < 35; x++) setCell(map, arena, x, 6, 65);
-  // Golden sunset sun disc on right
-  for (let y = 7; y <= 11; y++) for (let x = 27; x <= 31; x++) setCell(map, arena, x, y, 68);
-  [[27, 7], [31, 7], [27, 11], [31, 11]].forEach(([x, y], k) => setCell(map, arena, x, y, 70 + k));
-  // Distant harbour skyline & warehouses along rows 11-12
-  for (let x = 0; x < COLS; x++) {
-    if (x < 26 || x > 32) {
-      if ((x % 4) !== 2) setCell(map, arena, x, 11, 74);
-      setCell(map, arena, x, 12, 74);
+  const SKY = [{ y: 4, bg: 4, mc1: 0, mc2: 2 }, { y: 6, bg: 2, mc1: 0, mc2: 4 }, { y: 9, bg: 10, mc1: 0, mc2: 2 }, { y: 12, bg: 10, mc1: 0, mc2: 9 },
+    { y: 14, bg: 2, mc1: 0, mc2: 10 }, { y: 15, bg: 6, mc1: 0, mc2: 10 }, { y: 17, bg: 9, mc1: 0, mc2: 10 }, { y: 19, bg: 8, mc1: 0, mc2: 9 }, { y: 22, bg: 9, mc1: 0, mc2: 8 }];
+  // Everything stands on the tiles' grid, so that what repeats takes no tiles of its own.
+  const crane = (x, y, foot, top, way) => { // a mast in tile column `foot` with its arm at `top`
+    const u = x - foot, v = y - top, a = u * way + (way < 0 ? 7 : 0);
+    if (y > 95) return false;
+    if (u > 0 && u < 7 && v >= 0) return u === 1 || u === 6 || Math.abs((v & 7) - u) < 1;
+    if (a >= -16 && a < 48 && v >= 0 && v < 5) return v === 0 || v === 4 || (x & 3) === v % 4;
+    if (v < 0 && v >= -8) return (u === 3 || u === 4) || (a > 3 && a < 28 && Math.abs(v + 8 - (a - 3) / 3) < 0.6) || (a < 4 && a > -14 && Math.abs(v + 8 - (3 - a) / 2) < 0.6);
+    return (a === 35 && v > 0 && v < 16) || (a > 32 && a < 39 && v >= 16 && v < 21);
+  };
+  const TOWN = [[0, 24, 88], [24, 16, 84], [48, 32, 80], [88, 16, 88], [120, 24, 80], [288, 16, 80], [304, 16, 88]];
+  // People watching from behind: hair, skin, and a shirt of any colour (S); some cheer.
+  const WATCH = [
+    ['........', '..00....', '.0000...', '.0999...', '..99....', '.SSSSS..', 'SSSSSSS.', 'SSSSSSS.', '9SSSSS9.', '9SSSSS9.', '9SSSSS9.'],
+    ['9.....9.', '9.00..9.', '9.0000.9', '9.9999.9', 'S..99..S', 'SSSSSSSS', '.SSSSSS.', '.SSSSSS.', '.SSSSSS.', '.SSSSSS.', '.SSSSSS.'],
+    ['........', '........', '...00...', '..0000..', '..9999..', '...99...', '..SSSS..', '.SSSSSS.', '.SSSSSS.', '.SSSSSS.', '.SSSSSS.'],
+  ];
+  // People in front, 8 double-wide pixels across: a hat (H), skin (a), a shirt (S) and trousers (T).
+  const FRONT = [
+    ['..HHHH..', '..HHHHH.', '..0aaa..', '..0aa0..', '...aa...', '..SSSS..', '.SSSSSS.', '0SSSSSS0', '0SaaSSS0', '0SSaaaS0', '.0SSSS0.', '.0SSSS0.', '..0000..', '..TTTT..', '..TTTT..', '..TTTT..', '..T00T..', '..T00T..', '..T00T..', '..T00T..', '.000000.'],
+    ['a.0000.a', 'a.0000.a', 'S0aaaa0S', 'S.0aa0.S', 'SS.aa.SS', '.SSSSSS.', '..SSSS..', '.0SSSS0.', '.0SSSS0.', '.0SSSS0.', '.0SSSS0.', '..SSSS..', '..0000..', '..TTTT..', '..TTTT..', '..TTTT..', '..T00T..', '..T00T..', '..T00T..', '..T00T..', '.000000.'],
+  ];
+  const PEOPLE = [[8, 0, 6, 2, 6], [32, 1, 0, 5, 6], [56, 0, 2, 7, 6], [96, 0, 6, 2, 6], [136, 1, 0, 5, 6], [176, 0, 6, 2, 6], [216, 0, 2, 7, 6], [248, 0, 6, 2, 6], [272, 1, 0, 5, 6], [296, 0, 2, 7, 6]];
+  scene(tiles, map, arena, 116, SKY, (x, y) => {
+    if (y >= 152) return deck(x, y);
+    if (y >= 112) { // the quay's edge, the water, the pier's side; the people before them
+      for (const [px, kind, hat, shirt, trousers] of PEOPLE) {
+        const u = (x - px) >> 1, v = (y - 110) >> 1;
+        const c = FRONT[kind][v]?.[u] ?? '.';
+        if (c !== '.') return c === 'H' ? hat : c === 'S' ? shirt : c === 'T' ? (y < 136 ? 0 : trousers) : c === 'a' ? 10 : 0;
+      }
+      if (y < 120) return y === 112 || y === 119 ? 0 : 2;
+      if (y < 136) return (y === 124 && x % 16 < 9) || (y === 130 && (x + 8) % 16 < 7) ? 3 : 6;
+      return y === 136 || y === 143 || (y === 151) || (x % 24 === 0) ? 0 : 9;
     }
-    // Waterfront cheering spectators along rows 13-16
-    setCell(map, arena, x, 13, 69);
-    if (x < 10 || x > 29 || (x % 3) === 0) {
-      setCell(map, arena, x, 14, 75);
-      setCell(map, arena, x, 15, 75);
+    if (y >= 96) {
+      const k = (x >> 3) % 10, c = WATCH[[0, 2, 1, 0, 2, 0, 1, 2, 0, 1][k]][y - 101 + (k % 3)]?.[x & 7] ?? '.';
+      if (y > 100 && c !== '.') return c === 'S' ? [2, 6, 5, 4, 2, 7, 6, 5, 0, 4][k] : +c;
+      if (y > 109) return 0;
+            return 10;
     }
-    setCell(map, arena, x, 16, 75);
-    // Pier edge beam + weathered wooden dock deck (rows 17..24)
-    setCell(map, arena, x, 17, 76);
-    for (let y = 18; y <= 24; y++) setCell(map, arena, x, y, 64);
-  }
+    if (crane(x, y, 24, 40, 1) || crane(x, y, 112, 56, 1) || crane(x, y, 304, 48, -1)) return 0;
+    if (y >= 72) {
+      if (x >= 176 && x < 208 && y >= 80 && y < 88) return y > 81 && y < 85 && x % 8 > 2 && x % 8 < 7 ? 7 : 4; // the ship
+      if (x >= 200 && x < 206 && y >= 68 && y < 80) return y > 71 && y < 75 ? 2 : 0;
+      if (x >= 208 && x < 248 && y >= 80 && y < 88) return x % 4 === 0 ? 0 : [2, 5, 7, 2, 5][(x - 208) >> 3];
+      if (x >= 152 && x < 256 && y >= 88) return 4;
+      for (const [tx, w, top] of TOWN) if (x >= tx && x < tx + w && y >= top && (y > top + 2 || x % 4 < 2)) return y > top + 3 && y % 8 > 3 && y % 8 < 7 && x % 8 > 2 && x % 8 < 5 && (x >> 3) % 2 ? 7 : 2;
+    }
+    if (Math.hypot(x - 263.5, y - 79.5) < 24) return 7;
+    if (y >= 72) return y < 80 && y % 2 === 0 && y < 78 ? 2 : 10;
+    if (y >= 48) return y < 54 && y % 2 === 0 ? 4 : y > 65 && y % 2 === 0 && y > 66 ? 10 : 2;
+    return y > 41 && y % 2 === 0 ? 2 : 4;
+  });
   map.rooms.push(arena);
 
-  // Full 21-row tall muscular martial-arts fighters (12x21 multicolour, 2x2 = 48x42px!)
-  // '1'=gi/outfit color, '2'=black outline/hair/belt, '3'=warm pink skin tone!
-  const F_STAND = [
-    '....2222....',
-    '...222222...',
-    '...233332...',
-    '...232332...',
-    '....2332....',
-    '..22111122..',
-    '.2111331112.',
-    '.2111111132.',
-    '.2311111132.',
-    '..21111122..',
-    '...222222...',
-    '...211112...',
-    '..21111112..',
-    '..21122112..',
-    '..211..112..',
-    '..211..112..',
-    '.2112..2112.',
-    '.2112..2112.',
-    '.2332..2332.',
-    '.2222..2222.',
-    '............',
-  ];
-  const F_PUNCH = [
-    '....2222....',
-    '...222222...',
-    '...233332...',
-    '...232332...',
-    '....2332....',
-    '..22111122..',
-    '.21113311222',
-    '.21111113332',
-    '..2111112222',
-    '..2111112...',
-    '...222222...',
-    '...211112...',
-    '..21111112..',
-    '..21122112..',
-    '..211..112..',
-    '..211..112..',
-    '.2112..2112.',
-    '.2112..2112.',
-    '.2332..2332.',
-    '.2222..2222.',
-    '............',
-  ];
-  const F_KICK = [
-    '...2222.....',
-    '..222222....',
-    '..233332....',
-    '..232332....',
-    '...2332.....',
-    '.2211112....',
-    '211133112...',
-    '211111112...',
-    '.2111112....',
-    '..222222....',
-    '..21111222..',
-    '.2112111132.',
-    '.21122111332',
-    '.2112..2222.',
-    '.2112.......',
-    '.2112.......',
-    '.2112.......',
-    '.2332.......',
-    '.2222.......',
-    '............',
-    '............',
-  ];
-  const F_CROUCH = [
-    '............',
-    '............',
-    '............',
-    '............',
-    '............',
-    '....2222....',
-    '...222222...',
-    '...233332...',
-    '...232332...',
-    '..22111122..',
-    '.2111331132.',
-    '.2111111132.',
-    '..22222222..',
-    '.2111221112.',
-    '.2112..2112.',
-    '.2112..2112.',
-    '.2112..2112.',
-    '.2332..2332.',
-    '.2222..2222.',
-    '............',
-    '............',
-  ];
-  const F_GUARD = [
-    '....2222....',
-    '...222222...',
-    '...233332...',
-    '...2323322..',
-    '....233332..',
-    '..22111332..',
-    '.211111332..',
-    '.211111322..',
-    '..2111112...',
-    '...222222...',
-    '...211112...',
-    '..21111112..',
-    '..21122112..',
-    '..211..112..',
-    '..211..112..',
-    '.2112..2112.',
-    '.2112..2112.',
-    '.2332..2332.',
-    '.2222..2222.',
-    '............',
-    '............',
-  ];
-  const F_HURT = [
-    '............',
-    '..2222......',
-    '.222222.....',
-    '.233332.....',
-    '.232332.....',
-    '..2332......',
-    '..2211112...',
-    '.211133112..',
-    '.211111112..',
-    '..2111112...',
-    '...222222...',
-    '...211112...',
-    '..21122112..',
-    '.2112..2112.',
-    '.2112..2112.',
-    '.2112..2112.',
-    '.2332..2332.',
-    '.2222..2222.',
-    '............',
-    '............',
-    '............',
-  ];
-  const fireball = paint((x, y) => {
-    const d = Math.hypot(x - 10, y - 10);
-    if (d < 3.5) return '3';
-    if (d < 6.5) return '1';
-    if (x < 6 && Math.abs(y - 10) < 3) return '1';
-    return '.';
+    // The title: the same place, with room for the menu.
+  const title = { ...arena, name: 'title', rows: [...arena.rows] };
+  for (let y = 14; y < 19; y++) for (let x = 9; x < 31; x++) setCell(map, title, x, y, 32);
+  putBigWord(map, title, 'BRAWLER', 5, 80);
+  map.rooms.push(title);
+
+  // The pictures a fighter takes come from src/poses.h: these images are where they go, two sets for each.
+  const none = (n) => Array(21).fill('.'.repeat(n));
+  const fighter = (n) => [hires(`p${n} over`, 0, none(24)), hires(`p${n} over 2`, 0, none(24)), mc(`p${n} under`, 1, none(12)), mc(`p${n} under 2`, 1, none(12))];
+  const fireball = (turn) => paint((x, y) => {
+    const d = Math.hypot(x - 14, y - 10.5), a = Math.atan2(y - 10.5, x - 14);
+    if (d < 4) return '1';
+    if (d < 6.5) return '3';
+    return d < 9 && Math.cos(a * 5 + turn * Math.PI) > 0.2 ? '1' : x < 10 && Math.abs(y - 10.5) < x / 3 && Math.floor(y) % 2 === turn ? '1' : '.';
+  }, true);
+  const star = (turn) => paint((x, y) => {
+    const d = Math.hypot(x - 12, y - 10.5), a = Math.atan2(y - 10.5, x - 12);
+    const r = 6 + 4.5 * Math.cos(a * 8 + turn * Math.PI);
+    return d < r * 0.45 ? '3' : d < r * 0.75 ? '1' : d < r ? '2' : '.';
   }, true);
   const barrel = paint((x, y) => {
-    if (x < 4 || x > 20 || y < 3 || y > 19) return '.';
-    if (y === 7 || y === 15) return '2';
-    if (x < 6 || x > 18) return '2';
-    return '1';
+    const w = 7.5 + 1.6 * Math.cos((y - 10.5) / 5);
+    if (y < 2 || y > 20 || Math.abs(x - 12) > w) return '.';
+    if (Math.floor(y) === 5 || Math.floor(y) === 16) return '2';
+    return Math.abs(x - 12) > w - 2 ? '2' : (x + 1) % 8 < 2 ? '3' : '1';
   }, true);
-  const spark = paint((x, y) => {
-    const d = Math.abs(x - 8) + Math.abs(y - 8);
-    return (d < 6 && (Math.abs(x - 8) < 2 || Math.abs(y - 8) < 2)) ? '1' : '.';
-  }, false);
+  const apple = paint((x, y) => {
+    if (y > 12 && y < 15 && Math.abs(x - 14) < 2) return '1';
+    const d = Math.min(Math.hypot(x - 10, y - 17), Math.hypot(x - 14, y - 17));
+    return d < 3.6 ? (x < 10 && y < 17 ? '3' : '2') : '.';
+  }, true);
 
   // Energetic arcade fighting riff (A-minor)
   const mel = [57, 57, 60, 62, 64, 62, 60, 57, 55, 55, 57, 60, 62, 60, 57, 55];
@@ -275,24 +135,16 @@ export function brawlerAssets() {
 
   return {
     sprites: {
-      mc1: 0,
-      mc2: 10, // warm skin tone for faces, fists & muscular arms!
+      mc1: 2,
+      mc2: 10, // skin
       sprites: [
-        mc('stand', 1, F_STAND, true),
-        mc('punch', 1, F_PUNCH, true),
-        mc('kick', 1, F_KICK, true),
-        mc('crouch', 1, F_CROUCH, true),
-        mc('guard', 1, F_GUARD, true),
-        mc('hurt', 10, F_HURT, true),
-        mc('fireball', 3, fireball),
+        ...fighter('1'), ...fighter('1b'), ...fighter('2'), ...fighter('2b'),
+        mc('fireball', 7, fireball(0), true),
+        mc('fireball 2', 7, fireball(1), true),
+        mc('star', 7, star(0)),
+        mc('star 2', 7, star(1)),
         mc('barrel', 8, barrel),
-        hires('spark', 7, spark),
-        hires('stand hi', 0, hiresOutline(F_STAND), true),
-        hires('punch hi', 0, hiresOutline(F_PUNCH), true),
-        hires('kick hi', 0, hiresOutline(F_KICK), true),
-        hires('crouch hi', 0, hiresOutline(F_CROUCH), true),
-        hires('guard hi', 0, hiresOutline(F_GUARD), true),
-        hires('hurt hi', 0, hiresOutline(F_HURT), true),
+        mc('apple', 5, apple),
       ],
     },
     tiles,

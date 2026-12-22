@@ -3,6 +3,13 @@
 #include "spec.h"
 #include "game.h"
 
+static int count_foes(void) {
+  int i, n = 0;
+  for (i = 0; i < MAX_FOES; ++i)
+    if (f_st[i] != F_OFF) ++n;
+  return n;
+}
+
 static void quiet_spawns(void) {
   sw_spawned = 0;
   sw_timer = 60000u;
@@ -53,7 +60,7 @@ static void shoot_one_foe(double depth) {
     sw_timer = 60000u;
     i = 0;
     f_st[0] = F_SETTLED;
-    f_swirl[0] = 4;
+    f_swirl[0] = 3;
     f_flags[0] = 0;
   }
   if (f_st[i] == F_QUEUE) f_st[i] = F_ENTER;
@@ -187,7 +194,7 @@ int spec_when(const char *words, double v) {
     sw_spawned = 0;
     sw_timer = 60000u;
     f_st[0] = F_GLOW;
-    f_swirl[0] = 4;
+    f_swirl[0] = 3;
     f_t[0] = 50u;
     f_ang[0] = (unsigned int)(p_ang[0] + 32768u);
     f_r[0] = 180;
@@ -196,7 +203,7 @@ int spec_when(const char *words, double v) {
     sw_spawned = 0;
     sw_timer = 60000u;
     f_st[0] = F_DIVE;
-    f_swirl[0] = 4;
+    f_swirl[0] = 3;
     f_flags[0] = 0;
     f_ang[0] = (unsigned int)(p_ang[0] + 32768u);
     f_r[0] = 180;
@@ -228,8 +235,9 @@ int spec_when(const char *words, double v) {
     if (i < 0) broken("no middle buoy");
     shoot_target(by_ang[i], by_r[i]);
   } else if (IS("foe hits you")) {
+    foe_cap = MAX_FOES;
     f_st[31] = F_DIVE;
-    f_swirl[31] = 4;
+    f_swirl[31] = 3;
     f_ang[31] = p_ang[0];
     f_r[31] = 980;
     frames(2);
@@ -400,9 +408,9 @@ int spec_fact(const char *words, double *v) {
   else if (IS("home"))
     *v = (gstate == ST_HOME) ? 1 : 0;
   else if (IS("rocks come"))
-    *v = stop_rocks[s];
+    *v = rock_min_f[s] != 0;
   else if (IS("gates come"))
-    *v = stop_gates[s];
+    *v = gate_min_f[s] != 0;
   else if (IS("mirrored"))
     *v = stop_mirror[s];
   else if (IS("ring draws in"))

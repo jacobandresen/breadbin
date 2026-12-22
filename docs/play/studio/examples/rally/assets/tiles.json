@@ -1038,11 +1038,11 @@
     {
       "name": "rail",
       "multi": false,
-      "color": 11,
+      "color": 6,
       "flags": 1,
       "rows": [
-        "........",
         "11111111",
+        "........",
         "........",
         "........",
         "........",
@@ -1054,7 +1054,7 @@
     {
       "name": "net",
       "multi": false,
-      "color": 11,
+      "color": 6,
       "flags": 0,
       "rows": [
         "...11...",
@@ -1070,7 +1070,7 @@
     {
       "name": "ring_2_0",
       "multi": false,
-      "color": 11,
+      "color": 6,
       "flags": 0,
       "rows": [
         "........",
@@ -1086,7 +1086,7 @@
     {
       "name": "ring_3_0",
       "multi": false,
-      "color": 11,
+      "color": 6,
       "flags": 0,
       "rows": [
         "...11...",
@@ -1102,7 +1102,7 @@
     {
       "name": "ring_4_0",
       "multi": false,
-      "color": 11,
+      "color": 6,
       "flags": 0,
       "rows": [
         "........",
@@ -1118,7 +1118,7 @@
     {
       "name": "ring_1_1",
       "multi": false,
-      "color": 11,
+      "color": 6,
       "flags": 0,
       "rows": [
         "........",
@@ -1134,7 +1134,7 @@
     {
       "name": "ring_2_1",
       "multi": false,
-      "color": 11,
+      "color": 6,
       "flags": 0,
       "rows": [
         "1111....",
@@ -1150,7 +1150,7 @@
     {
       "name": "ring_4_1",
       "multi": false,
-      "color": 11,
+      "color": 6,
       "flags": 0,
       "rows": [
         ".....111",
@@ -1166,7 +1166,7 @@
     {
       "name": "ring_5_1",
       "multi": false,
-      "color": 11,
+      "color": 6,
       "flags": 0,
       "rows": [
         "1.......",
@@ -1182,7 +1182,7 @@
     {
       "name": "ring_0_2",
       "multi": false,
-      "color": 11,
+      "color": 6,
       "flags": 0,
       "rows": [
         "........",
@@ -1198,7 +1198,7 @@
     {
       "name": "ring_1_2",
       "multi": false,
-      "color": 11,
+      "color": 6,
       "flags": 0,
       "rows": [
         "11......",
@@ -1214,7 +1214,7 @@
     {
       "name": "ring_5_2",
       "multi": false,
-      "color": 11,
+      "color": 6,
       "flags": 0,
       "rows": [
         ".......1",
@@ -1230,7 +1230,7 @@
     {
       "name": "ring_6_2",
       "multi": false,
-      "color": 11,
+      "color": 6,
       "flags": 0,
       "rows": [
         "1.......",
@@ -1246,7 +1246,7 @@
     {
       "name": "ring_0_3",
       "multi": false,
-      "color": 11,
+      "color": 6,
       "flags": 0,
       "rows": [
         ".....11.",
@@ -1262,7 +1262,7 @@
     {
       "name": "ring_6_3",
       "multi": false,
-      "color": 11,
+      "color": 6,
       "flags": 0,
       "rows": [
         "..11....",
@@ -1278,7 +1278,7 @@
     {
       "name": "ring_0_4",
       "multi": false,
-      "color": 11,
+      "color": 6,
       "flags": 0,
       "rows": [
         ".....11.",
@@ -1294,7 +1294,7 @@
     {
       "name": "ring_1_4",
       "multi": false,
-      "color": 11,
+      "color": 6,
       "flags": 0,
       "rows": [
         "........",
@@ -1310,7 +1310,7 @@
     {
       "name": "ring_5_4",
       "multi": false,
-      "color": 11,
+      "color": 6,
       "flags": 0,
       "rows": [
         "........",
@@ -1326,7 +1326,7 @@
     {
       "name": "ring_6_4",
       "multi": false,
-      "color": 11,
+      "color": 6,
       "flags": 0,
       "rows": [
         "..11....",
@@ -1342,7 +1342,7 @@
     {
       "name": "ring_1_5",
       "multi": false,
-      "color": 11,
+      "color": 6,
       "flags": 0,
       "rows": [
         "11......",
@@ -1358,7 +1358,7 @@
     {
       "name": "ring_2_5",
       "multi": false,
-      "color": 11,
+      "color": 6,
       "flags": 0,
       "rows": [
         "........",
@@ -1374,7 +1374,7 @@
     {
       "name": "ring_4_5",
       "multi": false,
-      "color": 11,
+      "color": 6,
       "flags": 0,
       "rows": [
         "........",
@@ -1390,7 +1390,7 @@
     {
       "name": "ring_5_5",
       "multi": false,
-      "color": 11,
+      "color": 6,
       "flags": 0,
       "rows": [
         ".......1",
@@ -1406,7 +1406,7 @@
     {
       "name": "ring_6_5",
       "multi": false,
-      "color": 11,
+      "color": 6,
       "flags": 0,
       "rows": [
         "1.......",
@@ -1422,7 +1422,7 @@
     {
       "name": "ring_2_6",
       "multi": false,
-      "color": 11,
+      "color": 6,
       "flags": 0,
       "rows": [
         "1111....",
@@ -1438,7 +1438,7 @@
     {
       "name": "ring_3_6",
       "multi": false,
-      "color": 11,
+      "color": 6,
       "flags": 0,
       "rows": [
         "...11...",
@@ -1454,7 +1454,7 @@
     {
       "name": "ring_4_6",
       "multi": false,
-      "color": 11,
+      "color": 6,
       "flags": 0,
       "rows": [
         ".....111",
@@ -1470,7 +1470,7 @@
     {
       "name": "ring_5_6",
       "multi": false,
-      "color": 11,
+      "color": 6,
       "flags": 0,
       "rows": [
         "1.......",
@@ -1483,20 +1483,36 @@
         "........"
       ]
     },
-    null, null, null,
+    null, null,
+    {
+      "name": "glow_far",
+      "multi": false,
+      "color": 6,
+      "flags": 0,
+      "rows": [
+        "1.......",
+        "........",
+        "........",
+        "........",
+        "....1...",
+        "........",
+        "........",
+        "........"
+      ]
+    },
     {
       "name": "glow",
       "multi": false,
-      "color": 11,
+      "color": 6,
       "flags": 0,
       "rows": [
-        "11111111",
+        "1...1...",
         "........",
+        "..1...1.",
         "........",
+        "1...1...",
         "........",
-        "11111111",
-        "........",
-        "........",
+        "..1...1.",
         "........"
       ]
     },

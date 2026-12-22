@@ -4,32 +4,36 @@
 #define ASSETS_H
 
 /* sprite images, for bb_spr() */
-#define SPR_P38     0
-#define SPR_WINGMAN 1
-#define SPR_FOE     2
-#define SPR_BOSS    3
-#define SPR_SHOT    4
-#define SPR_CRATE   5
-#define SPR_COUNT   6
+#define SPR_P38         0
+#define SPR_WINGMAN     1
+#define SPR_FOE         2
+#define SPR_GIANT_LEFT  3
+#define SPR_GIANT_RIGHT 4
+#define SPR_SMOKE       5
+#define SPR_SHOT        6
+#define SPR_CRATE       7
+#define SPR_COUNT       8
 
 /* tiles (0..63 are the font, in screen-code order), for bb_set_tile() */
-#define TILE_WAVE         64
-#define TILE_ISLAND       65
+#define TILE_SWELL        64
+#define TILE_JUNGLE       65
 #define TILE_SAND         66
 #define TILE_DECK         67
-#define TILE_CLOUD        68
-#define TILE_CLOUD_MIDDLE 69
-#define TILE_SEA_SWELL    70
-#define TILE_SEA_BAND     71
-#define TILE_SEA_SHADOW   72
-#define TILE_ISLAND_SHORE 73
+#define TILE_SWELL_LEFT   68
+#define TILE_SWELL_RIGHT  69
+#define TILE_SPRAY        70
+#define TILE_DECK_LINE    71
+#define TILE_DECK_LEFT    72
+#define TILE_DECK_RIGHT   73
 #define TILE_HEART        74
-#define TILE_GAUGE_BAR    75
-#define TILE_GAUGE_TOP    76
-#define TILE_GAUGE_SIDE   77
-#define TILE_GAUGE_EMPTY  78
+#define TILE_BAR          75
+#define TILE_BAR_EMPTY    76
 #define TILE_COIN         79
 #define TILE_LOGO         95
+#define TILE_CLOUD        100
+#define TILE_SMALL_CLOUD  148
+#define TILE_ISLAND       169
+#define TILE_SMALL_ISLAND 219
 
 /* tile flags, for bb_fget() and bb_flags_at() */
 #define FLAG_SOLID 0x01

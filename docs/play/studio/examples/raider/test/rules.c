@@ -4,7 +4,7 @@
 #include "game.h"
 
 #define NEVER 30000
-#define TRIES 4000
+#define TRIES 16000
 
 static int start_px;
 static double takeoff_secs;
@@ -269,7 +269,7 @@ int spec_when(const char *words, double v) {
       signed char s;
       clear_entities();
       s = spawn_plane(pk, 2000, 1000, 0, 0, 1, 0, 0);
-      kill_plane((unsigned char)s, 0, 0);
+      kill_plane((unsigned char)s, 0);
       for (i = 0; i < MAX_DROPS; ++i) {
         if (drkind[i] == DR_GUN)
           ++gcnt;

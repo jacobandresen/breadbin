@@ -1,154 +1,145 @@
 // Serpent assets - a snake in a sunny meadow.
 import {
   newTileset, blankRoom, setCell, COLS, EMPTY,
-  mc, paint, BLOCK, putText, addLogoTiles, putBigWord, note, sfx,
+  mc, paint, putText, addLogoTiles, putBigWord, note, sfx, COIN, HEART,
 } from '../_lib.mjs';
 
 export function serpentAssets() {
   const tiles = newTileset();
-  // Sunny green meadow palette matching Rust Serpent:
-  // row 0 = black HUD via raster split; rows 1..24 = bright light-green lawn (bg=13)!
-  tiles.colors = { border: 5, bg: 0, mc1: 0, mc2: 1 };
+  // The lawn is the background colour (light green, set by the game); leaves and the snake are green with the shared
+  // brown as their shade, and rocks the shared grey.
+  tiles.colors = { border: 0, bg: 0, mc1: 9, mc2: 12 };
   tiles.flags = ['solid', 'wall', 'body', 'food', 'flag4', 'flag5', 'flag6', 'flag7'];
+  const put = (n, name, multi, color, flags, list) => { tiles.tiles[n] = { name, multi, color, flags, rows: list }; };
+  // Cell cx, cy of a multicolour picture given as a function of screen pixels
+  const cell = (fn, cx = 0, cy = 0) => [...Array(8)].map((_, y) => [0, 1, 2, 3].map((x) => fn(cx * 8 + x * 2 + 1, cy * 8 + y + 0.5)).join(''));
 
-  // 64: crisp 320x200 hi-res leafy dark-green forest hedge border
-  tiles.tiles[64] = {
-    name: 'hedge', multi: false, color: 5, flags: 3,
-    rows: [
-      '.111111.',
-      '11.11.11',
-      '11111111',
-      '1.1111.1',
-      '11111111',
-      '11.11.11',
-      '11111111',
-      '.111111.',
-    ],
+  // Round leafy bushes, lit from the top left: three cells by two along the top and bottom, two by two at the sides
+  const bush = (wide, rx, ry) => (x, y) => {
+    let ink = '2';
+    for (let i = 0; i < 3; i++) { // the one to the right lies over its neighbour
+      const u = (x - (i - 0.5) * wide) / rx, v = (y - 8) / ry, up = 1 - u * u - v * v;
+      if (up < 0) continue;
+      const leaf = ((Math.floor(x / 2) * 7 + Math.floor(y / 2) * 5) % 9) / 9 - 0.5;
+      const light = -0.55 * u - 0.65 * v + 0.45 * Math.sqrt(up) + leaf * 0.5;
+      ink = light > 0.72 ? '.' : light > 0.02 ? '1' : '2';
+    }
+    return ink;
   };
-  // 65: crisp 320x200 hi-res faceted meadow boulder
-  tiles.tiles[65] = {
-    name: 'rock', multi: false, color: 11, flags: 3,
-    rows: [
-      '..1111..',
-      '.11..11.',
-      '11.11111',
-      '11111111',
-      '11111111',
-      '11111111',
-      '.111111.',
-      '..1111..',
-    ],
+  const side = (x, y) => bush(16, 9, 8.5)(y, x);
+  for (let i = 0; i < 6; i++) put(100 + i, i ? '' : 'hedge', true, 5, 3, cell(bush(24, 14, 8.5), i % 3, i > 2 ? 1 : 0));
+  for (let i = 0; i < 4; i++) put(106 + i, i ? '' : 'hedge_side', true, 5, 3, cell(side, i % 2, i >> 1));
+
+  // A boulder: grey, lit white, in its own shadow
+  put(65, 'rock', true, 1, 3, ['.33.', '3113', '3133', '3333', '3333', '3332', '2322', '.22.']);
+
+  // The snake: a round body between the sides of its cell that it joins (0 up, 1 right, 2 down, 3 left)
+  const TO = [[0, -1], [1, 0], [0, 1], [-1, 0]];
+  const snake = (sides, tail) => {
+    const inside = (x, y) => sides.some((s) => {
+      const [dx, dy] = TO[s], u = x - 4, v = y - 4;
+      const along = Math.max(0, u * dx + v * dy);
+      return Math.hypot(u - along * dx, v - along * dy) < (tail ? 1.6 + along * 0.7 : 4.1);
+    });
+    return cell((x, y) => (!inside(x, y) ? '.' : !inside(x + 2, y) || !inside(x, y + 1) || (!tail && x === 3 && y === 3.5) ? '2' : '1'));
   };
-  // 66: emerald snake head with bright eyes (hires dark green on light-green lawn!)
-  tiles.tiles[66] = {
-    name: 'head', multi: false, color: 5, flags: 5,
-    rows: ['.111111.', '11111111', '11.11.11', '11111111', '11111111', '11111111', '.111111.', '........'],
-  };
-  // 67: emerald snake body (hires green on light-green lawn!)
-  tiles.tiles[67] = {
-    name: 'body', multi: false, color: 5, flags: 5,
-    rows: ['.111111.', '11111111', '11111111', '11111111', '11111111', '11111111', '.111111.', '........'],
-  };
-  // 68: red apple (hires red on light-green lawn!)
-  tiles.tiles[68] = {
-    name: 'apple', multi: false, color: 2, flags: 8,
-    rows: ['....11..', '...1....', '.111111.', '11.11111', '11111111', '11111111', '.111111.', '..1111..'],
-  };
-  // 69: sunlit warm yellow-green grass clearing (soft dappled texture for organic meadow)
-  tiles.tiles[69] = {
-    name: 'grass', multi: false, color: 7, flags: 0,
-    rows: ['11111111', '11111111', '111..111', '11111111', '11111111', '.111111.', '11111111', '11111111'],
-  };
-  // 70: tiny white meadow wildflower
-  tiles.tiles[70] = {
-    name: 'flower', multi: false, color: 1, flags: 0,
-    rows: ['........', '........', '...1....', '..1.1...', '...1....', '........', '........', '........'],
-  };
+  put(66, 'head', true, 5, 5, snake([1, 3]));
+  put(67, 'body', true, 5, 5, snake([1, 3]));
+  put(110, 'body_v', true, 5, 5, snake([0, 2]));
+  for (let i = 0; i < 4; i++) {
+    put(111 + i, i ? '' : 'turn', true, 5, 5, snake([i, (i + 1) & 3]));
+    put(115 + i, i ? '' : 'tail', true, 5, 5, snake([i], true));
+  }
+  // 68: the apple, under its sprite
+  put(68, 'apple', true, 2, 8, ['....', '.11.', '1111', '1111', '1111', '1111', '.11.', '....']);
+
+  // The lawn: sunlight in two strengths, blades, flowers, and the shade under the hedge
+  put(69, 'sun', false, 7, 0, ['1.1.1.1.', '........', '.1.1.1.1', '........', '1.1.1.1.', '........', '.1.1.1.1', '........']);
+  put(75, 'sun_thin', false, 7, 0, ['1...1...', '........', '........', '........', '..1...1.', '........', '........', '........']);
+  put(73, 'blades', false, 5, 0, ['........', '........', '......1.', '.1...1..', '.11.11..', '..111...', '........', '........']);
+  put(70, 'flower', false, 1, 0, ['........', '..1.....', '.1.1....', '..1.....', '........', '......1.', '........', '........']);
+  put(76, 'poppy', false, 2, 0, ['........', '........', '....11..', '....11..', '........', '........', '........', '........']);
+  put(74, 'shade', false, 5, 0, ['11111111', '1.1.1.1.', '........', '........', '........', '........', '........', '........']);
   // 71: HUD gold coin
   tiles.tiles[71] = {
     name: 'coin', multi: false, color: 7, flags: 0,
-    rows: ['........', '..1111..', '.11..11.', '.11.111.', '.111.11.', '.11..11.', '..1111..', '........'],
+    rows: COIN,
   };
   // 72: HUD red heart
   tiles.tiles[72] = {
     name: 'heart', multi: false, color: 2, flags: 0,
-    rows: ['........', '.11..11.', '11111111', '11111111', '11111111', '.111111.', '..1111..', '...11...'],
+    rows: HEART,
   };
-  // 73: subtle green meadow grass blades (calm soft texture)
-  tiles.tiles[73] = {
-    name: 'tuft', multi: false, color: 5, flags: 0,
-    rows: ['........', '........', '..11....', '........', '........', '.....11.', '........', '........'],
-  };
-  // 74: soft recessed hedge shadow along the inner border of the meadow
-  tiles.tiles[74] = {
-    name: 'shade', multi: false, color: 5, flags: 0,
-    rows: ['11111111', '11.11.11', '........', '........', '........', '........', '........', '........'],
-  };
-  // 75: soft 2px horizontal dapple edge transition (zero 1px noise!)
-  tiles.tiles[75] = {
-    name: 'sunedge', multi: false, color: 7, flags: 0,
-    rows: ['1111....', '1111....', '..1111..', '..1111..', '....1111', '....1111', '1111....', '1111....'],
-  };
-  addLogoTiles(tiles, 80, 13);
+  addLogoTiles(tiles, 80, 5);
 
   const map = { legend: { ' ': 32 }, rooms: [] };
 
-  // Title room
-  const title = blankRoom(map, 'title');
-  putBigWord(map, title, 'SERPENT', 3, 80);
-  putText(map, title, 9, 9, 'EAT APPLES  GROW LONG');
-  putText(map, title, 5, 12, 'CATCH THE GOLDEN MOUSE FOR 50');
-  putText(map, title, 5, 14, 'GRAB SHEARS TO TRIM YOUR TAIL');
-  putText(map, title, 7, 16, 'EAT FAST FOR UP TO X5 STREAK');
-  for (let x = 0; x < COLS; x++) {
-    setCell(map, title, x, 1, 64);
-    setCell(map, title, x, 24, 64);
-  }
-  map.rooms.push(title);
-
-  // Meadow arena (rows 1..24 framed by hedge)
-  const meadow = blankRoom(map, 'meadow');
-  for (let x = 0; x < COLS; x++) {
-    setCell(map, meadow, x, 1, 64);
-    setCell(map, meadow, x, 24, 64);
-  }
-  for (let y = 1; y < 25; y++) {
-    setCell(map, meadow, 0, y, 64);
-    setCell(map, meadow, 39, y, 64);
-  }
-  // Lush organic meadow: 4 smooth sunlit yellow clearings with soft dappled edges + grass tufts + wildflowers
-  const sunspots = [[11, 8, 3.8], [29, 7, 3.4], [19, 17, 4.2], [32, 19, 3.0]];
-  for (let y = 2; y < 24; y++) {
-    for (let x = 1; x < 39; x++) {
-      let minD = 99;
-      for (const [cx, cy, r] of sunspots) {
-        const d = Math.hypot((x - cx) * 0.68, y - cy) - r;
-        if (d < minD) minD = d;
+  // The hedge all round, two cells thick, under the line for the score
+  const hedge = (room) => {
+    for (let y = 1; y < 25; y++) {
+      for (let x = 0; x < COLS; x++) {
+        const row = y < 3 ? y - 1 : y > 22 ? y - 23 : -1;
+        if (row >= 0) setCell(map, room, x, y, 100 + row * 3 + (x % 3));
+        else if (x < 2 || x > 37) setCell(map, room, x, y, 106 + (x & 1) + ((y + 1) & 1) * 2);
       }
-      if (y === 2) setCell(map, meadow, x, y, 74);
-      else if (minD < 0) setCell(map, meadow, x, y, 69);
-      else if (minD < 1.1) setCell(map, meadow, x, y, 75);
-      else if ((x * 7 + y * 13) % 29 === 0) setCell(map, meadow, x, y, 70);
-      else if (((x + y) & 1) === 0 || (x * 3 + y * 5) % 5 === 0) setCell(map, meadow, x, y, 73);
     }
-  }
+  };
+  // The lawn: soft patches of sun, with a few flowers and blades
+  const lawn = (room, y0) => {
+    for (let y = y0; y < 23; y++) {
+      for (let x = 2; x < 38; x++) {
+        const h = Math.floor(Math.abs(Math.sin(x * 12.9898 + y * 78.233) * 43758.5453) % 1 * 256);
+        const light = Math.sin(x * 0.31 + y * 0.2) + Math.sin(y * 0.53 - x * 0.12 + 1) + Math.sin(x * 0.83 + y * 0.6) * 0.5 + h / 300 - 0.4;
+        let t = light > 0.9 ? 69 : light > 0.1 ? 75 : 32;
+        if (h < 9) t = 73;
+        else if (h < 14) t = 70;
+        else if (h < 17) t = 76;
+        if (y === 3) t = 74;
+        setCell(map, room, x, y, t);
+      }
+    }
+  };
+  const title = blankRoom(map, 'title');
+  hedge(title);
+  lawn(title, 17);
+  for (let y = 4; y < 17; y++) for (let x = 0; x < COLS; x++) setCell(map, title, x, y, 32);
+  putBigWord(map, title, 'SERPENT', 5, 80);
+  putText(map, title, 9, 10, 'EAT APPLES  GROW LONG');
+  putText(map, title, 5, 12, 'CATCH THE GOLDEN MOUSE FOR 50');
+  map.rooms.push(title);
+  const meadow = blankRoom(map, 'meadow');
+  hedge(meadow);
+  lawn(meadow, 3);
   map.rooms.push(meadow);
 
-  // Sprites: golden mouse (yellow) & shears (cyan), drawn in top-left 10x10 of sprite
-  const mouse = paint((x, y) => {
-    if (x > 10 || y > 9) return '.';
-    if (Math.hypot(x - 4, y - 5) < 3.0) return '1';
-    if (Math.hypot(x - 2, y - 2.5) < 1.4 || Math.hypot(x - 6, y - 2.5) < 1.4) return '3';
-    if (y > 5 && y < 7 && x >= 7 && x <= 10) return '2'; // tail
-    return '.';
-  }, true);
-  const shears = paint((x, y) => {
-    if (x > 9 || y > 9) return '.';
-    if (Math.abs(x - y) < 1.2 && x < 7) return '3';
-    if (Math.abs(x - (8 - y)) < 1.2 && x < 7) return '3';
-    if ((Math.hypot(x - 7, y - 2) < 1.8) || (Math.hypot(x - 7, y - 7) < 1.8)) return '1';
-    return '.';
-  }, true);
+  // Sprites, the middle of each at 12, 10 of its picture: a head for each way, a link of the title's snake, and what
+  // lies on the lawn. Black outlines, white lights.
+  const art = (fn) => paint((x, y) => fn((x & ~1) - 11, y - 10), true);
+  const disc = (x, y, r) => Math.hypot(x, y) < r;
+  const face = ([dx, dy]) => art((x, y) => {
+    const f = x * dx + y * dy, s = Math.abs(x * dy - y * dx); // forward and sideways
+    if (disc(f - 3, s - 3, 1.2)) return '2';
+    if (disc(f - 2, s - 3, 2.2)) return '3';
+    return disc(x, y, 6) ? '1' : disc(x, y, 7.2) ? '2' : '.';
+  });
+  const link = art((x, y) => (disc(x, y, 5.6) ? (disc(x + 1, y + 2, 1.5) ? '3' : '1') : disc(x, y, 7) ? '2' : '.'));
+  const apple = art((x, y) => {
+    if (x >= -1 && x <= 1 && y >= -7 && y < -3) return '2';
+    if (disc(x + 3, y + 1, 1.5)) return '3';
+    return disc(x * 0.85, y, 4.8) ? '1' : disc(x * 0.85, y, 6) ? '2' : '.';
+  });
+  const mouse = art((x, y) => {
+    if (x === 5 && y === -0.5) return '2';
+    if (disc(x - 1, y + 4, 2)) return '3';
+    if (disc(x * 0.65, y, 4)) return '1';
+    if (x < -5 && y === 1.5) return '2';
+    return disc(x * 0.65, y, 5) ? '2' : '.';
+  });
+  const shears = art((x, y) => {
+    if (y < 1 && y > -8 && Math.abs(Math.abs(x) + y * 0.6 + 0.4) < 1.6) return '3';
+    const r = Math.hypot(Math.abs(x) - 4, y - 4);
+    return r < 3.4 && r > 1.4 ? '1' : r < 4.4 && r > 1.4 ? '2' : '.';
+  });
 
   // Exact Rust Serpent stroll_song() melody (C major, 120 BPM, bars 1-8)
   const strollA = [
@@ -178,6 +169,9 @@ export function serpentAssets() {
       mc1: 0,
       mc2: 1,
       sprites: [
+        ...['up', 'right', 'down', 'left'].map((way, i) => mc(`head_${way}`, 5, face(TO[i]))),
+        mc('link', 5, link),
+        mc('apple', 2, apple),
         mc('mouse', 7, mouse),
         mc('shears', 3, shears),
       ],

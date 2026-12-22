@@ -7,7 +7,9 @@
 #define SPR_PAD_L 0
 #define SPR_PAD_R 1
 #define SPR_BALL  2
-#define SPR_COUNT 3
+#define SPR_HALO  3
+#define SPR_HIT   4
+#define SPR_COUNT 5
 
 /* tiles (0..63 are the font, in screen-code order), for bb_set_tile() */
 #define TILE_RAIL     64
@@ -38,6 +40,7 @@
 #define TILE_RING_3_6 89
 #define TILE_RING_4_6 90
 #define TILE_RING_5_6 91
+#define TILE_GLOW_FAR 94
 #define TILE_GLOW     95
 #define TILE_LOGO     111
 

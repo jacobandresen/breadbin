@@ -12,10 +12,10 @@
 ; Scratch: cc65's zero-page temporaries tmp1-tmp4 and ptr1, which any
 ; runtime routine may use. The music interrupt uses only $FB/$FC.
 
-        .export _bb_spr, _bb_spr_hide, _bb_spr_all_hide, _bb_spr_color, _bb_spr_size
+        .export _bb_spr, _bb_spr_hide, _bb_spr_all_hide, _bb_spr_color, _bb_spr_size, _bb_spr_load
         .export _bb_overlap, _bb_hits, _bb_hits_n
         .export _bb_flags_at, _bb_tile, _bb_set_tile, _bb_set_tile_col, _bb_tile_color_at
-        .export _bb_scroll_down, _bb_char_scroll_down, _bb_char_scroll_left, _bb_sin, _bb_cos
+        .export _bb_scroll_down, _bb_char_scroll_down, _bb_char_scroll_left, _bb_sin, _bb_cos, _bb_sinr
         .import _bb_sprite_color, _bb_sprite_multi, _bb_tile_flags, _bb_tile_color
         .import addysp, popa
         .import _bb_frames
@@ -54,6 +54,10 @@ sintab: .byte   0,   3,   6,   9,  12,  16,  19,  22,  25,  28,  31,  34,  37,  
         .byte 139, 140, 141, 143, 144, 145, 147, 149, 150, 152, 154, 156, 158, 160, 162, 164
         .byte 166, 168, 171, 173, 175, 178, 180, 183, 185, 188, 191, 193, 196, 199, 202, 205
         .byte 207, 210, 213, 216, 219, 222, 225, 228, 231, 234, 237, 240, 244, 247, 250, 253
+
+        .segment "DATA"
+mlook:  lda $ffff,x             ; bb_spr_load puts its mirror table here
+        rts
 
         .segment "CODE"
 
@@ -162,6 +166,89 @@ _bb_spr_color:
         pla
         sta VIC+$27,x
         rts
+
+; void __fastcall__ bb_spr_load(unsigned char img, const unsigned char *rows, const unsigned char *mirror,
+;                                   unsigned char color)
+; Stack: mirror at +0/1, rows at +2/3, img at +4; color in A.
+; The images are in the RAM under the I/O chips, so each line's 3 bytes are read first and stored with the I/O out
+; and interrupts off: short enough (some 50 cycles) not to upset the raster splits.
+_bb_spr_load:
+        pha
+        ldy #0
+        lda (c_sp),y
+        sta mlook+1
+        iny
+        lda (c_sp),y
+        sta mlook+2
+        sta tmp4                ; 0: as it is
+        iny
+        lda (c_sp),y
+        sta ptr1
+        iny
+        lda (c_sp),y
+        sta ptr1+1
+        iny
+        lda (c_sp),y            ; $D000 + img * 64
+        tax
+        pla
+        sta _bb_sprite_color,x
+        txa
+        lsr
+        lsr
+        ora #$d0
+        sta ptr2+1
+        txa
+        lsr
+        ror
+        ror
+        and #$c0
+        sta ptr2
+        ldy #0
+@line:  lda (ptr1),y
+        sta tmp1
+        iny
+        lda (ptr1),y
+        sta tmp2
+        iny
+        lda (ptr1),y
+        sta tmp3
+        lda tmp4
+        beq @store
+        ldx tmp1                ; the line from right to left
+        jsr mlook
+        pha
+        ldx tmp2
+        jsr mlook
+        sta tmp2
+        ldx tmp3
+        jsr mlook
+        sta tmp1
+        pla
+        sta tmp3
+@store: dey
+        dey
+        sei
+        lda $01
+        pha
+        and #$f8
+        ora #$04                ; RAM everywhere
+        sta $01
+        lda tmp1
+        sta (ptr2),y
+        iny
+        lda tmp2
+        sta (ptr2),y
+        iny
+        lda tmp3
+        sta (ptr2),y
+        pla
+        sta $01
+        cli
+        iny
+        cpy #63
+        bne @line
+        ldy #5
+        jmp addysp
 
 ; void __fastcall__ bb_spr_size(unsigned char n, unsigned char dw, unsigned char dh)
 ; Stack: dw at +0, n at +1; dh in A.
@@ -604,6 +691,45 @@ _bb_sin:
         bcc @pos
         dex                     ; sign-extend negative byte into X ($FF)
 @pos:   rts
+
+; int __fastcall__ bb_sinr(unsigned char a, unsigned char r)
+; r * sin(a), with sin(a) from -1 to 1: |sintab[a]| * r, 8 x 8 bits by shift and add, then / 128 and the sign back.
+; About 220 cycles; in C, cc65 takes 900 for it. Orbit places 8 sprites a frame round its rim with this.
+; Stack: a at +0; r in A.
+_bb_sinr:
+        sta tmp1                ; r
+        jsr popa
+        tax
+        lda sintab,x
+        sta tmp2                ; the sign, for the end
+        bpl :+
+        eor #$ff                ; |sin|
+        clc
+        adc #1
+:       sta tmp3
+        lda #0                  ; A:tmp3 becomes the product, high:low
+        ldx #8
+        lsr tmp3
+@bit:   bcc :+
+        clc
+        adc tmp1
+:       ror a
+        ror tmp3
+        dex
+        bne @bit
+        asl tmp3                ; / 128 is * 2 and the high byte (at most 253)
+        rol a
+        ldx tmp2
+        bmi @neg
+        ldx #0
+        rts
+@neg:   eor #$ff
+        ldx #$ff
+        clc
+        adc #1
+        bne :+
+        inx                     ; -0 is 0
+:       rts
 
 ; The hitbox overlay's ring (see bb_overlap): 8 slots of 16 bytes, and the next slot.
         .segment "BSS"

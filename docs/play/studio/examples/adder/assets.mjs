@@ -1,6 +1,6 @@
 // Adder assets - free-angle vipers in a pit (bitmap mode).
 import {
-  newTileset, blankRoom, setCell, COLS, EMPTY,
+  newTileset, blankRoom, setCell, COLS, EMPTY, glyph,
   hires, paint, putText, addLogoTiles, putBigWord, note, sfx,
 } from '../_lib.mjs';
 
@@ -27,11 +27,15 @@ export function adderAssets() {
   }
   map.rooms.push(title);
 
-  // Small 5x5 diamond viper head sprite (top-left of 24x21, offset by -2,-2 in code)
+  // A viper's head in its glow, and the word over the first player's
   const head = paint((x, y) => {
-    const d = Math.abs(x - 2.5) + Math.abs(y - 2.5);
-    return d <= 2.6 ? '1' : '.';
+    const d = Math.hypot(x - 12, y - 10);
+    if (d < 2.7) return '1';
+    if (d < 5.6) return (x + y) & 1 ? '.' : '1';
+    return d < 9 && !(y & 1) && ((x + (y & 2)) & 3) === 0 ? '1' : '.';
   }, false);
+  const word = ['Y', 'O', 'U'].map((ch) => glyph(ch.charCodeAt(0) - 64));
+  const you = [...Array(21)].map((_, y) => word.map((w) => (w[y] ?? '').padEnd(8, '.').replace(/[^1]/g, '.')).join(''));
 
   // Exact Rust Adder hunt_song() melody (A minor pentatonic, 138 BPM)
   const huntA = [
@@ -62,6 +66,7 @@ export function adderAssets() {
       mc2: 1,
       sprites: [
         hires('head', 3, head),
+        hires('you', 1, you),
       ],
     },
     tiles,

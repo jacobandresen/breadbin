@@ -86,17 +86,26 @@ extern volatile unsigned int bb_frames;
 /* Border, background and the two shared multicolours of the tiles. */
 void bb_colors(unsigned char border, unsigned char bg, unsigned char mc1,
                unsigned char mc2);
+/* Raster splits a frame can have. */
+#define BB_SPLITS 20
 /* Clear all VIC-II raster colour splits. */
 void bb_splits_clear(void);
-/* Set VIC-II raster colour split `i` (0..11) at screen row `cy` (0..24) to `bg` and `border`. */
+/* Set VIC-II raster colour split `i` (0..19) at screen row `cy` (0..24) to `bg` and `border`. */
 void __fastcall__ bb_split(unsigned char i, unsigned char cy, unsigned char bg,
                            unsigned char border);
-/* Set VIC-II raster colour split `i` (0..11) at screen row `cy` (0..24) to `bg`, `border`, `mc1` and `mc2`. */
+/* Set VIC-II raster colour split `i` (0..19) at screen row `cy` (0..24) to `bg`, `border`, `mc1` and `mc2`. */
 void __fastcall__ bb_split_mc(unsigned char i, unsigned char cy,
                               unsigned char bg, unsigned char border,
                               unsigned char mc1, unsigned char mc2);
-/* Enable `n` (0..12) raster colour splits configured with bb_split()/bb_split_mc() (ordered by increasing row). */
+/* Like bb_split(), and from row `cy` on every tile is plain hires in any of the 16 colours (in a project with
+ * multicolour tiles, colours 8..15 are multicolour elsewhere): for a line of text over or under the game. */
+void __fastcall__ bb_split_text(unsigned char i, unsigned char cy,
+                                unsigned char bg, unsigned char border);
+/* Enable `n` (0..20) raster colour splits configured with bb_split()/bb_split_mc() (ordered by increasing row). */
 void __fastcall__ bb_splits_on(unsigned char n);
+/* From split `i` on (set it up first), move the picture `x` (0..7) pixels to the right, with the border over the
+ * outer 7..9 pixels to hide the edge. Cheap: call it on every frame for roads and parallax. */
+void __fastcall__ bb_split_x(unsigned char i, unsigned char x);
 
 /* C64 colours. */
 enum {
@@ -128,6 +137,11 @@ void __fastcall__ bb_spr_hide(unsigned char n);
 void bb_spr_all_hide(void);
 /* Change slot `n`'s colour (bb_spr sets the image's own colour). */
 void __fastcall__ bb_spr_color(unsigned char n, unsigned char color);
+/* Put the picture at `rows` (63 bytes, 3 for each of the 21 lines) into sprite image `img` while the game runs, for
+ * more pictures than the 64 images hold. `mirror` turns it to look the other way: a table of 256 bytes with each byte's
+ * pixels in reverse, or 0 to leave it. `color` is the image's own colour from now on. */
+void __fastcall__ bb_spr_load(unsigned char img, const unsigned char *rows,
+                              const unsigned char *mirror, unsigned char color);
 /* Set slot `n`'s hardware double-width (`dw`) and double-height (`dh`) flags. */
 void __fastcall__ bb_spr_size(unsigned char n, unsigned char dw,
                               unsigned char dh);
@@ -172,6 +186,9 @@ void __fastcall__ bb_text(unsigned char cx, unsigned char cy, const char *s,
 /* Write `n` with `digits` digits (leading zeros) at cell cx, cy. */
 void __fastcall__ bb_num(unsigned char cx, unsigned char cy, unsigned int n,
                          unsigned char digits, unsigned char color);
+/* Write a score without leading zeros, 6 cells from cx, cy (the rest blank); with `tens` it is `n` times 10. */
+void __fastcall__ bb_score(unsigned char cx, unsigned char cy, unsigned int n,
+                           unsigned char tens, unsigned char color);
 /* Write 32-bit `n` with `digits` digits (1..10, leading zeros) at cell cx, cy — for scores over 65535. */
 void __fastcall__ bb_num32(unsigned char cx, unsigned char cy, unsigned long n,
                            unsigned char digits, unsigned char color);
@@ -234,10 +251,14 @@ void __fastcall__ bb_btext(unsigned char cx, unsigned char cy, const char *s);
 /* Write 32-bit `n` with `digits` digits (1..10, leading zeros) in the bitmap at cell cx, cy. */
 void __fastcall__ bb_bnum(unsigned char cx, unsigned char cy, unsigned long n,
                           unsigned char digits);
+/* Write 32-bit `n` in the bitmap without leading zeros, `digits` cells (the rest blank). */
+void __fastcall__ bb_bscore(unsigned char cx, unsigned char cy, unsigned long n,
+                            unsigned char digits);
 
 /* Blit: copy a picture `src` onto the bitmap at x, y with the pen, fast (a
  * byte, 8 pixels, at a time). It is `wb` bytes (8 x wb pixels) wide and h
- * rows tall, row after row; x is rounded down to a multiple of 8. A tile
+ * rows tall, row after row; x is rounded down to a multiple of 8. wb is at
+ * most 31, the C64's reach with one index. A tile
  * from the TILES mode is a picture of 1 x 8: bb_tile_picture(t). */
 void __fastcall__ bb_blit(int x, int y, const unsigned char *src,
                           unsigned char wb, unsigned char h);
@@ -283,6 +304,10 @@ void __fastcall__ bb_seed(unsigned int s);
 signed char __fastcall__ bb_sin(unsigned char a);
 /* Cosine of angle `a` (0..255 = full circle), returned in -127..127. */
 signed char __fastcall__ bb_cos(unsigned char a);
+/* `r` (0..255) times the sine of angle `a`: with bb_cosr, the point at distance r. */
+int __fastcall__ bb_sinr(unsigned char a, unsigned char r);
+/* `r` (0..255) times the cosine of angle `a`. */
+#define bb_cosr(a, r) bb_sinr((unsigned char)((a) + 64), r)
 /* Angle of vector (`dx`, `dy`) in 256ths of a turn: 0 right, 64 down, 128 left, 192 up. */
 unsigned char __fastcall__ bb_atan2(int dy, int dx);
 /* Absolute value of signed integer `x`. */

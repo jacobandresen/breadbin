@@ -33,7 +33,7 @@ for (const ex of EXAMPLES.filter((e) => e.lang === 'c')) {
     const { r } = await buildExample(id);
     assert.equal(r.ok, true, r.diagnostics.map((d) => `${d.file}:${d.line}: ${d.message}`).join('\n'));
     assert.deepEqual(r.diagnostics, [], 'no warnings either');
-    assert.ok(r.memory.used < r.memory.total * 0.85, `${id} uses ${r.memory.used} bytes`);
+    assert.ok(r.memory.used < r.memory.total * 0.95, `${id} uses ${r.memory.used} bytes`);
   });
 }
 

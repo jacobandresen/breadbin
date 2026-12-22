@@ -101,6 +101,11 @@ export class SpriteEditor {
     return this.sheet.sprites[this.index];
   }
 
+  /** On a phone, one at a time: the canvas, the list, the rest (studio.js showPages). */
+  pages() {
+    return [['work', 'Draw'], ['list', `${this.sprite?.name || 'Sprites'} ▾`], ['setup', 'Colour']];
+  }
+
   /** Show `sheet` (assets/sprites.json parsed). */
   load(sheet) {
     if (!sheet) return;
@@ -133,7 +138,7 @@ export class SpriteEditor {
   }
 
   item(s, i) {
-    return h('button.studio-assetitem', { 'aria-selected': String(i === this.index), onclick: () => this.select(i), title: s.name },
+    return h('button.studio-assetitem', { 'aria-selected': String(i === this.index), onclick: () => (this.select(i), this.studio.setPage('work')), title: s.name },
       thumb(s.rows, { multi: s.multi, colors: this.colors(s), scale: 2 }),
       h('span.studio-assetname', {}, s.name || `#${i}`), h('span.studio-assetidx', {}, s.flip ? `${i} ⇋` : `${i}`));
   }
@@ -165,6 +170,7 @@ export class SpriteEditor {
     this.canvas.value = this.slot;
     this.renderSlots();
     this.renderPreview();
+    this.studio.showPages();
   }
 
   renderSlots() {

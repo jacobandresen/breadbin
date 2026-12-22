@@ -60,8 +60,7 @@ static void strike(int i) {
   for (n = 0; n < 10; ++n) {
     on = 0;
     for (k = 0; k < PRIZES; ++k) on += prizeon[k] != 0;
-    ball(WALL_CX * 8 + i % COLS * 24 + 12,
-         (WALL_CY + i / COLS + 1) * 8 + BALL / 2, 0);
+    ball(i % COLS * 32 + 16, (WALL_CY + i / COLS + 1) * 8 + BALL / 2, 0);
     frames(1);
     for (k = 0; k < PRIZES; ++k) on -= prizeon[k] != 0;
     if (on < 0) fell -= on;

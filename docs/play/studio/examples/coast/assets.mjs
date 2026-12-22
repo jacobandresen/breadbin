@@ -1,170 +1,104 @@
 // Coast assets - OutRun-style summer road trip with 3 radio SID tunes.
 import {
-  newTileset, blankRoom, setCell, COLS, EMPTY,
-  mc, hires, paint, putText, addLogoTiles, putBigWord, note, sfx,
+  newTileset, blankRoom,
+  mc, hires, paint, scene, putText, addLogoTiles, putBigWord, note, sfx, EMPTY, COIN,
 } from '../_lib.mjs';
+
+/**
+ * The road's edges and lane lines as multicolour tiles ('.' road, '1' land, '2' shoulder, '3' white line). The road is
+ * 14 rows of lines that all start at the horizon's middle and move a whole number `s` of pixels per screen line, so a
+ * line crosses every row with the same s + 1 tiles. src/main.c finds them by this order.
+ */
+function addRoadTiles(tiles, first) {
+  let next = first;
+  const cross = (slopes, wides, spare, ink) => [false, true].forEach((left) => wides.forEach((wide) => slopes.forEach((s) => {
+    for (let k = 0; k <= s + (wide && spare); k++) {
+      const row = (y) => [0, 1, 2, 3].map((x) => ink((left ? k * 8 + 7 - x * 2 : k * 8 + x * 2) - s * y, wide)).join('');
+      tiles.tiles[next++] = { name: '', multi: true, color: 5, flags: 0, rows: [...Array(8)].map((_, y) => row(y)) };
+    }
+  })));
+  cross([1, 2, 3, 4, 5], [0, 1], 1, (x, wide) => (x < 0 ? '.' : x < (wide ? 4 : 2) ? '3' : x < (wide ? 16 : 6) ? '2' : '1'));
+  cross([0, 1, 2, 3], [0, 1], 0, (x, wide) => (x >= 0 && x < (wide ? 5 : 2) ? '3' : '.'));
+  return next;
+}
 
 export function coastAssets() {
   const tiles = newTileset();
-  // Summer sky blue background!
-  tiles.colors = { border: 14, bg: 14, mc1: 7, mc2: 1 };
+  tiles.colors = { border: 0, bg: 3, mc1: 15, mc2: 1 };
   tiles.flags = ['solid', 'flag1', 'flag2', 'flag3', 'flag4', 'flag5', 'flag6', 'flag7'];
-
-  // 64: textured asphalt road (subtle grey/darkgrey depth grain on grey road)
-  tiles.tiles[64] = {
-    name: 'road', multi: false, color: 12, flags: 0,
-    rows: ['11111111', '11111111', '11111111', '11111111', '11111111', '11111111', '11111111', '11111111'],
-  };
-  // 65: crisp dashed white lane divider on grey asphalt
-  tiles.tiles[65] = {
-    name: 'stripe', multi: false, color: 1, flags: 0,
-    rows: ['..1111..', '..1111..', '..1111..', '..1111..', '..1111..', '........', '........', '........'],
-  };
-  // 66: road edge line / rumble band (clean lightgrey/white coastal shoulder)
-  tiles.tiles[66] = {
-    name: 'curb r', multi: false, color: 15, flags: 0,
-    rows: ['..1111..', '..1111..', '..1111..', '..1111..', '..1111..', '..1111..', '..1111..', '..1111..'],
-  };
-  // 67: sandy beach / grass shoulder
-  tiles.tiles[67] = {
-    name: 'sand', multi: false, color: 5, flags: 0,
-    rows: ['11111111', '11111111', '11111111', '11111111', '11111111', '11111111', '11111111', '11111111'],
-  };
-  // 68: coastal sea with scrolling wave foam (animated via bb_char_scroll_left!)
-  tiles.tiles[68] = {
-    name: 'sea', multi: false, color: 3, flags: 0,
-    rows: ['11111111', '11..1111', '11111111', '11111111', '11111111', '11111..1', '11111111', '11111111'],
-  };
-  // 69: distant green hills along the coast
-  tiles.tiles[69] = {
-    name: 'hill', multi: false, color: 5, flags: 0,
-    rows: ['........', '........', '..1111..', '.111111.', '11111111', '11111111', '11111111', '11111111'],
-  };
-  // 70..73: puffy white clouds
-  tiles.tiles[70] = {
-    name: 'cloud', multi: false, color: 1, flags: 0,
-    rows: ['11111111', '11111111', '11111111', '11111111', '11111111', '11111111', '11111111', '........'],
-  };
-  tiles.tiles[71] = {
-    name: 'cloud l', multi: false, color: 1, flags: 0,
-    rows: ['....1111', '..111111', '.1111111', '11111111', '11111111', '11111111', '.1111111', '........'],
-  };
-  tiles.tiles[72] = {
-    name: 'cloud r', multi: false, color: 1, flags: 0,
-    rows: ['1111....', '111111..', '1111111.', '11111111', '11111111', '11111111', '1111111.', '........'],
-  };
-  tiles.tiles[73] = {
-    name: 'cloud top', multi: false, color: 1, flags: 0,
-    rows: ['........', '........', '........', '..1111..', '.111111.', '11111111', '11111111', '11111111'],
-  };
-  // 74: distant coastal cottage
-  tiles.tiles[74] = {
-    name: 'house', multi: false, color: 2, flags: 0,
-    rows: ['...11...', '..1111..', '.111111.', '11111111', '11.11.11', '11.11.11', '11111111', '11111111'],
-  };
-  // 75: gentle rolling coastal ridge
-  tiles.tiles[75] = {
-    name: 'ridge', multi: false, color: 13, flags: 0,
-    rows: ['........', '........', '........', '........', '..111111', '11111111', '11111111', '11111111'],
-  };
-  // 76: alternating asphalt depth band (subtle darkgrey dashes over grey road)
-  tiles.tiles[76] = {
-    name: 'road alt', multi: false, color: 11, flags: 0,
-    rows: ['........', '11111111', '........', '........', '........', '11111111', '........', '........'],
-  };
-  // 77: HUD gold coin
-  tiles.tiles[77] = {
-    name: 'coin', multi: false, color: 7, flags: 0,
-    rows: ['........', '..1111..', '.11..11.', '.11.111.', '.111.11.', '.11..11.', '..1111..', '........'],
-  };
-  addLogoTiles(tiles, 80, 7);
+  const tile = (n, name, color, rows) => { tiles.tiles[n] = { name, multi: rows[0].length === 4, color, flags: 0, rows }; };
+  tile(64, 'land', 5, ['1111', '1121', '1111', '1111', '1111', '2111', '1111', '1111']);
+  tile(65, 'coin', 7, COIN);
+  tile(66, 'bottle', 3, ['...11...', '...11...', '..1111..', '..1111..', '..1111..', '..1111..', '..1111..', '........']);
+  addLogoTiles(tiles, 67, 7);
+  const sky = addRoadTiles(tiles, 83);
 
   const map = { legend: { ' ': 32 }, rooms: [] };
-  const title = blankRoom(map, 'title');
-  putBigWord(map, title, 'COAST', 3, 80);
-  putText(map, title, 6, 9, 'SUMMER ROAD TRIP FROM SALTHAVEN');
-  putText(map, title, 4, 17, 'LEFT/RIGHT: STEER   UP: GAS  DN: BRAKE');
-  putText(map, title, 5, 19, 'FIRE: NITROUS   CHOOSE FORKS L / R');
-  for (let x = 0; x < COLS; x++) {
-    setCell(map, title, x, 23, 68);
-    setCell(map, title, x, 24, 67);
-  }
-  map.rooms.push(title);
-
-  const drive = blankRoom(map, 'drive');
-  // Wide puffy white clouds (5-7 tiles wide, 2 rows tall) in summer sky
-  const putCloud = (x0, y, w) => {
-    setCell(map, drive, x0, y, 71);
-    for (let dx = 1; dx < w - 1; dx++) {
-      setCell(map, drive, x0 + dx, y, 70);
-      setCell(map, drive, x0 + dx, y - 1, 73);
+  // The sky: clouds, a far ridge, the shore with its houses
+  const puffs = [[18, 47, 9], [32, 41, 11], [46, 45, 10], [258, 47, 9], [272, 41, 11], [286, 45, 10], [66, 53, 5], [75, 51, 6], [84, 53, 5]];
+  const homes = [[232, 6], [256, 2], [288, 2], [208, 6]];
+  const view = (x, y) => {
+    if (y > 71) return 11;
+    if (puffs.some(([cx, cy, r]) => Math.hypot(x - cx, y - cy) < r && y < 54)) return puffs.some(([cx, cy, r]) => Math.hypot(x - cx + 3, y - cy + 3) < r) ? 1 : 15;
+    const home = homes.find(([hx]) => x >= hx && x < hx + 16);
+    if (home && y >= 58) {
+      const dx = Math.abs(x - home[0] - 7.5);
+      if (y < 64) return dx < y - 54 ? home[1] : 3;
+      return dx < 7 ? (y > 65 && y < 69 && (x & 7) > 2 && (x & 7) < 5 ? home[1] : 1) : 3;
     }
-    setCell(map, drive, x0 + w - 1, y, 72);
+    if (y > 68) return 5;
+    return y > 65 - 3 * Math.sin(x * Math.PI / 16) ? 15 : 3;
   };
-  putCloud(0, 4, 6);
-  putCloud(9, 5, 6);
-  putCloud(23, 4, 7);
-  putCloud(33, 5, 6);
-  // Distant horizon hills, coastal cottages on row 9, sea/land horizon on row 10
-  for (let x = 18; x < COLS; x++) {
-    setCell(map, drive, x, 9, (x === 28 || x === 29 || x === 35) ? 74 : (x & 1) ? 69 : 75);
-  }
-  for (let x = 0; x < COLS; x++) {
-    setCell(map, drive, x, 10, x < 18 ? 68 : (x & 1) ? 69 : 75);
-  }
-  map.rooms.push(drive);
+  const title = blankRoom(map, 'title');
+  const drive = blankRoom(map, 'drive');
+  const bands = [{ y: 0, bg: 3, mc1: 15, mc2: 1 }, { y: 9, bg: 11 }];
+  scene(tiles, map, title, sky, bands, view);
+  scene(tiles, map, drive, sky, bands, view);
+  putBigWord(map, title, 'COAST', 1, 67);
+  map.rooms.push(title, drive);
 
-  // Iconic cyan open-top convertible roadster (scaled 2x2 = 48x42!)
-  const roadster = paint((x, y) => {
-    if (y < 3 || y > 20 || x < 1 || x > 22) return '.';
-    // driver & passenger heads above windscreen
-    if (y >= 3 && y <= 5 && ((x >= 6 && x <= 9) || (x >= 14 && x <= 17))) return '2';
-    // crisp white windscreen frame
-    if (y === 6 && x >= 4 && x <= 19) return '3';
-    // open cockpit interior with passenger shoulders
-    if (y >= 7 && y <= 8 && x >= 3 && x <= 20) {
-      if (x === 3 || x === 4 || x === 19 || x === 20) return '1';
-      if ((x >= 6 && x <= 9) || (x >= 14 && x <= 17)) return '3';
-      return '2';
-    }
-    // wide cyan rear deck, fenders & trunk
-    if (y >= 9 && y <= 17 && x >= 1 && x <= 22) {
-      if (y === 9 && (x === 1 || x === 22)) return '.';
-      if (y >= 15 && y <= 16 && x >= 10 && x <= 13) return '2'; // rear number plate
-      if (y === 17 && x >= 7 && x <= 16) return '2'; // lower valance shadow
-      return '1';
-    }
-    // fat rear tyres
-    if (y >= 18 && y <= 20 && (x <= 6 || x >= 17)) return '2';
-    return '.';
+  // Our open car: its body from two wide sprites, and above it the windscreen and two heads
+  const body = (half) => paint((x, y) => {
+    const u = Math.abs(x + half - 23) / 2;
+    if (y > 16) return u > 4 && u < 7 ? '2' : '.';
+    if (u > (y < 2 ? 7.6 : 8.6)) return '.';
+    if (y < 1 || y === 16) return '2';
+    if (y > 13) return '3';
+    if (u < 2.1 && y > 8 && y < 13) return y > 9 && y < 12 && (x & 3) < 2 ? '2' : '3';
+    return y === 2 || (y < 9 && u < 1) ? '3' : y > 11 ? '2' : '1';
   }, true);
-  // 24x21 Hi-Res red taillights, wing mirrors & rear chrome trim overlay
-  const roadsterHi = paint((x, y) => {
-    if (y >= 12 && y <= 14 && ((x >= 2 && x <= 5) || (x >= 18 && x <= 21))) return '1';
-    if (y >= 7 && y <= 8 && (x === 2 || x === 21)) return '1';
-    if (y === 11 && x >= 6 && x <= 17) return '1';
-    return '.';
+  const cabin = (half) => paint((x, y) => {
+    const at = x + half;
+    const u = Math.abs(at - 23.5);
+    const head = Math.hypot(at - (half ? 36 : 12), (y - 9) * 0.9);
+    if (head < 5) return '2';
+    if (y > 13 && Math.abs(at - (half ? 36 : 12)) < 9) return '3';
+    const edge = 17 + y / 4;
+    if (y < 3 || u > edge) return '.';
+    return y < 5 || u > edge - 2.5 ? '3' : y > 18 ? '2' : '1';
+  }, true);
+  const trim = paint((x, y) => {
+    if (y > 10) return y > 12 && y < 16 && (x < 4 || x > 19) ? '1' : '.';
+    return Math.hypot((x - 17) / 2.6, (y - 4.5) / 3) < 1 || (y > 3 && y < 7 && x > 17 && x < 23) ? '1' : '.';
   }, false);
-  // Traffic van/sedan (rear view)
-  const traffic = paint((x, y) => {
-    if (y < 3 || y > 19 || x < 2 || x > 21) return '.';
-    if (y >= 3 && y <= 9 && x >= 4 && x <= 19) {
-      if (y >= 5 && y <= 8 && x >= 6 && x <= 17) return '2'; // rear window
-      return '3'; // white camper roof & pillars
-    }
-    if (y >= 10 && y <= 16 && x >= 2 && x <= 21) {
-      if (y >= 13 && y <= 14 && (x <= 5 || x >= 18)) return '3'; // taillights
-      return '1';
-    }
-    if (y >= 17 && y <= 19 && (x <= 7 || x >= 16)) return '2';
-    return '.';
-  }, true);
-  // Roadside palm tree
-  const palm = paint((x, y) => {
-    if (y <= 7 && Math.hypot((x - 12) / 9, (y - 5) / 3.5) < 1) return '1';
-    if (y >= 7 && y <= 19 && x >= 10 && x <= 13) return '2';
-    return '.';
-  }, true);
+
+  // What stands or drives on the road, in four sizes: fn(u, v) with u -1..1 across and v 0..1 down
+  const sizes = (name, color, tall, fn) => [8, 12, 18, 24].map((w) => {
+    const h = Math.round(w * tall);
+    return mc(name + ' ' + w, color, paint((x, y) => {
+      const u = (x - 11) / (w / 2);
+      const v = (y - 20.5 + h) / h;
+      return Math.abs(u) > 1 || v < 0 ? '.' : fn(Math.abs(u), v, u);
+    }, true));
+  });
+  const wheels = (u, v, rest) => (v > 0.85 ? (u > 0.4 && u < 0.9 ? '2' : '.') : v > 0.77 ? '2' : v > 0.52 && v < 0.67 && (u > 0.7 || u < 0.25) ? '3' : rest);
+  const hatch = (u, v) => (v < 0.4 ? (u > 0.6 + v * 0.8 ? '.' : v > 0.1 && u < 0.45 + v * 0.8 ? '2' : '1') : wheels(u, v, '1'));
+  const van = (u, v) => (v < 0.12 ? (u < 0.85 ? '3' : '.') : v < 0.4 ? (u < 0.7 ? '2' : '3') : wheels(u, v, '1'));
+  const truck = (u, v) => (v < 0.25 ? '3' : v < 0.45 ? '1' : wheels(u, v, u < 0.08 ? '2' : '3'));
+  const house = (u, v) => (v < 0.42 ? (u < 0.55 + v ? '1' : '.') : u > 0.88 ? '.' : (v > 0.55 && v < 0.75 && u > 0.4 && u < 0.7) || (v > 0.6 && u < 0.2) ? '2' : '3');
+  const tree = (u, v) => (Math.hypot(u, (v - 0.36) / 0.36) < 1 ? '1' : v > 0.6 && u < 0.2 ? '2' : '.');
+  const bottle = (u, v) => (v < 0.25 ? (u < 0.25 ? '3' : '.') : u < 0.6 ? (v > 0.5 && v < 0.7 ? '3' : '1') : '.');
+  const card = (u, v, x) => (v < 0.3 ? '.' : u > 0.85 || v > 0.92 || v < 0.38 ? '3' : x < 0 ? '1' : v < 0.6 && x > 0.4 ? '2' : '3');
 
   // 3 sunny radio stations!
   // Station 1: Calypso Breeze (F major)
@@ -183,10 +117,18 @@ export function coastAssets() {
       mc1: 0,
       mc2: 1,
       sprites: [
-        mc('roadster', 3, roadster),
-        hires('roadster hi', 2, roadsterHi),
-        mc('traffic', 8, traffic),
-        mc('palm', 5, palm),
+        mc('body', 3, body(0)),
+        mc('body r', 3, body(24)),
+        mc('cabin', 14, cabin(0)),
+        mc('cabin r', 14, cabin(24)),
+        hires('trim', 2, trim),
+        ...sizes('hatch', 8, 0.66, hatch),
+        ...sizes('van', 2, 0.84, van),
+        ...sizes('truck', 7, 0.875, truck),
+        ...sizes('house', 2, 0.86, house),
+        ...sizes('tree', 5, 0.875, tree),
+        ...sizes('bottle', 3, 0.8, bottle),
+        ...sizes('card', 7, 0.8, card),
       ],
     },
     tiles,

@@ -10,8 +10,6 @@ static void set_off(void) {
   haz_n = 0;
   cycle_next[0] = 60000U;
   cycle_next[1] = 60000U;
-  cross_next[0] = 60000U;
-  cross_next[1] = 60000U;
 }
 
 void spec_start(void) {
@@ -50,14 +48,15 @@ static int find_right_house(unsigned char sub, unsigned char want_done) {
 }
 
 static void throw_at(int row, int on_q2) {
-  short fx, fd;
-  unsigned char wall, slid, ft;
+  Paper p;
   int i;
   bike_d = 0;
   throw_cd[0] = throw_cd[1] = 0;
-  calc_flight(bike_x, 40, speed, SIDE_R, wind_now(), weather_now() == W_RAIN,
-              &fx, &fd, &wall, &slid, &ft);
-  bike_d = (short)(door_d_q2((unsigned char)row) + on_q2 - fd);
+  p.x = bike_x;
+  p.d = 40;
+  p.side = SIDE_R;
+  calc_flight(&p);
+  bike_d = (short)(door_d_q2((unsigned char)row) + on_q2 - p.fd);
   throw_paper(SIDE_R, two_player ? 1 : 0);
   for (i = 0; i < 60; ++i) update_papers();
 }
@@ -209,7 +208,6 @@ int spec_when(const char *words, double v) {
   else if (IS("steer right"))
     move_stick(BB_RIGHT, v);
   else if (IS("throw")) {
-    last_flew_valid = 0;
     throw_paper(SIDE_R, 0);
   } else if (IS("throw at letterbox")) {
     r = find_right_house(1, 0);

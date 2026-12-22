@@ -1,136 +1,100 @@
-/* player.c - one or two bubble dragons: run, jump, blow, hat, hearts, invulnerability. */
+/* player.c - one or two bubble dragons: run, jump, blow, hat and hearts. */
 #include "bubbler.h"
 
 int px[2], py[2], pvy[2];
-unsigned char pleft[2], pground[2], pslide[2];
+unsigned char pleft[2], pground[2];
 unsigned char pactive[2], phearts[2], phat[2];
-unsigned int pinvul[2], pdying[2], pblowcd[2];
-unsigned char pstep[2];
+unsigned char pinvul[2], pdying[2], pblowcd[2], pstep[2];
 unsigned int pscore[2];
-unsigned char player_god;
 
 void player_spawn(unsigned char p) {
-  px[p] = (p == 0) ? p1_start_x : p2_start_x;
-  py[p] = (p == 0) ? p1_start_y : p2_start_y;
+  px[p] = start_x[p];
+  py[p] = start_y[p];
   pvy[p] = 0;
-  pleft[p] = (p == 1) ? 1 : 0;
+  pleft[p] = p;
   pground[p] = 1;
-  pslide[p] = 0;
-  pdying[p] = 0;
-  pblowcd[p] = 0;
-  pinvul[p] = 0;
+  pdying[p] = pblowcd[p] = pinvul[p] = 0;
 }
 
 void player_init(unsigned char p) {
-  pactive[p] = 1;
+  pactive[p] = phat[p] = 1;
   phearts[p] = 5;
-  phat[p] = 1;
   pscore[p] = 0;
-  pstep[p] = 0;
   player_spawn(p);
 }
 
 void player_hit(unsigned char p) {
-  if (!pactive[p] || player_god || pinvul[p] || pdying[p]) return;
-  if (phat[p]) {
-    phat[p] = 0;
-    pinvul[p] = HAT_INVULN;
-    bb_sfx(SFX_OUCH);
-    draw_hud();
-  } else {
+  if (pinvul[p] || pdying[p]) return;
+  bb_sfx(SFX_OUCH);
+  if (!phat[p]) {
     pdying[p] = DYING_FRAMES;
-    bb_sfx(SFX_OUCH);
+    return;
   }
+  phat[p] = 0;
+  pinvul[p] = HAT_INVULN;
+  draw_hud();
+}
+
+/* A heart less; without one the dragon is out, and without dragons it is over. */
+static void lose_heart(unsigned char p) {
+  if (--phearts[p]) {
+    player_spawn(p);
+    phat[p] = 1;
+    pinvul[p] = RESPAWN_INVULN;
+  } else {
+    pactive[p] = 0;
+    if (!pactive[1 - p]) {
+      gstate = ST_CONTINUE;
+      cont_timer = CONT_FRAMES;
+      bb_music(BB_STOP);
+    }
+  }
+  draw_hud();
 }
 
 void player_update(void) {
-  unsigned char p, pmax, btn, btnp, col, row;
+  unsigned char p, now, was;
+  int dx;
 
-  /* Second dragon may join at any time by pressing fire on port 2. */
+  /* the second one joins at any time */
   if (!pactive[1] && bb_btnp2(BB_FIRE)) {
     player_init(1);
     draw_hud();
   }
-
-  pmax = pactive[1] ? 2 : 1;
-  for (p = 0; p < pmax; ++p) {
+  for (p = 0; p < 2; ++p) {
     if (!pactive[p]) continue;
-
     if (pdying[p]) {
-      --pdying[p];
-      if (pdying[p] == 0) {
-        if (phearts[p] > 0) --phearts[p];
-        draw_hud();
-        if (phearts[p] > 0) {
-          player_spawn(p);
-          phat[p] = 1;
-          pinvul[p] = RESPAWN_INVULN;
-          draw_hud();
-        } else {
-          pactive[p] = 0;
-          if (!pactive[0] && !pactive[1]) {
-            gstate = ST_CONTINUE;
-            cont_timer = CONT_FRAMES;
-            bb_music(BB_STOP);
-          }
-        }
-      }
+      if (--pdying[p] == 0) lose_heart(p);
       continue;
     }
-
     if (pinvul[p]) --pinvul[p];
     if (pblowcd[p]) --pblowcd[p];
-
-    btn = (p == 0) ? bb_joy1_now : bb_joy2_now;
-    btnp = (p == 0) ? (unsigned char)(bb_joy1_now & ~bb_joy1_was)
-                    : (unsigned char)(bb_joy2_now & ~bb_joy2_was);
-
+    now = p ? bb_joy2_now : bb_joy1_now;
+    was = p ? bb_joy2_was : bb_joy1_was;
     bx_ = px[p];
     by_ = py[p];
     bvy_ = pvy[p];
-
-    if (btn & BB_LEFT) {
-      pleft[p] = 1;
-      if (!body_blocked(-RUN_SPD))
-        bx_ -= RUN_SPD;
-      else
-        bx_ = 1 * TILE;
-      ++pstep[p];
-    } else if (btn & BB_RIGHT) {
-      pleft[p] = 0;
-      if (!body_blocked(RUN_SPD))
-        bx_ += RUN_SPD;
-      else
-        bx_ = (ROOM_W - 2) * TILE;
+    if (now & (BB_LEFT | BB_RIGHT)) {
+      pleft[p] = now & BB_LEFT ? 1 : 0;
+      dx = pleft[p] ? -RUN_SPD : RUN_SPD;
+      body_push(dx);
       ++pstep[p];
     }
-
-    if ((btnp & BB_UP) && pground[p]) {
-      col = (unsigned char)((unsigned int)(bx_ + (TILE >> 1)) >> 8) >> 1;
-      row = (unsigned char)((unsigned int)(by_ + (TILE >> 1)) >> 8) >> 1;
-      bvy_ = room_is_water((int)col, (int)row) ? WATER_JUMP_VY : jump;
+    now &= ~was;
+    if (now & BB_UP && pground[p]) {
+      was = body_cell();
+      bvy_ = was == C_WATER || was == C_WTOP ? WATER_JUMP_VY : jump;
       bb_sfx(SFX_JUMP);
     }
-
     body_fall();
     px[p] = bx_;
     py[p] = by_;
     pvy[p] = bvy_;
     pground[p] = bground_;
-    pslide[p] = bslide_;
-
-    if ((btnp & BB_FIRE) && pblowcd[p] == 0) {
+    if (now & BB_FIRE && !pblowcd[p]) {
       bubble_blow(p);
       pblowcd[p] = BLOW_CD;
     }
-
-    /* Pin trap hazard. */
-    if (pin_timer >= PIN_UP_AT && pin_timer < PIN_DOWN_AT) {
-      col = (unsigned char)((unsigned int)(bx_ + (TILE >> 1)) >> 8) >> 1;
-      row = (unsigned char)((unsigned int)(by_ + (TILE >> 1)) >> 8) >> 1;
-      if (row < ROOM_H && col < ROOM_W && room_grid[row][col] == C_PINS) {
-        player_hit(p);
-      }
-    }
+    if (pins_up() && body_cell() == C_PINS) player_hit(p);
   }
 }

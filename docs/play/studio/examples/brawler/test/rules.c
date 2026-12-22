@@ -23,7 +23,7 @@ static int ease_before_think;
 static int ease_before_guard;
 
 static void keep_ai_quiet(void) {
-  ai_timer = 30000;
+  ai_timer = 255;
   ai_joy = opp_guard_joy;
 }
 
@@ -130,8 +130,8 @@ static void do_attack_bits(unsigned char bits) {
 
   last_dmg = (int)hp_before - (int)fhp[1];
   if (fhp[1] < opp_hp_start) opp_hurt_flag = 1;
-  last_hits_after = atk_startup(atk_id) / 50.0;
-  last_open_after = (atk_recovery(atk_id) + 2) / 50.0;
+  last_hits_after = atk_startup[atk_id] / 50.0;
+  last_open_after = (atk_recovery[atk_id] + 2) / 50.0;
   last_pushed_back = (fx[0] < x0_before);
 }
 
@@ -454,7 +454,7 @@ int spec_when(const char *words, double v) {
     parry_pending = 1;
   } else if (IS("other's high kick lands")) {
     unsigned int opp_hp_before = fhp[1];
-    int su = atk_startup(ATK_HKICK);
+    int su = atk_startup[ATK_HKICK];
     int delay_f = (int)lround(parry_delay * 50.0);
     int tap_at = su - delay_f;
     int k;
@@ -490,7 +490,7 @@ int spec_when(const char *words, double v) {
       last_crossed = (double)bb_abs(fx[0] - x0) / STAGE_W;
     }
   } else if (IS("low punch and at once a high kick")) {
-    int su = atk_startup(ATK_LPUNCH);
+    int su = atk_startup[ATK_LPUNCH];
     hold(1, BTN_PUNCH);
     keep_ai_quiet();
     frames(1);
