@@ -163,6 +163,7 @@ export class PaintCanvas {
     this.onHover = onHover;
     this.el.addEventListener('contextmenu', (e) => e.preventDefault());
     this.el.addEventListener('pointerdown', (e) => this.down(e));
+    this.el.addEventListener('touchstart', (e) => e.preventDefault()); // (else a quick stroke is a fling to the browser, and the next tap only stops it)
     this.el.addEventListener('pointermove', (e) => this.move(e));
     this.el.addEventListener('pointerup', (e) => this.up(e));
     this.el.addEventListener('pointerleave', () => ((this.hover = null), this.draw(), this.onHover?.(null)));

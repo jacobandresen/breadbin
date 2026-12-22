@@ -10,9 +10,10 @@
 #include "bb.h"
 #include "assets.h"
 
-#define MAX_LEN     256 /* ring buffer size (power of 2 for & 255) */
-#define SLOT_MOUSE  0
-#define SLOT_SHEARS 1
+#include <string.h>
+
+#define MAX_LEN 256 /* ring buffer size (power of 2 for & 255) */
+enum { SLOT_HEAD, SLOT_APPLE, SLOT_MOUSE, SLOT_SHEARS };
 
 enum { D_UP, D_RIGHT, D_DOWN, D_LEFT };
 
@@ -40,10 +41,10 @@ unsigned char mouse_sees = 5;  /* from a head this many cells off */
 #define OVER_FRAMES   100
 
 /* the meadow inside its hedge, and its middle */
-#define LEFT  1
-#define TOP   2
-#define WIDE  38
-#define TALL  22
+#define LEFT  2
+#define TOP   3
+#define WIDE  36
+#define TALL  20
 #define MID_X 20
 #define MID_Y 13
 
@@ -67,8 +68,8 @@ static const unsigned char layout_n[5] = {5, 8, 8, 16, 12};
 
 static unsigned char sx[MAX_LEN], sy[MAX_LEN];
 static unsigned char head_i, tail_i, slen;
-static unsigned char dir, qlen, q[2];
-static unsigned char fx, fy;      /* apple cell */
+static unsigned char dir, was, qlen, q[2]; /* was: the step before's way */
+static unsigned char fx, fy;               /* apple cell */
 static unsigned char mx, my, hop; /* golden mouse, and frames since it hopped */
 static unsigned char shx, shy;    /* shears */
 static unsigned int mttl, shttl; /* frames the mouse and the shears have left */
@@ -90,9 +91,9 @@ static void add_score(unsigned int n) {
 static void hud(void) {
   unsigned char i;
   bb_set_tile_col(1, 0, TILE_COIN, BB_YELLOW);
-  bb_num(3, 0, score, 5, BB_WHITE);
-  bb_text(9, 0, "X", BB_YELLOW);
-  bb_num(10, 0, streak(), 1, BB_YELLOW);
+  bb_score(3, 0, score, 0, BB_WHITE);
+  bb_text(9, 0, streak() > 1 ? "X" : "  ", BB_YELLOW);
+  if (streak() > 1) bb_num(10, 0, streak(), 1, BB_YELLOW);
   bb_text(16, 0, "LEVEL", BB_LIGHTGREY);
   bb_num(22, 0, level, 2, BB_WHITE);
   for (i = 0; i < 3; ++i) {
@@ -103,8 +104,7 @@ static void hud(void) {
 
 static unsigned char dist(unsigned char ax, unsigned char ay, unsigned char bx,
                           unsigned char by) {
-  return (unsigned char)((ax > bx ? ax - bx : bx - ax) +
-                         (ay > by ? ay - by : by - ay));
+  return (ax > bx ? ax - bx : bx - ax) + (ay > by ? ay - by : by - ay);
 }
 
 static unsigned char is_free(unsigned char cx, unsigned char cy) {
@@ -132,23 +132,21 @@ static void find_free(unsigned char away) {
   }
 }
 
+/* An item or the head: a picture whose middle is over a cell's. */
+static void over_cell(unsigned char slot, unsigned char img, unsigned char cx,
+                      unsigned char cy) {
+  bb_spr(slot, img, (int)cx * 8 - 8, (int)cy * 8 - 6);
+}
+
 static void spawn_apple(void) {
   find_free(0);
   fx = find_x;
   fy = find_y;
   bb_set_tile(fx, fy, TILE_APPLE);
+  over_cell(SLOT_APPLE, SPR_APPLE, fx, fy);
 }
 
-static unsigned char meadow_tile(unsigned char cx, unsigned char cy) {
-  unsigned char h =
-    (unsigned char)((cx * 5 + cy * 7 + ((cx >> 1) ^ (cy >> 1)) * 3) & 15);
-  if (cy == 2) return TILE_SHADE;
-  if (h < 4) return TILE_GRASS;
-  if (((unsigned int)cx * 7 + (unsigned int)cy * 13) % 29 == 0)
-    return TILE_FLOWER;
-  if (h < 11) return TILE_TUFT;
-  return 32;
-}
+static unsigned char lawn[25][40]; /* the bare meadow */
 
 /* The lawn again where something was, or the rock that stands there. */
 static void clear_cell(unsigned char cx, unsigned char cy) {
@@ -159,13 +157,26 @@ static void clear_cell(unsigned char cx, unsigned char cy) {
       return;
     }
   }
-  bb_set_tile(cx, cy, meadow_tile(cx, cy));
+  bb_set_tile(cx, cy, lawn[cy][cx]);
 }
 
 static void drop_tail(void) {
+  unsigned char d = 0, next;
   clear_cell(sx[tail_i], sy[tail_i]);
   ++tail_i;
-  --slen;
+  if (--slen < 2) return;
+  next = tail_i + 1; /* the new end thins out, away from it */
+  while (d < 3 && ((unsigned char)(sx[tail_i] + dx[d]) != sx[next] ||
+                   (unsigned char)(sy[tail_i] + dy[d]) != sy[next]))
+    ++d;
+  bb_set_tile(sx[tail_i], sy[tail_i], TILE_TAIL + d);
+}
+
+/* The body where it came in going `from` and left going `to`. */
+static unsigned char bend(unsigned char from, unsigned char to) {
+  if (from == to) return from & 1 ? TILE_BODY : TILE_BODY_V;
+  from ^= 2; /* the side it came in by */
+  return TILE_TURN + (((from + 1) & 3) == to ? from : to);
 }
 
 /* The level's rocks, as a list. */
@@ -174,12 +185,12 @@ static void lay_out(void) {
   const signed char *p;
   rocks = 0;
   if (level < 2) return;
-  k = (unsigned char)((level - 2) % 5);
+  k = (level - 2) % 5;
   p = layouts[k];
   rocks = layout_n[k];
   for (i = 0; i < rocks; ++i) {
-    rx[i] = (unsigned char)(MID_X + *p++);
-    ry[i] = (unsigned char)(MID_Y + *p++);
+    rx[i] = MID_X + *p++;
+    ry[i] = MID_Y + *p++;
   }
 }
 
@@ -204,7 +215,8 @@ static void raise_rocks(void) {
     rx[kept] = cx;
     ry[kept] = cy;
     ++kept;
-    bb_set_tile_col(cx, cy, TILE_ROCK, BB_LIGHTGREY);
+    /* its picture as plain hires dots: the ghost of a rock */
+    bb_set_tile_col(cx, cy, TILE_ROCK, BB_GREEN);
   }
   rocks = kept;
   settle = SETTLE_FRAMES;
@@ -243,13 +255,14 @@ static void start_life(void) {
   unsigned char i, k, y = MID_Y;
   bb_spr_all_hide();
   bb_room(ROOM_MEADOW);
-  /* VIC-II split: black HUD on row 0, sunny light-green meadow below! */
-  bb_split(0, 0, BB_BLACK, BB_GREEN);
-  bb_split(1, 1, BB_LIGHTGREEN, BB_GREEN);
+  /* a black line for the score, and the lawn below it */
+  bb_split_text(0, 0, BB_BLACK, BB_BLACK);
+  bb_split(1, 1, BB_LIGHTGREEN, BB_BLACK);
   bb_splits_on(2);
+  memcpy(lawn, BB_SCREEN, sizeof lawn);
   lay_out();
   for (k = 0; k < 7; ++k) {
-    y = (unsigned char)(MID_Y + rows[k]);
+    y = MID_Y + rows[k];
     for (i = 0; i < 10 && !rock_at(MID_X - 3 + i, y); ++i);
     if (i == 10) break;
   }
@@ -258,7 +271,7 @@ static void start_life(void) {
   head_i = START_LEN - 1;
   tail_i = 0;
   slen = START_LEN;
-  dir = D_RIGHT;
+  dir = was = D_RIGHT;
   qlen = 0;
   mttl = shttl = 0;
   run = since_eat = 0;
@@ -267,8 +280,12 @@ static void start_life(void) {
   for (i = 0; i < START_LEN; ++i) {
     sx[i] = MID_X - START_LEN + 1 + i;
     sy[i] = y;
-    bb_set_tile(sx[i], y, i == START_LEN - 1 ? TILE_HEAD : TILE_BODY);
+    bb_set_tile(sx[i], y,
+                i == START_LEN - 1 ? TILE_HEAD
+                : i                ? TILE_BODY
+                                   : TILE_TAIL + D_RIGHT);
   }
+  over_cell(SLOT_HEAD, SPR_HEAD_RIGHT, sx[head_i], y);
   spawn_apple();
   hud();
   state = PLAY;
@@ -290,28 +307,29 @@ static void move_mouse(void) {
   if (hop < hop_frames || away > mouse_sees) return;
   hop = 0;
   for (d = 0; d < 4; ++d) {
-    nx = (unsigned char)(mx + dx[d]);
-    ny = (unsigned char)(my + dy[d]);
+    nx = mx + dx[d];
+    ny = my + dy[d];
     n = dist(nx, ny, hx, hy);
     if (n <= away || !is_free(nx, ny)) continue;
     away = n;
     d_best = d;
   }
   if (d_best == 4) return;
-  mx = (unsigned char)(mx + dx[d_best]);
-  my = (unsigned char)(my + dy[d_best]);
+  mx = mx + dx[d_best];
+  my = my + dy[d_best];
 }
 
 /* A pickup's sprite, blinking through its last second. */
 static void show_item(unsigned char slot, unsigned char img, unsigned int ttl,
                       unsigned char cx, unsigned char cy) {
   if (ttl > 50 || (ttl & 4))
-    bb_spr(slot, img, cx * 8, cy * 8);
+    over_cell(slot, img, cx, cy);
   else
     bb_spr_hide(slot);
 }
 
 static void crash(void) {
+  unsigned char i, y;
   --lives;
   run = 0;
   bb_sfx(SFX_OUCH);
@@ -325,7 +343,13 @@ static void crash(void) {
   pause = OVER_FRAMES;
   if (score > best) best = score;
   bb_music(BB_STOP);
-  bb_text(15, 12, "GAME  OVER", BB_RED);
+  bb_spr_all_hide();
+  for (i = 0; i < 40; ++i)
+    for (y = 11; y < 17; ++y) bb_set_tile(i, y, 32);
+  bb_split_text(2, 11, BB_BLACK, BB_BLACK);
+  bb_split(3, 17, BB_LIGHTGREEN, BB_BLACK);
+  bb_splits_on(4);
+  bb_text(15, 12, "GAME  OVER", BB_PINK);
   bb_text(14, 15, "PRESS  FIRE", BB_WHITE);
 }
 
@@ -371,8 +395,8 @@ static void step(void) {
     q[0] = q[1];
     --qlen;
   }
-  nx = (unsigned char)(sx[head_i] + dx[dir]);
-  ny = (unsigned char)(sy[head_i] + dy[dir]);
+  nx = sx[head_i] + dx[dir];
+  ny = sy[head_i] + dy[dir];
   ate = nx == fx && ny == fy;
 
   /* the tail's cell is safe: the tail is leaving it; so is a rock that is still settling */
@@ -397,12 +421,14 @@ static void step(void) {
   }
 
   if (!ate || slen == MAX_LEN - 1) drop_tail();
-  if (slen) bb_set_tile(sx[head_i], sy[head_i], TILE_BODY);
+  if (slen) bb_set_tile(sx[head_i], sy[head_i], bend(was, dir));
+  was = dir;
   ++head_i;
   sx[head_i] = nx;
   sy[head_i] = ny;
   ++slen;
   bb_set_tile(nx, ny, TILE_HEAD);
+  over_cell(SLOT_HEAD, SPR_HEAD_UP + dir, nx, ny);
   if (ate) eat();
   if (++since_eat > streak_steps) run = 0;
   hud();
@@ -411,9 +437,6 @@ static void step(void) {
 static void play(void) {
   unsigned char i;
   read_stick();
-  /* C64 Trick: VIC-II charset animation sways every meadow grass tile in 20 cycles. */
-  if ((bb_frames & 31) == 0) bb_char_scroll_left(TILE_GRASS);
-
   if (mttl) {
     --mttl;
     move_mouse();
@@ -435,19 +458,43 @@ static void play(void) {
   step();
 }
 
+/* The title's snake winds across the lawn after the golden mouse. Each sprite follows the same wave, a little later. */
+static void parade(void) {
+  unsigned char i, a;
+  int x;
+  for (i = 0; i < 8; ++i) {
+    x = (int)(bb_frames % 480u) - (i ? 12 * i + 28 : 0);
+    if (x < 0) x += 480;
+    a = x * 3;
+    x -= 24;
+    if (x < 320)
+      bb_spr(i,
+             i > 1 ? SPR_LINK
+             : i   ? SPR_HEAD_RIGHT
+                   : SPR_MOUSE,
+             x, 152 + bb_sinr(a, 7));
+    else
+      bb_spr_hide(i);
+  }
+}
+
 static void title(void) {
-  bb_splits_clear();
-  bb_colors(BB_GREEN, BB_BLACK, BB_BLACK, BB_WHITE);
   bb_spr_all_hide();
   bb_room(ROOM_TITLE);
+  bb_split_text(0, 0, BB_BLACK, BB_BLACK);
+  bb_split(1, 1, BB_LIGHTGREEN, BB_BLACK);
+  bb_split_text(2, 4, BB_BLACK, BB_BLACK);
+  bb_split(3, 17, BB_LIGHTGREEN, BB_BLACK);
+  bb_splits_on(4);
   bb_music(SONG_STROLL);
   if (best) {
-    bb_text(14, 19, "BEST", BB_YELLOW);
-    bb_num(19, 19, best, 5, BB_WHITE);
+    bb_text(14, 0, "BEST", BB_YELLOW);
+    bb_num(19, 0, best, 5, BB_WHITE);
   }
   for (;;) {
     bb_frame();
-    bb_text(14, 21, (bb_frames & 32) ? "PRESS  FIRE" : "           ",
+    parade();
+    bb_text(14, 15, (bb_frames & 32) ? "PRESS  FIRE" : "           ",
             BB_LIGHTGREEN);
     if (bb_btnp(BB_FIRE)) break;
   }

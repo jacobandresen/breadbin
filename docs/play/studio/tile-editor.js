@@ -19,6 +19,7 @@ export class TileEditor {
     this.studio = studio;
     this.set = null;
     this.index = FONT;
+    this.across = 16; // tiles to a row in the tile set (a phone held upright: 8, each a finger wide)
     this.slot = '1';
     this.history = new History();
     this.canvas = new PaintCanvas({
@@ -35,7 +36,7 @@ export class TileEditor {
       onPick: (v) => this.pickSlot(v),
     });
     const u = (this.ui = {});
-    u.sheet = h('canvas.studio-tilesheet', { width: 16 * 8 * SHEET + 15, height: 16 * 8 * SHEET + 15 });
+    u.sheet = h('canvas.studio-tilesheet');
     u.sheet.addEventListener('click', (e) => this.sheetClick(e));
     u.sheetInfo = h('div.studio-sheetinfo');
     u.sheetTools = h('div.studio-listtools', {},
@@ -94,6 +95,11 @@ export class TileEditor {
     return this.set.tiles[this.index];
   }
 
+  /** On a phone, one at a time: the canvas, the tile set, the rest (studio.js showPages). */
+  pages() {
+    return [['work', 'Draw'], ['list', `${this.set && this.tile?.name || `Tile ${this.index}`} ▾`], ['setup', 'Colour']];
+  }
+
   /** The slot becomes a tile once painted on. */
   ensure() {
     if (!this.set.tiles[this.index]) this.set.tiles[this.index] = blankTile('', false);
@@ -112,6 +118,7 @@ export class TileEditor {
 
   show() {
     requestAnimationFrame(() => this.canvas.fit());
+    this.drawSheet();
   }
 
   save() {
@@ -124,6 +131,9 @@ export class TileEditor {
   }
 
   drawSheet() {
+    this.across = matchMedia('(max-width: 560px)').matches ? 8 : 16;
+    this.ui.sheet.width = this.across * (8 * SHEET + 1) - 1;
+    this.ui.sheet.height = (COUNT / this.across) * (8 * SHEET + 1) - 1;
     const ctx = this.ui.sheet.getContext('2d');
     ctx.fillStyle = '#0b0912';
     ctx.fillRect(0, 0, this.ui.sheet.width, this.ui.sheet.height);
@@ -133,8 +143,8 @@ export class TileEditor {
 
   drawSheetTile(i) {
     const ctx = this.ui.sheet.getContext('2d');
-    const x = (i % 16) * (8 * SHEET + 1);
-    const y = Math.floor(i / 16) * (8 * SHEET + 1);
+    const x = (i % this.across) * (8 * SHEET + 1);
+    const y = Math.floor(i / this.across) * (8 * SHEET + 1);
     const t = this.set.tiles[i];
     ctx.fillStyle = t ? PALETTE[this.set.colors.bg] : '#16131f';
     ctx.fillRect(x, y, 8 * SHEET, 8 * SHEET);
@@ -151,7 +161,7 @@ export class TileEditor {
     const sx = this.ui.sheet.width / r.width;
     const x = Math.floor(((e.clientX - r.left) * sx) / (8 * SHEET + 1));
     const y = Math.floor(((e.clientY - r.top) * sx) / (8 * SHEET + 1));
-    if (x >= 0 && x < 16 && y >= 0 && y < 16) this.select(y * 16 + x);
+    if (x >= 0 && x < this.across && y >= 0 && y * this.across < COUNT) (this.select(y * this.across + x), this.studio.setPage('work'));
   }
 
   select(i) {
@@ -178,6 +188,7 @@ export class TileEditor {
     this.renderSlots();
     this.renderPreview();
     this.ui.sheetInfo.textContent = `${this.index < FONT ? 'font' : 'yours'} · click a tile to edit it`;
+    this.studio.showPages();
   }
 
   renderFlags() {
@@ -342,8 +353,8 @@ export class TileEditor {
       keys: {
         arrowleft: () => this.select(this.index - 1),
         arrowright: () => this.select(this.index + 1),
-        arrowup: () => this.select(this.index - 16),
-        arrowdown: () => this.select(this.index + 16),
+        arrowup: () => this.select(this.index - this.across),
+        arrowdown: () => this.select(this.index + this.across),
       },
     });
   }

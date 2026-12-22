@@ -4,11 +4,34 @@
 #define ASSETS_H
 
 /* sprite images, for bb_spr() */
-#define SPR_SHIP_1 0
-#define SPR_SHIP_2 1
-#define SPR_FOE    2
-#define SPR_SHOT   3
-#define SPR_COUNT  4
+#define SPR_SHIP_0    0
+#define SPR_SHIP_1    1
+#define SPR_SHIP_2    2
+#define SPR_SHIP_3    3
+#define SPR_SHIP_4    4
+#define SPR_SHIP_5    5
+#define SPR_SHIP_6    6
+#define SPR_SHIP_7    7
+#define SPR_SHIP_8    8
+#define SPR_SHIP_9    9
+#define SPR_SHIP_10   10
+#define SPR_SHIP_11   11
+#define SPR_SHIP_12   12
+#define SPR_SHIP_13   13
+#define SPR_SHIP_14   14
+#define SPR_SHIP_15   15
+#define SPR_FOE_FAR   16
+#define SPR_FOE_MID   17
+#define SPR_FOE_NEAR  18
+#define SPR_ROCK_FAR  19
+#define SPR_ROCK_MID  20
+#define SPR_ROCK_NEAR 21
+#define SPR_BOOM_1    22
+#define SPR_BOOM_2    23
+#define SPR_BOOM_3    24
+#define SPR_BOLT      25
+#define SPR_SHOT      26
+#define SPR_COUNT     27
 
 /* tiles (0..63 are the font, in screen-code order), for bb_set_tile() */
 #define TILE_RULE 64

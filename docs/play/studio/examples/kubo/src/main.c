@@ -320,7 +320,9 @@ static unsigned char left,
 #define AT_Y(c) (row_y[row_of[c]])
 static unsigned char cells[48],
   cells_n; /* every cell that had a cube, row by row */
-static unsigned char total, lit_n, start, rows, step_h;
+static unsigned char total, lit_n, start, rows;
+#define STEP                                                                   \
+  2 /* a row of cubes is this much lower than the one before, in characters */
 static unsigned char balloon[2], balloons; /* their cells, NONE once used */
 
 static const Stage *st;
@@ -359,8 +361,13 @@ static unsigned char comet_left;
 
 static unsigned char pick[48], pick_n;
 
-static const unsigned char dark_col[5] = {BB_PURPLE, BB_CYAN, BB_LIGHTBLUE,
-                                          BB_GREEN, BB_PINK};
+/* A stage's colours, four in turn: the tops that are not lit, and all the left and the right sides. */
+static const unsigned char top_col[4] = {BB_PURPLE, BB_CYAN, BB_PURPLE,
+                                         BB_GREEN};
+static const unsigned char left_col[4] = {BB_BLUE, BB_LIGHTBLUE, BB_PINK,
+                                          BB_GREY};
+static const unsigned char right_col[4] = {BB_DARKGREY, BB_BLUE, BB_RED,
+                                           BB_DARKGREY};
 
 #define PLAYING(p) (joined[p] && mode[p] != OUT)
 static int CELL_X(unsigned char c) {
@@ -379,30 +386,46 @@ static void wipe(unsigned char x, unsigned char y, unsigned char wide,
     for (i = 0; i < wide; ++i) bb_set_tile(x + i, y, 32);
 }
 
-static void draw_cube(unsigned char c, unsigned char col) {
-  static const unsigned char mark[6] = {TILE_TOP_M, TILE_TOP_M,  TILE_LAMP,
-                                        TILE_CRACK, TILE_SWITCH, TILE_SPRING};
-  unsigned char x = AT_X(c), y = AT_Y(c), k = cube[c], i, m = mark[k];
-  if (!k) {
-    wipe(x, y, 4, step_h);
+/* Half a cube's top and the start of its side, in 2 x 2 tiles, with the foot of the cube behind it over its edge
+ * (assets.mjs draws them); `c` may be a cell without a cube, which has only that foot. */
+static void draw_half(unsigned char c, unsigned char right, unsigned char col) {
+  static const unsigned char mark[6] = {0, 0, 1, 2, 4, 5};
+  unsigned char x = AT_X(c) + right + right, y = AT_Y(c), k = cube[c], t,
+                behind = cube[(unsigned char)(c + way[right])];
+  if (k) {
+    t = mark[k] + (behind ? 7 : 1);
+    if (k == CRACKED && marks[c] & LANDED) ++t;
+    t = TILE_CUBE + t * 8;
+  } else if (behind)
+    t = TILE_CUBE;
+  else {
+    wipe(x, y, 2, 2);
     return;
   }
-  if (k == CRACKED && marks[c] & LANDED) m = TILE_CRACK_2;
-  bb_set_tile_col(x, y, TILE_TOP_L, col);
-  bb_set_tile_col(x + 1, y, m, col);
-  bb_set_tile_col(x + 2, y, k == LAMP || k == SWITCH || k == SPRING ? m + 1 : m,
-                  col);
-  bb_set_tile_col(x + 3, y, TILE_TOP_R, col);
-  for (i = 1; i < step_h; ++i) {
-    ++y;
-    for (k = 0; k < 4; ++k)
-      bb_set_tile_col(x + k, y, k < 2 ? TILE_SIDE_L : TILE_SIDE_R,
-                      k < 2 ? BB_BLUE : BB_DARKGREY);
-  }
+  if (right) t += 4;
+  col += 8; /* multicolour */
+  bb_set_tile_col(x, y, t, col);
+  bb_set_tile_col(x + 1, y, t + 1, col);
+  bb_set_tile_col(x, y + 1, t + 2, col);
+  bb_set_tile_col(x + 1, y + 1, t + 3, col);
 }
 
+static void draw_top(unsigned char c, unsigned char col) {
+  draw_half(c, 0, col);
+  draw_half(c, 1, col);
+}
+
+static unsigned char colour(unsigned char c) {
+  return LIT(c) ? BB_YELLOW : top_col[(stage - 1) & 3];
+}
+
+/* A cube as it is now, and the foot it shows in the row below. */
 static void show_cube(unsigned char c) {
-  draw_cube(c, LIT(c) ? BB_YELLOW : dark_col[(stage - 1) % 5]);
+  unsigned char n = c + way[DOWN_LEFT];
+  draw_top(c, colour(c));
+  draw_half(n, 1, colour(n));
+  n = c + way[DOWN_RIGHT];
+  draw_half(n, 0, colour(n));
 }
 
 static void draw_balloon(unsigned char i) {
@@ -412,7 +435,7 @@ static void draw_balloon(unsigned char i) {
   y = AT_Y(c);
   for (k = 0; k < 4; ++k)
     bb_set_tile_col(x + (k & 1), y + (k >> 1), TILE_BALLOON + k,
-                    k > 1 ? BB_LIGHTGREY
+                    k > 1 ? BB_WHITE
                     : i   ? BB_CYAN
                           : BB_RED);
 }
@@ -438,21 +461,19 @@ static void hud(void) {
     hud_old &= ~(1 << p);
     if (p == 0) {
       bb_set_tile_col(1, 0, TILE_COIN, BB_YELLOW);
-      bb_num(3, 0, score[0], 5, BB_WHITE);
-      bb_text(8, 0, "0", BB_WHITE);
+      bb_score(3, 0, score[0], 1, BB_WHITE);
       if (times(0) > 1) {
         bb_text(10, 0, "X", BB_YELLOW);
         bb_num(11, 0, times(0), 1, BB_YELLOW);
       } else {
         bb_text(10, 0, "  ", BB_BLACK);
       }
-      bb_text(34, 1, stomp_left[0] ? "STOMP" : "     ", BB_ORANGE);
+      bb_text(34, 1, "STOMP", stomp_left[0] ? BB_ORANGE : BB_DARKGREY);
       if (!joined[1]) {
-        for (i = 0; i < 4; ++i) {
+        for (i = 0; i < 4; ++i)
           bb_set_tile_col((unsigned char)(35 + i), 0,
-                          i < lives[0] ? TILE_HEART : 32,
-                          i < lives[0] ? BB_RED : BB_BLACK);
-        }
+                          i < 3 || i < lives[0] ? TILE_HEART : 32,
+                          i < lives[0] ? BB_RED : BB_DARKGREY);
       }
     } else if (joined[1]) {
       bb_text(21, 0, "P2", BB_LIGHTGREEN);
@@ -468,10 +489,10 @@ static void hud(void) {
   if (hud_old & 4) {
     hud_old = 0;
     bb_text(1, 1, "STAGE", BB_LIGHTGREY);
-    bb_num(7, 1, stage, 2, BB_WHITE);
-    x = (unsigned char)((unsigned int)lit_n * 16 / total);
-    for (i = 0; i < 16; ++i)
-      bb_set_tile_col(12 + i, 1, i < x ? TILE_TOP_M : 32, BB_YELLOW);
+    bb_score(7, 1, stage, 0, BB_LIGHTGREY);
+    x = (unsigned int)lit_n * 12 / total;
+    for (i = 0; i < 12; ++i)
+      bb_set_tile_col(14 + i, 1, TILE_BAR, i < x ? BB_YELLOW : BB_BROWN);
   }
 }
 
@@ -525,7 +546,7 @@ static unsigned char light(unsigned char c) {
   if (!cube[c] || LIT(c)) return 0;
   marks[c] |= IS_LIT;
   ++lit_n;
-  show_cube(c);
+  draw_top(c, BB_YELLOW);
   bb_sfx(chime[(lit_n - 1) & 3]);
   hud_old |= 4;
   return 1;
@@ -535,7 +556,7 @@ static void darken(unsigned char c) {
   if (!LIT(c)) return;
   marks[c] &= ~IS_LIT;
   --lit_n;
-  show_cube(c);
+  draw_top(c, colour(c));
   hud_old |= 4;
 }
 
@@ -648,7 +669,7 @@ static void place(unsigned char p, unsigned char c, unsigned int grace) {
 
 static void go(unsigned char p, unsigned char d, unsigned char far_) {
   unsigned char s = way[d];
-  int dx = d & 1 ? 1024 : -1024, dy = (int)(step_h * 512);
+  int dx = d & 1 ? 1024 : -1024, dy = (int)(STEP * 512);
   if (d < DOWN_LEFT) dy = -dy;
   from[p] = cell[p];
   cell[p] += s;
@@ -922,7 +943,7 @@ static void enter(unsigned char k, unsigned char c, unsigned char wait) {
 /* The comet's cell; off the board there is none (0, where no one is). */
 static unsigned char comet_cell(void) {
   if (comet_c < -1 || comet_c > 17 || comet_r > 9) return 0;
-  return (unsigned char)((comet_r + 1) * WIDE + comet_c + 1);
+  return (comet_r + 1) * WIDE + comet_c + 1;
 }
 
 /* Show the comet's way over the board, or take it off. */
@@ -934,10 +955,7 @@ static void draw_line(unsigned char shown) {
     comet_c += comet_d;
     c = comet_cell();
     if (!cube[c]) continue;
-    if (shown)
-      draw_cube(c, BB_ORANGE);
-    else
-      show_cube(c);
+    draw_top(c, shown ? BB_RED : colour(c));
   }
   comet_r = r0;
   comet_c = c0;
@@ -1003,7 +1021,7 @@ static unsigned char spawn(unsigned char k) {
     comet_c = (signed char)(col_of[c] - 1 - comet_d);
     comet_left = rows + 2;
     fx[k] -= comet_d * 1024;
-    fy[k] -= step_h * 512;
+    fy[k] -= STEP * 512;
     f_cell[k] = f_from[k] = comet_cell();
     draw_line(1);
     break;
@@ -1033,7 +1051,7 @@ static void hop_foe(unsigned char k, unsigned char c, unsigned char frames_) {
 
 /* ...one cube on, the way `d`. */
 static void hop_way(unsigned char k, unsigned char d, unsigned char frames_) {
-  int dy = (int)(step_h * 512) / frames_;
+  int dy = (int)(STEP * 512) / frames_;
   hop_foe(k, f_cell[k] + way[d], frames_);
   fvx[k] = (d & 1 ? 1024 : -1024) / frames_;
   fvy[k] = d < DOWN_LEFT ? -dy : dy;
@@ -1144,7 +1162,7 @@ static void move_foe(unsigned char k) {
     comet_c += comet_d;
     hop_foe(k, comet_cell(), COMET_STEP);
     fvx[k] = comet_d > 0 ? 1024 / COMET_STEP : -(1024 / COMET_STEP);
-    fvy[k] = (int)(step_h * 512) / COMET_STEP;
+    fvy[k] = (int)(STEP * 512) / COMET_STEP;
     return;
   }
 }
@@ -1191,17 +1209,18 @@ static void load_stage(void) {
   st = &stages[i];
   pace = 20 + 3 * lap;
   /* beat[COMET] is the shadow's when it hurries: a comet keeps its own step on every lap */
-  for (k = 0; k < KINDS; ++k) beat[k] = (unsigned char)(beats[k] * 20u / pace);
+  for (k = 0; k < KINDS; ++k) beat[k] = beats[k] * 20u / pace;
   bb_spr_all_hide();
   bb_room(ROOM_BOARD);
-  bb_split(0, 0, BB_BLACK, BB_BLACK);
-  bb_split(1, 1, BB_BLACK, BB_BLACK);
-  bb_splits_on(2);
+  bb_split_text(0, 0, BB_BLACK, BB_BLACK);
+  bb_split_mc(1, 2, BB_BLACK, BB_BLACK, left_col[(stage - 1) & 3],
+              right_col[(stage - 1) & 3]);
+  bb_split_text(2, 23, BB_BLACK, BB_BLACK);
+  bb_splits_on(3);
   bb_music((unsigned char)((stage - 1) % 3));
   memset(cube, 0, sizeof cube);
   memset(marks, 0, sizeof marks);
   rows = st->rows;
-  step_h = rows > 7 ? 2 : 3;
   for (r = 0, m = st->map; r < rows; ++r)
     for (c = 0; c < st->cols; ++c, ++m) {
       if (*m == ' ') continue;
@@ -1209,12 +1228,12 @@ static void load_stage(void) {
       if (c > hi) hi = c;
     }
   x0 = 18 - lo - hi;
-  y0 = 2 + (21 - rows * step_h) / 2;
+  y0 = 3 + (20 - rows * STEP) / 2;
   cells_n = total = balloons = lit_n = links = stars = 0;
   balloon[0] = balloon[1] = star = NONE;
   clear_dangers();
   left = x0 - 2; /* row_of and col_of count the margin */
-  for (r = 0; r <= rows; ++r) row_y[r + 1] = y0 + r * step_h;
+  for (r = 0; r <= rows; ++r) row_y[r + 1] = y0 + r * STEP;
   for (r = 0, m = st->map; r < rows; ++r)
     for (c = 0; c < st->cols; ++c, ++m) {
       if (*m == ' ') continue;
@@ -1305,7 +1324,7 @@ static void clear_stage(void) {
   bb_sfx(SFX_CLEAR);
   clear_dangers();
   star = NONE;
-  if (!st->bonus && par > stage_t) left = (unsigned char)((par - stage_t) / 50);
+  if (!st->bonus && par > stage_t) left = (par - stage_t) / 50;
   for (p = 0; p < 2; ++p) {
     if (!PLAYING(p)) continue;
     tens = left * PT_SECOND;
@@ -1402,18 +1421,52 @@ static void show_sprites(void) {
     bb_spr(7, SPR_STAR, CELL_X(star) / 64, CELL_Y(star) / 64 + 2);
 }
 
+/* The title's little stair: the cells the hero hops over, lighting them. */
+static const unsigned char tour[8] = {WIDE + 3,     WIDE * 2 + 2, WIDE * 3 + 1,
+                                      WIDE * 2 + 2, WIDE * 3 + 3, WIDE * 2 + 4,
+                                      WIDE * 3 + 5, WIDE * 2 + 4};
+#define TOUR_BEAT 25
+
 static void title(void) {
-  bb_splits_clear();
-  bb_colors(BB_BLUE, BB_BLACK, BB_DARKGREY, BB_LIGHTGREY);
+  unsigned char i;
   bb_spr_all_hide();
   bb_room(ROOM_TITLE);
+  bb_split_text(0, 0, BB_BLACK, BB_BLACK);
+  bb_split_mc(1, 10, BB_BLACK, BB_BLACK, left_col[0], right_col[0]);
+  bb_split_text(2, 18, BB_BLACK, BB_BLACK);
+  bb_splits_on(3);
   bb_music(SONG_HOP);
   if (best) {
-    bb_text(13, 20, "BEST", BB_YELLOW);
-    bb_num(18, 20, best, 5, BB_WHITE);
-    bb_text(23, 20, "0", BB_WHITE);
+    bb_text(15, 1, "BEST", BB_YELLOW);
+    bb_score(20, 1, best, 1, BB_WHITE);
   }
+  memset(cube, 0, sizeof cube);
+  memset(marks, 0, sizeof marks);
+  stage = 1;
+  left = 12;
+  for (i = 0; i < 4; ++i) row_y[i + 1] = 10 + i * STEP;
+  for (i = 0; i < 8; ++i) cube[tour[i]] = PLAIN;
+  for (i = 0; i < 8; ++i) show_cube(tour[i]);
   into(TITLE);
+}
+
+static void title_tour(void) {
+  unsigned char at = (unsigned char)(state_t / TOUR_BEAT) & 7,
+                t = (unsigned char)(state_t % TOUR_BEAT), a = tour[at],
+                b = tour[(at + 1) & 7], i;
+  if (t == 1) {
+    if (at == 0)
+      for (i = 1; i < 8; ++i) {
+        marks[tour[i]] = 0;
+        draw_top(tour[i], colour(tour[i]));
+      }
+    marks[a] = IS_LIT;
+    draw_top(a, BB_YELLOW);
+  }
+  t = t > 10 ? t - 10 : 0;
+  bb_spr(0, SPR_KUBO, (CELL_X(a) + (CELL_X(b) - CELL_X(a)) / 15 * t) / 64,
+         (CELL_Y(a) + (CELL_Y(b) - CELL_Y(a)) / 15 * t) / 64 -
+           ((unsigned char)(t * (15 - t)) >> 2));
 }
 
 int main(void) {
@@ -1434,9 +1487,9 @@ int main(void) {
     any = bb_btnp(BB_FIRE) != 0;
     switch (state) {
     case TITLE:
-      bb_text(14, 22, (bb_frames & 32) ? "PRESS  FIRE" : "           ",
+      bb_text(14, 19, (bb_frames & 32) ? "PRESS  FIRE" : "           ",
               BB_WHITE);
-      bb_spr(0, SPR_KUBO, 148, 88);
+      title_tour();
       if (FIRED(1))
         new_game(1);
       else if (FIRED(0))
@@ -1460,9 +1513,9 @@ int main(void) {
     case CLEAR_ST:
       /* a ripple of light over the board */
       if (state_t <= cells_n) {
-        if (cube[cells[state_t - 1]]) draw_cube(cells[state_t - 1], BB_WHITE);
+        if (cube[cells[state_t - 1]]) draw_top(cells[state_t - 1], BB_WHITE);
       } else if (state_t > 40 && state_t <= (unsigned int)(cells_n + 40))
-        show_cube(cells[state_t - 41]);
+        draw_top(cells[state_t - 41], colour(cells[state_t - 41]));
       if (state_t < CLEAR && !(any && state_t >= CLEAR_ON)) break;
       ++stage;
       load_stage();

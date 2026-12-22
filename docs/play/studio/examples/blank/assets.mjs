@@ -1,6 +1,10 @@
 // Blank starter project assets.
-import { newTileset, blankRoom, setCell, COLS, ROWS, EMPTY, mc } from '../_lib.mjs';
-import { BUB_TOP, BUB_BODY, LEGS_STAND, LEGS_WALK, bub, BLOCK, BRICK } from '../bubbler/assets.mjs';
+import { newTileset, blankRoom, setCell, COLS, ROWS, EMPTY, mc, BLOCK, BRICK } from '../_lib.mjs';
+
+const HERO = [
+  '....2222....', '..22111122..', '.2111113332.', '.2111113232.', '21211113332.', '21111111112.', '.2111111112.',
+  '.2111122222.', '.21111111122', '.2211111112.', '2112111112..', '.2.21111112.', '...2111112..',
+];
 
 export function blankAssets() {
   const tiles = newTileset();
@@ -18,8 +22,8 @@ export function blankAssets() {
       mc1: 0,
       mc2: 1,
       sprites: [
-        mc('hero', 13, bub(BUB_TOP, BUB_BODY, LEGS_STAND), true),
-        mc('hero walk', 13, bub(BUB_TOP, BUB_BODY, LEGS_WALK), true),
+        mc('hero', 13, [...HERO, '...2111112..', '..221..221..', '..222..222..'], true),
+        mc('hero walk', 13, [...HERO, '..21111112..', '.221...2212.', '.222....222.'], true),
       ],
     },
     tiles,

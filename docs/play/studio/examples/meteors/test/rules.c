@@ -36,6 +36,7 @@ static int put_rock(unsigned short x, unsigned short y, unsigned char sz) {
     rvx[i] = 0;
     rvy[i] = 0;
     rvis[i] = 0;
+    rock_cap = MAX_ROCKS;
     draw_rock((unsigned char)i);
     return i;
   }
@@ -291,11 +292,11 @@ int spec_fact(const char *words, double *v) {
   else if (IS("small rocks"))
     *v = count_rocks(1);
   else if (IS("large rock across"))
-    *v = 2.0 * rock_rad(3) / FIELD;
+    *v = 2.0 * rock_rad[3] / FIELD;
   else if (IS("medium rock across"))
-    *v = 2.0 * rock_rad(2) / FIELD;
+    *v = 2.0 * rock_rad[2] / FIELD;
   else if (IS("small rock across"))
-    *v = 2.0 * rock_rad(1) / FIELD;
+    *v = 2.0 * rock_rad[1] / FIELD;
   else if (IS("across"))
     *v = sx / FIELD;
   else if (IS("down"))

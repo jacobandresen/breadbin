@@ -5,7 +5,8 @@
 
 /* sprite images, for bb_spr() */
 #define SPR_HEAD  0
-#define SPR_COUNT 1
+#define SPR_YOU   1
+#define SPR_COUNT 2
 
 /* tiles (0..63 are the font, in screen-code order), for bb_set_tile() */
 #define TILE_BAR  64

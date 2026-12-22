@@ -56,6 +56,10 @@ export const BLOCK = ['3333', '3112', '3112', '3112', '3112', '3112', '3112', '2
 export const BRICK = ['3332', '1112', '1112', '2222', '3233', '1211', '1211', '2222'];
 export const MARK = (letter) => glyph(letter.charCodeAt(0) - 64).map((r) => r);
 
+/** The coin and the heart of every game's top line. */
+export const COIN = ['........', '..111...', '.11111..', '.111.1..', '.111.1..', '.11111..', '..111...', '........'];
+export const HEART = ['........', '.11.11..', '1111111.', '1111111.', '.11111..', '..111...', '...1....', '........'];
+
 /** Write ASCII text into a room using font screen codes (tiles 0..63). */
 export function putText(map, room, x, y, s) {
   [...s].forEach((ch, i) => {
@@ -70,6 +74,45 @@ export function addLogoTiles(tiles, base, color) {
     const r = [...Array(8)].map((_, y) => [...Array(8)].map((_, x) => (q & (1 << ((y >= 4 ? 2 : 0) + (x >= 4 ? 1 : 0))) ? '1' : '.')).join(''));
     tiles.tiles[base + q] = { name: q === 15 ? 'logo' : '', multi: false, color, flags: 0, rows: r };
   }
+}
+
+/**
+ * A painted picture as tiles: fn(x, y) gives the colour (0..15) of each pixel of the rows `bands` cover, and the tiles
+ * it takes go into `tiles` from `first` on (like ones once) and into `room`. Each band is { y, bg, mc1, mc2 }: from
+ * row y on, these are the shared colours (the game sets them with bb_split_mc). A tile whose pixels are the background
+ * and one colour of 0..7 is hires; others are multicolour, of the shared ones and one of 0..7. Returns the next free tile.
+ */
+export function scene(tiles, map, room, first, bands, fn) {
+  const seen = new Map();
+  let next = first;
+  bands.forEach((band, b) => {
+    const { bg, mc1, mc2 } = band;
+    for (let cy = band.y; cy < (bands[b + 1]?.y ?? 25); cy++) {
+      for (let cx = 0; cx < COLS; cx++) {
+        const px = [...Array(8)].map((_, y) => [...Array(8)].map((__, x) => fn(cx * 8 + x, cy * 8 + y)));
+        const inks = [...new Set(px.flat())].filter((c) => c !== bg);
+        let tile;
+        if (!inks.length) { setCell(map, room, cx, cy, 32); continue; }
+        if (inks.length === 1 && inks[0] < 8) {
+          tile = { multi: false, color: inks[0], rows: px.map((r) => r.map((c) => (c === bg ? '.' : '1')).join('')) };
+        } else {
+          const count = Array(16).fill(0);
+          px.forEach((r) => r.forEach((c, x) => { if (!(x & 1)) count[c]++; }));
+          const own = [0, 1, 2, 3, 4, 5, 6, 7].filter((c) => c !== bg && c !== mc1 && c !== mc2).sort((p, q) => count[q] - count[p])[0];
+          const digit = (c) => (c === bg ? '.' : c === mc1 ? '2' : c === mc2 ? '3' : c === own ? '1' : count[own] ? '1' : '.');
+          tile = { multi: true, color: own, rows: px.map((r) => [0, 2, 4, 6].map((x) => digit(r[x])).join('')) };
+        }
+        const key = `${tile.multi} ${tile.color} ${tile.rows.join()}`;
+        if (!seen.has(key)) {
+          if (next > 255) throw new Error(`${room.name}: the picture takes more tiles than there are`);
+          seen.set(key, next);
+          tiles.tiles[next++] = { name: '', flags: 0, ...tile };
+        }
+        setCell(map, room, cx, cy, seen.get(key));
+      }
+    }
+  });
+  return next;
 }
 
 /** Draw a centered 2x-scaled word using quarter-block tiles at `base`. */

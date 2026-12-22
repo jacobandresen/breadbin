@@ -9,6 +9,8 @@
 #include "bb.h"
 #include "assets.h"
 
+#include <string.h>
+
 #define SLOT_CANNON 0
 #define SLOT_SHOT   1
 #define SLOT_BOMB0  2
@@ -41,20 +43,12 @@
 #define SHIELD_DX 88
 #define SHIELD_Y  400
 #define SHIELD_SZ 12
+#define SHIELD_CY 19 /* on the screen */
 
 /* game states */
-#define ST_TITLE 0
-#define ST_PLAY  1
-#define ST_DEAD  2
-#define ST_WIN   3
-#define ST_OVER  4
-
+enum { ST_TITLE, ST_PLAY, ST_DEAD, ST_WIN, ST_OVER };
 /* saucer modes */
-#define UFO_OFF    0
-#define UFO_FLY    1
-#define UFO_TRACK  2
-#define UFO_CHARGE 3
-#define UFO_FIRE   4
+enum { UFO_OFF, UFO_FLY, UFO_TRACK, UFO_CHARGE, UFO_FIRE };
 
 static unsigned char state;
 static unsigned char grid[MAX_ROWS][MAX_COLS];
@@ -69,9 +63,8 @@ static unsigned char shield[4][3][4];
 
 /* cannon: logical x in 1/16 px (0 .. (480-36)*16), vx in 1/16 px/frame */
 static int px, pvx;
-static unsigned int still_t;
-static unsigned int grace_t;
-static unsigned int dead_t;
+static unsigned int still_t; /* since it last moved */
+static unsigned char grace_t, dead_t;
 
 /* player shot: logical 1/16 px */
 static int shotx, shoty;
@@ -119,25 +112,17 @@ static int to_sy(int fp) {
 }
 
 static unsigned char streak_mult(void) {
-  unsigned char m = 1 + streak / 3;
-  return m > 8 ? 8 : m;
-}
-
-static unsigned char kind_pts10(unsigned char k) {
-  if (k == 0) return 3;
-  if (k == 1) return 2;
-  return 1;
+  return streak >= 21 ? 8 : 1 + streak / 3;
 }
 
 static void hud(void) {
   unsigned char i, m = streak_mult();
   bb_set_tile_col(1, 0, TILE_COIN, BB_YELLOW);
-  bb_num(3, 0, score10, 5, BB_WHITE);
-  bb_text(8, 0, "0", BB_WHITE);
+  bb_score(3, 0, score10, 1, BB_WHITE);
   bb_text(14, 0, "WAVE", BB_GREY);
   bb_num(19, 0, wave, 2, BB_LIGHTGREY);
   for (i = 0; i < 4; ++i) {
-    bb_set_tile_col((unsigned char)(35 + i), 0, i < lives ? TILE_HEART : 32,
+    bb_set_tile_col(35 + i, 0, i < lives ? TILE_HEART : 32,
                     i < lives ? BB_RED : BB_BLACK);
   }
   bb_num(8, 24, streak, 2, BB_YELLOW);
@@ -145,9 +130,9 @@ static void hud(void) {
   bb_text(21, 24, "X", BB_LIGHTGREEN);
   bb_num(22, 24, m, 1, BB_LIGHTGREEN);
   if (m < 8) {
-    bb_num(25, 24, (unsigned int)(3 - (streak % 3)), 1, BB_WHITE);
+    bb_num(25, 24, 3 - streak % 3, 1, BB_WHITE);
     bb_text(27, 24, "FOR X", BB_YELLOW);
-    bb_num(32, 24, (unsigned int)(m + 1), 1, BB_LIGHTGREEN);
+    bb_num(32, 24, m + 1, 1, BB_LIGHTGREEN);
   } else {
     bb_text(25, 24, "MAX MULT", BB_LIGHTGREEN);
   }
@@ -162,223 +147,259 @@ static void add_score(unsigned int pts10) {
   hud();
 }
 
-static unsigned char alien_tile(unsigned char k) {
-  if (k == 0) return (unsigned char)(TILE_SQUID_A_L + fanim * 2);
-  if (k == 1) return (unsigned char)(TILE_CRAB_A_L + fanim * 2);
-  return (unsigned char)(TILE_OCTO_A_L + fanim * 2);
-}
-
-static unsigned char alien_tx(unsigned char c) {
-  int ax = fx + (int)c * ALIEN_DX;
-  unsigned char tx;
-  if (ax < 0) ax = 0;
-  if (ax > 456) ax = 456;
-  tx = (unsigned char)(((unsigned int)ax * 43u) >> 9);
-  return tx > 38 ? 38 : tx;
-}
-
-static unsigned char alien_ty(unsigned char r) {
-  int ay = fy + (int)r * ALIEN_DY;
-  unsigned char ty;
-  if (ay < 0) ay = 0;
-  ty = (unsigned char)(1u + (((unsigned int)ay * 47u) >> 10));
-  if (ty > 22) ty = 22;
-  return ty;
-}
-
-static const unsigned char city_top_lut[40] = {
-  0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1,
-  0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0};
-static const unsigned char city_a_lut[40] = {
-  1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0,
-  0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1};
-
-static unsigned char stage_bg_tile(unsigned char tx, unsigned char ty) {
-  unsigned char in_shield;
-  if (ty == 2) {
-    if (tx == 2) return TILE_MOON_1;
-    if (tx == 3) return TILE_MOON_2;
-  } else if (ty == 3) {
-    if (tx == 2) return TILE_MOON_3;
-    if (tx == 3) return TILE_MOON_4;
-  }
-  if (ty >= 1 && ty <= 18) {
-    if (ty <= 17 && (((unsigned int)tx * 7 + (unsigned int)ty * 13) & 31) == 0)
-      return TILE_STAR;
-    if (ty >= 13) return TILE_SKY_DITHER;
-    return 32;
-  }
-  if (ty == 21) {
-    in_shield = (tx >= 5 && tx <= 8) || (tx >= 14 && tx <= 17) ||
-                (tx >= 23 && tx <= 26) || (tx >= 32 && tx <= 35);
-    if (!in_shield && city_top_lut[tx]) return TILE_CITY_TOP;
-    return 32;
-  }
-  if (ty == 22) return city_a_lut[tx] ? TILE_CITY_A : TILE_CITY_B;
-  if (ty == 23) return TILE_GROUND;
-  return 32;
-}
-
-static void erase_alien_at(unsigned char tx, unsigned char ty) {
-  unsigned char cur = bb_tile(tx, ty);
-  if (cur >= TILE_SQUID_A_L && cur <= TILE_OCTO_B_R)
-    bb_set_tile(tx, ty, stage_bg_tile(tx, ty));
-  if (tx + 1 < 40) {
-    cur = bb_tile((unsigned char)(tx + 1), ty);
-    if (cur >= TILE_SQUID_A_L && cur <= TILE_OCTO_B_R)
-      bb_set_tile((unsigned char)(tx + 1), ty,
-                  stage_bg_tile((unsigned char)(tx + 1), ty));
-  }
-}
-
-static unsigned char shield_tile(unsigned char r, unsigned char c) {
-  if (r == 0) {
-    if (c == 0) return TILE_SHIELD_TL;
-    if (c == 3) return TILE_SHIELD_TR;
-    return TILE_SHIELD_TM;
-  }
-  if (r == 2) {
-    if (c == 1) return TILE_SHIELD_BL;
-    if (c == 2) return TILE_SHIELD_BR;
-  }
-  return TILE_SHIELD_3;
-}
-
-static void draw_fleet(unsigned char show) {
-  unsigned char r, c, tx, ty, t, col, bg;
-  unsigned int roff, off;
-  for (r = 0; r < arows; ++r) {
-    ty = alien_ty(r);
-    roff = (unsigned int)ty * 40;
-    t = show ? alien_tile(row_kind[r]) : 32;
-    col = bb_tile_color[t];
-    for (c = 0; c < acols; ++c) {
-      if (!grid[r][c]) continue;
-      tx = alien_tx(c);
-      off = roff + tx;
-      if (show) {
-        BB_SCREEN[off] = t;
-        BB_COLOR[off] = col;
-        if (tx + 1 < 40) {
-          BB_SCREEN[off + 1] = (unsigned char)(t + 1);
-          BB_COLOR[off + 1] = col;
-        }
-      } else {
-        if (BB_SCREEN[off] >= TILE_SQUID_A_L &&
-            BB_SCREEN[off] <= TILE_OCTO_B_R) {
-          bg = stage_bg_tile(tx, ty);
-          BB_SCREEN[off] = bg;
-          BB_COLOR[off] = bb_tile_color[bg];
-        }
-        if (tx + 1 < 40 && BB_SCREEN[off + 1] >= TILE_SQUID_A_L &&
-            BB_SCREEN[off + 1] <= TILE_OCTO_B_R) {
-          bg = stage_bg_tile((unsigned char)(tx + 1), ty);
-          BB_SCREEN[off + 1] = bg;
-          BB_COLOR[off + 1] = bb_tile_color[bg];
-        }
-      }
-    }
-  }
-}
-
-static void draw_shields(void) {
-  unsigned char s, r, c, tx, ty;
-  for (s = 0; s < 4; ++s) {
-    for (r = 0; r < 3; ++r) {
-      ty = 19 + r;
-      for (c = 0; c < 4; ++c) {
-        tx = 5 + s * 9 + c;
-        bb_set_tile(
-          tx, ty, shield[s][r][c] ? shield_tile(r, c) : stage_bg_tile(tx, ty));
-      }
-    }
-  }
-}
-
 static unsigned int march_interval_ms(void) {
-  unsigned int total, scale, ms;
-  if (!falive) return 65;
-  total = (unsigned int)arows * acols;
-  if (wave >= 5)
-    scale = 72;
-  else
-    scale = 100 - (wave - 1) * 7;
-  ms = ((unsigned int)520 * falive / total) * scale / 100;
+  unsigned int ms = 520 * falive / ((unsigned int)arows * acols) *
+                    (wave >= 5 ? 72 : 107 - wave * 7) / 100;
   return ms < 65 ? 65 : ms;
 }
 
 static int march_drop_px(void) {
-  if (wave >= 4) return 16;
-  return 8 + (int)wave * 2;
+  return wave >= 4 ? 16 : 8 + wave * 2;
 }
 
-static unsigned int first_bomb_frames(void) {
-  return wave == 1 ? 175 : 100;
+/* ── the fleet on the screen ───────────────────────────────────────────────
+ * Invaders are tiles, two rows of them each, made as the fleet goes from the pictures in the tile set: a kind takes 14,
+ * which are the picture as it is (columns 0, 2 ...) and four pixels on (columns 1, 3 ...), for columns 28 pixels
+ * apart, both moved down to where the fleet has sunk to. There are two sets, so that the next step's is made while this
+ * one's shows. A step then moves a row of invaders a frame, the lowest first. */
+#define LIVE     160 /* the first of the tiles made here */
+#define KIND_SET 14
+#define SET_SIZE 42
+
+/* The stage with no invaders on it, but with what is left of the shields. */
+static unsigned char back[25][40], back_col[25][40];
+static unsigned char under[2][40]; /* and what is behind those */
+static const unsigned char shield_cx[4] = {7, 14, 22, 29};
+
+static const unsigned char col_cell[MAX_COLS] = {0,  3,  7,  10, 14,
+                                                 17, 21, 24, 28, 31};
+static signed char fleet_cx; /* the cell of the first column, */
+static unsigned char fleet_cy,
+  fleet_sub;                         /* the first row's, and pixels below */
+static unsigned char burst_t;        /* frames an invader's burst still shows */
+static signed char row_cx[MAX_ROWS]; /* where each row is drawn */
+static unsigned char row_cy[MAX_ROWS];
+static unsigned char set, set_made; /* the set that shows; kinds of the other */
+static unsigned char rows_left;     /* rows that this step has yet to move */
+
+/* Where a fleet at fx, y is on the screen: the middle of it is where it should be, the rest a pixel or two off. */
+static void place_fleet(int y) {
+  int at = to_sx((fx + (int)acols * (ALIEN_DX / 2)) << 4) - (int)acols * 14;
+  fleet_cx = (signed char)((at + 9) >> 3) - 1;
+  at = to_sy((y + (int)arows * (ALIEN_DY / 2)) << 4) - (int)arows * 8;
+  if (at < 8) at = 8;
+  fleet_cy = at >> 3;
+  fleet_sub = (unsigned char)at & 7;
+}
+
+/* Make kind k's 14 tiles of the set that does not show. */
+static void make_kind(unsigned char k, unsigned char anim, unsigned char down) {
+  const unsigned char *from =
+    bb_tile_picture(TILE_SQUID + k * 12 + (anim ? 6 : 0));
+  unsigned char *to = (unsigned char *)bb_tile_picture(
+    LIVE + (set ? 0 : SET_SIZE) + k * KIND_SET);
+  unsigned char y, a, b, c;
+  memset(to, 0, KIND_SET * 8);
+  to += down;
+  for (y = 0; y < 11; ++y) {
+    if (y == 8) from += 16; /* its lower three tiles */
+    if (y + down == 8) to += 16;
+    a = from[0];
+    b = from[8];
+    c = from[16];
+    to[0] = a;
+    to[8] = b;
+    to[16] = c;
+    if (y + down < 8) {
+      to[48] = a >> 4;
+      to[56] = (unsigned char)(a << 4) | (b >> 4);
+      to[64] = (unsigned char)(b << 4) | (c >> 4);
+      to[72] = c << 4;
+    } else { /* four tiles a row here, not three */
+      to[56] = a >> 4;
+      to[64] = (unsigned char)(a << 4) | (b >> 4);
+      to[72] = (unsigned char)(b << 4) | (c >> 4);
+      to[80] = c << 4;
+    }
+    ++from;
+    ++to;
+  }
+}
+
+static void restore_line(unsigned char cy) {
+  unsigned int at = (unsigned int)cy * 40;
+  memcpy(BB_SCREEN + at, back[cy], 40);
+  memcpy(BB_COLOR + at, back_col[cy], 40);
+}
+
+/* A row of invaders is made here, line by line with its colours, and copied to the screen in one go. There is room for
+ * one that is partly past the screen's edges. */
+#define EDGE 4
+static unsigned char line0[48], line1[48], ink0[48], ink1[48];
+
+/* The stage again where an invader was. */
+static void clear_alien(unsigned char r, unsigned char c) {
+  unsigned char i = c & 1 ? 4 : 3, cy = row_cy[r];
+  signed char cx = row_cx[r] + (signed char)col_cell[c];
+  for (; i; --i, ++cx) {
+    if (cx < 0 || cx > 39) continue;
+    bb_set_tile_col(cx, cy, back[cy][cx], back_col[cy][cx]);
+    bb_set_tile_col(cx, cy + 1, back[cy + 1][cx], back_col[cy + 1][cx]);
+  }
+}
+
+/* Move row r to where the fleet is now. Returns how many invaders it has. */
+static unsigned char move_row(unsigned char r) {
+  static unsigned char c, n, t, x, color;
+  static const unsigned char *there;
+  unsigned char was = row_cy[r], cy = fleet_cy + r * 2;
+  unsigned int at;
+  there = grid[r];
+  for (c = n = 0; c < acols; ++c) n += there[c];
+  if (!n) return 0;
+  if (cy > 21) cy = 21;
+  row_cy[r] = cy;
+  row_cx[r] = fleet_cx;
+  memcpy(line0 + EDGE, back[cy], 40);
+  memcpy(line1 + EDGE, back[cy + 1], 40);
+  memcpy(ink0 + EDGE, back_col[cy], 40);
+  memcpy(ink1 + EDGE, back_col[cy + 1], 40);
+  color = bb_tile_color[TILE_SQUID + row_kind[r] * 12];
+  t = LIVE + (set ? SET_SIZE : 0) + row_kind[r] * KIND_SET;
+  for (c = 0; c < acols; ++c) {
+    if (!there[c]) continue;
+    x = EDGE + fleet_cx + col_cell[c];
+    ink0[x] = ink1[x] = color;
+    ink0[x + 1] = ink1[x + 1] = color;
+    ink0[x + 2] = ink1[x + 2] = color;
+    if (c & 1) {
+      ink0[x + 3] = ink1[x + 3] = color;
+      line0[x] = t + 6;
+      line0[x + 1] = t + 7;
+      line0[x + 2] = t + 8;
+      line0[x + 3] = t + 9;
+      line1[x] = t + 10;
+      line1[x + 1] = t + 11;
+      line1[x + 2] = t + 12;
+      line1[x + 3] = t + 13;
+    } else {
+      line0[x] = t;
+      line0[x + 1] = t + 1;
+      line0[x + 2] = t + 2;
+      line1[x] = t + 3;
+      line1[x + 1] = t + 4;
+      line1[x + 2] = t + 5;
+    }
+  }
+  at = (unsigned int)cy * 40;
+  memcpy(BB_COLOR + at, ink0 + EDGE, 40);
+  memcpy(BB_SCREEN + at, line0 + EDGE, 40);
+  memcpy(BB_COLOR + at + 40, ink1 + EDGE, 40);
+  memcpy(BB_SCREEN + at + 40, line1 + EDGE, 40);
+  if (was != cy) restore_line(was);
+  return n;
+}
+
+/* A frame of the fleet's step: about a row's worth of invaders, or a kind of the next step's tiles. */
+static void show_fleet(void) {
+  unsigned char n = 0;
+  if (rows_left) {
+    while (rows_left && n < 6) n += move_row(--rows_left);
+    return;
+  }
+  if (set_made == 3) return;
+  place_fleet(fdrop_next ? fy + march_drop_px() : fy);
+  make_kind(set_made++, fdrop_next ? fanim : !fanim, fleet_sub);
+}
+
+/* The other set shows from here on, row by row. */
+static void turn_fleet(void) {
+  set ^= 1;
+  set_made = 0;
+  place_fleet(fy);
+  rows_left = arows;
+}
+
+/* The whole fleet at once, for a new wave. */
+static void draw_fleet(void) {
+  unsigned char k;
+  place_fleet(fy);
+  for (k = 0; k < 3; ++k) make_kind(k, fanim, fleet_sub);
+  turn_fleet();
+  memset(row_cx, fleet_cx, sizeof row_cx);
+  for (k = 0; k < arows; ++k) row_cy[k] = fleet_cy + k * 2;
+  while (rows_left) move_row(--rows_left);
+}
+
+/* Invader r, c is gone, in a burst if it was shot. */
+static void remove_alien(unsigned char r, unsigned char c, unsigned char bang) {
+  grid[r][c] = 0;
+  --falive;
+  march_target = march_interval_ms();
+  clear_alien(r, c);
+  if (!bang || ustate == UFO_FIRE) return;
+  bb_spr_size(SLOT_RAY, 0, 0);
+  bb_spr(SLOT_RAY, SPR_BURST,
+         ((int)row_cx[r] + col_cell[c]) * 8 + (c & 1 ? 4 : 0),
+         row_cy[r] * 8 + fleet_sub);
+  bb_spr_color(SLOT_RAY, bb_tile_color[TILE_SQUID + row_kind[r] * 12]);
+  burst_t = 9;
+}
+
+/* Column c of shield s, three blocks in two cells. */
+static void draw_shield(unsigned char s, unsigned char c) {
+  unsigned char q = shield[s][0][c] | shield[s][1][c] << 1, i,
+                x = shield_cx[s] + c, y = SHIELD_CY;
+  for (i = 0; i < 2; ++i, ++y) {
+    if (q) {
+      back[y][x] = (i ? TILE_SHIELD_LOW : TILE_SHIELD_TOP) - 1 + q;
+      back_col[y][x] = BB_GREEN;
+    } else {
+      back[y][x] = under[i][x];
+      back_col[y][x] = bb_tile_color[under[i][x]];
+    }
+    bb_set_tile(x, y, back[y][x]);
+    q = shield[s][1][c] | shield[s][2][c] << 1;
+  }
+}
+
+static void draw_shields(void) {
+  unsigned char s, c;
+  for (s = 0; s < 4; ++s)
+    for (c = 0; c < 4; ++c) draw_shield(s, c);
 }
 
 static unsigned int next_bomb_frames(void) {
-  unsigned char th, lv, lo, hi, span;
-  if (wave == 1) {
-    lo = 50;
-    hi = 150;
-  } else {
-    th = (wave - 1) % 5;
-    lv = wave - 1;
-    if (lv > 5) lv = 5;
-    if (th == 0) {
-      lo = 60 - lv * 4;
-      if (lo < 30) lo = 30;
-      hi = 200 - lv * 15;
-      if (hi < 90) hi = 90;
-    } else if (th == 1) {
-      lo = 50 - lv * 3;
-      if (lo < 25) lo = 25;
-      hi = 150 - lv * 12;
-      if (hi < 75) hi = 75;
-    } else if (th == 2) {
-      lo = 35 - lv * 2;
-      if (lo < 20) lo = 20;
-      hi = 100 - lv * 8;
-      if (hi < 55) hi = 55;
-    } else if (th == 3) {
-      lo = 45 - lv * 3;
-      if (lo < 22) lo = 22;
-      hi = 120 - lv * 10;
-      if (hi < 60) hi = 60;
-    } else {
-      lo = 30 - lv * 2;
-      if (lo < 18) lo = 18;
-      hi = 85 - lv * 7;
-      if (hi < 50) hi = 50;
-    }
-    lo = (lo + 1) >> 1;
-    hi = hi >> 1;
+  /* the soonest and the latest, in 1/100 s, and how much sooner each wave */
+  static const unsigned char rate[5][4] = {{60, 4, 200, 15},
+                                           {50, 3, 150, 12},
+                                           {35, 2, 100, 8},
+                                           {45, 3, 120, 10},
+                                           {30, 2, 85, 7}};
+  unsigned char lv = wave > 6 ? 5 : wave - 1, lo = 50, hi = 150;
+  const unsigned char *of = rate[(wave - 1) % 5];
+  if (lv) {
+    lo = (of[0] - lv * of[1] + 1) >> 1;
+    hi = (of[2] - lv * of[3]) >> 1;
   }
-  span = hi - lo + 1;
-  return lo + (bb_rnd() % span);
+  return lo + bb_rnd() % (hi - lo + 1);
 }
 
 static unsigned int next_ufo_frames(void) {
-  return (unsigned int)(6 + (bb_rnd() % 7)) * 50;
+  return (6 + bb_rnd() % 7) * 50;
 }
 
 static unsigned int next_dive_frames(void) {
-  return (unsigned int)(7 + (bb_rnd() % 6)) * 50;
-}
-
-static unsigned int boss_number(void) {
-  unsigned int n = wave / 5;
-  return n ? n : 1;
+  return (7 + bb_rnd() % 6) * 50;
 }
 
 static unsigned int boss_speed_px(void) {
-  return 78 + 14 * (boss_number() - 1);
+  return 64 + 14 * (wave / 5);
 }
 
 static unsigned int boss_volley_frames(void) {
-  int cs = 105 - 9 * (int)(boss_number() - 1);
-  if (cs < 42) cs = 42;
-  return (unsigned int)((cs + 1) >> 1);
+  unsigned char n = wave / 5;
+  return n > 7 ? 21 : (115 - 9 * n) >> 1;
 }
 
 static int boss_y_px(void) {
@@ -386,117 +407,68 @@ static int boss_y_px(void) {
 }
 
 static void clear_bombs(void) {
-  unsigned char i;
-  for (i = 0; i < NBOMBS; ++i) bon[i] = 0;
+  memset(bon, 0, sizeof bon);
   bb_spr_hide(SLOT_BOMB0);
   bb_spr_hide(SLOT_BOMB1);
 }
 
+/* Text, the night, the ground and text on it. */
+static void set_bands(void) {
+  bb_split_text(0, 0, BB_BLACK, BB_BLACK);
+  bb_split_mc(1, 1, BB_BLACK, BB_BLACK, BB_BLUE, BB_PURPLE);
+  bb_split_mc(2, 23, BB_BROWN, BB_BLACK, BB_BLUE, BB_PURPLE);
+  bb_split_text(3, 24, BB_BROWN, BB_BLACK);
+}
+
+/* The five kinds of wave: a kind for each row, the columns, how fast bombs fall
+ * and whether there are shields. The first two have a row less at first. */
+static const struct {
+  unsigned char kinds[MAX_ROWS], rows, cols, bombs, shields;
+} waves[5] = {{{0, 1, 1, 2, 2}, 5, 10, 160, 1},
+              {{0, 1, 1, 2, 2, 2}, 6, 10, 200, 1},
+              {{0, 1, 2}, 3, 10, 180, 0},
+              {{0, 0, 1, 2}, 4, 10, 220, 1},
+              {{0, 0, 1, 1, 2, 2}, 6, 8, 200, 0}};
+
 static void start_wave(void) {
-  unsigned char th, r, c, s, has_shields;
-  int grid_w;
+  unsigned char th = (wave - 1) % 5, r;
   bb_spr_all_hide();
   bb_spr_size(SLOT_BOSS, 0, 0);
   bb_room(ROOM_STAGE);
-  bb_split_mc(0, 0, BB_BLACK, BB_BLACK, BB_BLUE, BB_DARKGREY);
-  bb_split_mc(1, 23, BB_GREEN, BB_BLACK, BB_DARKGREY, BB_BROWN);
-  bb_split(2, 24, BB_BROWN, BB_BLACK);
-  bb_splits_on(3);
+  bb_splits_on(4);
+  memcpy(back, BB_SCREEN, sizeof back);
+  memcpy(back_col, BB_COLOR, sizeof back_col);
+  memcpy(under, back[SHIELD_CY], sizeof under);
   bb_music(SONG_TITLE);
 
-  th = (wave - 1) % 5;
-  if (th == 0) {
-    arows = (wave == 1) ? 4 : 5;
-    acols = 10;
-    row_kind[0] = 0;
-    row_kind[1] = 1;
-    row_kind[2] = 1;
-    row_kind[3] = 2;
-    row_kind[4] = 2;
-    bomb_spd_px = (wave == 1) ? 128 : 160;
-    has_shields = 1;
-  } else if (th == 1) {
-    arows = (wave == 2) ? 5 : 6;
-    acols = 10;
-    row_kind[0] = 0;
-    row_kind[1] = 1;
-    row_kind[2] = 1;
-    row_kind[3] = 2;
-    row_kind[4] = 2;
-    row_kind[5] = 2;
-    bomb_spd_px = 200;
-    has_shields = 1;
-  } else if (th == 2) {
-    arows = 3;
-    acols = 10;
-    row_kind[0] = 0;
-    row_kind[1] = 1;
-    row_kind[2] = 2;
-    bomb_spd_px = 180;
-    has_shields = 0;
-  } else if (th == 3) {
-    arows = 4;
-    acols = 10;
-    row_kind[0] = 0;
-    row_kind[1] = 0;
-    row_kind[2] = 1;
-    row_kind[3] = 2;
-    bomb_spd_px = 220;
-    has_shields = 1;
-  } else {
-    arows = 6;
-    acols = 8;
-    row_kind[0] = 0;
-    row_kind[1] = 0;
-    row_kind[2] = 1;
-    row_kind[3] = 1;
-    row_kind[4] = 2;
-    row_kind[5] = 2;
-    bomb_spd_px = 200;
-    has_shields = 0;
-  }
-  bomb_step = (unsigned char)(((unsigned int)bomb_spd_px * 8 + 12) / 25);
-
+  memcpy(row_kind, waves[th].kinds, sizeof row_kind);
+  arows = waves[th].rows - (wave < 3);
+  acols = waves[th].cols;
+  bomb_spd_px = wave == 1 ? 128 : waves[th].bombs;
+  bomb_step = (bomb_spd_px * 8 + 12) / 25;
   falive = arows * acols;
-  for (r = 0; r < MAX_ROWS; ++r)
-    for (c = 0; c < MAX_COLS; ++c)
-      grid[r][c] = (r < arows && c < acols) ? 1 : 0;
+  memset(grid, 0, sizeof grid);
+  for (r = 0; r < arows; ++r) memset(grid[r], 1, acols);
+  memset(shield, waves[th].shields, sizeof shield);
 
-  grid_w = (int)acols * ALIEN_DX - 5;
-  fx = (FIELD_W - grid_w) / 2;
+  fx = (FIELD_W + 5 - acols * ALIEN_DX) / 2;
   fy = 40;
   fdir = 1;
-  fdrop_next = 0;
-  fanim = 0;
   march_ms = 0;
   march_target = march_interval_ms();
-
-  for (s = 0; s < 4; ++s)
-    for (r = 0; r < 3; ++r)
-      for (c = 0; c < 4; ++c) shield[s][r][c] = has_shields;
-
   px = ((FIELD_W - ALIEN_W) / 2) << 4;
   pvx = 0;
-  still_t = 0;
-  grace_t = 0;
-  shot_on = 0;
+  still_t = ubomb_t = 0;
+  fdrop_next = fanim = grace_t = shot_on = ustate = ray_used = 0;
+  dpick_on = don = boss_on = boss_done = bosshp = streak = 0;
   clear_bombs();
-  bomb_t = first_bomb_frames();
-  ustate = UFO_OFF;
-  ray_used = 0;
+  bomb_t = wave == 1 ? 175 : 100;
   utimer = next_ufo_frames();
-  ubomb_t = 0;
   dive_t = next_dive_frames();
-  dpick_on = 0;
-  don = 0;
-  boss_on = 0;
-  boss_done = 0;
-  bosshp = 0;
-  streak = 0;
   state = ST_PLAY;
 
   draw_shields();
-  draw_fleet(1);
+  draw_fleet();
   hud();
 }
 
@@ -508,41 +480,36 @@ static void start_game(void) {
   start_wave();
 }
 
-static void enter_over(void) {
-  if (score10 > best10) best10 = score10;
-  state = ST_OVER;
-  dead_t = 100;
-  bb_spr_hide(SLOT_CANNON);
+static void ufo_gone(void) {
+  ustate = UFO_OFF;
+  utimer = next_ufo_frames();
+  bb_spr_hide(SLOT_SAUCER);
   bb_spr_hide(SLOT_RAY);
-  bb_text(15, 11, "GAME  OVER", BB_RED);
-  bb_text(14, 14, "PRESS  FIRE", BB_WHITE);
 }
 
+/* The cannon is gone, and all that flew with it. */
 static void lose_cannon(void) {
-  streak = 0;
-  dpick_on = 0;
-  don = 0;
-  ustate = UFO_OFF;
+  streak = dpick_on = don = 0;
   bb_sfx(SFX_BOOM);
   bb_spr_hide(SLOT_CANNON);
   bb_spr_hide(SLOT_DIVER);
-  bb_spr_hide(SLOT_SAUCER);
-  bb_spr_hide(SLOT_RAY);
-  if (lives > 0) --lives;
+  ufo_gone();
+  clear_bombs();
+  --lives;
   hud();
-  if (lives == 0) {
-    enter_over();
-  } else {
-    clear_bombs();
-    state = ST_DEAD;
-    dead_t = 120;
-  }
+  state = ST_DEAD;
+  dead_t = 120;
+  if (lives) return;
+  if (score10 > best10) best10 = score10;
+  state = ST_OVER;
+  dead_t = 100;
+  bb_text(15, 11, "GAME  OVER", BB_RED);
+  bb_text(14, 14, "PRESS  FIRE", BB_WHITE);
 }
 
 static void step_fleet(void) {
   unsigned char r, c, hit = 0;
   int ax;
-  draw_fleet(0);
   if (fdrop_next) {
     fy += march_drop_px();
     fdir = -fdir;
@@ -550,103 +517,82 @@ static void step_fleet(void) {
   } else {
     fx += (int)fdir * 12;
     fanim ^= 1;
-    for (r = 0; r < arows; ++r) {
-      for (c = 0; c < acols; ++c) {
-        if (!grid[r][c]) continue;
-        ax = fx + (int)c * ALIEN_DX;
-        if (ax < 2 || ax + ALIEN_W > FIELD_W - 2) hit = 1;
-      }
+    for (c = 0, ax = fx; c < acols; ++c, ax += ALIEN_DX) {
+      if (ax >= 2 && ax + ALIEN_W <= FIELD_W - 2) continue;
+      for (r = 0; r < arows; ++r) hit |= grid[r][c];
     }
     if (hit) fdrop_next = 1;
   }
-  draw_fleet(1);
+  turn_fleet();
   if (falive) bb_sfx(SFX_STEP_1 + (fbeat++ & 3));
 }
 
-static void plow_shields(void) {
-  unsigned char r, c, s, sr, sc;
-  int ax, ay, sx, sy;
-  for (r = 0; r < arows; ++r) {
-    ay = fy + (int)r * ALIEN_DY;
-    if (ay + ALIEN_H <= SHIELD_Y || ay >= SHIELD_Y + 3 * SHIELD_SZ) continue;
-    for (c = 0; c < acols; ++c) {
-      if (!grid[r][c]) continue;
-      ax = fx + (int)c * ALIEN_DX;
-      for (s = 0; s < 4; ++s) {
-        for (sr = 0; sr < 3; ++sr) {
-          sy = SHIELD_Y + (int)sr * SHIELD_SZ;
-          if (ay >= sy + SHIELD_SZ || ay + ALIEN_H <= sy) continue;
-          for (sc = 0; sc < 4; ++sc) {
-            if (!shield[s][sr][sc]) continue;
-            sx = SHIELD_X0 + (int)s * SHIELD_DX + (int)sc * SHIELD_SZ;
-            if (ax < sx + SHIELD_SZ && ax + ALIEN_W > sx) {
-              shield[s][sr][sc] = 0;
-              bb_set_tile(5 + s * 9 + sc, 19 + sr,
-                          stage_bg_tile(5 + s * 9 + sc, 19 + sr));
-            }
-          }
-        }
-      }
-    }
-  }
-}
-
-static unsigned char hit_shield_box(int x0, int y0, int x1, int y1) {
-  unsigned char s, r, c;
+/* The blocks in a box are gone; for a shot, which stops there, only one is.
+ * Returns whether there was any. */
+static unsigned char hit_shields(int x0, int y0, int x1, int y1,
+                                 unsigned char shot) {
+  unsigned char s, r, c, hit = 0;
   int sx, sy;
   if (y1 <= SHIELD_Y || y0 >= SHIELD_Y + 3 * SHIELD_SZ) return 0;
   for (s = 0; s < 4; ++s) {
-    for (r = 0; r < 3; ++r) {
-      sy = SHIELD_Y + (int)r * SHIELD_SZ;
-      if (y1 <= sy || y0 >= sy + SHIELD_SZ) continue;
-      for (c = 0; c < 4; ++c) {
-        if (!shield[s][r][c]) continue;
-        sx = SHIELD_X0 + (int)s * SHIELD_DX + (int)c * SHIELD_SZ;
-        if (x0 < sx + SHIELD_SZ && x1 > sx) {
-          shield[s][r][c] = 0;
-          bb_set_tile(5 + s * 9 + c, 19 + r,
-                      stage_bg_tile(5 + s * 9 + c, 19 + r));
-          return 1;
-        }
+    sx = SHIELD_X0 + s * SHIELD_DX;
+    if (x1 <= sx || x0 >= sx + 4 * SHIELD_SZ) continue;
+    for (c = 0; c < 4; ++c, sx += SHIELD_SZ) {
+      if (x0 >= sx + SHIELD_SZ || x1 <= sx) continue;
+      for (r = 0, sy = SHIELD_Y; r < 3; ++r, sy += SHIELD_SZ) {
+        if (!shield[s][r][c] || y1 <= sy || y0 >= sy + SHIELD_SZ) continue;
+        shield[s][r][c] = 0;
+        draw_shield(s, c);
+        if (shot) return 1;
+        hit = 1;
       }
     }
   }
-  return 0;
+  return hit;
 }
 
-static signed char free_bomb(void) {
+static void plow_shields(void) {
+  unsigned char r, c;
+  int ax, ay = fy;
+  for (r = 0; r < arows; ++r, ay += ALIEN_DY) {
+    if (ay + ALIEN_H <= SHIELD_Y) continue;
+    for (c = 0, ax = fx; c < acols; ++c, ax += ALIEN_DX)
+      if (grid[r][c]) hit_shields(ax, ay, ax + ALIEN_W, ay + ALIEN_H, 0);
+  }
+}
+
+/* A bomb at x, y, if there are not too many. */
+static void add_bomb(int x, int y) {
   unsigned char i;
-  for (i = 0; i < MAX_BOMBS; ++i)
-    if (!bon[i]) return (signed char)i;
-  return -1;
+  for (i = 0; i < MAX_BOMBS; ++i) {
+    if (bon[i]) continue;
+    bon[i] = 1;
+    bx[i] = x << 4;
+    by[i] = y << 4;
+    return;
+  }
+}
+
+/* The lowest invader of column c is in this row, counted from 1; 0: none. */
+static unsigned char lowest(unsigned char c) {
+  unsigned char r = arows;
+  while (r && !grid[r - 1][c]) --r;
+  return r;
 }
 
 static void drop_bomb(void) {
-  unsigned char cands[MAX_COLS], nc = 0, c, r, pick;
-  signed char bi;
+  unsigned char c;
   bomb_t = next_bomb_frames();
-  for (c = 0; c < acols; ++c) {
-    for (r = arows; r > 0; --r) {
-      if (grid[r - 1][c]) {
-        cands[nc++] = (unsigned char)(((r - 1) << 4) | c);
-        break;
-      }
-    }
-  }
-  if (!nc) return;
-  bi = free_bomb();
-  if (bi < 0) return;
-  pick = cands[bb_rnd() % nc];
-  r = pick >> 4;
-  c = pick & 15;
-  bon[bi] = 1;
-  bx[bi] = (fx + (int)c * ALIEN_DX + ALIEN_W / 2 - 4) << 4;
-  by[bi] = (fy + (int)r * ALIEN_DY + ALIEN_H) << 4;
+  if (!falive) return;
+  do c = bb_rnd() % acols;
+  while (!lowest(c));
+  add_bomb(fx + c * ALIEN_DX + ALIEN_W / 2 - 4,
+           fy + (lowest(c) - 1) * ALIEN_DY + ALIEN_H);
 }
 
 static void send_ufo(void) {
-  udir = (bb_rnd() & 1) ? 1 : -1;
-  ux = (udir > 0) ? -(UFO_W << 4) : (FIELD_W << 4);
+  udir = bb_rnd() & 1 ? 1 : -1;
+  ux = udir > 0 ? -(UFO_W << 4) : FIELD_W << 4;
   bon[UFO_BOMB] = 0;
   bb_sfx(SFX_UFO);
   if (wave > 1 && !ray_used && bb_rnd() < 90) {
@@ -659,58 +605,28 @@ static void send_ufo(void) {
   }
 }
 
-static void ufo_gone(void) {
-  ustate = UFO_OFF;
-  utimer = next_ufo_frames();
-  bb_spr_hide(SLOT_SAUCER);
-  bb_spr_hide(SLOT_RAY);
-}
-
-static unsigned char fire_laser(void) {
-  int bx0 = ux >> 4;
-  int bx1 = bx0 + UFO_W;
-  int ax, sx, cpx;
-  unsigned char r, c, s, sr, sc;
+/* The ray takes all that is under the saucer. */
+static void fire_laser(void) {
+  int x = ux >> 4, ax;
+  unsigned char r, c;
   bb_sfx(SFX_BEAM);
-  for (r = 0; r < arows; ++r) {
-    for (c = 0; c < acols; ++c) {
+  for (c = 0, ax = fx; c < acols; ++c, ax += ALIEN_DX) {
+    if (ax >= x + UFO_W || ax + ALIEN_W <= x) continue;
+    for (r = 0; r < arows; ++r) {
       if (!grid[r][c]) continue;
-      ax = fx + (int)c * ALIEN_DX;
-      if (ax < bx1 && ax + ALIEN_W > bx0) {
-        grid[r][c] = 0;
-        --falive;
-        march_target = march_interval_ms();
-        erase_alien_at(alien_tx(c), alien_ty(r));
-        add_score((unsigned int)kind_pts10(row_kind[r]) * wave);
-      }
+      remove_alien(r, c, 0);
+      add_score((3 - row_kind[r]) * wave);
     }
   }
-  for (s = 0; s < 4; ++s) {
-    for (sr = 0; sr < 3; ++sr) {
-      for (sc = 0; sc < 4; ++sc) {
-        if (!shield[s][sr][sc]) continue;
-        sx = SHIELD_X0 + (int)s * SHIELD_DX + (int)sc * SHIELD_SZ;
-        if (sx < bx1 && sx + SHIELD_SZ > bx0) {
-          shield[s][sr][sc] = 0;
-          bb_set_tile(5 + s * 9 + sc, 19 + sr,
-                      stage_bg_tile(5 + s * 9 + sc, 19 + sr));
-        }
-      }
-    }
-  }
-  cpx = px >> 4;
-  if (cpx < bx1 && cpx + ALIEN_W > bx0) {
-    lose_cannon();
-    return 1;
-  }
-  return 0;
+  hit_shields(x, 0, x + UFO_W, FIELD_H, 0);
+  ax = px >> 4;
+  if (ax < x + UFO_W && ax + ALIEN_W > x) lose_cannon();
 }
 
 static void start_boss(void) {
-  unsigned int n = boss_number();
-  bosshp = (unsigned char)(16 + 8 * (n - 1));
-  bossdir = (bb_rnd() & 1) ? 1 : -1;
-  bossx = (bossdir > 0) ? 0 : ((FIELD_W - BOSS_W) << 4);
+  bosshp = 8 + 8 * (wave / 5);
+  bossdir = bb_rnd() & 1 ? 1 : -1;
+  bossx = bossdir > 0 ? 0 : (FIELD_W - BOSS_W) << 4;
   boss_phase = 0;
   boss_on = 1;
   boss_fire_t = 70;
@@ -719,487 +635,365 @@ static void start_boss(void) {
   bb_sfx(SFX_UFO);
 }
 
+/* The player's shot, as it goes this frame, is in the box at x, y. */
+static int shot_x, shot_top, shot_low;
+static unsigned char shot_in(int x, int y, unsigned char w, unsigned char h) {
+  return shot_on && shot_x < x + w && shot_x + 8 > x && shot_top < y + h &&
+         shot_low > y;
+}
+
+static void end_shot(void) {
+  shot_on = 0;
+  bb_spr_hide(SLOT_SHOT);
+}
+
+/* It hit something worth this much. */
+static void score_hit(unsigned int pts10) {
+  end_shot();
+  bb_sfx(SFX_BOOM);
+  add_score(pts10);
+}
+
 static void update_boss(void) {
-  int step, byp, bxp, xs[3];
-  unsigned char k;
-  signed char bi;
-  if (!boss_on) return;
+  int step = (boss_speed_px() * 8 + 12) / 25, x, y;
   boss_phase += 2;
-  step = (int)((boss_speed_px() * 8 + 12) / 25);
   bossx += bossdir > 0 ? step : -step;
   if (bossx < 0) {
     bossx = 0;
     bossdir = 1;
   }
-  if (bossx > ((FIELD_W - BOSS_W) << 4)) {
+  if (bossx > (FIELD_W - BOSS_W) << 4) {
     bossx = (FIELD_W - BOSS_W) << 4;
     bossdir = -1;
   }
-  byp = boss_y_px();
-  bb_spr(SLOT_BOSS, SPR_MOTHER, to_sx(bossx), to_sy(byp << 4));
-  if (boss_fire_t > 0) --boss_fire_t;
-  if (boss_fire_t == 0) {
-    bxp = bossx >> 4;
-    xs[0] = bxp + 17;
-    xs[1] = bxp + BOSS_W / 2;
-    xs[2] = bxp + BOSS_W - 17;
-    for (k = 0; k < 3; ++k) {
-      bi = free_bomb();
-      if (bi >= 0) {
-        bon[bi] = 1;
-        bx[bi] = xs[k] << 4;
-        by[bi] = (byp + BOSS_H) << 4;
-      }
-    }
+  x = bossx >> 4;
+  y = boss_y_px();
+  bb_spr(SLOT_BOSS, SPR_MOTHER, to_sx(bossx), to_sy(y << 4));
+  if (boss_fire_t && --boss_fire_t == 0) {
+    add_bomb(x + 17, y + BOSS_H);
+    add_bomb(x + BOSS_W / 2, y + BOSS_H);
+    add_bomb(x + BOSS_W - 17, y + BOSS_H);
     bb_sfx(SFX_SHOOT);
     boss_fire_t = boss_volley_frames();
   }
+  if (!shot_in(x, y, BOSS_W, BOSS_H)) return;
+  score_hit(1);
+  if (--bosshp) return;
+  boss_on = 0;
+  boss_done = 1;
+  bb_spr_hide(SLOT_BOSS);
+  add_score(50 * wave);
 }
 
-static unsigned char update_diver(void) {
-  unsigned char r, c, s, sr, sc;
-  int aim, dpx, dpy, cpx, sx, sy;
-  if (don) {
-    dy += 48;
-    aim = px - dx;
-    if (aim > 19)
-      aim = 19;
-    else if (aim < -19)
-      aim = -19;
-    dx += aim;
-    dpx = dx >> 4;
-    dpy = dy >> 4;
-    for (s = 0; s < 4; ++s) {
-      for (sr = 0; sr < 3; ++sr) {
-        sy = SHIELD_Y + (int)sr * SHIELD_SZ;
-        if (dpy + ALIEN_H - 6 <= sy || dpy + 6 >= sy + SHIELD_SZ) continue;
-        for (sc = 0; sc < 4; ++sc) {
-          if (!shield[s][sr][sc]) continue;
-          sx = SHIELD_X0 + (int)s * SHIELD_DX + (int)sc * SHIELD_SZ;
-          if (dpx + 6 < sx + SHIELD_SZ && dpx + ALIEN_W - 6 > sx) {
-            shield[s][sr][sc] = 0;
-            bb_set_tile(5 + s * 9 + sc, 19 + sr,
-                        stage_bg_tile(5 + s * 9 + sc, 19 + sr));
-          }
-        }
-      }
-    }
-    cpx = px >> 4;
-    if (dpx + 6 < cpx + ALIEN_W - 5 && dpx + ALIEN_W - 6 > cpx + 5 &&
-        dpy + ALIEN_H - 6 > FIELD_H - 24 && dpy + 6 < FIELD_H) {
-      don = 0;
-      bb_spr_hide(SLOT_DIVER);
-      return 1;
-    }
-    if (dpy + ALIEN_H >= FIELD_H) {
-      don = 0;
-      bb_spr_hide(SLOT_DIVER);
-      bb_sfx(SFX_BOOM);
-    } else {
-      bb_spr(SLOT_DIVER, SPR_DIVER, to_sx(dx), to_sy(dy));
-    }
-    return 0;
+static void diver_gone(void) {
+  don = 0;
+  bb_spr_hide(SLOT_DIVER);
+}
+
+/* It falls towards the cannon, through the shields. */
+static void fly_diver(void) {
+  int x, y, cpx = px >> 4;
+  dy += 48;
+  dx += bb_clamp(px - dx, -19, 19);
+  x = dx >> 4;
+  y = dy >> 4;
+  hit_shields(x + 6, y + 6, x + ALIEN_W - 6, y + ALIEN_H - 6, 0);
+  if (x < cpx + ALIEN_W - 11 && x + ALIEN_W - 11 > cpx &&
+      y + ALIEN_H > FIELD_H - 18 && y + 6 < FIELD_H) {
+    lose_cannon();
+  } else if (y + ALIEN_H >= FIELD_H) {
+    diver_gone();
+    bb_sfx(SFX_BOOM);
+  } else {
+    bb_spr(SLOT_DIVER, SPR_DIVER_SQUID + dkind, to_sx(dx), to_sy(dy));
   }
-  if (dpick_on) {
+}
+
+/* From the third wave on an invader leaves the fleet now and then. */
+static void update_diver(void) {
+  if (don) {
+    fly_diver();
+  } else if (dpick_on) {
     if (!grid[dpick_r][dpick_c]) {
       dpick_on = 0;
-    } else if (dpick_t <= 1) {
-      grid[dpick_r][dpick_c] = 0;
-      --falive;
-      march_target = march_interval_ms();
-      erase_alien_at(alien_tx(dpick_c), alien_ty(dpick_r));
-      dx = (fx + (int)dpick_c * ALIEN_DX) << 4;
-      dy = (fy + (int)dpick_r * ALIEN_DY) << 4;
+    } else if (--dpick_t == 0) {
+      remove_alien(dpick_r, dpick_c, 0);
+      dx = (fx + dpick_c * ALIEN_DX) << 4;
+      dy = (fy + dpick_r * ALIEN_DY) << 4;
       dkind = row_kind[dpick_r];
       don = 1;
       dpick_on = 0;
       bb_sfx(SFX_UFO);
-    } else {
-      --dpick_t;
     }
-    return 0;
+  } else if (wave >= 3 && !boss_on) {
+    if (dive_t) --dive_t;
+    if (dive_t || falive < 6) return;
+    dive_t = next_dive_frames();
+    dpick_c = bb_rnd() % acols;
+    dpick_r = lowest(dpick_c) - 1;
+    dpick_on = dpick_r < arows;
+    dpick_t = 39;
   }
-  if (wave < 3 || boss_on) return 0;
-  if (dive_t > 0) --dive_t;
-  if (dive_t > 0 || falive < 6) return 0;
-  dive_t = next_dive_frames();
-  c = bb_rnd() % acols;
-  for (r = arows; r > 0; --r) {
-    if (grid[r - 1][c]) {
-      dpick_on = 1;
-      dpick_r = r - 1;
-      dpick_c = c;
-      dpick_t = 40;
-      break;
-    }
-  }
-  return 0;
 }
 
-static unsigned char update_ufo(int old_sy, int new_sy) {
-  int diff, ux_px, sx_px;
-  if (ustate == UFO_OFF) {
-    if (utimer > 0) --utimer;
-    if (utimer == 0 && falive > 0) send_ufo();
-    return 0;
-  }
-  if (ustate == UFO_FLY) {
-    diff = 25 + (int)(bb_frames & 1);
-    ux += udir > 0 ? diff : -diff;
-    if (ux > (FIELD_W << 4) || ux + (UFO_W << 4) < 0) {
+static void update_ufo(void) {
+  int away;
+  if (utimer) --utimer;
+  switch (ustate) {
+  case UFO_OFF:
+    if (!utimer && falive) send_ufo();
+    return;
+  case UFO_FLY:
+    away = 25 + (bb_frames & 1);
+    ux += udir > 0 ? away : -away;
+    if (ux > FIELD_W << 4 || ux < -(UFO_W << 4)) {
       bon[UFO_BOMB] = 0;
       ufo_gone();
-      return 0;
+      return;
     }
-    bb_spr(SLOT_SAUCER, SPR_SAUCER, to_sx(ux), to_sy(UFO_Y << 4));
-    if (ubomb_t > 0) {
-      --ubomb_t;
-      if (ubomb_t == 0 && !bon[UFO_BOMB]) {
-        bon[UFO_BOMB] = 1;
-        bx[UFO_BOMB] = ux + ((UFO_W / 2 - 2) << 4);
-        by[UFO_BOMB] = (UFO_Y + 12) << 4;
-      }
+    if (ubomb_t && --ubomb_t == 0) {
+      bon[UFO_BOMB] = 1;
+      bx[UFO_BOMB] = ux + ((UFO_W / 2 - 2) << 4);
+      by[UFO_BOMB] = (UFO_Y + 12) << 4;
     }
-  } else if (ustate == UFO_TRACK) {
-    diff = px - ux;
-    if (diff > 74)
-      diff = 74;
-    else if (diff < -74)
-      diff = -74;
-    ux += diff;
-    bb_spr(SLOT_SAUCER, SPR_SAUCER, to_sx(ux), to_sy(UFO_Y << 4));
-    if (utimer > 0) --utimer;
-    diff = ux - px;
-    if (diff < 0) diff = -diff;
-    if (utimer == 0 ||
-        (200 - utimer >= 90 && diff < (14 << 4) && still_t >= 20)) {
+    break;
+  case UFO_TRACK:
+    ux += bb_clamp(px - ux, -74, 74);
+    if (!utimer ||
+        (utimer <= 110 && still_t >= 20 && bb_abs(ux - px) < 14 << 4)) {
       ustate = UFO_CHARGE;
       utimer = 95;
       bb_sfx(SFX_CHARGE);
     }
-  } else if (ustate == UFO_CHARGE) {
-    bb_spr(SLOT_SAUCER, SPR_SAUCER, to_sx(ux), to_sy(UFO_Y << 4));
-    bb_spr_color(SLOT_SAUCER, (bb_frames & 2) ? BB_WHITE : BB_RED);
-    if (utimer > 0) --utimer;
-    if (utimer == 0) {
+    break;
+  case UFO_CHARGE:
+    bb_spr_color(SLOT_SAUCER, bb_frames & 2 ? BB_WHITE : BB_RED);
+    if (!utimer) {
       ustate = UFO_FIRE;
       utimer = 20;
-      if (fire_laser()) return 1;
+      fire_laser();
+      if (state != ST_PLAY) return;
     }
-  } else if (ustate == UFO_FIRE) {
-    bb_spr(SLOT_SAUCER, SPR_SAUCER, to_sx(ux), to_sy(UFO_Y << 4));
-    bb_spr(SLOT_RAY, SPR_RAY, to_sx(ux), 164);
-    if (utimer > 0) --utimer;
-    if (utimer == 0) {
+    break;
+  default: /* UFO_FIRE: one tall sprite, here and there down the ray, is all of
+              it to the eye */
+    bb_spr_size(SLOT_RAY, 0, 1);
+    bb_spr(SLOT_RAY, SPR_RAY, to_sx(ux), 20 + (bb_frames & 3) * 42);
+    if (!utimer) {
       bb_sfx(SFX_BOOM);
       ufo_gone();
+      return;
     }
   }
-  if (shot_on && ustate != UFO_OFF && ustate != UFO_FIRE) {
-    sx_px = shotx >> 4;
-    ux_px = ux >> 4;
-    if (sx_px < ux_px + UFO_W && sx_px + 8 > ux_px && new_sy < UFO_Y + UFO_H &&
-        old_sy + 16 > UFO_Y) {
-      shot_on = 0;
-      bon[UFO_BOMB] = 0;
-      bb_spr_hide(SLOT_SHOT);
-      bb_sfx(SFX_BOOM);
-      add_score((unsigned int)(1 + (bb_rnd() % 6)) * 5);
-      ufo_gone();
-    }
+  bb_spr(SLOT_SAUCER, SPR_SAUCER, to_sx(ux), to_sy(UFO_Y << 4));
+  if (ustate != UFO_FIRE && shot_in(ux >> 4, UFO_Y, UFO_W, UFO_H)) {
+    bon[UFO_BOMB] = 0;
+    score_hit((1 + bb_rnd() % 6) * 5);
+    ufo_gone();
   }
-  return 0;
 }
 
-static void update_play(void) {
-  int target, old_sy, new_sy, sx_px, by_old, by_new, bx_px, cpx, ax, ay, bxp,
-    byp;
-  unsigned char i, r, c, shot_over = 0, shown = 0, idx;
-  unsigned char m;
-
-  if ((bb_frames & 15) == 0) bb_char_scroll_down(TILE_STAR);
-  if (grace_t > 0) --grace_t;
-
-  /* cannon movement with spool-up & braking */
-  target = 0;
+/* It takes a moment to get going, and less to stop. */
+static void move_cannon(void) {
+  int target = 0;
   if (bb_btn(BB_LEFT)) target -= 64;
   if (bb_btn(BB_RIGHT)) target += 64;
   if (target)
     still_t = 0;
-  else if (still_t < 60000u)
+  else if (still_t < 20)
     ++still_t;
-
   if (pvx < target) {
-    pvx += (pvx < 0) ? 20 : 14;
+    pvx += pvx < 0 ? 20 : 14;
     if (pvx > target) pvx = target;
   } else if (pvx > target) {
-    pvx -= (pvx > 0) ? 20 : 14;
+    pvx -= pvx > 0 ? 20 : 14;
     if (pvx < target) pvx = target;
   }
   px += pvx;
-  if (px < 0) {
-    px = 0;
+  if (px < 0 || px > (FIELD_W - ALIEN_W) << 4) {
+    px = px < 0 ? 0 : (FIELD_W - ALIEN_W) << 4;
     pvx = 0;
   }
-  if (px > ((FIELD_W - ALIEN_W) << 4)) {
-    px = (FIELD_W - ALIEN_W) << 4;
-    pvx = 0;
-  }
-  bb_spr(SLOT_CANNON, SPR_CANNON, to_sx(px) + 4, 176);
+  bb_spr(SLOT_CANNON, SPR_CANNON, to_sx(px) + 4, 174);
+}
 
-  /* hold to fire, one shot at a time */
-  if (!shot_on && !grace_t && bb_btn(BB_FIRE)) {
+/* Hold to fire, one shot at a time. */
+static void move_shot(void) {
+  if (!shot_on) {
+    if (grace_t || !bb_btn(BB_FIRE)) return;
     shot_on = 1;
     shotx = px + ((ALIEN_W / 2 - 4) << 4);
     shoty = (FIELD_H - 28) << 4;
     bb_sfx(SFX_SHOOT);
   }
+  shot_x = shotx >> 4;
+  shot_low = (shoty >> 4) + 16;
+  shoty -= 134;
+  shot_top = shoty >> 4;
+}
 
-  /* move player shot */
-  old_sy = shoty >> 4;
-  if (shot_on) {
-    shoty -= 134;
-    if (shoty < 0) shot_over = 1;
+static void march(void) {
+  march_ms += 20;
+  if (march_ms >= march_target && !rows_left && set_made == 3) {
+    march_ms = 0;
+    step_fleet();
+  } else {
+    show_fleet();
   }
-  new_sy = shoty >> 4;
+}
 
-  /* fleet march */
-  if (falive) {
-    march_ms += 20;
-    if (march_ms >= march_target) {
-      march_ms = 0;
-      step_fleet();
-    }
-  }
-
-  /* enemy bomb timer */
-  if (falive && !boss_on) {
-    if (bomb_t > 0) --bomb_t;
-    if (bomb_t == 0) drop_bomb();
-  }
-
-  /* player shot vs shields */
-  if (shot_on) {
-    sx_px = shotx >> 4;
-    if (hit_shield_box(sx_px, new_sy, sx_px + 8, old_sy + 16)) {
-      shot_on = 0;
-      bb_spr_hide(SLOT_SHOT);
-    }
-  }
-
-  /* player shot vs formation */
-  if (shot_on && falive) {
-    sx_px = shotx >> 4;
-    for (r = arows; r > 0 && shot_on; --r) {
-      ay = fy + (int)(r - 1) * ALIEN_DY;
-      if (new_sy >= ay + ALIEN_H || old_sy + 16 <= ay) continue;
-      for (c = 0; c < acols; ++c) {
-        if (!grid[r - 1][c]) continue;
-        ax = fx + (int)c * ALIEN_DX;
-        if (sx_px < ax + ALIEN_W && sx_px + 8 > ax) {
-          grid[r - 1][c] = 0;
-          --falive;
-          march_target = march_interval_ms();
-          erase_alien_at(alien_tx(c), alien_ty(r - 1));
-          shot_on = 0;
-          bb_spr_hide(SLOT_SHOT);
-          m = streak_mult();
-          if (streak < 24) ++streak;
-          add_score((unsigned int)kind_pts10(row_kind[r - 1]) * wave * m);
-          bb_sfx(SFX_BOOM);
-          break;
-        }
-      }
-    }
-  }
-
-  /* player shot vs diver */
-  if (shot_on && don) {
-    sx_px = shotx >> 4;
-    ax = dx >> 4;
-    ay = dy >> 4;
-    if (sx_px < ax + ALIEN_W && sx_px + 8 > ax && new_sy < ay + ALIEN_H &&
-        old_sy + 16 > ay) {
-      shot_on = 0;
-      don = 0;
-      bb_spr_hide(SLOT_SHOT);
-      bb_spr_hide(SLOT_DIVER);
+/* The shot against the fleet, from the lowest row up. */
+static void shoot_fleet(void) {
+  unsigned char r, c, m;
+  int ax, ay = fy + arows * ALIEN_DY;
+  for (r = arows; r--;) {
+    ay -= ALIEN_DY;
+    if (shot_top >= ay + ALIEN_H || shot_low <= ay) continue;
+    for (c = 0, ax = fx; c < acols; ++c, ax += ALIEN_DX) {
+      if (!grid[r][c] || !shot_in(ax, ay, ALIEN_W, ALIEN_H)) continue;
+      remove_alien(r, c, 1);
+      m = streak_mult();
       if (streak < 24) ++streak;
-      add_score((unsigned int)kind_pts10(dkind) * wave * 2);
-      bb_sfx(SFX_BOOM);
-    }
-  }
-
-  /* invaders plow shields */
-  if (falive && fy + (int)arows * ALIEN_DY > SHIELD_Y) plow_shields();
-
-  /* enemy bombs move & collide */
-  cpx = px >> 4;
-  for (i = 0; i < NBOMBS; ++i) {
-    if (!bon[i]) continue;
-    by_old = by[i] >> 4;
-    by[i] += bomb_step;
-    by_new = by[i] >> 4;
-    bx_px = bx[i] >> 4;
-    if (hit_shield_box(bx_px, by_old, bx_px + 4, by_new + 12)) {
-      bon[i] = 0;
-      continue;
-    }
-    if ((bx_px < cpx + ALIEN_W - 8 && bx_px + 4 > cpx + 8 &&
-         by_new + 12 > FIELD_H - 28 && by_old < FIELD_H) ||
-        (bx_px < cpx + ALIEN_W && bx_px + 4 > cpx &&
-         by_new + 12 > FIELD_H - 12 && by_old < FIELD_H)) {
-      bon[i] = 0;
-      lose_cannon();
+      score_hit((3 - row_kind[r]) * wave * m);
       return;
-    }
-    if (by_new + 12 > FIELD_H) bon[i] = 0;
-  }
-
-  /* display up to 2 bomb sprites (multiplexing if >2 active) */
-  bb_spr_hide(SLOT_BOMB0);
-  bb_spr_hide(SLOT_BOMB1);
-  for (i = 0; i < NBOMBS && shown < 2; ++i) {
-    idx = (unsigned char)(i + (bb_frames & 3));
-    if (idx >= NBOMBS) idx -= NBOMBS;
-    if (!bon[idx]) continue;
-    bb_spr(SLOT_BOMB0 + shown, SPR_BOMB, to_sx(bx[idx]), to_sy(by[idx]));
-    ++shown;
-  }
-
-  /* diver update */
-  if (update_diver()) {
-    lose_cannon();
-    return;
-  }
-
-  /* check if invaders landed */
-  if (falive) {
-    for (r = arows; r > 0; --r) {
-      if (fy + (int)(r - 1) * ALIEN_DY + ALIEN_H < FIELD_H) break;
-      for (c = 0; c < acols; ++c) {
-        if (grid[r - 1][c]) {
-          lives = 0;
-          clear_bombs();
-          shot_on = 0;
-          ustate = UFO_OFF;
-          bb_sfx(SFX_BOOM);
-          bb_spr_hide(SLOT_CANNON);
-          bb_spr_hide(SLOT_SHOT);
-          bb_spr_hide(SLOT_SAUCER);
-          hud();
-          state = ST_DEAD;
-          dead_t = 35;
-          return;
-        }
-      }
-    }
-  }
-
-  /* saucer & ray */
-  if (update_ufo(old_sy, new_sy)) return;
-
-  /* mothership */
-  update_boss();
-  if (shot_on && boss_on) {
-    sx_px = shotx >> 4;
-    bxp = bossx >> 4;
-    byp = boss_y_px();
-    if (sx_px < bxp + BOSS_W && sx_px + 8 > bxp && new_sy < byp + BOSS_H &&
-        old_sy + 16 > byp) {
-      shot_on = 0;
-      bb_spr_hide(SLOT_SHOT);
-      --bosshp;
-      add_score(1);
-      bb_sfx(SFX_BOOM);
-      if (bosshp == 0) {
-        boss_on = 0;
-        boss_done = 1;
-        bb_spr_hide(SLOT_BOSS);
-        add_score((unsigned int)50 * wave);
-      }
-    }
-  }
-
-  /* expire missed player shot */
-  if (shot_over && shot_on) {
-    shot_on = 0;
-    streak = 0;
-    hud();
-    bb_spr_hide(SLOT_SHOT);
-  }
-  if (shot_on) {
-    bb_spr(SLOT_SHOT, SPR_LASER, to_sx(shotx), to_sy(shoty));
-  }
-
-  /* formation cleared? */
-  if (!falive && !boss_on && !don) {
-    ustate = UFO_OFF;
-    bb_spr_hide(SLOT_SAUCER);
-    bb_spr_hide(SLOT_RAY);
-    if ((wave % 5) == 0 && !boss_done) {
-      bon[UFO_BOMB] = 0;
-      start_boss();
-    } else {
-      bb_sfx(SFX_CLEAR);
-      ++wave;
-      dead_t = 75;
-      state = ST_WIN;
     }
   }
 }
 
+static void move_bombs(void) {
+  unsigned char i, slot = SLOT_BOMB0;
+  int x, y, low, off;
+  for (i = 0; i < NBOMBS; ++i) {
+    if (!bon[i]) continue;
+    x = bx[i] >> 4;
+    y = by[i] >> 4;
+    by[i] += bomb_step;
+    low = (by[i] >> 4) + 12;
+    if (hit_shields(x, y, x + 4, low, 1)) {
+      bon[i] = 0;
+      continue;
+    }
+    /* the cannon: its barrel is narrower than its foot */
+    off = x - (px >> 4);
+    if (y < FIELD_H && ((low > FIELD_H - 28 && off > 4 && off < ALIEN_W - 8) ||
+                        (low > FIELD_H - 12 && off > -4 && off < ALIEN_W))) {
+      lose_cannon();
+      return;
+    }
+    if (low > FIELD_H) bon[i] = 0;
+  }
+  /* they take turns at the two sprites */
+  i = bb_frames & 3;
+  for (y = 0; y < NBOMBS && slot <= SLOT_BOMB1; ++y) {
+    if (bon[i]) bb_spr(slot++, SPR_BOMB, to_sx(bx[i]) - 6, to_sy(by[i]) - 4);
+    if (++i == NBOMBS) i = 0;
+  }
+  while (slot <= SLOT_BOMB1) bb_spr_hide(slot++);
+}
+
+/* An invader reached the ground. */
+static unsigned char landed(void) {
+  unsigned char r, c;
+  int low = fy + (arows - 1) * ALIEN_DY + ALIEN_H;
+  for (r = arows; r-- && low >= FIELD_H; low -= ALIEN_DY)
+    for (c = 0; c < acols; ++c)
+      if (grid[r][c]) return 1;
+  return 0;
+}
+
+static void update_play(void) {
+  if (falive) march(); /* first, ahead of the beam */
+  if ((bb_frames & 15) == 0) bb_char_scroll_down(TILE_STAR);
+  if (grace_t) --grace_t;
+  move_cannon();
+  move_shot();
+  if (burst_t && !--burst_t && ustate != UFO_FIRE) bb_spr_hide(SLOT_RAY);
+  if (falive && !boss_on && bomb_t && --bomb_t == 0) drop_bomb();
+
+  if (shot_on && hit_shields(shot_x, shot_top, shot_x + 8, shot_low, 1))
+    end_shot();
+  if (shot_on) shoot_fleet();
+  if (don && shot_in(dx >> 4, dy >> 4, ALIEN_W, ALIEN_H)) {
+    diver_gone();
+    if (streak < 24) ++streak;
+    score_hit((3 - dkind) * wave * 2);
+  }
+  if (fy + arows * ALIEN_DY > SHIELD_Y) plow_shields();
+  move_bombs();
+  if (state == ST_PLAY) update_diver();
+  if (state == ST_PLAY && landed()) {
+    lives = 1; /* the last */
+    end_shot();
+    lose_cannon();
+  }
+  if (state == ST_PLAY) update_ufo();
+  if (state != ST_PLAY) return;
+  if (boss_on) update_boss();
+
+  if (shot_on) {
+    if (shoty < 0) { /* a miss */
+      end_shot();
+      streak = 0;
+      hud();
+    } else {
+      bb_spr(SLOT_SHOT, SPR_LASER, to_sx(shotx), to_sy(shoty));
+    }
+  }
+  if (falive || boss_on || don) return;
+  ufo_gone();
+  if (wave % 5 == 0 && !boss_done) {
+    bon[UFO_BOMB] = 0;
+    start_boss();
+  } else {
+    bb_sfx(SFX_CLEAR);
+    ++wave;
+    dead_t = 75;
+    state = ST_WIN;
+  }
+}
+
 static void show_title(void) {
-  bb_splits_clear();
-  bb_colors(BB_BLACK, BB_BLACK, BB_BLACK, BB_DARKGREY);
+  bb_colors(BB_BLACK, BB_BLACK, BB_BLUE, BB_PURPLE);
+  bb_splits_on(4);
   bb_spr_all_hide();
   bb_spr_size(SLOT_BOSS, 0, 0);
   bb_room(ROOM_TITLE);
   bb_music(SONG_TITLE);
   if (best10) {
-    bb_text(14, 19, "BEST", BB_YELLOW);
-    bb_num(19, 19, best10, 5, BB_WHITE);
-    bb_text(24, 19, "0", BB_WHITE);
+    bb_text(14, 0, "BEST", BB_YELLOW);
+    bb_score(19, 0, best10, 1, BB_WHITE);
   }
   state = ST_TITLE;
 }
 
 int main(void) {
   bb_init();
+  set_bands();
   show_title();
   for (;;) {
     bb_frame();
-    if (state == ST_TITLE) {
-      bb_text(14, 21, (bb_frames & 32) ? "PRESS  FIRE" : "           ",
-              BB_LIGHTGREEN);
-      bb_spr(SLOT_SAUCER, SPR_SAUCER, 148, 86);
+    if (dead_t && state != ST_PLAY) --dead_t;
+    switch (state) {
+    case ST_TITLE:
+      bb_text(14, 18, bb_frames & 32 ? "PRESS  FIRE" : "           ",
+              BB_YELLOW);
+      bb_spr(SLOT_SAUCER, SPR_SAUCER, (int)(bb_frames % 360u) - 24, 10);
       if (bb_btnp(BB_FIRE)) start_game();
-    } else if (state == ST_PLAY) {
+      break;
+    case ST_PLAY:
       update_play();
-    } else if (state == ST_DEAD) {
-      if (dead_t > 112)
-        bb_poke(0xd020, (dead_t & 1) ? BB_RED : BB_BLACK);
-      else
-        bb_poke(0xd020, BB_BLACK);
-      if (dead_t > 0) --dead_t;
-      if (dead_t == 0) {
-        bb_poke(0xd020, BB_BLACK);
-        clear_bombs();
-        if (lives == 0) {
-          enter_over();
-        } else {
-          grace_t = 60;
-          state = ST_PLAY;
-        }
-      }
-    } else if (state == ST_WIN) {
-      if (dead_t > 0) --dead_t;
-      if (dead_t == 0) start_wave();
-    } else if (state == ST_OVER) {
-      if (dead_t > 0)
-        --dead_t;
-      else if (bb_btnp(BB_FIRE))
-        start_game();
+      break;
+    case ST_DEAD:
+      bb_poke(0xd020, dead_t > 111 && dead_t & 1 ? BB_RED : BB_BLACK);
+      if (dead_t) break;
+      grace_t = 60;
+      state = ST_PLAY;
+      break;
+    case ST_WIN:
+      if (!dead_t) start_wave();
+      break;
+    default: /* ST_OVER */
+      if (!dead_t && bb_btnp(BB_FIRE)) start_game();
     }
   }
 }

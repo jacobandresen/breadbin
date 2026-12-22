@@ -1,242 +1,144 @@
 // Defender assets - marching alien fleet, crumbling shields, saucer, diver & mothership.
 import {
   newTileset, blankRoom, setCell, COLS, EMPTY,
-  mc, hires, paint, putText, addLogoTiles, putBigWord, note, sfx, drumSteps,
+  mc, hires, paint, putText, addLogoTiles, putBigWord, note, sfx, drumSteps, COIN, HEART,
 } from '../_lib.mjs';
-
-function splitPair(rows16) {
-  return [rows16.map((r) => r.slice(0, 8)), rows16.map((r) => r.slice(8, 16))];
-}
 
 export function defenderAssets() {
   const tiles = newTileset();
-  // Night sky (black upper -> deep blue twilight via raster split), moon halo & dark skyline
-  tiles.colors = { border: 0, bg: 0, mc1: 6, mc2: 11 };
+  // A night sky: black above, blue lines thickening to the horizon; roofs are the shared purple
+  tiles.colors = { border: 0, bg: 0, mc1: 6, mc2: 4 };
   tiles.flags = ['solid', 'alien', 'shield', 'flag3', 'flag4', 'flag5', 'flag6', 'flag7'];
+  const put = (n, name, multi, color, flags, list) => { tiles.tiles[n] = { name, multi, color, flags, rows: list }; };
 
-  // 64..75: Bold 2-tile-wide (16x8) hires pixel-art invaders (colors 0..7 -> crisp hires!)
-  const [sqAL, sqAR] = splitPair([
-    '.....111111.....',
-    '...1111111111...',
-    '..111111111111..',
-    '..111..11..111..',
-    '..111111111111..',
-    '....11.11.11....',
-    '..11..1111..11..',
-    '.11..........11.',
-  ]);
-  const [sqBL, sqBR] = splitPair([
-    '.....111111.....',
-    '...1111111111...',
-    '..111111111111..',
-    '..111..11..111..',
-    '..111111111111..',
-    '...11..11..11...',
-    '..11.11..11.11..',
-    '....11....11....',
-  ]);
-  const [crAL, crAR] = splitPair([
-    '...1........1...',
-    '....1......1....',
-    '...1111111111...',
-    '..11.111111.11..',
-    '.11111111111111.',
-    '.1.1111111111.1.',
-    '.1.1........1.1.',
-    '....11....11....',
-  ]);
-  const [crBL, crBR] = splitPair([
-    '...1........1...',
-    '.1..1......1..1.',
-    '.1.1111111111.1.',
-    '.111.111111.111.',
-    '.11111111111111.',
-    '..111111111111..',
-    '...1........1...',
-    '..1..........1..',
-  ]);
-  const [ocAL, ocAR] = splitPair([
-    '....11111111....',
-    '..111111111111..',
-    '.11111111111111.',
-    '.111..1111..111.',
-    '.11111111111111.',
-    '...111....111...',
-    '..11..1111..11..',
-    '.11..........11.',
-  ]);
-  const [ocBL, ocBR] = splitPair([
-    '....11111111....',
-    '..111111111111..',
-    '.11111111111111.',
-    '.111..1111..111.',
-    '.11111111111111.',
-    '....11....11....',
-    '..11..1111..11..',
-    '....11....11....',
-  ]);
+  // 64..99: the invaders, 24 by 16, as they are drawn here. The game makes the ones on the screen (160..243) from
+  // them, moved by some pixels. Each is the left half of its picture, in two steps of its walk.
+  const body = {
+    squid: ['.....11....', '.....111111', '...11111111', '..111111111', '..11111...1', '.111111.1.1', '11111111111', '11111111111'],
+    crab: ['.......1111', '.....111111', '....1111111', '....111...1', '...1111.1.1', '..111111111', '11111111111', '11111111111'],
+    octo: ['........111', '......11111', '.....111111', '....111...1', '....111.1.1', '..111111111', '11111111111', '11111111111'],
+  };
+  const legs = {
+    squid: [['11.11.11.11', '11.11.11.11', '.1..1..11..'], ['.11.11.11.1', '..11.11.11.', '..1..11..1.']],
+    crab: [['111..11....', '11...11..11', '.........11'], ['111...111..', '.11....11.1', '.......11..']],
+    octo: [['11.11.11.11', '.11.11.11.1', '..1..1..1..'], ['.11.11.11.1', '11.11.11.11', '1..1..1..1.']],
+  };
+  const KINDS = ['squid', 'crab', 'octo'];
+  const INKS = [4, 3, 5];
+  const invader = (kind, step) => [...body[kind], ...legs[kind][step], ...Array(5).fill('...........')]
+    .map((h) => `.${h}${[...h].reverse().join('')}.`);
+  KINDS.forEach((kind, k) => [0, 1].forEach((step) => {
+    const rows = invader(kind, step);
+    for (let i = 0; i < 6; i++) {
+      put(64 + k * 12 + step * 6 + i, i || step ? '' : kind, false, INKS[k], 2,
+        rows.slice(i > 2 ? 8 : 0, i > 2 ? 16 : 8).map((r) => r.slice((i % 3) * 8, (i % 3) * 8 + 8)));
+    }
+  }));
 
-  tiles.tiles[64] = { name: 'squid a l', multi: false, color: 4, flags: 2, rows: sqAL };
-  tiles.tiles[65] = { name: 'squid a r', multi: false, color: 4, flags: 2, rows: sqAR };
-  tiles.tiles[66] = { name: 'squid b l', multi: false, color: 4, flags: 2, rows: sqBL };
-  tiles.tiles[67] = { name: 'squid b r', multi: false, color: 4, flags: 2, rows: sqBR };
-  tiles.tiles[68] = { name: 'crab a l', multi: false, color: 3, flags: 2, rows: crAL };
-  tiles.tiles[69] = { name: 'crab a r', multi: false, color: 3, flags: 2, rows: crAR };
-  tiles.tiles[70] = { name: 'crab b l', multi: false, color: 3, flags: 2, rows: crBL };
-  tiles.tiles[71] = { name: 'crab b r', multi: false, color: 3, flags: 2, rows: crBR };
-  tiles.tiles[72] = { name: 'octo a l', multi: false, color: 5, flags: 2, rows: ocAL };
-  tiles.tiles[73] = { name: 'octo a r', multi: false, color: 5, flags: 2, rows: ocAR };
-  tiles.tiles[74] = { name: 'octo b l', multi: false, color: 5, flags: 2, rows: ocBL };
-  tiles.tiles[75] = { name: 'octo b r', multi: false, color: 5, flags: 2, rows: ocBR };
+  // 100..105: two cells hold three blocks of a shield, one above the other: which of the two in each are left
+  const block = '11111111', gone = '........';
+  for (let q = 1; q < 4; q++) {
+    const a = q & 1 ? block : gone, b = q & 2 ? block : gone;
+    put(99 + q, q > 1 ? '' : 'shield_top', false, 5, 5, [a, a, a, a, a, b, b, b]);
+    put(102 + q, q > 1 ? '' : 'shield_low', false, 5, 5, [a, a, b, b, b, b, b, b]);
+  }
+  put(106, 'star', false, 1, 0, [gone, '....1...', gone, gone, gone, gone, gone, gone]);
+  put(107, 'coin', false, 7, 0, COIN);
+  put(108, 'heart', false, 2, 0, HEART);
+  put(109, 'ground', false, 5, 1, [block, gone, gone, gone, gone, gone, gone, gone]);
+  // The sky's blue lines, thin to thick
+  const lines = (...at) => [...Array(8)].map((_, y) => (at.includes(y) ? block : gone));
+  [lines(4), lines(1, 5), lines(1, 3, 5, 7), lines(0, 1, 3, 5, 6, 7)].forEach((l, i) => put(i < 2 ? 110 + i : 126 + i, i ? '' : 'sky', false, 6, 0, l));
+  const sky = (y) => (y < 11 ? 32 : y < 14 ? 110 : y < 17 ? 111 : y < 19 ? 128 : 129);
+  addLogoTiles(tiles, 112, 5);
 
-  // 76..78: Crumbling green shield tiles (hires green/yellow)
-  tiles.tiles[76] = {
-    name: 'shield 3', multi: false, color: 5, flags: 5,
-    rows: ['11111111', '11111111', '11111111', '11111111', '11111111', '11111111', '11111111', '11111111'],
+  // A tile for each different picture, from the free ones
+  const free = [...Array(28)].map((_, i) => 130 + i).concat([...Array(12)].map((_, i) => 244 + i));
+  const seen = new Map();
+  const tileFor = (name, color, list) => {
+    const key = list.join();
+    if (/^[.,]*$/.test(key)) return 32;
+    if (!seen.has(key)) {
+      if (!free.length) throw new Error('defender: no tile left');
+      seen.set(key, free[0]);
+      put(free.shift(), name, true, color, 0, list);
+    }
+    return seen.get(key);
   };
-  tiles.tiles[77] = {
-    name: 'shield 2', multi: false, color: 5, flags: 5,
-    rows: ['11.111.1', '1111.111', '.111111.', '11.11.11', '11111111', '1.111.11', '111.111.', '.111111.'],
+  const cell = (fn, cx, cy) => [...Array(8)].map((_, y) => [0, 1, 2, 3].map((x) => fn(cx * 8 + x * 2 + 1, cy * 8 + y)).join(''));
+
+  // The moon: a crescent in two rings of blue
+  const moon = (x, y) => {
+    const px = x - 24, py = y - 15.5, d = Math.hypot(px, py);
+    if (d < 9.5 && Math.hypot(px - 5, py + 3) > 8.5) return '1';
+    if (d < 9.5) return '.';
+    if (d < 15 && (y & 1)) return '2';
+    return Math.hypot(px * 0.7, py) < 15.8 && (y & 3) === 1 ? '2' : '.';
   };
-  tiles.tiles[78] = {
-    name: 'shield 1', multi: false, color: 7, flags: 5,
-    rows: ['1..1.1..', '.11..1.1', '..1.11..', '1..1..1.', '.1..1..1', '..1..1..', '1.1..1.1', '..1....1'],
+  // The city: black against the sky, with purple roofs and lit windows
+  const ROOFS = [9, 9, 4, 4, 4, 13, 13, 7, 7, 7, 2, 2, 11, 11, 11, 5, 5, 14, 14, 8, 8, 8, 6, 6];
+  const WIDE = 6; // cells, and round again
+  const city = (x, y) => {
+    const roof = ROOFS[(x >> 1) % ROOFS.length];
+    if (y < roof) return (y & 7) === 2 || (y & 7) === 4 ? '.' : '2';
+    if (y === roof) return '3';
+    return y > roof + 2 && y % 4 === 2 && ((x >> 1) * 5 + y * 3) % 13 === 0 ? '1' : '.';
   };
-  // 79: Ground grass horizon strip (split 2: bg=GREEN, mc1=DARKGREY, mc2=BROWN, fg=GREEN)
-  tiles.tiles[79] = {
-    name: 'ground', multi: true, color: 5, flags: 1,
-    rows: ['....', '..2.', '....', '2...', '3333', '3233', '3333', '2323'],
-  };
-  // 80..82: Dark night city skyline silhouettes (split 1: bg=BLACK, mc1=BLUE, mc2=DARKGREY, fg=YELLOW/RED)
-  tiles.tiles[80] = {
-    name: 'city a', multi: true, color: 7, flags: 0,
-    rows: ['.33.', '.33.', '2223', '2123', '2222', '2212', '2222', '2122'],
-  };
-  tiles.tiles[81] = {
-    name: 'city b', multi: true, color: 7, flags: 0,
-    rows: ['....', '..33', '3333', '2222', '2212', '2222', '2122', '2222'],
-  };
-  tiles.tiles[82] = {
-    name: 'city top', multi: true, color: 2, flags: 0,
-    rows: ['....', '....', '..1.', '..3.', '.333', '.333', '3333', '2233'],
-  };
-  // 83: Subtle twinkling star dot (hires white)
-  tiles.tiles[83] = {
-    name: 'star', multi: false, color: 1, flags: 0,
-    rows: ['........', '....1...', '........', '........', '........', '........', '........', '........'],
-  };
-  // 84..87: 2x2 glowing crescent moon (bg=BLACK, mc1=BLUE outer halo, mc2=DARKGREY inner glow, fg=WHITE crescent)
-  const moonAt = [84, 85, 86, 87];
-  moonAt.forEach((at, k) => {
-    const rows = [...Array(8)].map((_, y) => [...Array(4)].map((_, x) => {
-      const px = (x + (k & 1) * 4) * 2 + 1 - 7.5, py = y + (k >> 1) * 8 - 7.5;
-      const d = Math.hypot(px, py);
-      if (d < 5.6 && Math.hypot(px - 3.2, py + 1.2) > 4.6) return '1';
-      if (d < 7.0) return '3';
-      if (d < 8.4) return '2';
-      return '.';
-    }).join(''));
-    tiles.tiles[at] = { name: `moon ${k + 1}`, multi: true, color: 1, flags: 0, rows };
-  });
-  // 88: Subtle horizon light-pollution scanline glow (bg=BLACK, mc2=DARKGREY faint scanline)
-  tiles.tiles[88] = {
-    name: 'sky dither', multi: true, color: 6, flags: 0,
-    rows: ['....', '....', '....', '3333', '....', '....', '....', '....'],
-  };
-  // 89..90: HUD gold coin & red heart
-  tiles.tiles[89] = {
-    name: 'coin', multi: false, color: 7, flags: 0,
-    rows: ['........', '..1111..', '.11..11.', '.11.111.', '.111.11.', '.11..11.', '..1111..', '........'],
-  };
-  tiles.tiles[90] = {
-    name: 'heart', multi: false, color: 2, flags: 0,
-    rows: ['........', '.11..11.', '11111111', '11111111', '11111111', '.111111.', '..1111..', '...11...'],
-  };
-  // 91..95: Rounded green shield bunker edges
-  tiles.tiles[91] = {
-    name: 'shield tl', multi: false, color: 5, flags: 5,
-    rows: ['........', '........', '........', '....1111', '..111111', '.1111111', '11111111', '11111111'],
-  };
-  tiles.tiles[92] = {
-    name: 'shield tm', multi: false, color: 5, flags: 5,
-    rows: ['........', '........', '........', '11111111', '11111111', '11111111', '11111111', '11111111'],
-  };
-  tiles.tiles[93] = {
-    name: 'shield tr', multi: false, color: 5, flags: 5,
-    rows: ['........', '........', '........', '1111....', '111111..', '1111111.', '11111111', '11111111'],
-  };
-  tiles.tiles[94] = {
-    name: 'shield bl', multi: false, color: 5, flags: 5,
-    rows: ['11111111', '11111111', '11111111', '1111....', '11......', '........', '........', '........'],
-  };
-  tiles.tiles[95] = {
-    name: 'shield br', multi: false, color: 5, flags: 5,
-    rows: ['11111111', '11111111', '11111111', '....1111', '......11', '........', '........', '........'],
-  };
-  addLogoTiles(tiles, 96, 13);
 
   const map = { legend: { ' ': 32 }, rooms: [] };
+  const ground = (room) => {
+    for (let x = 0; x < COLS; x++) {
+      for (let y = 0; y < 3; y++) setCell(map, room, x, 20 + y, tileFor('city', 7, cell(city, x % WIDE, y)));
+      setCell(map, room, x, 23, 109);
+    }
+  };
   const title = blankRoom(map, 'title');
-  putBigWord(map, title, 'DEFENDER', 3, 96);
+  putBigWord(map, title, 'DEFENDER', 3, 112);
   putText(map, title, 8, 9, 'STOP THE ALIEN INVASION');
-  putText(map, title, 6, 12, 'HIT STREAKS RAISE MULTIPLIER');
-  putText(map, title, 6, 14, 'WATCH FOR DIVERS & DEATH RAYS');
-  putText(map, title, 6, 16, 'MOTHERSHIP EVERY FIFTH WAVE');
-  for (let x = 0; x < COLS; x++) setCell(map, title, x, 23, 79);
+  putText(map, title, 6, 11, 'HIT STREAKS RAISE MULTIPLIER');
+  for (let k = 0; k < 3; k++) for (let i = 0; i < 6; i++) setCell(map, title, 11 + k * 7 + (i % 3), 14 + (i > 2 ? 1 : 0), 64 + k * 12 + i);
+  ground(title);
   map.rooms.push(title);
 
   const stage = blankRoom(map, 'stage');
-  moonAt.forEach((at, k) => setCell(map, stage, 2 + (k & 1), 2 + (k >> 1), at));
-  for (let y = 1; y <= 18; y++) {
+  for (let y = 1; y < 20; y++) {
     for (let x = 0; x < COLS; x++) {
-      if ((y === 2 || y === 3) && (x === 2 || x === 3)) continue;
-      if (y <= 17 && ((x * 7 + y * 13) & 31) === 0) setCell(map, stage, x, y, 83);
-      else if (y >= 13 && y <= 18) setCell(map, stage, x, y, 88);
+      const star = Math.floor(Math.abs(Math.sin(x * 12.9898 + y * 78.233) * 43758.5453) % 1 * 40) === 0;
+      setCell(map, stage, x, y, star && y < 14 ? 106 : sky(y));
     }
   }
-  for (let x = 0; x < COLS; x++) {
-    const inShield = (x >= 5 && x <= 8) || (x >= 14 && x <= 17) || (x >= 23 && x <= 26) || (x >= 32 && x <= 35);
-    if (!inShield && ((x % 6) === 1 || (x % 6) === 4)) setCell(map, stage, x, 21, 82);
-    setCell(map, stage, x, 22, (x % 3 === 0) ? 80 : 81);
-    setCell(map, stage, x, 23, 79);
-  }
+  for (let y = 0; y < 4; y++) for (let x = 0; x < 6; x++) setCell(map, stage, 1 + x, 1 + y, tileFor('moon', 1, cell(moon, x, y)));
+  ground(stage);
   map.rooms.push(stage);
 
   // Sprites
   const cannon = paint((x, y) => {
-    if (x > 16 || y > 10) return '.';
-    if (y >= 1 && y <= 3 && x >= 7 && x <= 9) return '3';
-    if (y >= 4 && y <= 6 && x >= 3 && x <= 13) return '1';
-    if (y >= 7 && y <= 10 && x >= 1 && x <= 15) return '1';
-    return '.';
+    if (x >= 7 && x <= 9 && y < 4) return '3';
+    if (y > 9) return y < 11 && x < 17 ? '2' : '.';
+    return Math.hypot((x - 8) / 8, (y - 10) / 7) < 1 ? '1' : '.';
   }, true);
-  const laser = paint((x, y) => (x >= 1 && x <= 2 && y >= 0 && y <= 7 ? '1' : '.'), false);
-  const bomb = paint((x, y) => {
-    if (y > 7 || x > 4) return '.';
-    return ((y & 1) ? (x >= 1 && x <= 2) : (x >= 2 && x <= 3)) ? '1' : '.';
+  const laser = paint((x, y) => (x >= 1 && x <= 3 && y >= 0 && y <= 8 ? '1' : '.'), false);
+  const bomb = paint((x, y) => { // a ball of fire in its own light, its middle at 8, 7
+    const d = Math.hypot(x - 8, y - 7);
+    return d < 3 || (d < 7 && (Math.floor(x) + Math.floor(y)) % 2 === 0 && (d < 5 || Math.floor(y) % 2)) ? '1' : '.';
   }, false);
   const saucer = paint((x, y) => {
-    const dome = Math.hypot((x - 12) / 5, (y - 6) / 3);
-    if (dome < 1 && y < 7) return '3';
-    const body = Math.hypot((x - 12) / 10, (y - 9) / 2.8);
-    if (body < 1) return (y > 8 && (Math.floor(x / 3) & 1)) ? '3' : '1';
+    if (y < 5 && Math.hypot((x - 12) / 6, (y - 5) / 5) < 1) return x < 10 ? '3' : '1';
+    if (y >= 5 && Math.hypot((x - 12) / 12, (y - 6.5) / 2.6) < 1) return y > 6 && y < 7 && (Math.floor(x / 2) % 3) === 0 ? '3' : '2';
     return '.';
   }, true);
-  const diver = paint((x, y) => {
-    if (x > 16 || y > 12) return '.';
-    if (Math.hypot(x - 8, y - 5) < 4) return '1';
-    if (y >= 5 && y <= 9 && (x < 4 || x > 12)) return '3';
-    if (y >= 9 && y <= 11 && x >= 6 && x <= 10) return '2';
-    return '.';
-  }, true);
+  const burst = paint((x, y) => {
+    const u = x - 12, v = y - 7, d = Math.hypot(u, v * 1.4), a = Math.atan2(v, u);
+    return d < 11 && d > 3 && Math.cos(a * 9 + d) > 0.35 ? '1' : '.';
+  }, false);
   const mother = paint((x, y) => {
-    const hull = Math.hypot((x - 12) / 11, (y - 10) / 7);
+    const hull = Math.hypot((x - 12) / 12, (y - 12) / 4.5);
     if (hull < 1) {
-      if (y >= 8 && y <= 12 && (Math.floor(x / 4) & 1)) return '3';
-      if (y < 6) return '2';
-      return '1';
+      if (y >= 11 && y < 13 && Math.floor(x / 2) % 3 === 0) return '3';
+      return y > 14 ? '2' : '1';
     }
-    return '.';
+    if (y < 11 && Math.hypot((x - 12) / 6.5, (y - 10) / 7) < 1) return x < 9 && y > 4 ? '3' : '2';
+    return y >= 15 && y < 19 && (x === 5 || x === 19 || x === 13) ? '2' : '.';
   }, true);
   const ray = paint((x, y) => (x >= 8 && x <= 15 && y < 21 ? '1' : '.'), false);
 
@@ -248,10 +150,11 @@ export function defenderAssets() {
         mc('cannon', 3, cannon),
         hires('laser', 1, laser),
         hires('bomb', 8, bomb),
-        mc('saucer', 2, saucer),
-        mc('diver', 7, diver),
+        mc('saucer', 3, saucer),
+        ...KINDS.map((kind, k) => hires(`diver_${kind}`, INKS[k], [...invader(kind, 0), ...Array(5).fill('.'.repeat(24))])),
         mc('mother', 4, mother),
         hires('ray', 2, ray),
+        hires('burst', 7, burst),
       ],
     },
     tiles,

@@ -25,6 +25,7 @@ import { summary, explain } from './diagnostics.js';
 import { parseApi } from './api.js';
 import { resourceText } from './resource.js';
 import { EXAMPLES, exampleFiles } from './examples.js';
+import { PhoneEditor } from './phone-editor.js';
 import { SpriteEditor } from './sprite-editor.js';
 import { TileEditor } from './tile-editor.js';
 import { MapEditor } from './map-editor.js';
@@ -48,7 +49,7 @@ import { Debugger, formatRegs } from './debugger.js';
 
 const MODES = [
   { id: 'code', label: 'Code', key: '1', icon: '{ }' },
-  { id: 'sprites', label: 'Sprites', key: '2', icon: '☺' },
+  { id: 'sprites', label: 'Sprites', key: '2', icon: '☺', short: 'Sprite' },
   { id: 'tiles', label: 'Tiles', key: '3', icon: '▦' },
   { id: 'map', label: 'Map', key: '4', icon: '▤' },
   { id: 'music', label: 'Music', key: '5', icon: '♫' },
@@ -57,8 +58,8 @@ const ASSET_MODES = { sprites: 'assets/sprites.json', tiles: 'assets/tiles.json'
 const SAVE_DELAY = 400;
 /** A phone or tablet: the control deck is on until switched off. */
 const TOUCH = matchMedia('(pointer: coarse)').matches;
-/** Narrow enough that the code and the C64 take turns on the screen (studio.css's .studio[data-turns]). */
-const NARROW = matchMedia('(max-width: 900px)');
+/** Small enough that the Studio is a phone's (studio.css's .studio[data-phone]): narrow, or a phone on its side. */
+const PHONE = matchMedia('(max-width: 900px), (pointer: coarse) and (max-height: 500px)');
 const POLL = 1500;
 const SPEEDS = [100, 50, 25]; // slow motion's steps, in percent
 
@@ -176,7 +177,10 @@ export class Studio {
     u.stop = h('button.key.pill.studio-stop', { onclick: () => this.stop(), title: 'Stop the C64', disabled: true }, '■');
     u.help = h('button.key.pill.studio-helpbtn', { onclick: () => this.openHelp(), title: 'The bb.h cheat sheet (F1)' }, '?');
     u.codeFull = h('button.key.pill.studio-codefull', { onclick: () => this.codeFullscreen(), title: 'The code editor on the whole screen (again, or Esc, to come back)', 'aria-pressed': 'false' }, '⛶ Full screen');
-    const bar = h('header.studio-bar', {}, u.project, u.saved, u.modes, h('div.studio-actions', {}, u.codeFull, u.run, u.stop, u.help));
+    // (a phone's: the C64's ← key back to the site, and the pages of the mode: showPages)
+    u.pages = h('nav.studio-pages', { role: 'tablist' });
+    const bar = h('header.studio-bar', {}, h('a.studio-back', { href: '#games', 'aria-label': 'Back to breadbin' }, '←'),
+      u.project, u.saved, u.modes, h('div.studio-actions', {}, u.codeFull, u.run, u.stop, u.help), u.pages);
 
     const code = this.buildCode();
 
@@ -195,20 +199,25 @@ export class Studio {
     u.banner = h('div.studio-banner', { hidden: true });
     u.splitSide = h('div.studio-split', { title: 'Drag to give the code or the C64 more room (double-click: as it was)', role: 'separator', 'aria-orientation': 'vertical' });
     u.main = h('div.studio-main', {}, h('div.studio-work', {}, code, ...panes), u.splitSide, u.side);
-    // on a phone (or in a look that asks for it) the code and the C64 take turns on the screen (studio.css): this bar switches
-    const view = (v, label, title) => h('button.studio-phoneview', { 'data-view': v, onclick: () => this.setView(v), title }, label);
-    u.phoneBar = h('nav.studio-phonebar', {}, view('work', '{ } Code', 'The code and the editors'),
-      h('button.key.pill.primary', { onclick: () => this.run(), title: 'Build and run' }, '▶ Run'), view('game', '🕹 Game', 'The C64'));
-    r.append(bar, u.banner, u.main, u.status, u.phoneBar);
-    this.setView('work');
-    // taking turns: on a narrow screen, or when the look says so (its --studio-turns: 1, as Classic's: a C64 shows one thing at a time)
-    const turns = () => this.root.toggleAttribute('data-turns', NARROW.matches || getComputedStyle(this.root).getPropertyValue('--studio-turns').trim() === '1');
-    NARROW.addEventListener('change', turns);
-    turns();
+    // on a phone the modes and the C64 take turns on the screen: the C64's function keys switch
+    const fkey = (n, id, label, onclick) => h('button.studio-fkey', { 'data-key': id, onclick }, h('small', {}, `F${n}`), h('span', {}, label));
+    u.runKey = fkey(7, 'run', 'Run', () => (this.gameWaits() ? this.setView('game') : this.run()));
+    u.fkeys = h('nav.studio-fkeys', {}, ...MODES.map((m, i) => fkey(i + 1, m.id, m.short ?? m.label, () => {
+      const here = this.view === 'work' && this.mode === m.id;
+      this.setView('work');
+      this.setMode(m.id);
+      if (here) this.setPage('work');
+    })), u.runKey);
+    r.append(bar, u.banner, u.main, u.status, u.fkeys);
+    this.phoneLayout();
     this.layout();
 
     // the code editor, the full one (code/: VS Code for the Web): the project's files, Run, the problems (vscode-bridge.js)
-    this.vscode = startBridge(this);
+    // (and the phone's: both know the file and its problems, so turning a tablet changes only which one shows)
+    const [full, phone] = [startBridge(this), this.phoneCode];
+    const both = (call) => (...args) => (full[call](...args), phone[call](...args));
+    this.vscode = { ...full, changed: both('changed'), diagnostics: both('diagnostics'), open: both('open'), insert: (s) => (this.phoneCodes() ? phone : full).insert(s) };
+    PHONE.addEventListener('change', () => this.startEditor());
     this.startEditor();
     this.bindKeys();
     this.loadApi();
@@ -233,8 +242,80 @@ export class Studio {
     const u = this.ui;
     // the full editor (startEditor)
     u.vscode = h('div.studio-vscode');
-    u.code = h('section.studio-pane.studio-pane-code', { 'data-mode': 'code' }, u.vscode);
+    this.phoneCode = new PhoneEditor(this); // (a phone's)
+    u.code = h('section.studio-pane.studio-pane-code', { 'data-mode': 'code' }, u.vscode, this.phoneCode.el, this.phoneCode.list);
     return u.code;
+  }
+
+  // ── on a phone ────────────────────────────────────────────────────────────
+
+  /** Is the code in the phone's own editor? (A narrow window with a mouse keeps VS Code.) */
+  phoneCodes() {
+    return TOUCH && PHONE.matches;
+  }
+
+  /** The phone's layout, on and off with the size of the screen. */
+  phoneLayout() {
+    const { root, ui: u } = this;
+    this.pageOf = {}; // mode (or 'game') -> its page on the screen
+    root.toggleAttribute('data-touch', TOUCH);
+    const set = () => {
+      const on = PHONE.matches;
+      root.toggleAttribute('data-phone', on);
+      // what stands in the C64's column at a desk, where a phone wants it: the lesson over the work, the problems with the code
+      if (on) (u.main.before(this.lessonCard.el), u.code.append(u.problems));
+      else (u.side.prepend(this.lessonCard.el), u.varsBox.before(u.problems));
+      this.showPages();
+    };
+    PHONE.addEventListener('change', set);
+    this.setView('work');
+    set();
+    // the keyboard covers the page (an iPhone's even moves it): the Studio keeps to what is left of the screen
+    const v = window.visualViewport;
+    const fit = () => {
+      root.style.setProperty('--seen-top', `${v.offsetTop}px`);
+      root.style.setProperty('--seen-height', `${v.height}px`);
+    };
+    for (const t of ['resize', 'scroll']) v.addEventListener(t, () => v.scale === 1 && fit());
+    fit();
+    // while you type the function keys give the keyboard their room
+    // (a moment after the last field is left: what the tap that left it was on mustn't move away under it)
+    const typing = () => root.toggleAttribute('data-typing', TOUCH && !!document.activeElement?.matches('.studio :is(textarea, input:not([type=checkbox], [type=range])):not([readonly])'));
+    root.addEventListener('focusin', typing);
+    root.addEventListener('focusout', () => setTimeout(typing, 300));
+  }
+
+  /** The pages of what is on a phone's screen: [[id, name], …], the first the work itself. */
+  pages() {
+    if (this.view === 'game') return [['work', 'Play'], ['setup', 'Tune'], ['list', 'More']];
+    if (this.mode === 'code') return this.phoneCode.pages();
+    return hasAssets(this.files) ? this.editors[this.mode].pages() : [];
+  }
+
+  /** Show page `id` of `of` (a mode, or 'game'; else what is on the screen). */
+  setPage(id, of = this.view === 'game' ? 'game' : this.mode) {
+    this.pageOf[of] = id;
+    this.showPages();
+  }
+
+  /** The pages' tabs, as they are now (a name may have changed), and the page itself (studio.css, by data-page). */
+  showPages() {
+    if (!this.pageOf || !this.files['project.json']) return;
+    const pages = this.pages();
+    const page = this.pageOf[this.view === 'game' ? 'game' : this.mode] ?? 'work';
+    if (page === 'list' && this.root.dataset.page !== 'list' && this.mode === 'code') this.phoneCode.renderList();
+    this.root.dataset.page = page;
+    this.ui.pages.replaceChildren(...pages.map(([id, name]) => h('button.studio-page', { role: 'tab', 'aria-selected': String(id === page), onclick: () => this.setPage(id) }, name)));
+    for (const k of this.ui.fkeys.children) {
+      k.setAttribute('aria-pressed', String(k.dataset.key === (this.view === 'game' ? 'run' : this.mode)));
+      k.disabled = k === this.ui.runKey ? !!this.building : this.meta?.lang !== 'c' && k.dataset.key !== 'code';
+    }
+    this.ui.runKey.lastChild.textContent = this.building ? 'Wait' : this.gameWaits() ? 'Game' : 'Run';
+  }
+
+  /** Is the running game what the project is now, and off the screen? Then F7 goes back to it, no build. */
+  gameWaits() {
+    return !!this.session && this.ran && this.view !== 'game';
   }
 
   /** The C64's column: the C64, the debugger's bar, what the build said, the settings and panels. */
@@ -280,7 +361,7 @@ export class Studio {
     u.mark = h('button.studio-dbtn.mark', { onclick: () => this.markMoment(), title: 'Mark this moment, to come back to it (Shift+F8)' }, '◉');
     u.replay = h('button.studio-dbtn.replay', { onclick: () => this.tryAgain(true), title: 'Replay: back to the marked moment, and what you did from there played again, with the code as it is now (Alt+F8)', disabled: true }, '▷');
     u.again = h('button.studio-dbtn.again', { onclick: () => this.tryAgain(), title: 'Back to the marked moment, with the Tuning settings as they are now (F8)', disabled: true }, '↺');
-    u.dbgWhere = h('button.studio-dbg-where', { onclick: () => this.showStop(), title: 'Show this line' });
+    u.dbgWhere = h('button.studio-dbg-where', { onclick: () => (this.showStop(), this.setView('work')), title: 'Show this line' });
     u.dbgRegs = h('div.studio-dbg-regs');
     u.dbgClear = h('button.studio-tool.studio-dbg-clear', { onclick: () => this.clearBreakpoints(), title: 'Clear every breakpoint in the project' }, '');
     u.debug = h('div.studio-debug', { hidden: true },
@@ -396,9 +477,10 @@ export class Studio {
     this.session?.frame?.focus();
   }
 
-  /** The full editor (code/: VS Code for the Web, put there by tools/vscode.sh) in the code pane, the C64 beside it. */
+  /** The full editor (code/: VS Code for the Web, put there by tools/vscode.sh) in the code pane, the C64 beside it; not on a phone, which has its own. */
   async startEditor() {
     const u = this.ui;
+    if (this.phoneCodes() || u.vscodeFrame) return;
     const there = await fetch(new URL('code/vscode/package.json', document.baseURI), { method: 'HEAD' }).then((r) => r.ok, () => false);
     if (!there) {
       u.vscode.replaceChildren(h('p.studio-vscode-missing', {}, 'The code editor isn\'t built here: run make vscode, then reload.'));
@@ -406,27 +488,12 @@ export class Studio {
     }
     u.vscodeFrame = h('iframe.studio-vscode-frame', { src: new URL('code/', document.baseURI).href, title: 'Code', allow: 'clipboard-read; clipboard-write' });
     u.vscode.replaceChildren(u.vscodeFrame);
-    // The workbench focuses its editor as it starts, and the browser scrolls the
-    // view to the frame: on a short screen (a phone held sideways) the Studio's
-    // bar went out of sight. Until the first touch, click, wheel or key (or 20 s),
-    // such a scroll is undone.
-    const view = this.root.closest('.view') || document.scrollingElement;
-    const top = view.scrollTop;
-    const keep = () => (view.scrollTop = top);
-    const INPUT = ['pointerdown', 'touchstart', 'wheel', 'keydown'];
-    const done = () => {
-      view.removeEventListener('scroll', keep);
-      for (const t of INPUT) removeEventListener(t, done, true);
-    };
-    view.addEventListener('scroll', keep);
-    for (const t of INPUT) addEventListener(t, done, true);
-    setTimeout(done, 20000);
   }
 
   /** The keys to the code: the full editor (its frame, then its own focus) or, before it is up, nowhere else. */
   focusCode() {
     const f = this.ui.vscodeFrame;
-    if (!f) return;
+    if (!f || this.phoneCodes()) return;
     f.focus();
     f.contentWindow?.focus();
   }
@@ -497,6 +564,7 @@ export class Studio {
     }
     this.ui.status.querySelector('.studio-pos').textContent = mode === 'code' ? '' : ASSET_MODES[mode];
     prefs.set('mode', mode);
+    this.showPages();
   }
 
   /** Give a plain cc65 project the asset files: a font, a sprite, a room, a few instruments. */
@@ -561,6 +629,8 @@ export class Studio {
     this.files = files;
     this.pending = {};
     this.assetCache = {};
+    this.ran = false;
+    this.phoneCode.reset();
     this.meta = meta(files, { name: this.store?.kind === 'folder' ? this.store.handle.name : 'untitled' });
     this.diagnostics = [];
     this.breaks = new Map(Object.entries(prefs.get(`breaks.${this.key}`, {})).map(([f, l]) => [f, new Set(l)]));
@@ -806,6 +876,10 @@ export class Studio {
 
   queueSave(changed) {
     Object.assign(this.pending, changed);
+    if (this.ran && !Object.keys(changed).every(isGenerated)) {
+      this.ran = false;
+      this.showPages();
+    }
     this.vscode?.changed(Object.keys(changed));
     this.showSaved('unsaved');
     clearTimeout(this.saveTimer);
@@ -876,6 +950,8 @@ export class Studio {
   async build() {
     await this.saveNow();
     this.ui.run.disabled = true;
+    this.building = true;
+    this.showPages();
     this.ui.buildInfo.className = 'studio-buildinfo busy';
     this.ui.buildInfo.textContent = 'Building…';
     try {
@@ -911,6 +987,8 @@ export class Studio {
       return { ok: false };
     } finally {
       this.ui.run.disabled = false;
+      this.building = false;
+      this.showPages();
     }
   }
 
@@ -919,6 +997,8 @@ export class Studio {
     if (!r.ok) {
       const first = this.diagnostics.find((d) => d.severity === 'error' && d.file in this.files);
       if (first) this.openFile(first.file, { line: first.line });
+      this.setView('work');
+      if (!first) (this.setMode('code'), this.setPage('setup')); // (the linker's: about no line)
       return;
     }
     this.sid.stop();
@@ -964,6 +1044,8 @@ export class Studio {
     this.setPad(prefs.get('pad', TOUCH));
     this.ui.debug.hidden = false;
     if (!this.dbg.session || this.dbg.session !== this.session) this.debugFresh(this.session, r.prg);
+    this.ran = true;
+    this.setPage('work', 'game');
     this.setView('game');
   }
 
@@ -1181,10 +1263,13 @@ export class Studio {
     toast('The project is back as it was. ▶ Run to play that version.');
   }
 
-  /** Taking turns (data-turns): the code and editors ('work') or the C64 ('game') on the screen. (Otherwise both show.) */
+  /** On a phone: the code and editors ('work') or the C64 ('game') on the screen. (Otherwise both show.) */
   setView(v) {
-    this.root.dataset.view = v;
-    for (const b of this.ui.phoneBar.querySelectorAll('[data-view]')) b.setAttribute('aria-pressed', String(b.dataset.view === v));
+    this.view = this.root.dataset.view = v;
+    if (v === 'game') this.phoneCode.text.blur(); // (and the keyboard away)
+    this.showPages();
+    // an editor that was off the screen has no size until now
+    if (v === 'work' && this.mode !== 'code') this.editors[this.mode].show?.();
   }
 
   /** The hitbox overlay on or off. */
@@ -1293,6 +1378,7 @@ export class Studio {
     u.dbgWhere.replaceChildren(h('b', {}, s.func ? (s.where && !/\.(c|h)$/.test(s.where.file) ? s.func : `${s.func}()`) : 'stopped'), ` ${where}`);
     u.dbgRegs.textContent = formatRegs(s.pc, s.regs);
     this.showStop();
+    this.setPage('setup', 'game'); // (a phone: the debugger's page, where it says where)
     this.watch();
   }
 
@@ -1426,6 +1512,8 @@ export class Studio {
     this.ui.debug.hidden = true;
     this.session?.stop();
     this.session = null;
+    this.ran = false;
+    this.showPages();
     this.tools.attach(null);
     this.stopGamepads?.();
     this.stopGamepads = null;

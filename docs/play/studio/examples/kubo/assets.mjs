@@ -1,90 +1,96 @@
 // Kubo assets - a stair of cubes to hop over, for one or two.
 import {
-  newTileset, blankRoom, COLS, EMPTY,
-  mc, paint, putText, addLogoTiles, putBigWord, note, sfx,
+  newTileset, blankRoom, setCell, EMPTY,
+  mc, paint, putText, addLogoTiles, putBigWord, note, sfx, COIN, HEART,
 } from '../_lib.mjs';
 
 export function kuboAssets() {
   const tiles = newTileset();
-  tiles.colors = { border: 6, bg: 0, mc1: 11, mc2: 15 };
+  tiles.colors = { border: 0, bg: 0, mc1: 6, mc2: 11 };
   tiles.flags = ['solid', 'flag1', 'flag2', 'flag3', 'flag4', 'flag5', 'flag6', 'flag7'];
+  const put = (at, name, color, rows, multi = false) => { tiles.tiles[at] = { name, multi, color, flags: 0, rows }; };
 
-  // Isometric cube tiles (hires so we can recolour each cube top freely with bb_set_tile_col!)
-  tiles.tiles[64] = {
-    name: 'top l', multi: false, color: 14, flags: 0,
-    rows: ['.......1', '.....111', '...11111', '.1111111', '.1111111', '...11111', '.....111', '.......1'],
+  // The cubes. One is 32 pixels wide, its top a flat diamond, and the next row stands 16 lower and half a cube aside: so
+  // the board is made of blocks of 2 x 2 tiles, each the left or the right half of a cube's top with the start of its
+  // side, and over its edge the foot of the cube behind. '1' a top, '2' the left sides and '3' the right ones.
+  const CUBES = 100;
+  const SIDE = 14;
+  const dot = (mark, x, y) => { // what a cube does, dark on its top; x and y from the top's middle
+    const e = (rx, ry, cx = 0, cy = 0) => Math.hypot((x - cx) / rx, (y - cy) / ry);
+    switch (mark) {
+      case 1: return e(6, 3.6) < 1 && e(3.6, 2) > 1;                                  // a lamp: a ring
+      case 2: return Math.abs(y - Math.sin(x / 2.2) * 1.4) < 0.8 && Math.abs(x) < 10;  // a crack
+      case 3: return Math.abs(y - Math.sin(x / 1.8) * 2.4) < 1.3 && Math.abs(x) < 13;  // ... gaping
+      case 4: return Math.abs(y) < 2 && Math.abs(x) < 7 && !(x > 1 && x < 5 && Math.abs(y) < 1); // a switch
+      case 5: return Math.abs(x) < 6 && Math.round(y + 6) % 3 === 0 && Math.abs(y) < 5; // a spring
+      default: return false;
+    }
   };
-  tiles.tiles[65] = {
-    name: 'top m', multi: false, color: 14, flags: 0,
-    rows: ['11111111', '11111111', '11111111', '11111111', '11111111', '11111111', '11111111', '11111111'],
+  const block = (right, top, behind, mark) => (px, py) => {
+    const x = right ? 15 - px : px; // the right half is the left one mirrored
+    if (top) {
+      const from = 7 - 6 * (x / 16);
+      const to = 7 + 6 * (x / 16);
+      if (py >= from && py <= to) return dot(mark, right ? 16 - x : x - 16, py - 7) ? '.' : '1';
+      if (py > to) return right ? '3' : '2';
+      if (py > from - 1.4) return '.';
+    }
+    if (behind && py < 13 - 16 + SIDE - 6 * (x / 16)) return right ? '2' : '3';
+    return '.';
   };
-  tiles.tiles[66] = {
-    name: 'top r', multi: false, color: 14, flags: 0,
-    rows: ['1.......', '111.....', '11111...', '1111111.', '1111111.', '11111...', '111.....', '1.......'],
+  const cubeBlock = (at, name, top, behind, mark) => {
+    for (let half = 0; half < 2; half++) {
+      const color = block(half, top, behind, mark);
+      for (let t = 0; t < 4; t++) {
+        put(CUBES + at * 8 + half * 4 + t, t || half ? '' : name, 4, [...Array(8)].map((_, y) => [...Array(4)].map((__, x) => (
+          color((t & 1) * 8 + x * 2 + 1, (t >> 1) * 8 + y))).join('')), true);
+      }
+    }
   };
-  tiles.tiles[67] = {
-    name: 'side l', multi: false, color: 6, flags: 0,
-    rows: ['11111111', '11111111', '11111111', '11111111', '11111111', '11111111', '.1111111', '...11111'],
-  };
-  tiles.tiles[68] = {
-    name: 'side r', multi: false, color: 11, flags: 0,
-    rows: ['11111111', '11111111', '11111111', '11111111', '11111111', '11111111', '1111111.', '11111...'],
-  };
-  tiles.tiles[69] = {
-    name: 'crack', multi: false, color: 12, flags: 0,
-    rows: ['111.1111', '11.11111', '111.11.1', '1111.111', '11.111.1', '111.1111', '1111.111', '11.11111'],
-  };
-  // What a cube does, drawn dark on its top: two tiles for a lamp, a switch and a spring.
-  const top = (name, ...rows) => ({ name, multi: false, color: 14, flags: 0, rows });
-  tiles.tiles[70] = top('crack 2', '11.1.111', '1.1.1.11', '.11.1.1.', '1.1.11.1', '11.1.1.1', '1.11.111', '11.1.1.1', '1.11.111');
-  tiles.tiles[71] = top('lamp', '11111111', '111111..', '1111..11', '1111.111', '1111.111', '1111..11', '111111..', '11111111');
-  tiles.tiles[72] = top('lamp r', '11111111', '..111111', '11..1111', '111.1111', '111.1111', '11..1111', '..111111', '11111111');
-  tiles.tiles[73] = top('switch', '11111111', '1111....', '1111.111', '1111.1..', '1111.1..', '1111.111', '1111....', '11111111');
-  tiles.tiles[74] = top('switch r', '11111111', '....1111', '111.1111', '111.1111', '111.1111', '111.1111', '....1111', '11111111');
-  tiles.tiles[75] = top('spring', '11111111', '1111....', '11111111', '11111...', '1111.111', '11111...', '1111....', '11111111');
-  tiles.tiles[76] = top('spring r', '11111111', '....1111', '111.1111', '...11111', '11111111', '...11111', '....1111', '11111111');
-  tiles.tiles[77] = top('balloon', '...11111', '..111111', '.111..11', '.11.1111', '.1111111', '.1111111', '..111111', '...11111');
-  tiles.tiles[78] = top('balloon r', '111.....', '1111....', '11111...', '11111...', '11111...', '11111...', '1111....', '111.....');
-  tiles.tiles[79] = top('balloon string', '.....111', '.......1', '.......1', '......1.', '......1.', '.......1', '.......1', '......1.');
-  tiles.tiles[80] = top('balloon end', '1.......', ...Array(7).fill('........'));
-  tiles.tiles[81] = {
-    name: 'coin', multi: false, color: 7, flags: 0,
-    rows: ['........', '..1111..', '.11..11.', '.11.111.', '.111.11.', '.11..11.', '..1111..', '........'],
-  };
-  tiles.tiles[82] = {
-    name: 'heart', multi: false, color: 2, flags: 0,
-    rows: ['........', '.11..11.', '11111111', '11111111', '11111111', '.111111.', '..1111..', '...11...'],
-  };
+  cubeBlock(0, 'cube', false, true, 0);
+  for (let mark = 0; mark < 6; mark++) {
+    cubeBlock(1 + mark, '', true, false, mark);
+    cubeBlock(7 + mark, '', true, true, mark);
+  }
+
+  put(77, 'balloon', 2, ['...11111', '..111111', '.11..111', '.11.1111', '.1111111', '.1111111', '..111111', '...11111']);
+  put(78, 'balloon r', 2, ['111.....', '1111....', '11111...', '11111...', '11111...', '11111...', '1111....', '111.....']);
+  put(79, 'balloon string', 1, ['.....111', '.......1', '.......1', '......1.', '......1.', '.......1', '.......1', '......1.']);
+  put(80, 'balloon end', 1, ['1.......', ...Array(7).fill('........')]);
+  put(81, 'coin', 7, COIN);
+  put(82, 'heart', 2, HEART);
+  put(83, 'bar', 7, ['........', '........', ...Array(4).fill('11111111'), '........', '........']);
   addLogoTiles(tiles, 84, 7);
+  put(64, 'star', 6, ['........', '........', '...1....', '........', '........', '........', '........', '........']);
+  put(66, 'glow', 6, ['...1....', '........', '........', '........', '.1.....1', '........', '........', '........']);
+  put(65, 'star 2', 6, ['........', '......1.', '........', '........', '........', '........', '.1......', '........']);
 
   const map = { legend: { ' ': 32 }, rooms: [] };
-  const title = blankRoom(map, 'title');
+  const sky = (name) => {
+    const room = blankRoom(map, name);
+    for (let y = 3; y < 23; y++) for (let x = 3; x < 37; x++) if (Math.hypot((x - 19.5) / 16, (y - 12.5) / 9.5) < 1) setCell(map, room, x, y, 66);
+    for (let i = 0; i < 46; i++) setCell(map, room, (i * 23 + 5) % 40, 2 + ((i * 13) % 21), 64 + (i & 1));
+    map.rooms.push(room);
+    return room;
+  };
+  const title = sky('title');
   putBigWord(map, title, 'KUBO', 3, 84);
-  putText(map, title, 7, 9, 'HOP EVERY CUBE TO LIGHT IT');
-  putText(map, title, 4, 15, 'STICK: HOP TO THE NEAREST CORNER');
-  putText(map, title, 4, 16, 'FIRE: STOMP, ONCE A STAGE');
-  putText(map, title, 4, 17, 'A BALLOON TAKES YOU BACK TO THE TOP');
-  putText(map, title, 4, 18, 'PORT 1: FIRE TO JOIN');
-  for (let x = 0; x < COLS; x++) {
-    // subtle stars
-    if ((x & 3) === 1) title.rows[1] = `${title.rows[1].slice(0, x)}.${title.rows[1].slice(x + 1)}`;
-  }
-  map.rooms.push(title);
-
-  const board = blankRoom(map, 'board');
-  map.rooms.push(board);
+  putText(map, title, 12, 8, 'LIGHT EVERY CUBE');
+  putText(map, title, 5, 21, 'STICK: HOP TO THE NEAREST CORNER');
+  putText(map, title, 7, 23, 'FIRE: STOMP, ONCE A STAGE');
+  sky('board');
 
   // Sprites: the two heroes (round, an antenna light on top), the five dangers and the star
   const kubo = paint((x, y) => {
-    if (Math.hypot(x - 12, y - 3) < 2.2) return '3'; // antenna bulb
-    if (x >= 11 && x <= 13 && y >= 4 && y <= 7) return '2';
-    const d = Math.hypot((x - 12) / 6.5, (y - 12) / 5.5);
-    if (d < 1) {
-      if (Math.hypot(x - 10, y - 11) < 1.3 || Math.hypot(x - 14, y - 11) < 1.3) return '3';
-      return '1';
-    }
-    if (y >= 17 && y <= 19 && ((x >= 8 && x <= 10) || (x >= 14 && x <= 16))) return '2';
-    return '.';
+    if (Math.hypot(x - 13, y - 2) < 1.6) return '3'; // the antenna's light
+    if (Math.abs(x - 12) < 1.1 && y < 7) return '2';
+    if (y > 17.5 && y < 20 && (Math.abs(x - 8) < 2.2 || Math.abs(x - 16) < 2.2)) return '1'; // feet
+    const d = Math.hypot((x - 12) / 8, (y - 12.3) / 6.7);
+    if (d > 1.02) return '.';
+    if (y > 9 && y < 12 && (x === 9 || x === 15)) return '3'; // eyes, looking ahead
+    if (y > 9 && y < 12 && (x === 11 || x === 17)) return '2';
+    if (Math.hypot((x - 12) / 3.2, (y - 16) / 1.6) < 1) return '3'; // the belly
+    return '1';
   }, true);
   const shadow = paint((x, y) => {
     const d = Math.hypot((x - 12) / 6, (y - 11) / 6);

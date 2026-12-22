@@ -1,19 +1,14 @@
 /* rooms.c - the 14 rooms from blip-spec/bubbler.spec, trapdoors, and pins. */
 #include "bubbler.h"
 
-#ifdef BB_TEST
-unsigned char room_raw[ROOM_H][ROOM_W];
-#endif
 unsigned char room_grid[ROOM_H][ROOM_STRIDE];
-unsigned char trap_count;
-unsigned char trap_row[MAX_TRAPS];
-unsigned char trap_c0[MAX_TRAPS];
-unsigned char trap_c1[MAX_TRAPS];
-unsigned char trap_st[MAX_TRAPS];
-unsigned int trap_tm[MAX_TRAPS];
-unsigned int pin_timer;
-int p1_start_x = 1 * TILE, p1_start_y = 22 * TILE;
-int p2_start_x = 24 * TILE, p2_start_y = 22 * TILE;
+int start_x[2], start_y[2];
+static unsigned char trap_count;
+static unsigned char trap_row[MAX_TRAPS], trap_c0[MAX_TRAPS],
+  trap_c1[MAX_TRAPS];
+/* 0 shut, 1 shaking, 2 open, and for how much longer */
+static unsigned char trap_st[MAX_TRAPS], trap_tm[MAX_TRAPS];
+static unsigned char pin_timer;
 
 static const unsigned char rdata_1[91] = {
   0xa1, 0x30, 0xb1, 0xf0, 0x70, 0x11, 0xf0, 0x70, 0x11, 0xf0, 0x70, 0x11, 0xf0,
@@ -178,253 +173,234 @@ static const unsigned char rdata_14[131] = {
   0x17, 0xa0, 0x11, 0x08, 0x90, 0x17, 0x90, 0x09, 0xb1, 0x30, 0xa1,
 };
 
+/* The walls' colour, by round. */
+static const unsigned char wall_ink[MAX_ROUNDS] = {
+  BB_RED, BB_CYAN,  BB_CYAN, BB_RED, BB_GREEN,  BB_PURPLE, BB_CYAN,
+  BB_RED, BB_GREEN, BB_RED,  BB_RED, BB_PURPLE, BB_CYAN,   BB_RED};
+
 static const unsigned char *const room_ptrs[MAX_ROUNDS] = {
   rdata_1, rdata_2, rdata_3,  rdata_4,  rdata_5,  rdata_6,  rdata_7,
   rdata_8, rdata_9, rdata_10, rdata_11, rdata_12, rdata_13, rdata_14};
 
-static unsigned char room_theme_wall(void) {
-  unsigned char k = (unsigned char)((round_no - 1) & 3);
-  return k == 0   ? TILE_WALL_A
-         : k == 1 ? TILE_WALL_B
-         : k == 2 ? TILE_WALL_C
-                  : TILE_WALL_D;
+/* A cell is 12 x 8 pixels, a character and a half: three thirds of 4 pixels. The tiles from TILE_EMPTY on hold, for each
+ * kind of cell in this order, a character of its thirds 1 and 2 and one of its thirds 2 and 3. */
+enum {
+  K_EMPTY,
+  K_LEFT,
+  K_MIDDLE,
+  K_RIGHT,
+  K_UP,
+  K_DOWN,
+  K_UP_FOOT,
+  K_DOWN_FOOT,
+  K_TRAP,
+  K_TRAP_OPEN,
+  K_PINS,
+  K_PINS_WARN,
+  K_PINS_UP,
+  K_SPRING,
+  K_WATER
+};
+/* the characters made here: a cell's end, the next's start */
+#define JOIN_0   160
+#define JOIN_MAX 48
+static unsigned char join_n, join_of[JOIN_MAX];
+
+/* The character that ends with cell kind a and goes on with b. */
+static unsigned char join(unsigned char a, unsigned char b) {
+  unsigned char key = (unsigned char)(a << 4) | b, i;
+  const unsigned char *from, *to;
+  unsigned char *out;
+  for (i = 0; i < join_n; ++i)
+    if (join_of[i] == key) return JOIN_0 + i;
+  if (join_n == JOIN_MAX) return 32;
+  join_of[join_n++] = key;
+  from = bb_tile_picture(TILE_EMPTY + a + a + 1);
+  to = bb_tile_picture(TILE_EMPTY + b + b);
+  out = (unsigned char *)bb_tile_picture(JOIN_0 + i);
+  for (key = 0; key < 8; ++key)
+    out[key] = (unsigned char)(from[key] << 4) | (to[key] >> 4);
+  return JOIN_0 + i;
 }
 
-static unsigned char room_theme_block(void) {
-  unsigned char k = (unsigned char)((round_no - 1) & 3);
-  return k == 0   ? TILE_BLOCK_A
-         : k == 1 ? TILE_BLOCK_B
-         : k == 2 ? TILE_BLOCK_C
-                  : TILE_BLOCK_D;
-}
-
-static void draw_cell(unsigned char c, unsigned char r) {
-  unsigned char cell = room_grid[r][c];
-  unsigned char sx = (unsigned char)(ROOM_OX + c);
-  unsigned char sy = (unsigned char)(ROOM_OY + r);
-  unsigned char t = 32;
-  unsigned char col = BB_WHITE;
-
-  if (cell == C_PLAT) {
-    t = (c == 0 || c == ROOM_W - 1) ? room_theme_wall() : room_theme_block();
-    bb_set_tile(sx, sy, t);
-    return;
-  }
-  if (cell == C_EMPTY) {
-    int dx = (int)c - 13;
-    int dy = (int)r - 12;
-    if (dx * dx + dy * dy < 88) {
-      bb_set_tile(sx, sy, TILE_BOKEH);
-    } else {
-      bb_set_tile_col(sx, sy, 32, BB_BLACK);
-    }
-    return;
-  }
-  if (cell == C_SLOPE_L) {
-    t = 47; /* / */
-    col = BB_CYAN;
-  } else if (cell == C_SLOPE_R) {
-    t = 47;
-    col = BB_LIGHTBLUE;
-  } else if (cell == C_TRAP) {
-    t = 45; /* - */
-    col = BB_ORANGE;
-  } else if (cell == C_PINS) {
-    if (pins_up()) {
-      t = 30; /* ^ */
-      col = BB_RED;
-    } else if (pins_showing()) {
-      t = 46; /* . */
-      col = BB_YELLOW;
-    } else {
-      t = 32;
-      col = BB_BLACK;
-    }
-  } else if (cell == C_WTOP) {
-    t = 42; /* * */
-    col = BB_WHITE;
-  } else if (cell == C_WATER) {
-    t = 58; /* : */
-    col = BB_CYAN;
-  }
-  bb_set_tile_col(sx, sy, t, col);
-}
-
-unsigned char pins_showing(void) {
-  return (unsigned char)(pin_timer >= PIN_SHOW_AT && pin_timer < PIN_DOWN_AT);
+static unsigned char pins_showing(void) {
+  return pin_timer >= PIN_SHOW_AT && pin_timer < PIN_DOWN_AT;
 }
 
 unsigned char pins_up(void) {
-  return (unsigned char)(pin_timer >= PIN_UP_AT && pin_timer < PIN_DOWN_AT);
+  return pin_timer >= PIN_UP_AT && pin_timer < PIN_DOWN_AT;
 }
 
-static signed char find_trap(int col, int row) {
+/* What a cell looks like now. */
+static unsigned char kind(unsigned char c, unsigned char r) {
+  const unsigned char *cell = &room_grid[r][c];
+  switch (*cell) {
+  case C_PLAT:
+    if (cell[-1] != C_PLAT) return K_LEFT;
+    return cell[1] != C_PLAT ? K_RIGHT : K_MIDDLE;
+  case C_SLOPE_L:
+    return K_UP;
+  case C_SLOPE_R:
+    return K_DOWN;
+  case C_TRAP:
+    return K_TRAP;
+  case C_OPEN:
+    return K_TRAP_OPEN;
+  case C_PINS:
+    return pins_up() ? K_PINS_UP : pins_showing() ? K_PINS_WARN : K_PINS;
+  case C_WTOP:
+    return K_SPRING;
+  case C_WATER:
+    return K_WATER;
+  }
+  if (!r) return K_EMPTY;
+  cell -= ROOM_STRIDE;
+  return *cell == C_SLOPE_L   ? K_UP_FOOT
+         : *cell == C_SLOPE_R ? K_DOWN_FOOT
+                              : K_EMPTY;
+}
+
+/* The colour of a kind's own pixels. */
+static const unsigned char ink[15] = {
+  BB_WHITE, BB_WHITE,  BB_WHITE, BB_WHITE,  BB_CYAN, BB_CYAN,  BB_CYAN, BB_CYAN,
+  BB_WHITE, BB_YELLOW, BB_WHITE, BB_YELLOW, BB_RED,  BB_WHITE, BB_CYAN};
+
+/* The dusk behind an empty character. */
+static unsigned char dusk(unsigned char y) {
+  return y < 6          ? 32
+         : y < 9        ? TILE_DUSK
+         : y < 12       ? TILE_DUSK_2
+         : y < 15       ? TILE_DUSK_3
+         : y < DUSK_ROW ? TILE_DUSK_4
+         : y < 21       ? TILE_DUSK_3
+         : y < 23       ? TILE_DUSK_2
+                        : TILE_DUSK;
+}
+
+/* A third of a cell and the next one: of kind k, or the dusk. */
+static void put(unsigned char x, unsigned char y, unsigned char k,
+                unsigned char tile) {
+  bb_set_tile_col(x, y, k ? tile : dusk(y), 8 | ink[k]);
+}
+
+/* Draw the pair a cell is in: thirds 1 and 2 of the first, the third that they
+ * share, thirds 2 and 3 of the second. */
+static void draw_cell(unsigned char c, unsigned char r) {
+  unsigned char k, n, x, y = ROOM_OY + r;
+  c = (c - 1) | 1;
+  x = 2 + (c >> 1) * 3;
+  k = kind(c, r);
+  n = kind(c + 1, r);
+  put(x, y, k, TILE_EMPTY + k + k);
+  put(x + 1, y, k ? k : n, join(k, n));
+  put(x + 2, y, n, TILE_EMPTY + n + n + 1);
+}
+
+static void wall(unsigned char x, unsigned char r) {
+  bb_set_tile_col(x, ROOM_OY + r, x & 1 ? TILE_WALL_R : TILE_WALL,
+                  8 | wall_ink[round_no - 1]);
+}
+
+static void draw_room(void) {
+  unsigned char c, r;
+  join_n = 0;
+  for (r = 0; r < ROOM_H; ++r) {
+    wall(0, r);
+    wall(1, r);
+    wall(38, r);
+    wall(39, r);
+    for (c = 1; c < ROOM_W - 1; c += 2) draw_cell(c, r);
+  }
+  /* The ceiling and the floor are of the wall's bricks, with a gap. */
+  for (c = 2; c < 38; ++c)
+    if (c < 17 || c > 22) {
+      wall(c, 0);
+      wall(c, ROOM_H - 1);
+    }
+}
+
+/* It shakes for a while, then opens. */
+void room_trigger_trap(unsigned char col, unsigned char row) {
   unsigned char i;
   for (i = 0; i < trap_count; ++i) {
-    if ((int)trap_row[i] == row && col >= (int)trap_c0[i] &&
-        col <= (int)trap_c1[i]) {
-      return (signed char)i;
-    }
-  }
-  return -1;
-}
-
-unsigned char room_is_solid(int col, int row) {
-  unsigned char cell;
-  signed char ti;
-  if (row < 0 || row >= ROOM_H || col < 0 || col >= ROOM_W) return 0;
-  cell = room_grid[row][col];
-  if (cell == C_PLAT || cell == C_SLOPE_L || cell == C_SLOPE_R) return 1;
-  if (cell == C_TRAP) {
-    ti = find_trap(col, row);
-    if (ti >= 0 && trap_st[(unsigned char)ti] == 2) return 0;
-    return 1;
-  }
-  return 0;
-}
-
-unsigned char room_is_water(int col, int row) {
-  unsigned char cell;
-  if (row < 0 || row >= ROOM_H || col < 0 || col >= ROOM_W) return 0;
-  cell = room_grid[row][col];
-  return (unsigned char)(cell == C_WATER || cell == C_WTOP);
-}
-
-void room_trigger_trap(int col, int row) {
-  signed char ti = find_trap(col, row);
-  if (ti >= 0 && trap_st[(unsigned char)ti] == 0) {
-    trap_st[(unsigned char)ti] = 1;
-    trap_tm[(unsigned char)ti] = TRAP_SHAKE_FRAMES;
+    if (trap_row[i] != row || col < trap_c0[i] || col > trap_c1[i]) continue;
+    if (trap_st[i]) return;
+    trap_st[i] = 1;
+    trap_tm[i] = TRAP_SHAKE_FRAMES;
+    return;
   }
 }
 
-void room_load(unsigned char r) {
-  const unsigned char *p;
-#ifdef BB_TEST
-  unsigned char *rp = &room_raw[0][0];
-#endif
-  unsigned int idx = 0;
-  unsigned char byte, cnt, val;
-  unsigned char row, col, c;
-
-  if (r < 1) r = 1;
-  if (r > MAX_ROUNDS) r = MAX_ROUNDS;
-  p = room_ptrs[r - 1];
-
-  pin_timer = 0;
-  p1_start_x = 1 * TILE;
-  p1_start_y = 22 * TILE;
-  p2_start_x = 24 * TILE;
-  p2_start_y = 22 * TILE;
+/* The data is runs: how many cells, less 1, in the high half of a byte. */
+void room_load(void) {
+  const unsigned char *from = room_ptrs[round_no - 1];
+  unsigned char run = 0, cell, row, col;
+  int x, y;
   enemies_clear();
-
-  row = 0;
-  col = 0;
-  while (idx < (unsigned int)(ROOM_W * ROOM_H)) {
-    byte = *p++;
-    cnt = (unsigned char)((byte >> 4) + 1);
-    val = (unsigned char)(byte & 0x0f);
-    while (cnt > 0 && idx < (unsigned int)(ROOM_W * ROOM_H)) {
-      --cnt;
-#ifdef BB_TEST
-      *rp++ = val;
-#endif
-      room_grid[row][col] = (val <= C_WATER) ? val : C_EMPTY;
-      if (val == C_P1) {
-        p1_start_x = (int)col << TSHIFT;
-        p1_start_y = (int)row << TSHIFT;
-      } else if (val == C_P2) {
-        p2_start_x = (int)col << TSHIFT;
-        p2_start_y = (int)row << TSHIFT;
-      } else if (val == C_WALK) {
-        enemy_add(E_WALK, (int)col << TSHIFT, (int)row << TSHIFT);
-      } else if (val == C_HOP) {
-        enemy_add(E_HOP, (int)col << TSHIFT, (int)row << TSHIFT);
-      } else if (val == C_GHOST) {
-        enemy_add(E_GHOST, (int)col << TSHIFT, (int)row << TSHIFT);
-      } else if (val == C_CLEVER) {
-        enemy_add(E_CLEVER, (int)col << TSHIFT, (int)row << TSHIFT);
-      }
-      if (++col >= ROOM_W) {
-        col = 0;
-        ++row;
-      }
-      ++idx;
-    }
-  }
-
-  /* Discover contiguous trapdoor segments. */
-  trap_count = 0;
-  for (row = 0; row < ROOM_H; ++row) {
-    col = 0;
-    while (col < ROOM_W) {
-      if (room_grid[row][col] == C_TRAP && trap_count < MAX_TRAPS) {
-        trap_row[trap_count] = row;
-        trap_c0[trap_count] = col;
-        while (col + 1 < ROOM_W && room_grid[row][col + 1] == C_TRAP) ++col;
-        trap_c1[trap_count] = col;
-        trap_st[trap_count] = 0;
-        trap_tm[trap_count] = 0;
-        ++trap_count;
-      }
-      ++col;
-    }
-  }
-
-  /* Clear screen margins and draw room. */
-  for (row = 1; row < 25; ++row) {
-    for (c = 0; c < ROOM_OX; ++c) bb_set_tile_col(c, row, 32, BB_BLACK);
-    for (c = ROOM_OX + ROOM_W; c < 40; ++c)
-      bb_set_tile_col(c, row, 32, BB_BLACK);
-  }
+  pin_timer = trap_count = 0;
   for (row = 0; row < ROOM_H; ++row) {
     for (col = 0; col < ROOM_W; ++col) {
-      draw_cell(col, row);
+      if (run) {
+        --run;
+      } else {
+        run = *from >> 4;
+        cell = *from++ & 15;
+      }
+      room_grid[row][col] = cell <= C_WATER ? cell : C_EMPTY;
+      x = (int)col << TSHIFT;
+      y = (int)row << TSHIFT;
+      if (cell >= C_WALK) {
+        enemy_add(cell - C_WALK + E_WALK, x, y);
+      } else if (cell >= C_P1) {
+        start_x[cell - C_P1] = x;
+        start_y[cell - C_P1] = y;
+      } else if (cell == C_TRAP) {
+        if (room_grid[row][col - 1] != C_TRAP) {
+          trap_row[trap_count] = row;
+          trap_c0[trap_count] = col;
+          trap_st[trap_count++] = 0;
+        }
+        trap_c1[trap_count - 1] = col;
+      }
     }
   }
+  draw_room();
+}
+
+static void set_trap(unsigned char i, unsigned char cell) {
+  unsigned char c;
+  for (c = trap_c0[i]; c <= trap_c1[i]; ++c) {
+    room_grid[trap_row[i]][c] = cell;
+    draw_cell(c, trap_row[i]);
+  }
+}
+
+static void tint_trap(unsigned char i, unsigned char color) {
+  unsigned char x = CELL_X(trap_c0[i]), end = CELL_X(trap_c1[i] + 1);
+  for (; x < end; ++x) bb_tile_color_at(x, ROOM_OY + trap_row[i], 8 | color);
 }
 
 void room_update(void) {
   unsigned char i, c, r;
-
-  /* Update trapdoors. */
   for (i = 0; i < trap_count; ++i) {
-    if (trap_st[i] == 1) {
-      if (trap_tm[i] > 0) --trap_tm[i];
-      if (trap_tm[i] == 0) {
-        trap_st[i] = 2;
-        trap_tm[i] = TRAP_OPEN_FRAMES;
-        for (c = trap_c0[i]; c <= trap_c1[i]; ++c) {
-          bb_set_tile_col((unsigned char)(ROOM_OX + c),
-                          (unsigned char)(ROOM_OY + trap_row[i]), 32, BB_BLACK);
-        }
-      } else {
-        for (c = trap_c0[i]; c <= trap_c1[i]; ++c) {
-          bb_set_tile_col((unsigned char)(ROOM_OX + c),
-                          (unsigned char)(ROOM_OY + trap_row[i]), 45,
-                          (trap_tm[i] & 2) ? BB_YELLOW : BB_RED);
-        }
-      }
-    } else if (trap_st[i] == 2) {
-      if (trap_tm[i] > 0) --trap_tm[i];
-      if (trap_tm[i] == 0) {
-        trap_st[i] = 0;
-        for (c = trap_c0[i]; c <= trap_c1[i]; ++c) {
-          draw_cell(c, trap_row[i]);
-        }
-      }
+    if (!trap_st[i]) continue;
+    if (--trap_tm[i]) {
+      if (trap_st[i] == 1 && !(trap_tm[i] & 3))
+        tint_trap(i, trap_tm[i] & 4 ? BB_YELLOW : BB_RED);
+    } else if (trap_st[i] == 1) {
+      trap_st[i] = 2;
+      trap_tm[i] = TRAP_OPEN_FRAMES;
+      set_trap(i, C_OPEN);
+    } else {
+      trap_st[i] = 0;
+      set_trap(i, C_TRAP);
     }
   }
-
-  /* Update pins (only redraw pin tiles on state transition frames). */
-  ++pin_timer;
-  if (pin_timer >= PIN_CYCLE) pin_timer = 0;
-  if (pin_timer == PIN_SHOW_AT || pin_timer == PIN_UP_AT ||
-      pin_timer == PIN_DOWN_AT) {
-    for (r = 0; r < ROOM_H; ++r) {
-      for (c = 0; c < ROOM_W; ++c) {
-        if (room_grid[r][c] == C_PINS) draw_cell(c, r);
-      }
-    }
-  }
+  if (++pin_timer == PIN_CYCLE) pin_timer = 0;
+  if (pin_timer != PIN_SHOW_AT && pin_timer != PIN_UP_AT &&
+      pin_timer != PIN_DOWN_AT)
+    return;
+  for (r = 0; r < ROOM_H; ++r)
+    for (c = 0; c < ROOM_W; ++c)
+      if (room_grid[r][c] == C_PINS) draw_cell(c, r);
 }

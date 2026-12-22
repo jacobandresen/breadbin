@@ -8,10 +8,11 @@
 
 static const char *const KINDS[3] = {"squid", "crab", "octopus"};
 
-static int held, safe, dives, sank;
+static int held, safe, dives, sank, first_bomb;
 static double dive_from_x, dive_from_y;
 
 static void calm(void) {
+  first_bomb = bomb_t;
   bomb_t = NEVER;
   utimer = NEVER;
   dive_t = NEVER;
@@ -307,7 +308,7 @@ int spec_fact(const char *words, double *v) {
   else if (IS("one drop"))
     *v = (double)march_drop_px() / FIELD_W;
   else if (IS("first bomb after"))
-    *v = first_bomb_frames() / 50.0;
+    *v = first_bomb / 50.0;
   else if (IS("seconds between bombs"))
     *v = next_bomb_frames() / 50.0;
   else if (IS("bomb speed"))

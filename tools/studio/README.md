@@ -50,16 +50,26 @@ of the 46 KB it has.
 
 ### On a phone
 
-The code and the C64 take turns on the screen: **{ } Code**, **▶ Run** and
-**🕹 Game** sit at the bottom, and Run shows the game (with the control deck
-under it). A call tapped in the cheat sheet (?) goes into the code at the
-cursor. The sprite and tile canvases get the width of the screen, for a
-finger.
+The C64's keyboard is the menu. **F1** to **F5** along the bottom (down the
+right side when the phone is held sideways) are CODE, SPRITE, TILES, MAP and
+MUSIC, and **F7** runs the game; while it plays out of sight, F7 says GAME and
+goes back to it. The row of tabs at the top has the pages of the mode you are
+in, one on the screen at a time: the work itself, the list to pick from (it
+carries the picked one's name), and the settings. **←** leaves the Studio.
 
-In breadbin's look, Classic, the Studio takes turns the same way
-on any screen, as a C64 shows one thing at a time, and its type is the C64's
-at half width (4x8), as 80-column C64 software drew it: twice the columns for
-the code, on the same big pixels as the rest of the look.
+- **CODE** is an editor of its own (`phone-editor.js`; VS Code needs a bigger
+  screen and a real keyboard). While you type, two rows of keys over the
+  phone's keyboard have what C needs: `{ } ( ) ; * &`, TAB, UNDO, the cursor.
+  Tap a line's number for a breakpoint. The files are listed as a disk's
+  directory.
+- An error stops at its line, as BASIC says it: `?Error in 24: ';' expected`.
+  Tap that for all of them; tap one to go to its line.
+- **MAP** has ERASE, and ZOOM with MOVE to get around in it; **MUSIC** has a
+  piano under the pattern, and hex digits for the other columns.
+- The game's pages are PLAY (the stick and FIRE), TUNE (the debugger, Tuning
+  and Variables) and MORE.
+
+A narrow window on a computer gets the same pages, around the full editor.
 
 ### Variables and Tuning: tune the game while it plays
 
@@ -359,6 +369,11 @@ int main(void) {
 | `bb_blit(x, y, src, wb, h)`, `bb_grab(...)` | copy a picture onto the bitmap a byte (8 pixels) at a time, with the pen; or the bitmap into memory |
 | `bb_peek(addr)`, `bb_poke(addr, v)`, `bb_peekw`, `bb_pokew` | read and write the C64's memory and chips |
 | `bb_colors(border, bg, mc1, mc2)` | the screen's colours |
+| `bb_split(i, cy, ...)`, `bb_split_mc`, `bb_split_text`, `bb_splits_on(n)` | up to 20 bands down the screen, each with its own colours from row `cy` on; `_text` bands are plain hires |
+| `bb_split_x(i, x)` | a band's own fine scroll |
+| `bb_score(...)`, `bb_bscore(...)` | a number without leading zeros, as text or in the bitmap |
+| `bb_sinr(a, r)`, `bb_cosr(a, r)` | the point at angle `a`, distance `r` |
+| `bb_spr_load(img, ...)` | another picture into a sprite image while the game runs |
 
 F1 in the Studio shows all of it with each call's description, read from
 `bb.h`'s comments (`runtime/bb.h` is the reference). The asset names are in
@@ -476,6 +491,7 @@ third), 46 KB for code and data.
 docs/play/studio/
   studio.js         the shell: projects, modes, saving, build and run, polling a folder
   vscode-bridge.js  the full editor's wire to the Studio (files, run, problems, go-to-line)
+  phone-editor.js   CODE on a phone: a textarea in colours, C's keys, the files and errors
   api.js            bb.h read into the cheat sheet
   sprite-editor.js  tile-editor.js  map-editor.js  music-editor.js
   pixels.js         paint canvas, tools, colours, undo, PNG in and out (shared by the pixel editors)
@@ -571,7 +587,9 @@ make test-studio-browser  # the Studio and the games in headless Chromium (CHROM
   runs, jumps and blows bubbles, Bouncer serves, and Run after an edit reloads
   the running C64. It skips when vc64web can't be reached. `vscode.test.mjs`:
   the full editor (an edit reaches the Studio, Ctrl+Enter runs, the keyboard
-  layout); skipped when it isn't built.
+  layout); skipped when it isn't built. `phone.test.mjs`: every page of every
+  mode at four phone sizes (nothing off the screen, keys big enough), then
+  typing, drawing, a note, an error and Run with a finger.
 - `test/browser/`, breadbin's player site (`openSite` in `harness.mjs` cuts
   the network but for the test server; games, disks and tunes are made byte by
   byte in `fixtures.mjs`, no one else's software): `site` (boot, tabs and

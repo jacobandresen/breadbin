@@ -12,9 +12,10 @@
 #include "bb.h"
 #include "assets.h"
 
-#define VIPERS 6
-#define GAPS   128
-#define NONE   0xff
+#define VIPERS   6
+#define SLOT_YOU 6 /* the sprite after theirs */
+#define GAPS     128
+#define NONE     0xff
 
 #define PIT_L                                                                  \
   15 /* the pit's wall, a pixel thick; the floor is 288 x 180 inside it */
@@ -47,6 +48,7 @@ static const unsigned char looks[3] = {18, 26, 44};
 static unsigned int vx[VIPERS], vy[VIPERS], way[VIPERS], score[VIPERS];
 static signed char turning[VIPERS];
 static unsigned char alive[VIPERS], lives[2], person[VIPERS];
+static unsigned char tag; /* frames the first player's YOU still shows */
 static unsigned char vipers, round_no, state, wait, joining, thinker;
 
 /* The gap each viper is leaving: frames to the next one, frames left of this one, and where it began. */
@@ -61,10 +63,10 @@ static unsigned char target[VIPERS], candidate; /* the gap a rival is after */
 
 /* ── what is shown ────────────────────────────────────────────────────── */
 
-static const unsigned char coin_bmp[8] = {0x00, 0x3c, 0x7e, 0x66,
-                                          0x66, 0x7e, 0x3c, 0x00};
-static const unsigned char heart_bmp[8] = {0x00, 0x66, 0xff, 0xff,
-                                           0x7e, 0x3c, 0x18, 0x00};
+static const unsigned char coin_bmp[8] = {0x00, 0x38, 0x7c, 0x74,
+                                          0x74, 0x7c, 0x38, 0x00};
+static const unsigned char heart_bmp[8] = {0x00, 0x6c, 0xfe, 0xfe,
+                                           0x7c, 0x38, 0x10, 0x00};
 static const unsigned char blank_bmp[8] = {0x00, 0x00, 0x00, 0x00,
                                            0x00, 0x00, 0x00, 0x00};
 
@@ -72,14 +74,18 @@ static void hud(void) {
   unsigned char k;
   bb_pen(BB_COPY);
   bb_blit(8, 0, coin_bmp, 1, 8);
-  bb_bnum(2, 0, score[0], 5);
+  bb_bscore(3, 0, score[0], 6);
   for (k = 0; k < 3; ++k)
     bb_blit((int)(35 + k) * 8, 0, k < lives[0] ? heart_bmp : blank_bmp, 1, 8);
   if (person[1]) {
     bb_btext(15, 0, "P2");
-    bb_bnum(18, 0, score[1], 5);
+    bb_bscore(18, 0, score[1], 5);
     for (k = 0; k < 3; ++k)
       bb_blit((int)(24 + k) * 8, 0, k < lives[1] ? heart_bmp : blank_bmp, 1, 8);
+  }
+  if (!person[1]) {
+    bb_btext(16, 0, "ROUND");
+    bb_bscore(22, 0, round_no, 2);
   }
   bb_pen(BB_DRAW);
 }
@@ -100,8 +106,7 @@ static void say(unsigned char cx, unsigned char cy, const char *s,
 /* Viper i's body at a pixel. A cell keeps the colour of the first body in it: that says whose a body is. */
 static void body(unsigned char i, int x, int y) {
   unsigned char *cell = &BB_SCREEN[CELL(x, y)];
-  if (!(*cell >> 4))
-    *cell = (unsigned char)((colours[i] << 4) | (*cell & 0x0f));
+  if (!(*cell >> 4)) *cell = (colours[i] << 4) | (*cell & 0x0f);
   bb_plot(x, y);
 }
 
@@ -127,42 +132,30 @@ static void put_viper(unsigned char i, int x, int y, unsigned char a) {
     by -= bb_sin(a);
     body(i, (int)(bx >> 7), (int)(by >> 7));
   }
-  bb_spr(i, SPR_HEAD, x - 2, y - 2);
+  bb_spr(i, SPR_HEAD, x - 12, y - 10);
   bb_spr_color(i, colours[i]);
 }
 
-/* An empty pit. */
+/* An empty pit: a dark floor in a wooden frame. Every dot on the floor is a wall, so there are none. */
 static void draw_pit(void) {
-  static const unsigned char spot_x0[22] = {
-    20, 15, 13, 11, 9, 8, 7, 6, 6, 5, 5, 5, 5, 6, 6, 7, 8, 9, 11, 13, 15, 20};
-  unsigned char cy, x0, x1;
-  unsigned int off;
   bb_bitmap(BB_BLACK, BB_BLACK);
-  /* C64 Trick: VIC-II raster split separates the black HUD bar from the warm wooden pit border. */
   bb_split(0, 0, BB_BLACK, BB_BLACK);
   bb_split(1, 1, BB_BLACK, BB_BROWN);
   bb_splits_on(2);
   bb_ink(0, 0, 12, 1, BB_YELLOW, BB_BLACK);
+  bb_ink(3, 0, 6, 1, BB_WHITE, BB_BLACK);
   bb_ink(12, 0, 12, 1, BB_CYAN, BB_BLACK);
   bb_ink(24, 0, 16, 1, BB_PINK, BB_BLACK);
-  bb_ink(1, 1, 38, 1, BB_ORANGE, BB_BLACK);
-  bb_ink(1, 24, 38, 1, BB_ORANGE, BB_BLACK);
-  bb_ink(1, 1, 1, 24, BB_ORANGE, BB_BLACK);
-  bb_ink(38, 1, 1, 24, BB_ORANGE, BB_BLACK);
-  /* Subtle illuminated circular pit floor via direct Screen RAM paper writes (<1 frame). */
-  for (cy = 0; cy < 22; ++cy) {
-    x0 = spot_x0[cy];
-    x1 = (unsigned char)(39 - x0);
-    off = (unsigned int)(cy + 2) * 40 + x0;
-    while (x0 <= x1) {
-      BB_SCREEN[off++] = BB_DARKGREY;
-      ++x0;
-    }
-  }
+  bb_ink(0, 1, 40, 1, BB_BROWN, BB_BLACK);
+  bb_ink(0, 24, 40, 1, BB_BROWN, BB_BLACK);
+  bb_ink(0, 1, 2, 24, BB_BROWN, BB_BLACK);
+  bb_ink(38, 1, 2, 24, BB_BROWN, BB_BLACK);
   bb_pen(BB_DRAW);
+  bb_fill(0, 8, 320, PIT_T - 9);
+  bb_fill(0, PIT_B + 2, 320, 198 - PIT_B);
+  bb_fill(0, 8, PIT_L - 1, 192);
+  bb_fill(PIT_R + 2, 8, 318 - PIT_R, 192);
   bb_rect(PIT_L, PIT_T, PIT_R - PIT_L + 1, PIT_B - PIT_T + 1);
-  bb_rect(PIT_L - 2, PIT_T - 2, PIT_R - PIT_L + 5, PIT_B - PIT_T + 5);
-  bb_rect(PIT_L - 3, PIT_T - 3, PIT_R - PIT_L + 7, PIT_B - PIT_T + 7);
   memset(gap_in, 0, sizeof gap_in);
   gaps = gap_n = 0;
   bb_spr_all_hide();
@@ -204,6 +197,7 @@ static void start_round(void) {
               a - 8 + (bb_rnd() & 15));
   }
   wait = 0;
+  tag = 100;
   hud();
 }
 
@@ -361,7 +355,7 @@ static void move(unsigned char i) {
     if (!gap_left[i]) body(i, ox, oy);
   }
   if (gap_left[i] && --gap_left[i] == 0) end_gap(i, nx, ny);
-  bb_spr(i, SPR_HEAD, nx - 2, ny - 2);
+  bb_spr(i, SPR_HEAD, nx - 12, ny - 10);
   bb_spr_color(i, colours[i]);
 }
 
@@ -449,6 +443,12 @@ static void play(void) {
   for (i = 0; i < vipers; ++i)
     if (alive[i]) move(i);
   meet();
+  if (tag) { /* which one is yours, as a round begins */
+    if (--tag && alive[0])
+      bb_spr(SLOT_YOU, SPR_YOU, (int)(vx[0] >> 7) - 12, (int)(vy[0] >> 7) - 24);
+    else
+      bb_spr_hide(SLOT_YOU);
+  }
   if (!lives[0] && !(person[1] && lives[1])) {
     say(15, 10, "GAME  OVER", BB_RED);
     state = OVER;

@@ -108,6 +108,12 @@ for (const [name, width, height, touch] of [['a phone', 390, 844, true], ['a tab
       await sleep(300);
       const over = await page.evaluate(() => document.scrollingElement.scrollWidth - innerWidth);
       assert.ok(over <= 1, `${tab}: the page is ${over}px wider than the screen`);
+      // (the Studio on a phone has the whole screen: its ← key goes back to the tabs)
+      if (tab === 'hack' && width <= 900) {
+        await page.waitForSelector('.studio-back', { visible: true });
+        await page.tap('.studio-back');
+        await page.waitForFunction(() => !document.querySelector('#games').hidden);
+      }
       const tabsShown = await page.$$eval('.tab', (l) => l.every((t) => t.getBoundingClientRect().width > 0));
       assert.ok(tabsShown, `${tab}: all four tabs on screen`);
     }

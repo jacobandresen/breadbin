@@ -19,7 +19,11 @@ const TOOLS = [
   { id: 'rect', icon: '▬', label: 'Box', key: 'r' },
   { id: 'fill', icon: '◧', label: 'Fill', key: 'f' },
   { id: 'pick', icon: '◉', label: 'Pick', key: 'i' },
+  // a finger's: it has no right button to paint a space with, and covers four cells at once
+  { id: 'erase', icon: '×', label: 'Erase', phone: true },
+  { id: 'move', icon: '✥', label: 'Move', phone: true },
 ];
+const ZOOMS = [1, 2, 3, 4];
 // a tint per flag bit, for the flags overlay
 const FLAG_TINT = ['#ff5d73', '#7ab8ff', '#ffd36b', '#5fd3a6', '#d3869b', '#fe8019', '#8ec07c', '#ebdbb2'];
 
@@ -30,6 +34,7 @@ export class MapEditor {
     this.room = 0;
     this.tile = 64;
     this.tool = 'pen';
+    this.zoom = 1; // (a phone's: the room this many times bigger than its box, which scrolls)
     this.grid = false;
     this.overlay = false;
     this.showFont = false;
@@ -75,6 +80,7 @@ export class MapEditor {
 
     u.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
     u.canvas.addEventListener('pointerdown', (e) => this.down(e));
+    u.canvas.addEventListener('touchstart', (e) => this.tool !== 'move' && e.preventDefault()); // (as in pixels.js)
     u.canvas.addEventListener('pointermove', (e) => this.move(e));
     u.canvas.addEventListener('pointerup', () => this.up());
     u.canvas.addEventListener('pointerleave', () => ((this.hover = null), this.draw(), (u.where.textContent = '')));
@@ -85,6 +91,11 @@ export class MapEditor {
 
   get tiles() {
     return this.studio.asset('tiles') || { tiles: [], colors: { bg: 0, mc1: 1, mc2: 2, border: 0 }, flags: [] };
+  }
+
+  /** On a phone, one at a time: the room over its tiles, the list (studio.js showPages). */
+  pages() {
+    return [['work', 'Draw'], ['list', `${this.map?.rooms[this.room]?.name || 'Rooms'} ▾`]];
   }
 
   load(map) {
@@ -126,7 +137,7 @@ export class MapEditor {
     this.ui.list.replaceChildren(...this.map.rooms.map((r, i) => {
       const c = h('canvas.studio-thumb', { width: 80, height: 50 });
       this.drawRoom(c.getContext('2d'), roomTiles(this.map, r), 0.25);
-      return h('button.studio-assetitem.studio-roomitem', { 'aria-selected': String(i === this.room), onclick: () => this.selectRoom(i), title: r.name },
+      return h('button.studio-assetitem.studio-roomitem', { 'aria-selected': String(i === this.room), onclick: () => (this.selectRoom(i), this.studio.setPage('work')), title: r.name },
         c, h('span.studio-assetname', {}, r.name || `room ${i}`), h('span.studio-assetidx', {}, `${i}`));
     }));
   }
@@ -141,6 +152,7 @@ export class MapEditor {
     this.ui.const.textContent = `${constName('ROOM', r.name, new Set())} = ${this.room}`;
     this.history.clear();
     this.draw();
+    this.studio.showPages();
   }
 
   /** A change to the list of rooms, saved: `change(rooms)` returns the room to show. */
@@ -207,6 +219,7 @@ export class MapEditor {
       if (!t && i !== SPACE) continue;
       const c = h('canvas', { width: 24, height: 24 });
       const ctx = c.getContext('2d');
+      ctx.imageSmoothingEnabled = false;
       ctx.drawImage(this.image(i), 0, 0, 24, 24);
       items.push(h('button.studio-paltile', { 'aria-pressed': String(i === this.tile), title: `${i}${t?.name ? ` · ${t.name}` : ''}`, onclick: () => this.pickTile(i) }, c));
     }
@@ -218,7 +231,9 @@ export class MapEditor {
   renderPicked() {
     const t = this.tiles.tiles[this.tile];
     const c = h('canvas', { width: 40, height: 40 });
-    c.getContext('2d').drawImage(this.image(this.tile), 0, 0, 40, 40);
+    const ctx = c.getContext('2d');
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(this.image(this.tile), 0, 0, 40, 40);
     const flags = (this.tiles.flags || []).filter((_, b) => (t?.flags ?? 0) & (1 << b));
     this.ui.picked.replaceChildren(c, h('div', {}, h('b', {}, t?.name || (this.tile === SPACE ? 'space' : `tile ${this.tile}`)), h('span', {}, ` #${this.tile}`),
       h('div.studio-small', {}, flags.length ? flags.join(', ') : 'no flags')));
@@ -236,9 +251,11 @@ export class MapEditor {
   }
 
   renderTools() {
-    this.ui.tools.replaceChildren(...TOOLS.map((t) => h('button.studio-toolbtn', {
-      'aria-pressed': String(this.tool === t.id), title: `${t.label} (${t.key.toUpperCase()})`, onclick: () => ((this.tool = t.id), this.renderTools()),
-    }, h('span', {}, t.icon), h('small', {}, t.label))));
+    this.ui.tools.replaceChildren(...TOOLS.map((t) => h(`button.studio-toolbtn${t.phone ? '.studio-phoneonly' : ''}`, {
+      'aria-pressed': String(this.tool === t.id), title: t.key ? `${t.label} (${t.key.toUpperCase()})` : t.label, onclick: () => ((this.tool = t.id), this.renderTools()),
+    }, h('span', {}, t.icon), h('small', {}, t.label))),
+    h('button.studio-toolbtn.studio-phoneonly', { onclick: () => this.zoomIn(), title: `Zoom (now ${this.zoom}×)`, 'aria-pressed': String(this.zoom > 1) }, h('small', {}, 'Zoom')));
+    this.ui.canvas.classList.toggle('moving', this.tool === 'move'); // (the browser scrolls the room then)
   }
 
   // ── drawing ───────────────────────────────────────────────────────────────
@@ -261,12 +278,24 @@ export class MapEditor {
     return c;
   }
 
+  /** The next zoom, round the middle of what shows. */
+  zoomIn() {
+    const box = this.ui.canvas.parentElement;
+    const middle = [(box.scrollLeft + box.clientWidth / 2) / this.zoom, (box.scrollTop + box.clientHeight / 2) / this.zoom];
+    this.zoom = ZOOMS[(ZOOMS.indexOf(this.zoom) + 1) % ZOOMS.length];
+    this.fit();
+    box.scrollTo(middle[0] * this.zoom - box.clientWidth / 2, middle[1] * this.zoom - box.clientHeight / 2);
+    this.renderTools();
+  }
+
   fit() {
     const parent = this.ui.canvas.parentElement;
     if (!parent.clientWidth) return;
-    // room for the canvas and its 10-pixel border, inside the box's padding
-    const scale = Math.max(0.5, Math.min((parent.clientWidth - 48) / 320, (parent.clientHeight - 48) / 200));
-    const s = scale >= 2 ? Math.floor(scale) : scale; // whole pixels when there is room
+    // room for the canvas and its border, inside the box's padding
+    const css = getComputedStyle(parent);
+    const round = 2 * (parseFloat(css.paddingLeft) + this.ui.canvas.clientLeft) + 4;
+    const scale = Math.max(0.5, Math.min((parent.clientWidth - round) / 320, (parent.clientHeight - round) / 200));
+    const s = (scale >= 2 ? Math.floor(scale) : scale) * this.zoom; // whole pixels when there is room
     this.scale = s;
     const dpr = devicePixelRatio || 1;
     this.ui.canvas.style.width = `${320 * s}px`;
@@ -325,10 +354,10 @@ export class MapEditor {
   }
 
   down(e) {
-    const at = this.cellAt(e);
+    const at = this.tool !== 'move' && this.cellAt(e);
     if (!at) return;
     this.ui.canvas.setPointerCapture(e.pointerId);
-    const t = e.button === 2 ? SPACE : this.tile;
+    const t = e.button === 2 || this.tool === 'erase' ? SPACE : this.tile;
     if (this.tool === 'pick') return this.pickTile(this.cells[at[1] * COLS + at[0]]);
     this.history.push([...this.cells]);
     this.stroke = { from: at, last: at, t };
@@ -359,7 +388,7 @@ export class MapEditor {
 
   paint(at) {
     const s = this.stroke;
-    if (this.tool === 'pen') {
+    if (this.tool === 'pen' || this.tool === 'erase') {
       for (const [x, y] of line(...s.last, ...at)) this.cells[y * COLS + x] = s.t;
     } else if (this.tool === 'rect') {
       this.preview = Uint8Array.from(this.cells);

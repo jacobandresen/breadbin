@@ -239,3 +239,17 @@ void __fastcall__ bb_bnum(unsigned char cx, unsigned char cy, unsigned long n,
   }
   bb_btext(cx, cy, buf);
 }
+
+void __fastcall__ bb_bscore(unsigned char cx, unsigned char cy, unsigned long n,
+                            unsigned char digits) {
+  char buf[11];
+  unsigned char i = digits > 10 ? 10 : digits, k = i, j = 0;
+  buf[k] = 0;
+  do {
+    buf[--i] = '0' + (unsigned char)(n % 10UL);
+    n /= 10UL;
+  } while (n && i);
+  while (i < k) buf[j++] = buf[i++];
+  while (j < k) buf[j++] = ' ';
+  bb_btext(cx, cy, buf);
+}

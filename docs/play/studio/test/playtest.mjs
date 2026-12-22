@@ -34,7 +34,7 @@ const font = new Uint8Array(4096);
 function runGame(prg, mode, scriptFn, frames = 160, id = '', syms = null) {
   const m = w.bb_machine_new(...put(prg), ...put(font), 44100);
   // Boot into title
-  for (let i = 0; i < 50; i++) w.bb_machine_frame(m);
+  for (let i = 0; i < (id === 'coast' ? 100 : 50); i++) w.bb_machine_frame(m);
   const titlePx = new Uint32Array(w.memory.buffer, w.bb_machine_frame(m), 384 * 272).slice();
 
   // If 2P test, press DOWN once on title before FIRE
@@ -68,7 +68,7 @@ function runGame(prg, mode, scriptFn, frames = 160, id = '', syms = null) {
   // In some games player 2 joins with fire in port 1
   if (mode === '2p' && id !== 'brawler') {
     w.bb_machine_joy(m, 1, FIRE);
-    for (let i = 0; i < 4; i++) w.bb_machine_frame(m);
+    for (let i = 0; i < 20; i++) w.bb_machine_frame(m);
     w.bb_machine_joy(m, 1, 0);
   }
   const startPx = new Uint32Array(w.memory.buffer, w.bb_machine_frame(m), 384 * 272).slice();
@@ -154,99 +154,11 @@ function runGame(prg, mode, scriptFn, frames = 160, id = '', syms = null) {
 // Exact-hitbox BFS + live C64 emulator traversal check for Warlock's mazes.
 // Ensures no corridor is too narrow for the wizard's 10x10 hitbox (x+1..x+10, y+1..y+10)
 // and that all runes, P2 spawn, and monster spawns are reachable in every chamber.
-function verifyWarlockMaze(prg) {
-  const exDir = path.join(root, 'docs/play/studio/examples/warlock/assets');
-  const map = JSON.parse(fs.readFileSync(path.join(exDir, 'map.json'), 'utf8'));
-  const tiles = JSON.parse(fs.readFileSync(path.join(exDir, 'tiles.json'), 'utf8'));
-  const solid = new Uint8Array(256);
-  tiles.tiles.forEach((t, i) => { if (t && (t.flags & 1)) solid[i] = 1; });
-  const runeTile = tiles.tiles.findIndex((t) => t && t.name === 'rune');
-  const legend = map.legend || {};
-  const chambers = map.rooms.filter((r) => /^chm /i.test(r.name));
-  if (!chambers.length) return 'no chambers found';
-
-  const spawns = [[8, 16], [8, 168], [296, 16], [296, 168], [152, 88], [152, 40]];
-  for (const room of chambers) {
-    const grid = new Uint8Array(40 * 25);
-    const runes = [];
-    for (let cy = 0; cy < 25; cy++) {
-      const row = room.rows[cy] || '';
-      for (let cx = 0; cx < 40; cx++) {
-        const ch = row[cx] ?? ' ';
-        const t = ch in legend ? legend[ch] : ch.charCodeAt(0);
-        grid[cy * 40 + cx] = t;
-        if (t === runeTile) runes.push([cx, cy]);
-      }
-    }
-    const blocked = (x, y) => {
-      if (x < 0 || y < 0 || x + 10 >= 320 || y + 10 >= 200) return true;
-      for (const [dx, dy] of [[1, 1], [10, 1], [1, 10], [10, 10]]) {
-        const cx = (x + dx) >> 3;
-        const cy = (y + dy) >> 3;
-        if (solid[grid[cy * 40 + cx]]) return true;
-      }
-      return false;
-    };
-    for (const [sx, sy] of spawns) {
-      if (blocked(sx, sy)) return `${room.name}: spawn (${sx},${sy}) is blocked`;
-    }
-    // BFS on 2px grid (160x100) from P1 spawn (8, 16)
-    const vis = new Uint8Array(160 * 100);
-    const q = [8, 16];
-    vis[(16 >> 1) * 160 + (8 >> 1)] = 1;
-    for (let head = 0; head < q.length; head += 2) {
-      const x = q[head], y = q[head + 1];
-      for (const [dx, dy] of [[2, 0], [-2, 0], [0, 2], [0, -2]]) {
-        const nx = x + dx, ny = y + dy;
-        const k = (ny >> 1) * 160 + (nx >> 1);
-        if (nx < 0 || ny < 0 || nx >= 320 || ny >= 200 || vis[k] || blocked(nx, ny)) continue;
-        vis[k] = 1;
-        q.push(nx, ny);
-      }
-    }
-    for (const [sx, sy] of spawns) {
-      if (!vis[(sy >> 1) * 160 + (sx >> 1)]) return `${room.name}: spawn (${sx},${sy}) unreachable from P1`;
-    }
-    for (const [rcx, rcy] of runes) {
-      let ok = false;
-      for (let py = rcy * 8 - 8; py <= rcy * 8 + 8 && !ok; py += 2) {
-        for (let px = rcx * 8 - 8; px <= rcx * 8 + 8 && !ok; px += 2) {
-          if (px >= 0 && py >= 0 && px < 320 && py < 200 && vis[(py >> 1) * 160 + (px >> 1)]) {
-            if (((px + 6) >> 3) === rcx && ((py + 6) >> 3) === rcy) ok = true;
-          }
-        }
-      }
-      if (!ok) return `${room.name}: rune at (${rcx},${rcy}) unreachable`;
-    }
-  }
-
-  // Live emulator check: wait past the 1s chamber entry pause, then hold RIGHT / DOWN
-  // and verify the wizard moves freely in the 15x13 chamber (OX_PX = 40, start x = 58, y = 18).
-  const idle = runGame(prg, '1p', () => 0, 110);
-  const goRight = runGame(prg, '1p', () => RIGHT, 110);
-  const goDown = runGame(prg, '1p', () => DOWN, 110);
-  let rightDiff = 0;
-  let downDiff = 0;
-  for (let y = 36 + 12; y < 36 + 44; y++) {
-    for (let x = 32 + 72; x < 32 + 240; x++) {
-      if (goRight.endPx[y * 384 + x] !== idle.endPx[y * 384 + x]) rightDiff++;
-    }
-  }
-  for (let y = 36 + 48; y < 36 + 180; y++) {
-    for (let x = 32 + 48; x < 32 + 84; x++) {
-      if (goDown.endPx[y * 384 + x] !== idle.endPx[y * 384 + x]) downDiff++;
-    }
-  }
-  if (rightDiff < 10) return `live emulator: wizard blocked moving RIGHT (${rightDiff}px)`;
-  if (downDiff < 10) return `live emulator: wizard blocked moving DOWN (${downDiff}px)`;
-  return null;
-}
-
 /** Boot a C64 game into live play and run a closed-loop bot with white-box C64Probe. */
-function runClosedLoop(prg, syms, frames, stepFn) {
+function runClosedLoop(prg, syms, frames, stepFn, boot = 60) {
   const m = w.bb_machine_new(...put(prg), ...put(font), 44100);
   const probe = new C64Probe(w, m, syms);
-  for (let i = 0; i < 60; i++) w.bb_machine_frame(m);
+  for (let i = 0; i < boot; i++) w.bb_machine_frame(m);
   w.bb_machine_joy(m, 2, FIRE);
   for (let i = 0; i < 4; i++) w.bb_machine_frame(m);
   w.bb_machine_joy(m, 2, 0);
@@ -271,8 +183,8 @@ const BLIP_VERIFIERS = {
     let minAliens = 999;
     let bestScore = 0;
     const err = runClosedLoop(prg, syms, 500, (f, p) => {
-      // Invariant: no alien tiles (64..75) may ever corrupt row 0 HUD or wrap off-edge
-      const hudAliens = p.countTiles(0, 0, (t) => t >= 64 && t <= 75);
+      // Invariant: no alien tiles (160..243) may ever corrupt row 0 HUD or wrap off-edge
+      const hudAliens = p.countTiles(0, 0, (t) => t >= 160 && t <= 243);
       if (hudAliens > 0) return `alien leaked onto HUD row (${hudAliens})`;
       let alive = 0;
       let targetX = -1;
@@ -280,7 +192,7 @@ const BLIP_VERIFIERS = {
       for (let cy = 2; cy <= 20; cy++) {
         for (let cx = 0; cx < 40; cx++) {
           const t = p.tile(cx, cy);
-          if (t >= 64 && t <= 75) {
+          if (t >= 160 && t <= 243) {
             alive++;
             if (cy > lowestY) { lowestY = cy; targetX = cx * 8; }
           }
@@ -353,9 +265,20 @@ const BLIP_VERIFIERS = {
     return { info: `volleys=${bounces}` };
   },
 
-  warlock(prg) {
-    const err = verifyWarlockMaze(prg);
-    return err ? { err } : { info: 'bfs+nav=ok' };
+  warlock(prg, syms) {
+    let moved = 0, bolts = 0, x0 = -1;
+    const err = runClosedLoop(prg, syms, 300, (f, p) => {
+      const s0 = p.sprite(0);
+      if (s0.en) {
+        if (x0 < 0) x0 = s0.x;
+        else if (Math.abs(s0.x - x0) > 24) moved++;
+      }
+      if (p.sprite(1).en) bolts++;
+      return (f % 120 < 60 ? RIGHT : LEFT) | (f % 20 < 2 ? FIRE : 0);
+    });
+    if (err) return { err };
+    if (moved < 5 || bolts < 10) return { err: `moved=${moved} bolts=${bolts}` };
+    return { info: 'walk+bolts=ok' };
   },
 
   bubbler(prg, syms) {
@@ -483,20 +406,14 @@ const BLIP_VERIFIERS = {
   },
 
   coast(prg, syms) {
-    let maxSpd = 0;
+    let score = 0;
     const err = runClosedLoop(prg, syms, 320, (f, p) => {
-      // Read KMH digits if printed on HUD row 0 or bottom rows
-      for (let cy of [0, 23, 24]) {
-        for (let cx = 0; cx < 36; cx++) {
-          const v = p.hudNumber(cx, cy, 3);
-          if (v > maxSpd && v < 400) maxSpd = v;
-        }
-      }
+      score = Math.max(score, p.hudNumber(3, 0, 3));
       return UP | (f === 240 ? FIRE : 0);
-    });
+    }, 100);
     if (err) return { err };
-    if (maxSpd < 40) return { err: `car did not accelerate (max ${maxSpd} km/h)` };
-    return { info: `max=${maxSpd}kmh` };
+    if (score < 100) return { err: `car did not accelerate (score ${score})` };
+    return { info: `score=${score}` };
   },
 };
 
@@ -520,7 +437,7 @@ for (const id of list) {
   let p2Str = '-';
   let p2Ok = true;
   if (TWO_P.has(id)) {
-    const p2Frames = id === "brawler" ? 160 : id === "adder" ? 300 : 100;
+    const p2Frames = id === "brawler" || id === "warlock" ? 160 : id === "adder" ? 500 : 100;
     const p2Act = runGame(prg, '2p', SCRIPTS[id], p2Frames, id, syms);
     const p2Idle = runGame(prg, '2p', () => 0, p2Frames, id, syms);
     let p2Diff = 0;

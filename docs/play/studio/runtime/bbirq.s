@@ -15,7 +15,7 @@
 
         .export _bb_irq_on, _bb_frames, _bb_busy_line, _bb_busy_late
         .export _bb_split_line, _bb_split_bg, _bb_split_bd
-        .export _bb_split_mc1, _bb_split_mc2, _bb_split_n, _bb_split_i
+        .export _bb_split_mc1, _bb_split_mc2, _bb_split_mode, _bb_split_n, _bb_split_i
         .import bbs_play, bbs_init
 
         .segment "BSS"
@@ -26,17 +26,19 @@ _bb_busy_line:
 _bb_busy_late:
         .res 1                  ; count of missed PAL frames
 _bb_split_line:
-        .res 12                 ; raster lines (50 + cy * 8) for splits 0..11
+        .res 20                 ; raster lines (50 + cy * 8) for splits 0..19
 _bb_split_bg:
-        .res 12                 ; $D021 background colour per split
+        .res 20                 ; $D021 background colour per split
 _bb_split_bd:
-        .res 12                 ; $D020 border colour per split
+        .res 20                 ; $D020 border colour per split
 _bb_split_mc1:
-        .res 12                 ; $D022 multicolour 1 ($FF = leave unchanged)
+        .res 20                 ; $D022 multicolour 1 ($FF = leave unchanged)
 _bb_split_mc2:
-        .res 12                 ; $D023 multicolour 2
+        .res 20                 ; $D023 multicolour 2
+_bb_split_mode:
+        .res 20                 ; $D016 per split: hires text ($08) or multicolour ($18), or bb_split_x()'s
 _bb_split_n:
-        .res 1                  ; active split count (0..12)
+        .res 1                  ; active split count (0..20)
 _bb_split_i:
         .res 1                  ; current split index inside the frame
 
@@ -80,6 +82,8 @@ irq:    lda #$01
         sta $d021
         lda _bb_split_bd,x
         sta $d020
+        lda _bb_split_mode,x
+        sta $d016
         lda _bb_split_mc1,x
         bmi @nomc
         sta $d022

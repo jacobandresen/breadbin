@@ -11,11 +11,11 @@ export function rallyAssets() {
 
   // Top/bottom court rail and dashed centre net (matching Rust Rally's sleek dark-ink look)
   tiles.tiles[64] = {
-    name: 'rail', multi: false, color: 11, flags: 1,
-    rows: ['........', '11111111', '........', '........', '........', '........', '........', '........'],
+    name: 'rail', multi: false, color: 6, flags: 1,
+    rows: ['11111111', '........', '........', '........', '........', '........', '........', '........'],
   };
   tiles.tiles[65] = {
-    name: 'net', multi: false, color: 11, flags: 0,
+    name: 'net', multi: false, color: 6, flags: 0,
     rows: ['...11...', '...11...', '...11...', '...11...', '........', '........', '........', '........'],
   };
   // Subtle dark-ink centre court circle tiles (8x8 hires arcs in darkgrey)
@@ -39,15 +39,19 @@ export function rallyAssets() {
           rows[py] = `${rows[py].slice(0, 3)}11${rows[py].slice(5)}`;
         }
       }
-      tiles.tiles[nextCircle] = { name: `ring_${cx}_${cy}`, multi: false, color: 11, flags: 0, rows };
+      tiles.tiles[nextCircle] = { name: `ring_${cx}_${cy}`, multi: false, color: 6, flags: 0, rows };
       circleCells.push([17 + cx, 10 + cy, nextCircle]);
       nextCircle++;
     }
   }
-  // Subtle dark-ink scanline court glow (central arena spotlight)
+  // A faint blue glow over the middle of the court, in two strengths
+  tiles.tiles[94] = {
+    name: 'glow_far', multi: false, color: 6, flags: 0,
+    rows: ['1.......', '........', '........', '........', '....1...', '........', '........', '........'],
+  };
   tiles.tiles[95] = {
-    name: 'glow', multi: false, color: 11, flags: 0,
-    rows: ['11111111', '........', '........', '........', '11111111', '........', '........', '........'],
+    name: 'glow', multi: false, color: 6, flags: 0,
+    rows: ['1...1...', '........', '..1...1.', '........', '1...1...', '........', '..1...1.', '........'],
   };
   addLogoTiles(tiles, 96, 7);
 
@@ -56,9 +60,9 @@ export function rallyAssets() {
   // Title room
   const title = blankRoom(map, 'title');
   putBigWord(map, title, 'RALLY', 3, 96);
-  putText(map, title, 11, 9, 'TABLE TENNIS  FIRST TO 7');
+  putText(map, title, 8, 9, 'TABLE TENNIS  FIRST TO 7');
   putText(map, title, 7, 19, 'P1: PORT 2   P2: PORT 1');
-  putText(map, title, 7, 21, 'UP/DOWN TO PICK   FIRE TO PLAY');
+  putText(map, title, 12, 17, 'UP/DOWN TO PICK');
   for (let x = 0; x < COLS; x++) {
     setCell(map, title, x, 1, 64);
     setCell(map, title, x, 24, 64);
@@ -68,10 +72,11 @@ export function rallyAssets() {
   // Court room
   const court = blankRoom(map, 'court');
   for (let y = 3; y < 24; y++) {
-    for (let x = 3; x < 37; x++) {
-      const dx = (x - 20) * 0.72;
+    for (let x = 0; x < 40; x++) {
+      const dx = (x - 20) * 0.62;
       const dy = y - 13;
-      if (dx * dx + dy * dy < 76) setCell(map, court, x, y, 95);
+      const d = dx * dx + dy * dy;
+      if (d < 140) setCell(map, court, x, y, d < 60 ? 95 : 94);
     }
   }
   for (let x = 0; x < COLS; x++) {
@@ -82,14 +87,18 @@ export function rallyAssets() {
   for (const [x, y, t] of circleCells) setCell(map, court, x, y, t);
   map.rooms.push(court);
 
-  // Glossy multicolour paddles (white core shine + bright cyan / warm coral-red edges!) and glowing round ball
-  const pad = paint((x, y) => {
+  // Bats, white with the player's colour on the side that hits; the ball; its halo; and the light of a hit
+  const pad = (lit) => paint((x, y) => {
     if (x < 2 || x > 9 || y > 13) return '.';
-    if ((y === 0 || y === 13) && (x === 2 || x === 9)) return '.';
-    if (x >= 4 && x <= 7 && y >= 1 && y <= 12) return '3'; // bright white inner glow
-    return '1';
+    if (x === lit) return '1';
+    return x === 12 - lit ? '2' : '3';
   }, true);
   const ball = paint((x, y) => (Math.hypot(x - 4, y - 4) <= 3.3 ? '1' : '.'), false);
+  const glow = (r) => paint((x, y) => {
+    const d = Math.hypot(x - 12, y - 10.5) / r, i = Math.floor(x), j = Math.floor(y);
+    if (d > 1) return '.';
+    return (d < 0.6 ? (i + j) % 2 === 0 : j % 2 === 0 && (i + j) % 4 === 0) ? '1' : '.';
+  }, false);
 
   // Music: Rally's Em-Am four-on-the-floor hook (E4 G4 B4 G4 + galloping bass)
   const leadSteps = [];
@@ -122,9 +131,11 @@ export function rallyAssets() {
       mc1: 15,
       mc2: 1,
       sprites: [
-        mc('pad l', 3, pad),
-        mc('pad r', 10, pad),
+        mc('pad l', 3, pad(9)),
+        mc('pad r', 10, pad(3)),
         hires('ball', 1, ball),
+        hires('halo', 12, glow(9)),
+        hires('hit', 2, glow(10.5)),
       ],
     },
     tiles,

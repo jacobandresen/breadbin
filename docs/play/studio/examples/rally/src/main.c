@@ -15,6 +15,9 @@
 #define SLOT_LPAD    0
 #define SLOT_RPAD    1
 #define SLOT_BALL    2
+#define SLOT_TRAIL   3
+#define SLOT_HALO    4 /* round the ball */
+#define SLOT_HIT     5 /* the light where a bat met the ball */
 
 #define U(n)         ((n) * 32) /* units, in 32nds */
 #define COURT_W      480
@@ -55,6 +58,7 @@ static unsigned char lscore, rscore;
 static unsigned char two_player;
 static unsigned char serve_left; /* the next serve goes to the left bat */
 static unsigned char state, pause_t, flash_t, flash_col;
+static unsigned char hit_t; /* frames the light of a hit has left */
 
 static void hud(void) {
   bb_num(14, 0, lscore, 1, BB_YELLOW);
@@ -88,11 +92,12 @@ static void serve(void) {
 static void start_match(void) {
   bb_room(ROOM_COURT);
   /* Two raster splits: the score line stays black while the court below it flashes. */
-  bb_split(0, 0, BB_BLACK, BB_BLACK);
+  bb_split_text(0, 0, BB_BLACK, BB_BLACK);
   bb_split(1, 2, BB_BLACK, BB_BLACK);
   bb_splits_on(2);
   bb_spr_size(SLOT_LPAD, 0, 1);
   bb_spr_size(SLOT_RPAD, 0, 1);
+  bb_spr_size(SLOT_HIT, 1, 1);
   lscore = rscore = 0;
   flash_t = 0;
   serve_left = bb_rnd() & 1;
@@ -180,15 +185,19 @@ static void draw(void) {
   bb_spr(SLOT_RPAD, SPR_PAD_R, RPAD_X * 2 / 3, COURT_Y + ry / 96);
   /* Hardware sprite comet trail on fast volleys */
   if (state == PLAY && returns >= 4) {
-    bb_spr(3, SPR_BALL, tx, ty);
-    bb_spr_color(3, returns >= 8 ? BB_YELLOW : BB_LIGHTBLUE);
+    bb_spr(SLOT_TRAIL, SPR_BALL, tx, ty);
+    bb_spr_color(SLOT_TRAIL, returns >= 8 ? BB_YELLOW : BB_LIGHTBLUE);
   } else {
-    bb_spr_hide(3);
+    bb_spr_hide(SLOT_TRAIL);
   }
-  if (state == OVER)
+  if (state == OVER) {
     bb_spr_hide(SLOT_BALL);
-  else
+    bb_spr_hide(SLOT_HALO);
+  } else {
     bb_spr(SLOT_BALL, SPR_BALL, x, y);
+    bb_spr(SLOT_HALO, SPR_HALO, x - 8, y - 6);
+  }
+  if (hit_t && !--hit_t) bb_spr_hide(SLOT_HIT);
   tx = x;
   ty = y;
 }
@@ -196,6 +205,13 @@ static void draw(void) {
 static void flash(unsigned char color, unsigned char t) {
   flash_col = color;
   flash_t = t;
+}
+
+/* The ball lights up the bat it meets. */
+static void light(int x, unsigned char color) {
+  bb_spr(SLOT_HIT, SPR_HIT, x, COURT_Y + by / 96 - 17);
+  bb_spr_color(SLOT_HIT, color);
+  hit_t = 12;
 }
 
 static void point(unsigned char left) {
@@ -245,12 +261,12 @@ static void play(void) {
     bx = U(LPAD_X + PAD_W);
     bounce_pad(ly, lv, 0);
     ai_err = (int)(bb_rnd() % 51 - 25) * 32;
-    flash(BB_CYAN, 3);
+    light(LPAD_X * 2 / 3 - 16, BB_BLUE);
     bb_sfx(SFX_HIT_L);
   } else if (bvx > 0 && meets(U(RPAD_X), ry)) {
     bx = U(RPAD_X - BALL_SZ);
     bounce_pad(ry, rv, 1);
-    flash(BB_ORANGE, 3);
+    light(RPAD_X * 2 / 3 - 24, BB_RED);
     bb_sfx(SFX_HIT_R);
   }
 

@@ -4,28 +4,46 @@
 #define ASSETS_H
 
 /* sprite images, for bb_spr() */
-#define SPR_ROADSTER    0
-#define SPR_ROADSTER_HI 1
-#define SPR_TRAFFIC     2
-#define SPR_PALM        3
-#define SPR_COUNT       4
+#define SPR_BODY      0
+#define SPR_BODY_R    1
+#define SPR_CABIN     2
+#define SPR_CABIN_R   3
+#define SPR_TRIM      4
+#define SPR_HATCH_8   5
+#define SPR_HATCH_12  6
+#define SPR_HATCH_18  7
+#define SPR_HATCH_24  8
+#define SPR_VAN_8     9
+#define SPR_VAN_12    10
+#define SPR_VAN_18    11
+#define SPR_VAN_24    12
+#define SPR_TRUCK_8   13
+#define SPR_TRUCK_12  14
+#define SPR_TRUCK_18  15
+#define SPR_TRUCK_24  16
+#define SPR_HOUSE_8   17
+#define SPR_HOUSE_12  18
+#define SPR_HOUSE_18  19
+#define SPR_HOUSE_24  20
+#define SPR_TREE_8    21
+#define SPR_TREE_12   22
+#define SPR_TREE_18   23
+#define SPR_TREE_24   24
+#define SPR_BOTTLE_8  25
+#define SPR_BOTTLE_12 26
+#define SPR_BOTTLE_18 27
+#define SPR_BOTTLE_24 28
+#define SPR_CARD_8    29
+#define SPR_CARD_12   30
+#define SPR_CARD_18   31
+#define SPR_CARD_24   32
+#define SPR_COUNT     33
 
 /* tiles (0..63 are the font, in screen-code order), for bb_set_tile() */
-#define TILE_ROAD      64
-#define TILE_STRIPE    65
-#define TILE_CURB_R    66
-#define TILE_SAND      67
-#define TILE_SEA       68
-#define TILE_HILL      69
-#define TILE_CLOUD     70
-#define TILE_CLOUD_L   71
-#define TILE_CLOUD_R   72
-#define TILE_CLOUD_TOP 73
-#define TILE_HOUSE     74
-#define TILE_RIDGE     75
-#define TILE_ROAD_ALT  76
-#define TILE_COIN      77
-#define TILE_LOGO      95
+#define TILE_LAND   64
+#define TILE_COIN   65
+#define TILE_BOTTLE 66
+#define TILE_LOGO   82
 
 /* tile flags, for bb_fget() and bb_flags_at() */
 #define FLAG_SOLID 0x01

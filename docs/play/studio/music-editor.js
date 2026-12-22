@@ -22,6 +22,13 @@ const PIANO = { z: 0, s: 1, x: 2, d: 3, c: 4, v: 5, g: 6, b: 7, h: 8, n: 9, j: 1
 const FX_KEYS = { u: 1, d: 2, v: 3, c: 4 };
 const FX_NAMES = { 1: 'slide up', 2: 'slide down', 3: 'vibrato', 4: 'cut' };
 const COLS = ['note', 'ins', 'fx'];
+// the keys on a phone's screen, by the column the cursor is in: [what gridKey takes, its label] (studio.css lays them out)
+const HEX = [...'0123456789abcdef'].map((k) => [k, k.toUpperCase()]);
+const PAD = {
+  note: [...'sdghjzxcvbnm'].map((k) => [k, noteName(PIANO[k]).slice(0, 2).replace('-', '')]),
+  ins: HEX,
+  fx: [['u', 'Up'], ['d', 'Down'], ['v', 'Vib'], ['c', 'Cut'], ['.', 'Off'], ...HEX],
+};
 
 export class MusicEditor {
   constructor(studio) {
@@ -60,6 +67,7 @@ export class MusicEditor {
     u.grid = h('div.studio-tracker', { tabIndex: 0 });
     u.songList = h('div.studio-musiclist');
     u.songRows = h('div.studio-songrows');
+    u.pad = h('div.studio-notepad.studio-phoneonly');
     u.help = h('p.studio-small.studio-trackerhelp', {}, 'Piano: Z–M / Q–P · 1 release · Del clear · Space play · I: 0–F · FX: U D V C + hex');
 
     this.el = h('div.studio-music.studio-editor', { tabIndex: -1 },
@@ -70,7 +78,7 @@ export class MusicEditor {
           // 🎲: a sound effect made up for you (sfx.js), added as a pattern and played once
           (u.sfx = h('select.studio-tool.studio-sfx', { title: 'A sound effect, made up for you: pick a kind (again for another take)', 'aria-label': 'Make a sound effect', onchange: (e) => (this.makeSfx(e.target.value), (e.target.value = '')) },
             h('option', { value: '' }, '🎲 sfx…'), ...Object.entries(SFX_KINDS).map(([k, v]) => h('option', { value: k }, v.label))))),
-          u.patList, u.patHead, u.grid, u.help),
+          u.patList, u.patHead, u.grid, u.pad, u.help),
         h('section.studio-musiccol', {}, h('div.studio-listhead', {}, 'Songs', h('button.studio-tool', { onclick: () => this.addSong() }, '+ new')), u.songList, u.songRows)));
 
     u.grid.addEventListener('keydown', (e) => this.gridKey(e));
@@ -93,6 +101,23 @@ export class MusicEditor {
 
   show() {
     this.ui.grid.focus({ preventScroll: true });
+  }
+
+  /** On a phone, one at a time: the pattern over its keys, the patterns, the instruments, the songs (studio.js showPages). */
+  pages() {
+    return [['work', 'Notes'], ['list', `${this.pattern?.name || 'Patterns'} ▾`], ['setup', 'Sound'], ['song', 'Song']];
+  }
+
+  /** The keys under the pattern on a phone: a piano, or the column's digits. */
+  renderPad() {
+    const col = COLS[this.col];
+    const key = (k, label, cls = '') => h(`button${cls}`, { onclick: () => this.press(k), 'data-key': k }, label);
+    this.ui.pad.dataset.col = col;
+    this.ui.pad.replaceChildren(
+      h('div.studio-padrow', {},
+        h('button', { onclick: () => this.setOctave(this.octave - 1), 'aria-label': 'Octave down' }, 'Oct-'), h('button', { onclick: () => this.setOctave(this.octave + 1), 'aria-label': 'Octave up' }, 'Oct+'),
+        key('1', 'Rel'), key('delete', 'Del'), key('arrowup', '↑'), key('arrowdown', '↓')),
+      h('div.studio-padkeys', {}, ...PAD[col].filter(([k]) => col !== 'ins' || parseInt(k, 16) < this.music.instruments.length).map(([k, label]) => key(k, label, /#/.test(label) ? '.black' : ''))));
   }
 
   save() {
@@ -171,7 +196,7 @@ export class MusicEditor {
 
   renderPatterns() {
     this.ui.patList.replaceChildren(...this.music.patterns.map((p, i) => h('button.studio-musicitem', {
-      'aria-selected': String(i === this.pat), onclick: () => ((this.pat = i), (this.row = Math.min(this.row, p.steps.length - 1)), this.renderPatterns(), this.renderGrid()),
+      'aria-selected': String(i === this.pat), onclick: () => ((this.pat = i), (this.row = Math.min(this.row, p.steps.length - 1)), this.renderPatterns(), this.renderGrid(), this.studio.setPage('work')),
       title: `${constName('SFX', p.name, new Set())} = ${i}`,
     }, h('span.studio-hex', {}, String(i).padStart(2, '0')), h('span', {}, p.name), h('span.studio-wave', {}, `${p.steps.length}×${p.speed}`))));
     const p = this.pattern;
@@ -208,6 +233,8 @@ export class MusicEditor {
       this.ui.grid.focus();
     };
     this.ui.grid.querySelector('.studio-step.on')?.scrollIntoView({ block: 'nearest' });
+    this.renderPad();
+    this.studio.showPages();
   }
 
   setStep(fn) {
@@ -228,7 +255,11 @@ export class MusicEditor {
 
   gridKey(e) {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
-    const k = e.key.toLowerCase();
+    if (this.press(e.key.toLowerCase())) e.preventDefault();
+  }
+
+  /** Key `k`, typed or tapped, in the grid; false when it does nothing there. */
+  press(k) {
     const clear = () => this.clearCell();
     const act = {
       arrowup: () => this.move(-1),
@@ -243,9 +274,8 @@ export class MusicEditor {
       ' ': () => (this.playing ? this.stop() : this.playPattern()),
       enter: () => this.playSong(),
     }[k] || this.typeIn(COLS[this.col], k);
-    if (!act) return;
-    e.preventDefault();
-    act();
+    act?.();
+    return !!act;
   }
 
   /** What key `k` does typed into column `col` of the step (a function), or null. */

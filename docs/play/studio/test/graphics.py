@@ -10,12 +10,12 @@ Both games are played and photographed ten times, Blip's dim pictures made as br
   detail   how much fine drawing there is (Wasserstein distance of the local contrast, fine and coarse)
   fill     the share of the picture's 8 x 8 cells that have anything drawn in them
 
-Each is put on a scale from 0 to 100. 0 is the best a C64 can show: Blip's own pictures, turned into the C64's 16 colours
-with four to a cell of 4 x 8 wide pixels, two sets of Blip's pictures apart in time being that far apart too. 100 is a
-black screen. More than 100 is worse than black. The score is the mean of the four: lower is nearer.
+The distances are taken to the best a C64 can show: Blip's own pictures, turned into the C64's 16 colours with four to a
+cell of 4 x 8 wide pixels, a colour going to one of its own hue where there is one (a dark sea is blue, not grey). Each is
+put on a scale from 0 to 100: 0 is as far as half of those pictures is from the other half, 100 is a black screen. More than 100 is worse than black. The score is the mean of the four: lower is nearer.
 
 For each game the report says which colours are missing or too many, and where on the screen it differs most; the sheet
-target/graphics/<game>.png shows Blip, the best a C64 could do, the C64 now, and where they differ (bright).
+target/graphics/<game>.png shows Blip, the best a C64 could do and the C64 now, at three moments.
 target/graphics/scores.json keeps the numbers, and the next run shows the change."""
 
 import json
@@ -54,6 +54,18 @@ def lab(rgb):
 PALETTE_LAB = lab(PALETTE)
 
 
+def far(c, palette):
+    """How far colours (CIELAB, any shape) are from each of the palette, as someone drawing on a C64 sees it: how light a
+    colour is and its hue tell more than how strong it is, as the C64's are all weaker than Blip's. Hue counts for
+    colours strong and light enough to show it; a grey is a quarter turn from any."""
+    c = c[..., None, :]
+    chroma, own = np.hypot(c[..., 1], c[..., 2]), np.hypot(palette[:, 1], palette[:, 2])
+    along = (c[..., 1] * palette[:, 1] + c[..., 2] * palette[:, 2]) / np.maximum(chroma * np.maximum(own, 1), 1e-6)
+    shows = np.minimum(1, chroma / 15) * np.minimum(1, c[..., 0] / 25)
+    turn = 35 * shows * (1 - np.where(own < 1, 0, along))
+    return (c[..., 0] - palette[:, 0]) ** 2 + (0.4 * (chroma - own)) ** 2 + turn ** 2
+
+
 def blip_pictures(game):
     """Blip plays itself; a picture every two seconds. They are kept until the game is built again."""
     made = BLIP / "target/release" / game
@@ -77,7 +89,7 @@ def blip_pictures(game):
 def c64_pictures(game):
     raw = subprocess.run(["node", str(HERE / "shots.mjs"), game, str(SHOTS), "100"], stdout=subprocess.PIPE, check=True).stdout
     px = np.frombuffer(raw, np.uint8).reshape(SHOTS, 200, 320, 4)[..., 2::-1].astype(float)   # it is BGRA
-    return (px[:, :, ::2] + px[:, :, 1::2]) / 2
+    return px
 
 
 def as_c64(pictures):
@@ -85,7 +97,7 @@ def as_c64(pictures):
     out = np.empty_like(pictures)
     for n, p in enumerate(pictures):
         cells = lab(p).reshape(25, 8, 40, 4, 3).transpose(0, 2, 1, 3, 4).reshape(1000, 32, 3)
-        off = ((cells[:, :, None] - PALETTE_LAB) ** 2).sum(-1)             # cell, pixel, colour
+        off = far(cells, PALETTE_LAB)                                      # cell, pixel, colour
         back = np.bincount(off.argmin(-1).ravel(), minlength=16).argmax()
         best, chosen = off[:, :, back].copy(), np.full((1000, 32), back)
         for _ in range(3):
@@ -98,9 +110,9 @@ def as_c64(pictures):
 
 
 def exposed(pictures):
-    """Blip's pictures with their brightest parts made bright, 2.5 times at most: Blip draws its games as on a dim old
-    television. The C64's are left alone: its sixteen colours are what they are."""
-    return np.minimum(255, pictures * min(2.5, 255 / max(np.percentile(pictures.max(-1), 99.8), 1)))
+    """Blip's pictures with their brightest parts made bright, 1.2 times at most: Blip draws its games as on a dim old
+    television, but its dark nights stay dark."""
+    return np.minimum(255, pictures * min(1.2, 255 / max(np.percentile(pictures.max(-1), 99.8), 1)))
 
 
 def quantiles(v, n=256):
@@ -142,10 +154,11 @@ PARTS = ("colour", "layout", "detail", "fill")
 LEAST = np.array([2.0, 2.0, 0.5, 0.05])   # a scale is never shorter than this: a black game would make noise of it
 
 
-def score(blip, best, now):
-    """The four parts, 0 to 100 and on."""
+def score(best, now):
+    """The four parts, 0 to 100 and on. `best` is the best C64 pictures' measures, and those of each half of them."""
+    whole, one, two = best
     black = measures(np.zeros((1, H, W, 3)))
-    zero, hundred, is_ = distances(blip, best), distances(blip, black), distances(blip, now)
+    zero, hundred, is_ = distances(one, two) / 2, distances(whole, black), distances(whole, now)
     return np.maximum(0, 100 * (is_ - zero) / np.maximum(hundred - zero, LEAST))
 
 
@@ -166,17 +179,11 @@ def advice(best, now, a, b):
     return f"colours: {', '.join(lack + much) or 'fine'}; furthest off: {where}"
 
 
-def sheet(game, blip, best, now, a, b):
-    off = np.linalg.norm(a["layout"] - b["layout"], axis=-1)
-    heat = np.repeat(np.clip(off * 4, 0, 255)[..., None], 3, -1)
-    ks = (min(2, SHOTS - 1), min(7, SHOTS - 1))
-    out = Image.new("RGB", (480 * 4 + 30, 300 * 2 + 10), (40, 40, 40))
-    for row, k in enumerate(ks):
-        per_frame = np.linalg.norm(shrink(lab(blip[k:k + 1]), 20, 10)[0] - shrink(lab(now[k:k + 1]), 20, 10)[0], axis=-1)
-        fheat = np.repeat(np.clip(per_frame * 4, 0, 255)[..., None], 3, -1) if row else heat
-        tiles = [Image.fromarray(p.astype(np.uint8)).resize((480, 300), Image.NEAREST) for p in (blip[k], best[k], now[k], fheat)]
-        for i, t in enumerate(tiles):
-            out.paste(t, (490 * i, 310 * row))
+def sheet(game, blip, best, now):
+    out = Image.new("RGB", (640 * 3 + 20, 400 * 3 + 20), (90, 0, 90))
+    for row, k in enumerate((1, SHOTS // 2, SHOTS - 1)):
+        for i, p in enumerate((blip[k], best[k], now[k])):
+            out.paste(Image.fromarray(p.astype(np.uint8)).resize((640, 400), Image.NEAREST), (650 * i, 410 * row))
     out.save(OUT / f"{game}.png")
 
 
@@ -189,15 +196,16 @@ def main():
     blips, nows = {}, {}
     rows = []
     for game in games:
-        pics, mine = exposed(blip_pictures(game)), c64_pictures(game)
+        pics, seen = exposed(blip_pictures(game)), c64_pictures(game)
+        mine = (seen[:, :, ::2] + seen[:, :, 1::2]) / 2
         best = as_c64(pics)
-        a, z, b = measures(pics), measures(best), measures(mine)
-        parts = score(a, z, b)
-        blips[game], nows[game] = (a, z), b
+        a, b = measures(best), measures(mine)
+        parts = score((a, measures(best[::2]), measures(best[1::2])), b)
+        blips[game], nows[game] = a, b
         total = float(parts.mean())
         after[game] = {"score": round(total, 1), **{p: round(float(v), 1) for p, v in zip(PARTS, parts)}}
         rows.append((total, game, parts, a["fill"], b["fill"], advice(best, mine, a, b)))
-        sheet(game, pics, best, mine, a, b)
+        sheet(game, pics, best, seen)
     print(f"{'GAME':10}{'SCORE':>6}{'WAS':>6}   " + "".join(f"{p:>8}" for p in PARTS) + "   DRAWN (Blip/C64)")
     for total, game, parts, fa, fb, say in sorted(rows, key=lambda r: -r[0]):
         was = before.get(game, {}).get("score")
@@ -207,10 +215,11 @@ def main():
     if len(games) > 3:
         # Is the measure any good? Each C64 game should be nearer its own Blip game than the others.
         black = measures(np.zeros((1, H, W, 3)))
-        scale = np.mean([distances(a, black) for a, _ in blips.values()], axis=0)
-        hit = sum(min(games, key=lambda g: (distances(blips[g][0], nows[mine]) / scale).mean()) == mine for mine in games)
+        scale = np.mean([distances(a, black) for a in blips.values()], axis=0)
+        hit = sum(min(games, key=lambda g: (distances(blips[g], nows[mine]) / scale).mean()) == mine for mine in games)
         print(f"check: {hit} of {len(games)} C64 games are nearest their own Blip game")
-    kept.write_text(json.dumps(after, indent=1))
+    now = json.loads(kept.read_text()) if kept.exists() else {}         # another run may have written meanwhile
+    kept.write_text(json.dumps({**now, **{g: after[g] for g in games}}, indent=1))
 
 
 if __name__ == "__main__":

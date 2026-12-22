@@ -1,48 +1,71 @@
 // Bubbler assets - one-screen bubble-trapping platformer.
-import fs from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import {
-  newTileset, blankRoom, setCell, COLS, EMPTY, glyph,
-  mc, hires, paint, note, sfx,
+  newTileset, blankRoom, setCell, putText, addLogoTiles, putBigWord, EMPTY,
+  mc, hires, paint, note, sfx, COIN, HEART,
 } from '../_lib.mjs';
 
-const here = path.dirname(fileURLToPath(import.meta.url));
-
-export const BUB_TOP = [
-  '....2222....',
-  '..22111122..',
-  '.2111113332.',
-  '.2111113232.',
-  '21211113332.',
-  '21111111112.',
-  '.2111111112.',
+// The hero: a round green toy, its cream snout forward, in a strawberry hat. '2', every sprite's dark, is the red.
+const HEAD = [
+  '.....11.....',
+  '...111111...',
+  '..11222211..',
+  '..22322232..',
+  '..22222222..',
+  '.2232223222.',
+  '.2222222222.',
 ];
-export const BUB_BODY = [
-  '.2111122222.',
-  '.21111111122',
-  '.2211111112.',
-  '2112111112..',
-  '.2.21111112.',
-  '...2111112..',
+const BARE = [
+  '............',
+  '............',
+  '.....11.....',
+  '....1111....',
+  '...111111...',
+  '..11111111..',
+  '.1111111111.',
 ];
-export const bub = (top, body, legs) => [...top, ...body, ...legs];
-export const LEGS_STAND = ['...2111112..', '..221..221..', '..222..222..'];
-export const LEGS_WALK = ['..21111112..', '.221...2212.', '.222....222.'];
-const LEGS_JUMP = ['.2211111122.', '.22.2222.22.', '............'];
-const BUB_BLOW_BODY = ['.2111111222.', '.21111123332', '.2111111222.', '2112111112..', '.2.21111112.', '...2111112..'];
-const BUB_HURT_TOP = ['....2222....', '..22111122..', '.2111113.3..', '.21111113...', '2121113.3...', '21111111112.', '.2111111112.'];
+const FACE = [
+  '.1111111111.',
+  '.1111132132.',
+  '111111321321',
+  '111111321321',
+  '111111133333',
+  '111111333333',
+  '111111333323',
+  '111111333333',
+  '.1111113333.',
+  '.1111111111.',
+];
+const BLOW = FACE.map((r, y) => (y > 3 && y < 7 ? `${r.slice(0, 9)}${['323', '222', '323'][y - 4]}` : r));
+const HURT = FACE.map((r, y) => ['.1112122121.', '111111211211', '111112122121'][y - 1] ?? r);
+const LEGS_STAND = ['..11111111..', '..111..111..', '.1111..1111.'];
+const LEGS_WALK = ['..11111111..', '.111....111.', '1111....111.'];
+const LEGS_JUMP = ['.1111111111.', '.111....111.', '............'];
+// The walker: a pale round owl with ears, wings and a cream belly.
+const OWL = [
+  '.1........1.',
+  '.11......11.',
+  '.1111..1111.',
+  '..11111111..',
+  '.1111111111.',
+  '.1133113311.',
+  '.1323113231.',
+  '113231132311',
+  '111331133111',
+  '111111111111',
+  '111111111111',
+  '1.11133111.1',
+  '..11333311..',
+  '..11333311..',
+  '..11333311..',
+  '..11133111..',
+  '...111111...',
+];
 
-const ROBOT_HEAD = ['.....2......', '.....3......', '...222222...', '..21111112..', '..21133312..', '..21322312..', '..21111112..', '..22222222..',
-  '.2111111112.', '21211111121.', '21211111121.', '.2111111112.', '..22222222..'];
 const BUNNY = ['...22..22...', '...21..21...', '...21..21...', '...21..21...', '...21..21...', '..22111122..', '.2111111112.', '.2132111321.',
   '.2111111112.', '.2111221112.', '..21111112..', '..22111122..', '.2111111112.', '211113311112', '211133331112', '.2111331112.', '.2111111112.',
   '..21111112..', '.2211..1122.', '.222....222.'];
 const GHOST = ['....2222....', '..22111122..', '.2111111112.', '.2133113312.', '.2132113212.', '211111111112', '211111111112', '211122221112',
   '211111111112', '211111111112', '211111111112', '211111111112', '211111111112', '21221221122.', '2..2..2..2..', '............', '............', '............'];
-
-export const BLOCK = ['3333', '3113', '3333', '3333', '3333', '3333', '2222', '....'];
-export const BRICK = ['3332', '1112', '1112', '2222', '3233', '1211', '1211', '2222'];
 
 const ring = (cx, cy, r0, r1) => (x, y) => {
   const d = Math.hypot(x - cx, y - cy);
@@ -80,18 +103,20 @@ function bubblerSprites() {
     return '.';
   }, true);
   return {
-    mc1: 0,
+    mc1: 2,
     mc2: 1,
     sprites: [
-      mc('bub stand', 13, bub(BUB_TOP, BUB_BODY, LEGS_STAND), true),
-      mc('bub walk', 13, bub(BUB_TOP, BUB_BODY, LEGS_WALK), true),
-      mc('bub jump', 13, bub(BUB_TOP, BUB_BODY, LEGS_JUMP), true),
-      mc('bub blow', 13, bub(BUB_TOP, BUB_BLOW_BODY, LEGS_STAND), true),
-      mc('bub hurt', 10, bub(BUB_HURT_TOP, BUB_BODY, LEGS_JUMP), true),
+      ...[['bub', HEAD], ['bare', BARE]].flatMap(([name, head]) => [
+        mc(`${name} stand`, 13, [...head, ...FACE, ...LEGS_STAND], true),
+        mc(`${name} walk`, 13, [...head, ...FACE, ...LEGS_WALK], true),
+        mc(`${name} jump`, 13, [...head, ...FACE, ...LEGS_JUMP], true),
+        mc(`${name} blow`, 13, [...head, ...BLOW, ...LEGS_STAND], true),
+      ]),
+      mc('bub hurt', 10, [...BARE, ...HURT, ...LEGS_JUMP], true),
       hires('bubble', 3, bubble),
       hires('bubble pop', 3, pop),
-      mc('robot', 15, [...ROBOT_HEAD, '...21..12...', '...21..12...', '..221..122..', '..222..222..'], true),
-      mc('robot step', 15, [...ROBOT_HEAD, '...21...12..', '..21....21..', '.221....122.', '.222....222.'], true),
+      mc('owl', 3, [...OWL, '..11....11..']),
+      mc('owl step', 3, [...OWL, '...11..11...']),
       mc('bunny', 10, BUNNY, true),
       mc('ghost', 14, GHOST, true),
       mc('trapped', 3, trapped(1)),
@@ -101,94 +126,79 @@ function bubblerSprites() {
   };
 }
 
-const MARK = (letter) => glyph(letter.charCodeAt(0) - 64).map((r) => r);
+/**
+ * The room is 26 cells of 12 x 8 pixels: a character and a half each. So a cell is drawn in thirds of 4 pixels, and a
+ * character shows two of them. Each kind of cell has two tiles here: its thirds 1 and 2, and its thirds 2 and 3. The
+ * third character of every two cells joins the end of one with the start of the next: the game makes it (src/rooms.c).
+ */
+const CELLS = ['empty', 'left', 'middle', 'right', 'slope /', 'slope \\', 'slope / foot', 'slope \\ foot', 'trap', 'trap open',
+  'pins', 'pins warn', 'pins up', 'spring', 'water'];
+export const CELL_TILES = 100;
+
+function cellRows(kind) {
+  const all = (fn) => [...Array(8)].map((_, y) => [...Array(6)].map((__, x) => fn(x, y)).join(''));
+  const cushion = (l, r) => all((x, y) => {
+    if ((y === 0 || y === 7) && ((l && x === 0) || (r && x === 5))) return '.';
+    if (y === 7) return '2';
+    if (y === 1) return x === (l ? 0 : -1) ? '3' : '1';
+    if (y === 2 && (x & 1)) return '1';
+    if (y === 5 && x === 3) return '1';
+    return '3';
+  });
+  // y from the slope's top line: white, then ice, then its dark foot
+  const ice = (d) => (d < 0 || d > 6 ? '.' : d >= 5.4 ? '2' : '1');
+  switch (kind) {
+    case 'left': return cushion(true, false);
+    case 'middle': return cushion(false, false);
+    case 'right': return cushion(false, true);
+    case 'slope /': return all((x, y) => ice(y - (5 - x) * 8 / 6));
+    case 'slope \\': return all((x, y) => ice(y - x * 8 / 6));
+    case 'slope / foot': return all((x, y) => ice(y + 8 - (5 - x) * 8 / 6));
+    case 'slope \\ foot': return all((x, y) => ice(y + 8 - x * 8 / 6));
+    case 'trap': return all((x, y) => (y > 4 ? '.' : y === 4 ? '2' : x === 0 || x === 5 ? (y === 2 ? '2' : '1') : '1'));
+    case 'trap open': return all((x, y) => (y < 5 && (x === 0 || x === 5) ? '1' : '.'));
+    case 'pins': return all((x, y) => (y === 6 ? '3' : y === 7 ? '2' : '.'));
+    case 'pins warn': return all((x, y) => (y === 6 ? '1' : y === 7 ? '2' : y === 5 && x & 1 ? '1' : '.'));
+    case 'pins up': return all((x, y) => (y === 7 ? '2' : y === 6 ? '1' : x & 1 && y > 1 ? '1' : '.'));
+    case 'spring': return all((x, y) => (y < 2 && (x + y) % 3 === 0 ? '.' : '1'));
+    case 'water': return all((x, y) => ((x * 3 + y) % 8 < 3 ? '.' : '1'));
+    default: return all(() => '.');
+  }
+}
 
 function bubblerTiles() {
   const set = newTileset();
   set.colors = { border: 0, bg: 6, mc1: 4, mc2: 10 };
   set.flags = ['solid', 'wall', 'flag2', 'flag3', 'flag4', 'flag5', 'flag6', 'flag7'];
-  const SOLID = 1;
-  const WALL = 2;
-  const looks = [['a', 2, 1], ['b', 3, 1], ['c', 5, 7], ['d', 7, 1]];
-  let i = 64;
-  for (const [k, wallCol, platCol] of looks) {
-    set.tiles[i++] = { name: `wall ${k}`, multi: true, color: wallCol, flags: SOLID | WALL, rows: BRICK };
-    set.tiles[i++] = { name: `block ${k}`, multi: true, color: platCol, flags: SOLID, rows: BLOCK };
-  }
-  set.tiles[72] = { name: 'spawn player', multi: false, color: 13, flags: 0, rows: MARK('P') };
-  set.tiles[73] = { name: 'spawn robot', multi: false, color: 15, flags: 0, rows: MARK('R') };
-  set.tiles[74] = { name: 'spawn bunny', multi: false, color: 10, flags: 0, rows: MARK('B') };
-  set.tiles[75] = { name: 'spawn ghost', multi: false, color: 14, flags: 0, rows: MARK('G') };
-  set.tiles[76] = {
-    name: 'coin', multi: false, color: 7, flags: 0,
-    rows: ['........', '..1111..', '.11..11.', '.11.111.', '.111.11.', '.11..11.', '..1111..', '........'],
-  };
-  set.tiles[77] = {
-    name: 'heart', multi: false, color: 2, flags: 0,
-    rows: ['........', '.11..11.', '11111111', '11111111', '11111111', '.111111.', '..1111..', '...11...'],
-  };
-  set.tiles[78] = {
-    name: 'bokeh', multi: true, color: 6, flags: 0,
-    rows: ['2222', '2222', '2222', '2222', '2222', '2222', '2222', '2222'],
-  };
-  for (let q = 1; q < 16; q++) {
-    const r = [...Array(8)].map((_, y) => [...Array(8)].map((_, x) => (q & (1 << ((y >= 4 ? 2 : 0) + (x >= 4 ? 1 : 0))) ? '1' : '.')).join(''));
-    set.tiles[80 + q] = { name: q === 15 ? 'logo' : '', multi: false, color: 7, flags: 0, rows: r };
-  }
+  const put = (at, name, color, multi, rows) => { set.tiles[at] = { name, multi, color, flags: 0, rows }; };
+  CELLS.forEach((kind, i) => {
+    const rows = cellRows(kind);
+    put(CELL_TILES + i * 2, kind, 1, true, rows.map((r) => r.slice(0, 4)));
+    put(CELL_TILES + i * 2 + 1, '', 1, true, rows.map((r) => r.slice(2)));
+  });
+  put(64, 'wall', 2, true, ['.111', '1311', '1111', '1131', '1111', '1111', '1111', '.222']);
+  put(65, 'wall r', 2, true, ['1112', '1112', '1112', '1112', '1112', '1112', '1112', '2222']);
+  // the dusk behind it all, in the shared colour 1: ever denser
+  put(66, 'dusk', 6, true, ['2...', '....', '....', '....', '..2.', '....', '....', '....']);
+  put(67, 'dusk 2', 6, true, ['2...', '....', '..2.', '....', '2...', '....', '..2.', '....']);
+  put(68, 'dusk 3', 6, true, ['2.2.', '....', '.2.2', '....', '2.2.', '....', '.2.2', '....']);
+  put(69, 'dusk 4', 6, true, ['2.2.', '.2.2', '2.2.', '.2.2', '2.2.', '.2.2', '2.2.', '.2.2']);
+  put(76, 'coin', 7, false, COIN);
+  put(77, 'heart', 2, false, HEART);
+  put(78, 'title bubble', 4, false, ['..1111..', '.1....1.', '1.11...1', '1.1....1', '1......1', '1......1', '.1....1.', '..1111..']);
+  addLogoTiles(set, 80, 7);
   return set;
 }
 
-const LEVELS = (() => {
-  const src = fs.readFileSync(path.join(here, 'levels.txt'), 'utf8');
-  return src.trim().split(/\n\s*\n/).map((block) => block.trim().split('\n').map((l) => l.trim()));
-})();
-
-function bubblerMap(tiles) {
+function bubblerMap() {
   const map = { legend: { ' ': 32 }, rooms: [] };
-  const named = (n) => tiles.tiles.findIndex((t) => t?.name === n);
   const title = blankRoom(map, 'title');
-  const text = (x, y, s) => [...s].forEach((ch, i) => setCell(map, title, x + i, y, ch.charCodeAt(0) >= 64 ? ch.charCodeAt(0) - 64 : ch.charCodeAt(0)));
-  const word = 'BUBBLER';
-  const x0 = Math.floor((COLS - (word.length * 3 + word.length - 1)) / 2);
-  [...word].forEach((ch, k) => {
-    const g = glyph(ch.charCodeAt(0) - 64);
-    for (let ty = 0; ty < 4; ty++) {
-      for (let tx = 0; tx < 3; tx++) {
-        let q = 0;
-        for (let dy = 0; dy < 2; dy++) for (let dx = 0; dx < 2; dx++) if (g[ty * 2 + dy]?.[1 + tx * 2 + dx] === '1') q |= 1 << (dy * 2 + dx);
-        if (q) setCell(map, title, x0 + k * 4 + tx, 3 + ty, 80 + q);
-      }
-    }
-  });
-  text(9, 9, 'A ONE-SCREEN PLATFORMER');
-  text(5, 12, 'UP JUMPS, FIRE BLOWS A BUBBLE.');
-  text(5, 13, 'CATCH THE MONSTERS, THEN TOUCH');
-  text(5, 14, 'THEM TO POP THEM INTO CHERRIES.');
-  for (let x = 0; x < COLS; x++) setCell(map, title, x, 24, named('block a'));
-  for (let x = 0; x < COLS; x++) setCell(map, title, x, 0, named('wall a'));
+  for (let i = 0; i < 26; i++) setCell(map, title, (i * 17 + 3) % 40, 1 + ((i * 7) % 23), 78);
+  for (let y = 11; y < 17; y++) for (let x = 11; x < 29; x++) setCell(map, title, x, y, 32);
+  putBigWord(map, title, 'BUBBLER', 4, 80);
+  putText(map, title, 5, 20, 'UP JUMPS, FIRE BLOWS A BUBBLE.');
+  putText(map, title, 5, 21, 'TOUCH A CAUGHT ONE TO POP IT.');
   map.rooms.push(title);
-
-  const look = ['a', 'b', 'c', 'd'];
-  LEVELS.forEach((level, n) => {
-    const room = blankRoom(map, `round ${n + 1}`);
-    const wall = named(`wall ${look[n % 4]}`);
-    const block = named(`block ${look[n % 4]}`);
-    level.forEach((line, r) => {
-      [...line].forEach((ch, c) => {
-        const from = Math.floor((c * COLS) / 26);
-        const to = Math.floor(((c + 1) * COLS) / 26);
-        for (let x = from; x < to; x++) {
-          const y = r + 1;
-          if (ch === '#') setCell(map, room, x, y, c === 0 || c === 25 ? wall : block);
-          else if (x === from && ch === 'A') setCell(map, room, x, y, named('spawn player'));
-          else if (x === from && ch === 'w') setCell(map, room, x, y, named('spawn robot'));
-          else if (x === from && ch === 'h') setCell(map, room, x, y, named('spawn bunny'));
-          else if (x === from && ch === 'g') setCell(map, room, x, y, named('spawn ghost'));
-        }
-      });
-    });
-    map.rooms.push(room);
-  });
   return map;
 }
 
@@ -263,7 +273,7 @@ export function bubblerAssets() {
   return {
     sprites: bubblerSprites(),
     tiles,
-    map: bubblerMap(tiles),
+    map: bubblerMap(),
     music: bubblerMusic(),
   };
 }

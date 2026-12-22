@@ -407,57 +407,8 @@
   .studio-main { grid-template-columns: minmax(0, 1fr) 7px var(--studio-side, 380px); }
   .studio-hint { display: none; }
 }
-@media (max-width: 900px) {
-  .view.hack.studio { overflow-y: auto; display: block; }
-  .studio-bar { flex-wrap: wrap; }
-  .studio-modes { order: 3; width: 100%; margin: 0; justify-content: space-between; }
-  .studio-mode-label { display: inline; }
-  .studio-mode { flex: 1; justify-content: center; padding: 7px 4px; }
-  .studio-main { grid-template-columns: 1fr; }
-  .studio-split { display: none; }
-  .studio-work { height: 70vh; height: 70dvh; }
-  /* a canvas big enough to paint on with a finger: the editor grows (and scrolls) around it */
-  .studio-canvasarea { grid-template-rows: auto 300px auto; }
-  /* one above the other, each as tall as it needs, the editor scrolling */
-  .studio-editor, .studio-tiles { display: flex; flex-direction: column; overflow-y: auto; }
-  .studio-editor > *, .studio-tiles > * { flex: none; }
-  .studio-assetlist, .studio-sheetbox { max-height: 45vh; max-height: 45dvh; }
-    .studio-musiccols { grid-template-columns: 1fr; overflow-y: auto; }
-  .studio-transport { position: sticky; top: 0; z-index: 2; background: var(--pane); } /* (▶ Song, ▶ Pattern, ■ in reach, the columns scrolling under them) */
-  .studio-side { border-left: 0; }
-  .studio-saved { max-width: 50vw; }
-  .studio-work { height: calc(100vh - 250px); height: calc(100dvh - 250px); min-height: 320px; }
-  .studio-status { display: none; }
-}
-
-/* Taking turns (studio.js sets data-turns: on a narrow screen, or in a look with --studio-turns: 1):
-   the code or the C64 fills the Studio, switched by the bar at the bottom (setView) */
-.studio[data-turns] {
-  .studio-main { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
-  .studio-main > .studio-split { display: none; } /* (the C64's; the files' own stays) */
-  .studio-phonebar { display: flex; }
-  .studio-actions .studio-run { display: none; } /* (▶ Run is in the bar at the bottom) */
-  &[data-view="game"] :is(.studio-work, .studio-modes, .studio-banner) { display: none; } /* (the tips are about the code) */
-  &:not([data-view="game"]) .studio-side { display: none; }
-  /* the C64 as big as the Studio has room for, its controls under it */
-  &[data-view="game"] .studio-side { border-left: 0; align-items: center; }
-  &[data-view="game"] .studio-side > * { width: min(100%, 960px); }
-  /* at a desk (a look taking turns, as Classic) the side has a height of its own: the C64 fits it down as well as across,
-     the row of its buttons still in sight (a phone's side grows with what is in it, and scrolls) */
-  @media (min-width: 901px) {
-    &[data-view="game"] .studio-side { container-type: size; }
-    &[data-view="game"] .studio-side > * { width: min(100%, 960px, (100cqh - 64px) * 4 / 3); }
-  }
-}
-/* a phone on its side: the height is what's short - no tips; in the game view, no project bar, and the C64 as big as the height allows */
-@media (orientation: landscape) and (max-height: 500px) {
-  .studio[data-turns] .studio-banner { display: none; }
-  .studio[data-turns][data-view="game"] .studio-bar { display: none; }
-  .studio[data-turns][data-view="game"] .studio-side > * { width: min(100%, calc((100dvh - 180px) * 4 / 3)); }
-}
-@media (max-width: 600px) {
-  .studio-mode { font-size: 13px; padding: 7px 2px; } /* (the names, smaller: five fit a phone) */
-}
+/* (a phone's: the phone layer, at the end) */
+.studio-phoneonly, .studio:not([data-phone]) :is(.studio-back, .studio-pages, .studio-fkeys, .studio-code, .studio-code-files) { display: none; }
 @media (prefers-reduced-motion: reduce) {
   .studio-card, .studio-color, .studio-slot { transition: none; }
 }
@@ -614,15 +565,300 @@
 .studio-history-when { min-width: 80px; color: var(--code-yellow); }
 .studio-history-what { flex: 1; min-width: 0; color: var(--text-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-/* on a phone: Code, Run and Game at the bottom of the screen */
-.studio-phonebar {
-  display: none; position: sticky; bottom: 0; z-index: 5; gap: 8px; align-items: center; justify-content: space-between;
-  padding: 8px 12px calc(8px + env(safe-area-inset-bottom)); background: var(--surface); box-shadow: 0 -2px 0 var(--accent-deep), 0 -6px 16px rgb(from var(--shade) r g b / 0.4);
-}
-.studio-phoneview {
-  flex: 1; padding: 10px 8px; border: 0; border-radius: var(--radius); cursor: pointer;
-  background: var(--bg-deep); color: var(--text-dim); font: 700 13px var(--code-font);
-}
-.studio-phoneview[aria-pressed="true"] { background: var(--raised-hi); color: var(--highlight); box-shadow: inset 0 0 0 1px rgb(from var(--code-yellow) r g b / 0.4); }
-
 } /* @layer studio */
+
+/* ── on a phone ───────────────────────────────────────────────────────
+   (.studio[data-phone]: studio.js phoneLayout.) The Studio is a program for a
+   C64 whose keyboard is the menu: the screen in its border, a line at the top
+   with the ← key and the project, one page of one mode under it, and the
+   function keys along the bottom (a phone held sideways: down the right side,
+   where a C64 has them). What you press is a key or a word in reverse video,
+   44px high; white is what is chosen. A layer of its own, over the theme's. */
+
+@layer phone {
+
+:root:has(.studio[data-phone]:not([hidden])) {
+  --border: 8px;
+  overscroll-behavior: none;
+  .case { display: none; } /* (the ← key goes back to it) */
+  .toast { bottom: auto; top: calc(var(--in-top) + 52px); width: max-content; } /* (clear of the keys, and of the phone's keyboard) */
+}
+
+.view.hack.studio[data-phone]:not([hidden]) {
+  --tap: 44px;
+  position: fixed; z-index: 1; overflow: clip; user-select: none; -webkit-user-select: none;
+  top: calc(var(--seen-top, 0px) + var(--in-top)); height: calc(var(--seen-height, 100dvh) - var(--in-top) - var(--in-bottom));
+  left: var(--in-left); right: var(--in-right);
+  display: grid;
+}
+
+.studio[data-phone] {
+  grid-template: "bar" auto "tips" auto "lesson" auto "main" minmax(0, 1fr) "keys" auto / minmax(0, 1fr);
+  .studio-phoneonly { display: grid; }
+
+  /* every control a finger's size, without the desk's shading (:where: anything below may say otherwise) */
+  :where(button, select, summary, .studio-input, .studio-num, .studio-check, .studio-live) { min-height: var(--tap); }
+  :where(.studio-tool, .key.pill, .studio-dbtn, .studio-seg button, .studio-toolbtn, .studio-notepad button, .studio-code-keys button) {
+    display: inline-grid; place-content: center; min-width: var(--tap); padding: 0 8px; text-align: center;
+    background: var(--c64-glow); color: var(--c64-blue); box-shadow: inset 0 calc(-1 * var(--px)) 0 var(--c64-lightblue); text-transform: uppercase;
+    &:active, &[aria-pressed="true"] { background: var(--c64-white); }
+    &:disabled { opacity: 0.45; }
+  }
+  :is(.studio-modes, .studio-status, .studio-split, .studio-codefull, .studio-run, .studio-caret, .studio-cart, .studio-where, .studio-trackerhelp, .studio-fullbtn) { display: none; }
+  :is(.studio-back, .studio-code-keys .char, [title^="Shift "], [title^="Move "], [data-key^="arrow"]) { font-family: "PXL 64", monospace; } /* (a sign by itself, at its full 8x8: < is not {) */
+  .studio-tool.danger { background: var(--c64-lightred); color: var(--c64-white); }
+  .key.pill.primary { background: var(--c64-white); }
+  :is(.studio-input, .studio-num, .studio-select) { border: var(--px) solid var(--c64-lightblue); box-shadow: none; color: var(--c64-white); }
+  input[type=checkbox] { appearance: none; flex: none; width: 24px; height: 24px; margin: 0; border: var(--px) solid var(--c64-glow); &:checked { background: var(--c64-white); box-shadow: inset 0 0 0 4px var(--c64-blue); } }
+  input[type=range] { accent-color: var(--c64-glow); }
+  input[type=range] { height: var(--tap); }
+
+  /* ── the top line, and the pages ── */
+  .studio-bar { grid-area: bar; display: flex; flex-wrap: wrap; gap: 0 8px; padding: 0; background: none; border-bottom: var(--px) solid var(--c64-lightblue); }
+  .studio-back { display: grid; place-content: center; width: var(--tap); height: var(--tap); background: var(--c64-glow); color: var(--c64-blue); text-decoration: none; }
+  .studio-project { flex: 0 1 auto; min-width: 0; max-width: calc(100% - 192px); height: var(--tap); padding: 0 4px; background: none; box-shadow: none; color: var(--c64-white); text-transform: uppercase; }
+  .studio-project::after { content: "▾"; color: var(--c64-glow); }
+  /* where the saving is, in a word */
+  .studio-saved { align-self: center; max-width: none; font-size: 0; }
+  .studio-saved::after { content: "saved"; font-size: var(--char); }
+  .studio-saved:is(.unsaved, .saving)::after { content: "saving"; }
+  .studio-saved.failed::after { content: "NOT SAVED!"; }
+  .studio-actions { gap: 0; }
+  &[data-view="work"] .studio-stop, &[data-view="game"] .studio-helpbtn { display: none; }
+  .studio-pages { flex: 1 0 100%; display: flex; min-width: 0; }
+  .studio-page {
+    flex: 1 1 auto; min-width: var(--tap); padding: 0 6px; border: 0; background: none; color: var(--c64-glow); text-transform: uppercase;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    &[aria-selected="true"] { background: var(--c64-glow); color: var(--c64-blue); }
+  }
+
+  .studio-banner { grid-area: tips; max-height: 45vh; overflow-y: auto; padding: 8px; background: var(--bg-deep); border-bottom: var(--px) solid var(--c64-lightblue); }
+  &[data-view="game"] .studio-banner { display: none; } /* (the tips are about the work) */
+  .studio-lesson { grid-area: lesson; margin: 0; padding: 0 0 0 8px; border-bottom: var(--px) solid var(--c64-lightblue); box-shadow: none; }
+  .studio-lesson p { margin: 0 8px 4px 0; }
+  .studio-lesson-x { width: var(--tap); }
+
+  /* ── the function keys ── */
+  .studio-fkeys { grid-area: keys; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--px); padding-top: var(--px); }
+  .studio-fkey {
+    display: grid; place-content: center; justify-items: center; min-height: 54px; padding: 0 0 6px; border: 0; text-transform: uppercase;
+    background: var(--c64-glow); color: var(--c64-blue); box-shadow: inset 0 -6px 0 var(--c64-lightblue);
+    span, small { line-height: 1.25; }
+    &:active, &[aria-pressed="true"] { background: var(--c64-white); padding: 4px 0 0; box-shadow: inset 0 -2px 0 var(--c64-lightblue); } /* (down) */
+    &[data-key="run"] { background: var(--c64-lightgreen); }
+    &:disabled { opacity: 0.45; }
+  }
+  &:not([data-touch]) .studio-fkey small { display: none; } /* (a real keyboard's F keys do other things) */
+
+  /* ── the screen: one page of a mode ── */
+  .studio-main { grid-area: main; display: block; min-height: 0; }
+  .studio-work { height: 100%; }
+  &[data-view="game"] .studio-work, &[data-view="work"] .studio-side { display: none; }
+  .studio-editor { display: flex; flex-direction: column; overflow: hidden; }
+  .studio-editor[hidden] { display: none; }
+  .studio-editor > * { flex: 1; min-height: 0; border: 0; }
+  &:not([data-page="work"]) .studio-canvasarea, &:not([data-page="list"]) :is(.studio-assetlist, .studio-sheetbox),
+  &:not([data-page="setup"]) .studio-editor:not(.studio-map) .studio-props { display: none; }
+  .studio-listhead { min-height: var(--tap); padding: 0 8px; flex-wrap: wrap; }
+
+  /* CODE */
+  &[data-touch] .studio-vscode, &:not([data-touch]) .studio-code, &:not([data-page="work"]) :is(.studio-vscode, .studio-code),
+  &:not([data-page="list"]) .studio-code-files, &:not([data-page="setup"]) .studio-pane-code .studio-problems { display: none; }
+  .studio-code { display: grid; grid-template: minmax(0, 1fr) auto auto / minmax(0, 1fr); min-height: 0; }
+  .studio-code-scroll { overflow: hidden auto; overscroll-behavior: contain; }
+  .studio-code-sheet { position: relative; min-height: 100%; padding: 4px 0 45%; }
+  .studio-code-lines, .studio-code-text { padding: 0 4px 0 40px; white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 2; font-family: var(--code-font); color: var(--code-fg); }
+  .studio-code-lines { counter-reset: line; }
+  .studio-code-lines > div { position: relative; min-height: 1.5em; margin: 0 -4px 0 -40px; padding: 0 4px 0 40px; }
+  .studio-code-lines > div::before { counter-increment: line; content: counter(line); position: absolute; left: 0; top: 0; bottom: 0; width: 34px; text-align: right; color: var(--code-linenr); }
+  .studio-code-lines > .mark.at { background: var(--code-visual); }
+  .studio-code-lines > .mark.warning::before { background: var(--c64-yellow); color: var(--c64-blue); }
+  .studio-code-lines > .mark.break::before { background: var(--c64-white); color: var(--c64-blue); }
+  .studio-code-lines > .mark.error { background: var(--c64-purple); &::before { background: var(--c64-lightred); color: var(--c64-white); } }
+  .studio-code-text {
+    position: absolute; inset: 4px 0 0 40px; width: calc(100% - 40px); height: calc(100% - 4px); padding: 0 4px 0 0; margin: 0; border: 0; border-radius: 0; outline: 0;
+    resize: none; overflow: hidden; background: none; color: transparent; caret-color: var(--c64-white); user-select: text; -webkit-user-select: text;
+  }
+  /* (iOS puts 3 pixels of its own inside a textarea's sides) */
+  @supports (-webkit-touch-callout: none) { .studio-code-text { left: 37px; width: calc(100% - 34px); } }
+  .studio-code-lines i {
+    &.comment { color: var(--code-comment); } &.string { color: var(--code-yellow); } &:is(.pre, .op) { color: var(--code-aqua); }
+    &.number { color: var(--code-purple); } &.word { color: var(--c64-white); } &.call { color: var(--code-green); }
+  }
+  /* the first problem, as BASIC says it */
+  .studio-code-problem { padding: 4px 8px; border: 0; text-align: left; background: var(--c64-lightred); color: var(--c64-white); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .studio-code-problem[hidden] { display: none; }
+  .studio-code-keys { display: none; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: var(--px); padding-top: var(--px); touch-action: none; }
+  .studio-code-keys button { min-width: 0; padding: 0; border: 0; }
+  /* typing: the phone's keyboard has the bottom of the screen; C's keys sit on it, and the menus wait */
+  &[data-typing] :is(.studio-fkeys, .studio-pages, .studio-banner, .studio-lesson) { display: none; }
+  &[data-typing] .studio-code-keys { display: grid; }
+
+  /* the files, as a disk's directory; the functions in the open one; the problems */
+  :is(.studio-code-files, .studio-problems) { display: block; overflow-y: auto; overscroll-behavior: contain; }
+  :is(.studio-dir, .studio-dirhead) { display: grid; grid-template-columns: 5ch minmax(0, 1fr) auto; gap: 8px; align-items: center; width: 100%; min-height: var(--tap); padding: 0 8px; border: 0; background: none; color: var(--c64-glow); text-align: left; }
+  :is(.studio-dir, .studio-dirhead) b { overflow: hidden; text-overflow: ellipsis; }
+  .studio-dir b { color: var(--c64-white); }
+  .studio-dir[aria-current="true"], .studio-dirhead { background: var(--c64-glow); color: var(--c64-blue); b { color: inherit; } }
+  .studio-dirhead { padding-right: 0; text-transform: uppercase; .studio-tool { background: var(--c64-white); } }
+  .studio-problem { width: 100%; background: none; border-bottom: var(--px) solid var(--c64-lightblue); }
+  .studio-pane-code .studio-problems:empty::before { content: "No errors. READY."; display: block; padding: 12px 8px; }
+
+  /* SPRITES, TILES: the tools, the canvas as wide as the screen, its colours under it, the rest */
+  .studio-canvasarea { display: flex; flex-direction: column; overflow: hidden auto; overscroll-behavior: contain; background: none; }
+  .studio-canvasarea > * { flex: none; }
+  .studio-canvasbar { display: contents; }
+  .studio-tools { display: flex; flex-wrap: nowrap; gap: var(--px); padding: 0; background: none; box-shadow: none; }
+  .studio-toolbtn { flex: 1 1 0; min-width: 0; padding: 0; small { display: block; } span { display: none; } }
+  .studio-canvasbox { order: 1; padding: 0; aspect-ratio: 8 / 7; }
+  .studio-tiles .studio-canvasbox { aspect-ratio: 1; }
+  .studio-paint, .studio-room { box-shadow: none; }
+  .studio-slots { order: 2; gap: var(--px); padding: var(--px) 0; }
+  .studio-slot { flex: 1; width: auto; height: var(--tap); box-shadow: inset 0 0 0 var(--px) var(--c64-lightblue); }
+  .studio-slot[aria-pressed="true"] { transform: none; box-shadow: inset 0 0 0 calc(2 * var(--px)) var(--c64-white); }
+  .studio-canvasfoot { order: 3; padding: 0; }
+  .studio-ops { gap: var(--px) 8px; }
+  .studio-ops .studio-group { flex-wrap: nowrap; gap: var(--px); }
+  .studio-ops .studio-group:has([title^="Undo"]) { order: -1; } /* (undo first: the one you want in a hurry) */
+  .studio-check { min-width: var(--tap); }
+
+  .studio-assetitems, .studio-props { overscroll-behavior: contain; }
+  .studio-assetitems { padding: 0; }
+  .studio-assetitem { min-height: 52px; padding: 2px 8px; }
+  .studio-assetitem[aria-selected="true"], .studio-musicitem[aria-selected="true"] { background: var(--c64-glow); color: var(--c64-blue); box-shadow: none; span { color: inherit; } }
+  .studio-listtools { gap: var(--px) 8px; padding: var(--px) 0 0; .studio-group { gap: var(--px); } }
+  .studio-props { padding: 8px 0; gap: 12px; }
+  .studio-props > :is(.studio-field, .studio-check, .studio-constname, .studio-tilenum) { margin-inline: 8px; }
+  .studio-props .studio-field:has(.studio-colors) { margin-inline: 0; > span { margin-left: 8px; } }
+  .studio-colors { gap: 0; }
+  .studio-color { min-height: var(--tap); }
+  .studio-color[aria-checked="true"] { box-shadow: inset 0 0 0 calc(2 * var(--px)) var(--c64-white), inset 0 0 0 calc(3 * var(--px)) var(--c64-blue); }
+  .studio-seg { gap: var(--px); padding: 0; background: none; }
+  .studio-flag { min-height: var(--tap); }
+  .studio-flagname { min-height: var(--tap); min-width: 0; }
+  .studio-tilesheet { flex: none; width: 100%; max-width: none; margin: 0; box-shadow: none; }
+  .studio-sheetbox { overflow-y: auto; overscroll-behavior: contain; padding: 0; }
+  .studio-sheetinfo { display: none; }
+  .studio-sheetbox .studio-listtools { order: -1; }
+
+  /* MAP: the room over the tiles it is painted with; its name with the list */
+  .studio-map .studio-canvasarea { display: flex; flex: none; }
+  .studio-map .studio-canvasbox { aspect-ratio: 8 / 5; overflow: auto; place-items: safe center; }
+  .studio-room { border-width: 0; &.moving { touch-action: pan-x pan-y; cursor: grab; } }
+  .studio-map .studio-props { display: grid; grid-template: "picked font" auto "tiles tiles" minmax(0, 1fr) / minmax(0, 1fr) auto; gap: var(--px) 8px; padding: var(--px) 0 0; .studio-field > span { display: none; } }
+  .studio-map .studio-tilepalette { grid-area: tiles; grid-template-columns: repeat(auto-fill, minmax(var(--tap), 1fr)); gap: 0; align-content: start; overflow-y: auto; overscroll-behavior: contain; }
+  .studio-paltile { min-height: 0; &[aria-pressed="true"] { box-shadow: inset 0 0 0 calc(2 * var(--px)) var(--c64-white); } }
+  .studio-legendkey { display: none; }
+  .studio-map .studio-canvasbar > :is(.studio-field, .studio-constname) { display: none; }
+  &[data-page="list"] .studio-map {
+    .studio-props, .studio-canvasarea > :not(.studio-canvasbar), .studio-tools { display: none; }
+    .studio-canvasbar > .studio-field { display: flex; margin: var(--px) 0; }
+    .studio-field .studio-input { flex: 1; }
+  }
+
+  /* MUSIC: the pattern over a piano */
+  .studio-transport { flex: none; padding: 0; gap: var(--px) 8px; border: 0; > .studio-group:first-child { flex: 1 0 100%; gap: var(--px); flex-wrap: nowrap; > * { flex: 1; } } }
+  .studio-transport > :nth-child(3) { padding-left: 8px; }
+  .studio-playpos { display: none; }
+  &:not([data-page="song"]) .studio-transport > :not(:first-child), .studio-transport > .studio-group:nth-child(2) { display: none; } /* (the octave is on the piano) */
+  .studio-musiccols { display: block; height: 100%; }
+  .studio-musiccol { height: 100%; border: 0; padding: 0; }
+  &:not([data-page="setup"]) .studio-musiccol:first-child, &:not([data-page="work"], [data-page="list"]) .studio-patcol, &:not([data-page="song"]) .studio-musiccol:last-child { display: none; }
+  &[data-page="work"] .studio-patcol > :not(.studio-tracker, .studio-notepad), &[data-page="list"] .studio-patcol > :is(.studio-tracker, .studio-notepad) { display: none; }
+  .studio-musiclist, .studio-patcol .studio-musiclist { max-height: none; padding: 0; overflow: visible; }
+  .studio-patcol .studio-pathead { order: -1; }
+  .studio-pathead, .studio-insedit, .studio-songrows { margin: 0; padding: 8px; }
+  .studio-tracker { margin: 0; min-height: 0; padding: 0; box-shadow: none; overscroll-behavior: contain; }
+  .studio-step { grid-template-columns: 3em repeat(3, 1fr); gap: 0; padding: 0; line-height: 36px; > * { line-height: inherit; text-align: center; } }
+  .studio-cell.cursor, .studio-tracker:not(:focus) .studio-cell.cursor { background: var(--c64-white); color: var(--c64-blue); }
+  .studio-notepad { gap: var(--px); padding-top: var(--px); }
+  .studio-notepad button { min-width: 0; padding: 0; border: 0; }
+  .studio-padrow { display: grid; grid-template-columns: repeat(6, 1fr); gap: var(--px); }
+  .studio-padkeys { display: grid; grid-template-columns: repeat(8, 1fr); gap: var(--px); button { background: var(--c64-white); } }
+  [data-col="fx"] .studio-padkeys button:nth-child(5) { grid-column: span 4; }
+  /* a piano's octave: the black keys between the white ones */
+  [data-col="note"] .studio-padkeys {
+    grid-template-columns: repeat(14, 1fr); grid-template-rows: var(--tap) var(--tap);
+    button { grid-column: span 2; }
+    .black { background: var(--c64-black); color: var(--c64-white); &:active { background: var(--c64-lightblue); } }
+    .black:nth-child(1) { grid-column: 2 / span 2; } .black:nth-child(2) { grid-column: 4 / span 2; }
+    .black:nth-child(3) { grid-column: 8 / span 2; } .black:nth-child(4) { grid-column: 10 / span 2; } .black:nth-child(5) { grid-column: 12 / span 2; }
+    button:nth-child(6) { grid-column: 1 / span 2; }
+  }
+
+  /* ── the C64 ── Play: the picture and the stick. Tune: the picture, the debugger, the sliders. More: the rest */
+  .studio-side { display: flex; height: 100%; padding: 0; gap: 8px; background: none; border: 0; overscroll-behavior: contain; > * { flex: none; } }
+  .studio-screen { padding: 0; background: none; box-shadow: none; }
+  .studio-stage { box-shadow: none; }
+  &[data-page="work"] .studio-side > :not(.studio-screen, .studio-deck), &[data-page="setup"] .studio-side > :is(.studio-deck, .studio-sidebar, .studio-meter, .emu-tools),
+  &[data-page="list"] .studio-side > :not(.studio-sidebar, .studio-meter, .emu-tools) { display: none; }
+  &[data-page="setup"] .studio-boxbtn { display: grid; place-content: center; top: 0; right: 0; width: var(--tap); background: var(--c64-glow); color: var(--c64-blue); &[aria-pressed="true"] { background: var(--c64-white); } }
+  &[data-page="work"] .studio-side { overflow: hidden; }
+  .studio-deck { flex: 1; min-height: 0; }
+  .studio-deck .pad { height: 100%; grid-template-rows: auto 1fr; gap: 0; padding: 0; background: none; box-shadow: none; }
+  .studio-deck .pad-keys { gap: var(--px); }
+  .studio-deck .pad-key { min-width: 0; padding: 0; }
+  .studio-deck blip-deck { align-self: end; --blip-deck-cap: clamp(40px, (100dvh - 75vw - 260px) / 2.9, 84px); }
+  .studio-debug { grid-template-columns: minmax(0, 1fr); padding: 0; border: 0; background: none; }
+  .studio-dbg-bar { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: var(--px); }
+  .studio-dbg-foot { flex-wrap: wrap; padding-left: 8px; }
+  .studio-dbg-regs { flex: 1 0 auto; }
+  .studio-dbtn { width: auto; min-width: 0; padding: 0; border: 0; }
+  .studio-dbg-where { grid-column: 1 / -1; order: 1; padding: 0 8px; }
+  .studio-sidebar { padding: 8px; }
+  :is(.studio-graphs, .studio-tuning, .studio-cpu, .studio-meter, .studio-vars) { margin: 0; padding-inline: 8px; }
+  summary { align-content: center; }
+  .studio-tuning-row { grid-template-columns: minmax(70px, auto) minmax(0, 1fr) 52px; }
+  .studio-var { min-height: var(--tap); align-items: center; }
+
+  /* ── held sideways: the keys down the right side, the pages in the top line ── */
+  @media (orientation: landscape) and (max-height: 500px) and (min-width: 560px) { /* (not an upright one whose keyboard is open) */
+    grid-template: "bar keys" auto "tips keys" auto "lesson keys" auto "main keys" minmax(0, 1fr) / minmax(0, 1fr) 64px;
+    .studio-fkeys { grid-auto-flow: row; grid-auto-columns: auto; grid-auto-rows: minmax(0, 1fr); padding: 0 0 0 var(--px); }
+    .studio-bar { flex-wrap: nowrap; }
+    .studio-project { max-width: 11em; }
+    .studio-pages { flex: 1 1 0; order: 1; }
+    .studio-actions { order: 2; margin: 0; }
+    .studio-code-keys { grid-template-columns: repeat(18, minmax(0, 1fr)); }
+    &[data-typing] { grid-template-columns: minmax(0, 1fr) 0; .studio-bar { display: none; } }
+    /* the canvas at the left, its tools beside it */
+    &[data-page="work"] :is(.studio-sprites, .studio-tiles) .studio-canvasarea { display: grid; grid-template: auto auto 1fr / auto minmax(0, 1fr); gap: var(--px) 8px; overflow: hidden; }
+    :is(.studio-sprites, .studio-tiles) .studio-canvasbox { grid-area: 1 / 1 / -1 / 2; height: 100%; }
+    .studio-canvasfoot { overflow-y: auto; align-content: start; }
+    &[data-page="work"] .studio-map:not([hidden]) {
+      display: grid; grid-template: "tools ops" auto "room ops" auto "room tiles" minmax(0, 1fr) / minmax(0, 1.6fr) minmax(0, 1fr); gap: var(--px) 8px;
+      .studio-canvasarea { display: contents; }
+      .studio-tools { grid-area: tools; } .studio-canvasbox { grid-area: room; aspect-ratio: auto; } .studio-canvasfoot { grid-area: ops; } .studio-props { grid-area: tiles; }
+    }
+    /* the pattern beside the piano */
+    &[data-page="work"] .studio-patcol { display: grid; grid-template-columns: 1fr 1.2fr; gap: 8px; }
+    .studio-notepad { align-content: start; }
+    /* the picture in the middle, the stick and FIRE at its sides, the keys over them */
+    &[data-page="work"] .studio-side { position: relative; align-items: center; }
+    &[data-page="work"] .studio-side > .studio-screen { width: min(100% - 268px, (var(--seen-height, 100dvh) - 66px) * 4 / 3); }
+    .studio-deck { position: absolute; inset: 0; width: auto; }
+    .studio-deck, .studio-deck .pad { pointer-events: none; }
+    .studio-deck blip-deck { position: absolute; inset: 0; --blip-deck-cap: 56px; }
+    .studio-deck .pad-keys { z-index: 1; align-content: start; justify-content: space-between; grid-template-columns: 64px 64px 1fr 64px 64px; }
+    .studio-deck .pad-key { pointer-events: auto; grid-column: auto; &:nth-child(4n + 3) { grid-column: 4; } }
+    &[data-view="game"][data-page="setup"] .studio-side { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-content: start; > * { grid-column: 2; } > .studio-screen { grid-area: 1 / 1 / span 9 / 2; position: sticky; top: 0; align-self: start; } }
+  }
+}
+
+/* the project's sheets are the whole screen */
+:root:has(.studio[data-phone]:not([hidden])) dialog.sheet:is(.studio-picker, .studio-help) {
+  position: fixed; inset: 0; width: 100%; max-width: none; height: 100%; max-height: none; margin: 0; border: 0; box-shadow: none; overscroll-behavior: contain;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  .studio-picker-head { min-height: 44px; padding: 0 0 0 8px; background: var(--c64-glow); h2 { color: var(--c64-blue); } .close { position: static; width: 44px; height: 44px; margin: 0 0 0 auto; background: var(--c64-white); } }
+  > section, > p, .studio-help-grid { padding-inline: 8px; }
+  .studio-picker-now { margin: 0 0 8px; padding: 8px !important; }
+  :is(.key.pill, .studio-tool, .studio-own-open, .studio-help-sig, summary, .studio-lesson-pick) { min-height: 44px; }
+  .studio-tool { min-width: 44px; }
+  .studio-cards, .studio-help-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 0 8px; }
+  .studio-card { grid-template-columns: 40px 1fr; padding: 6px 0; background: none; box-shadow: none; border-bottom: var(--px) solid var(--c64-lightblue); }
+  .studio-card-art { width: 40px; height: 40px; }
+  .studio-card-body b { color: var(--c64-white); }
+  .studio-help-colours { grid-template-columns: 1fr; }
+}
+
+} /* @layer phone */

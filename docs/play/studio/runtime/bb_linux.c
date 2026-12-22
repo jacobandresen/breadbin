@@ -51,8 +51,10 @@ unsigned char bb_color_buf[1000];
 static unsigned char bmp_mode;
 static unsigned char bmp[8000];
 static unsigned char col_border, col_bg, col_mc1, col_mc2;
-static unsigned char split_row[12], split_bg[12], split_bd[12], split_mc1[12],
-  split_mc2[12], split_n;
+static unsigned char split_row[BB_SPLITS], split_bg[BB_SPLITS],
+  split_bd[BB_SPLITS], split_mc1[BB_SPLITS], split_mc2[BB_SPLITS],
+  split_hires[BB_SPLITS], split_x[BB_SPLITS], split_n;
+#define FULL_WIDTH 8 /* a split_x: 40 columns, not moved */
 
 typedef struct {
   unsigned char on, img, color, dw, dh;
@@ -329,6 +331,9 @@ signed char bb_sin(unsigned char a) {
 signed char bb_cos(unsigned char a) {
   return sintab[(unsigned char)(a + 64)];
 }
+int bb_sinr(unsigned char a, unsigned char r) {
+  return sintab[a] < 0 ? -(-sintab[a] * r >> 7) : sintab[a] * r >> 7;
+}
 
 /* ── random ───────────────────────────────────────────────────────────── */
 static uint16_t rnd = 0x2a5fu;
@@ -438,23 +443,32 @@ void bb_splits_clear(void) {
 }
 void bb_split(unsigned char i, unsigned char cy, unsigned char bg,
               unsigned char border) {
-  if (i >= 12 || cy >= 25) return;
+  if (i >= BB_SPLITS || cy >= 25) return;
   split_row[i] = cy;
   split_bg[i] = bg & 15;
   split_bd[i] = border & 15;
   split_mc1[i] = 0xff;
+  split_hires[i] = 0;
+  split_x[i] = FULL_WIDTH;
+}
+void bb_split_text(unsigned char i, unsigned char cy, unsigned char bg,
+                   unsigned char border) {
+  if (i >= BB_SPLITS) return;
+  bb_split(i, cy, bg, border);
+  split_hires[i] = 1;
 }
 void bb_split_mc(unsigned char i, unsigned char cy, unsigned char bg,
                  unsigned char border, unsigned char mc1, unsigned char mc2) {
-  if (i >= 12 || cy >= 25) return;
-  split_row[i] = cy;
-  split_bg[i] = bg & 15;
-  split_bd[i] = border & 15;
+  if (i >= BB_SPLITS || cy >= 25) return;
+  bb_split(i, cy, bg, border);
   split_mc1[i] = mc1 & 15;
   split_mc2[i] = mc2 & 15;
 }
+void bb_split_x(unsigned char i, unsigned char x) {
+  split_x[i] = x;
+}
 void bb_splits_on(unsigned char n) {
-  split_n = n > 12 ? 12 : n;
+  split_n = n > BB_SPLITS ? BB_SPLITS : n;
 }
 
 static void shutdown_sdl(void) {
@@ -492,6 +506,25 @@ extern unsigned char bb_test_pad[2];
 extern unsigned int bb_test_seed;
 void bb_test_frame(void);
 #endif
+
+/* The images bb_spr_load has put in place of the project's. */
+static unsigned char loaded_rows[64][63];
+static unsigned char is_loaded[64], loaded_color[64];
+
+static const unsigned char *sprite_rows(unsigned char img) {
+  return is_loaded[img] ? loaded_rows[img]
+                        : bb_sprite_data + (unsigned int)img * 64;
+}
+
+void bb_spr_load(unsigned char img, const unsigned char *rows,
+                 const unsigned char *mirror, unsigned char color) {
+  int i;
+  is_loaded[img] = 1;
+  loaded_color[img] = color;
+  for (i = 0; i < 63; ++i)
+    loaded_rows[img][i] =
+      mirror ? mirror[rows[i / 3 * 3 + 2 - i % 3]] : rows[i];
+}
 
 void bb_init(void) {
 #ifndef BB_TEST
@@ -568,7 +601,9 @@ void bb_init(void) {
 
 static void render_frame(void) {
   int i, cx, cy, py, px, s;
-  unsigned char row_bg[25], row_bd[25], row_mc1[25], row_mc2[25];
+  unsigned char row_bg[25], row_bd[25], row_mc1[25], row_mc2[25], row_hires[25],
+    row_x[25];
+  unsigned char cur_hires = 0, cur_x = FULL_WIDTH;
   unsigned char cur_bg = col_bg, cur_bd = col_border, cur_mc1 = col_mc1,
                 cur_mc2 = col_mc2;
   for (cy = 0; cy < 25; ++cy) {
@@ -576,6 +611,8 @@ static void render_frame(void) {
       if (split_row[i] == cy) {
         cur_bg = split_bg[i];
         cur_bd = split_bd[i];
+        cur_hires = split_hires[i];
+        cur_x = split_x[i];
         if (split_mc1[i] != 0xff) {
           cur_mc1 = split_mc1[i];
           cur_mc2 = split_mc2[i];
@@ -585,6 +622,8 @@ static void render_frame(void) {
     row_bg[cy] = cur_bg;
     row_bd[cy] = cur_bd;
     row_mc1[cy] = cur_mc1;
+    row_hires[cy] = cur_hires;
+    row_x[cy] = cur_x;
     row_mc2[cy] = cur_mc2;
   }
   {
@@ -623,11 +662,12 @@ static void render_frame(void) {
       for (cx = 0; cx < 40; ++cx) {
         unsigned char t = bb_screen_buf[cy * 40 + cx];
         unsigned char col = bb_color_buf[cy * 40 + cx];
+        int left = BX + cx * 8 + (row_x[cy] & 7);
         const unsigned char *glyph = charset_ram + (unsigned int)t * 8;
-        int is_mc = bb_multicolor_tiles && (col & 8);
+        int is_mc = bb_multicolor_tiles && !row_hires[cy] && (col & 8);
         for (py = 0; py < 8; ++py) {
           unsigned char bits = glyph[py];
-          uint32_t *dst = &fb[(BY + cy * 8 + py) * FB_W + (BX + cx * 8)];
+          uint32_t *dst = &fb[(BY + cy * 8 + py) * FB_W + left];
           if (is_mc) {
             for (px = 0; px < 4; ++px) {
               unsigned char pair = (bits >> (6 - px * 2)) & 3;
@@ -654,7 +694,7 @@ static void render_frame(void) {
     int sx, sy, mult_x, mult_y, row, b;
     const unsigned char *data;
     if (!sprs[s].on || sprs[s].img >= bb_sprite_count) continue;
-    data = bb_sprite_data + (unsigned int)sprs[s].img * 64;
+    data = sprite_rows(sprs[s].img);
     mult_x = sprs[s].dw ? 2 : 1;
     mult_y = sprs[s].dh ? 2 : 1;
     for (row = 0; row < 21; ++row) {
@@ -699,6 +739,14 @@ static void render_frame(void) {
       }
     }
   }
+
+  for (cy = 0; cy < 25; ++cy) /* 38 columns: the border is wider */
+    if (row_x[cy] != FULL_WIDTH)
+      for (py = 0; py < 8; ++py) {
+        uint32_t *line = &fb[(BY + cy * 8 + py) * FB_W + BX];
+        for (px = 0; px < 7; ++px) line[px] = PAL[row_bd[cy]];
+        for (px = 311; px < 328; ++px) line[px] = PAL[row_bd[cy]];
+      }
 
   SDL_UpdateTexture(tex, NULL, fb, FB_W * (int)sizeof(uint32_t));
   SDL_RenderClear(ren);
@@ -798,7 +846,9 @@ void bb_spr(unsigned char n, unsigned char img, int x, int y) {
   sprs[n].img = img;
   sprs[n].x = x;
   sprs[n].y = y;
-  sprs[n].color = img < bb_sprite_count ? bb_sprite_color[img] : BB_WHITE;
+  sprs[n].color = is_loaded[img]          ? loaded_color[img]
+                  : img < bb_sprite_count ? bb_sprite_color[img]
+                                          : BB_WHITE;
 }
 void bb_spr_hide(unsigned char n) {
   if (n < 8) sprs[n].on = 0;
@@ -923,6 +973,22 @@ void bb_num(unsigned char cx, unsigned char cy, unsigned int n,
     buf[--i] = (char)('0' + (n % 10));
     n /= 10;
   }
+  bb_text(cx, cy, buf, color);
+}
+
+void bb_score(unsigned char cx, unsigned char cy, unsigned int n,
+              unsigned char tens, unsigned char color) {
+  char buf[7];
+  unsigned char i = 5, k = 0;
+  char digit[5];
+  do {
+    digit[--i] = '0' + (unsigned char)(n % 10);
+    n /= 10;
+  } while (n);
+  while (i < 5) buf[k++] = digit[i++];
+  if (tens && !(k == 1 && buf[0] == '0')) buf[k++] = '0';
+  while (k < 6) buf[k++] = ' ';
+  buf[6] = 0;
   bb_text(cx, cy, buf, color);
 }
 
@@ -1098,6 +1164,19 @@ void bb_bnum(unsigned char cx, unsigned char cy, unsigned long n,
     buf[--i] = (char)('0' + (n % 10UL));
     n /= 10UL;
   }
+  bb_btext(cx, cy, buf);
+}
+void bb_bscore(unsigned char cx, unsigned char cy, unsigned long n,
+               unsigned char digits) {
+  char buf[11];
+  unsigned char i = digits > 10 ? 10 : digits, k = i, j = 0;
+  buf[k] = 0;
+  do {
+    buf[--i] = '0' + (unsigned char)(n % 10UL);
+    n /= 10UL;
+  } while (n && i);
+  while (i < k) buf[j++] = buf[i++];
+  while (j < k) buf[j++] = ' ';
   bb_btext(cx, cy, buf);
 }
 void bb_blit(int x, int y, const unsigned char *src, unsigned char wb,

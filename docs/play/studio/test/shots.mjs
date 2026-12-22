@@ -44,5 +44,5 @@ for (let f = 1; f <= count * every; f++) {
   const p = run(1, SCRIPTS[id](f) | poke);
   if (f % every) continue;
   const px = new Uint8Array(w.memory.buffer, p, 384 * 272 * 4);
-  for (let y = 36; y < 236; y++) fs.writeSync(1, px.subarray((y * 384 + 32) * 4, (y * 384 + 352) * 4));
+  for (let y = 35; y < 235; y++) fs.writeSync(1, px.subarray((y * 384 + 32) * 4, (y * 384 + 352) * 4));
 }
