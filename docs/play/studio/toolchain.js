@@ -154,7 +154,7 @@ export class Toolchain {
 
     if (config) objects[`${WORK}/.build/link.cfg`] = enc.encode(config);
     const cfg = config ? `${WORK}/.build/link.cfg` : `${SYS}/cfg/c64.cfg`;
-    const r = await this.run('ld65', ['--color', 'off', '-C', cfg, ...(config ? [] : ['-D', `__HIMEM__=$${himem.toString(16)}`]),
+    const r = await this.run('ld65', ['--color', 'off', '-C', cfg, ...(config ? [] : ['-D', `__HIMEM__=$${himem.toString(16)}`, '-D', '__STACKSIZE__=$400']),
       '-m', 'game.map', '-Ln', 'game.lbl', '--dbgfile', 'game.dbg', '-o', 'game.prg', ...Object.keys(objects).filter((p) => p.endsWith('.o')), `${SYS}/lib/c64.lib`],
     { ...this.sys('cfg'), ...this.sys('lib'), ...objects });
     logs.push(r.log);

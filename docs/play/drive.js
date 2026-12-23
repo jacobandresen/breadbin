@@ -3,10 +3,9 @@
 // "script" message) with vc64web's peek/poke as the C64, then ticked every few
 // milliseconds; it serves the D64's files to the KERNAL's LOAD.
 
-/** Runs inside the vc64web frame; sent as source, so self-contained. `patches`:
- *  live patches for the game's loader, "addr:old=new" in hex (drive.rs);
+/** Runs inside the vc64web frame; sent as source, so self-contained.
  *  `sidesB64`: the release's other disks, for files not on this one. */
-async function attach(engineB64, diskB64, patches, sidesB64) {
+async function attach(engineB64, diskB64, sidesB64) {
   const bin = (b64) => Uint8Array.fromBase64(b64);
   const say = (m) => window.parent.postMessage({ msg: 'breadbin_drive', ...m }, '*');
   const dec = new TextDecoder();
@@ -36,13 +35,6 @@ async function attach(engineB64, diskB64, patches, sidesB64) {
     const s = bin(side), q = w.bb_alloc(s.length);
     new Uint8Array(w.memory.buffer, q, s.length).set(s);
     w.bb_drive_add_side(q, s.length);
-  }
-  for (const patch of patches) {
-    const [at, old, rep] = patch.split(/[:=]/);
-    const bytes = Uint8Array.from((old + rep).match(/../g), (x) => parseInt(x, 16));
-    const q = w.bb_alloc(bytes.length);
-    new Uint8Array(w.memory.buffer, q, bytes.length).set(bytes);
-    w.bb_drive_patch(parseInt(at, 16), q, bytes.length);
   }
   setInterval(() => w.bb_drive_tick(), 4);
   window.breadbinDrive = w;
@@ -102,7 +94,7 @@ export function swapScript(disk) {
 }
 
 /** Script sources for vc64web's {cmd: "script"}: attach the drive, then boot. */
-export function driveScripts(engine, disk, file = '*', patches = [], sides = []) {
-  const args = [b64(new Uint8Array(engine)), b64(disk), patches, sides.map(b64)].map((a) => JSON.stringify(a)).join(', ');
+export function driveScripts(engine, disk, file = '*', sides = []) {
+  const args = [b64(new Uint8Array(engine)), b64(disk), sides.map(b64)].map((a) => JSON.stringify(a)).join(', ');
   return [`(${attach})(${args});`, `(${boot})(${JSON.stringify(file)});`];
 }

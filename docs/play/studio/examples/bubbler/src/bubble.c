@@ -6,7 +6,7 @@ unsigned char bstate[MAX_BUBBLES], bub_cap;
 int bx[MAX_BUBBLES], by[MAX_BUBBLES];
 signed char bdir[MAX_BUBBLES];
 unsigned int btime[MAX_BUBBLES];
-static unsigned char bmon[MAX_BUBBLES]; /* the kind of monster in it */
+unsigned char bmon[MAX_BUBBLES]; /* the kind of monster in it */
 
 void bubbles_clear(void) {
   memset(bstate, B_NONE, sizeof bstate);
@@ -35,15 +35,23 @@ unsigned char bubble_blow(unsigned char p) {
  * worth 10 points; the caught 1000, 2000, 4000 ... and a sweet each. */
 static void bubble_pop(unsigned char i, unsigned char p) {
   static unsigned char popped[MAX_BUBBLES], n, at, j, empty, caught;
+  static int first_x, first_y; /* where all the points rise from */
+  unsigned int tens, all = 0;
   popped[0] = i;
   bstate[i] = B_NONE;
   empty = caught = 0;
   for (n = 1, at = 0; at < n; ++at) {
     i = popped[at];
     if (bmon[i]) {
-      add_score(p, 100u << (caught < 4 ? caught : 4));
-      if (caught < 4) ++caught;
-      sweet_add(bx[i], by[i], caught);
+      tens = 100u << (caught < 4 ? caught : 4);
+      add_score(p, tens);
+      if (!all) {
+        first_x = bx[i];
+        first_y = by[i];
+      }
+      all += tens;
+      ++caught;
+      sweet_add(bx[i], by[i], caught < 4 ? caught : 4);
     } else {
       ++empty;
     }
@@ -55,6 +63,8 @@ static void bubble_pop(unsigned char i, unsigned char p) {
       bstate[j] = B_NONE;
     }
   }
+  if (all) show_points(first_x, first_y, all, BB_YELLOW);
+  if (caught > 1) call_chain(caught);
   if (empty) add_score(p, empty);
   bb_sfx(SFX_POP);
 }
@@ -94,12 +104,17 @@ static void bubble_fly(void) {
 
 static void bubble_float(void) {
   unsigned char i, caught = bstate[bi] == B_CAUGHT;
-  if (by_ > 2 * TILE) {
-    by_ -= caught ? BUB_RISE_CAUGHT : BUB_RISE_EMPTY;
+  i = body_cell();
+  if (IN_WATER(i) && by_ < (ROOM_H - 2) * TILE) { /* down and out of it */
+    by[bi] = by_ += BUB_WATER_DOWN;
+    body_push(bi & 2 ? BUB_WATER_OUT : -BUB_WATER_OUT);
+    bx[bi] = bx_;
+  } else if (by_ > 2 * TILE) {
+    by_ -= 2 * (caught ? BUB_RISE_CAUGHT : BUB_RISE_EMPTY);
     if (by_ < 2 * TILE) by_ = 2 * TILE;
     by[bi] = by_;
   } else {
-    bx_ += bb_clamp(13 * TILE - bx_, -BUB_DRIFT_SPD, BUB_DRIFT_SPD);
+    bx_ += bb_clamp(13 * TILE - bx_, -2 * BUB_DRIFT_SPD, 2 * BUB_DRIFT_SPD);
     bx[bi] = bx_;
   }
   if (sh_cnt && shot_stopped() && !caught) {
@@ -123,15 +138,21 @@ static void bubble_float(void) {
   bubble_pop(bi, i);
 }
 
+/* Those that float go every second frame, twice as far: half of them in each. */
 void bubble_update(void) {
+  static unsigned char flies;
   for (bi = 0; bi < bub_cap; ++bi) {
     if (!bstate[bi]) continue;
+    flies = bstate[bi] == B_FLY;
+    if (!flies && (bi ^ tick) & 1) continue;
     bx_ = bx[bi];
     by_ = by[bi];
     ++btime[bi];
-    if (bstate[bi] == B_FLY)
+    if (flies) {
       bubble_fly();
-    else
+    } else {
+      ++btime[bi];
       bubble_float();
+    }
   }
 }

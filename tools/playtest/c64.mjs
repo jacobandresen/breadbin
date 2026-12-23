@@ -5,7 +5,7 @@
 // on it; see README.md.
 //
 //   const browser = await launch();
-//   const c64 = await open(browser, 'gb64:b3/BRUCELEE_01135_02.zip');
+//   const c64 = await open(browser, 'Rutig_Banan_1989-11-05_Fairlight');
 //   await c64.joy(2, ['PULL_RIGHT'], 1000);
 //   console.log(await c64.screenText(), await c64.cpu());
 //   await browser.close();
@@ -74,20 +74,19 @@ export function launch({ profile } = {}) {
 }
 
 /**
- * Open a title (an id from the shelves: `gb64:<path>` or an Internet Archive
- * id) and press Play. Resolves once the emulator runs, `wait` ms later, or
+ * Open a title (an id from the shelves: an Internet Archive id, or a game's
+ * name with `kind: 'games'`) and press Play. Resolves once the emulator runs, `wait` ms later, or
  * with `error` set if the page showed one instead.
  * - `kind`: 'games' or 'demos', the page's section
- * - `boot` / `run`: the disk file or zip member to start (games.txt's "> file")
- * - `parts`: Internet Archive ids that together hold the release (games.txt's
- *   "a + b"): an EasySplit cartridge or the sides of a disk game
- * - `patches`: live patches for the game's loader ("addr:old=new" in hex)
+ * - `boot`: the disk file to start
+ * - `parts`: Internet Archive ids that together hold the release : an
+ *   EasySplit cartridge or a release's sides
  * - `roms`: { kernal, basic, charset, floppy } installed as the user's own ROMs
  *   first, as in Settings. KERNAL, BASIC and charset count only together; with
  *   `floppy` (16 KB, see signDriveRom) disks go to vc64web's emulated 1541
  *   instead of breadbin's virtual drive
  */
-export async function open(browser, id, { kind = 'games', boot, run, parts, patches, roms = {}, wait = 0 } = {}) {
+export async function open(browser, id, { kind = 'demos', boot, parts, roms = {}, wait = 0 } = {}) {
   const page = await browser.newPage();
   await page.setViewport({ width: 1100, height: 860 });
   await page.setCacheEnabled(false); // always the current page code
@@ -111,7 +110,7 @@ export async function open(browser, id, { kind = 'games', boot, run, parts, patc
       await (rom ? store.putBlob(`rom-${k}`, new Uint8Array(rom)) : store.deleteBlob(`rom-${k}`));
     }, k, roms[k] ? [...roms[k]] : null);
   }
-  const query = new URLSearchParams(Object.entries({ run, boot, parts: parts?.join(','), patches: patches?.join(',') }).filter(([, v]) => v));
+  const query = new URLSearchParams(Object.entries({ boot, parts: parts?.join(',') }).filter(([, v]) => v));
   const q = query.size ? `?${query}` : '';
   await page.goto(`${BASE}${q}#${kind}/${encodeURIComponent(id)}`, { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(

@@ -75,6 +75,15 @@ test('three voices play their own patterns; the row ends with the first voice', 
   assert.equal(f[5].v[1].ctrl & 1, 0, 'the resting voice is released');
 });
 
+test('a stretch that comes again, written once, plays every time', { skip }, async () => {
+  const turn = ['C-4 0 ...', 'E-4 0 ...', 'G-4 0 ...', 'E-4 0 ...'];
+  const steps = ['C-5 0 ...', ...turn, ...turn, ...turn, 'A-4 0 ...', ...turn, ...turn, 'C-3 0 ...'];
+  const f = await play(await musicPsid(tc, music([pat(4, ...steps)], [{ name: 's', loop: 0, rows: [[0, -1, -1]] }], [plain])), 100);
+  const round = [C4, E4, G4, E4];
+  const held = f.map((r) => r.v[0].freq).filter((n, i, all) => n === all[i - 1] && n !== all[i - 2]); // each note's second frame
+  assert.deepEqual(held.slice(0, 24), [C5, ...round, ...round, ...round, A4, ...round, ...round, C3, C5]);
+});
+
 test('slides, vibrato, arpeggio and cut change the voice frame by frame', { skip }, async () => {
   const ins = [plain, { ...plain, vib: 8 }, { ...plain, arp: [4, 7] }];
   const tune = (step) => music([pat(30, step)], [{ name: 's', loop: 0, rows: [[0, -1, -1]] }], ins);

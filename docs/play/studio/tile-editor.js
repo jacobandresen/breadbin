@@ -20,6 +20,7 @@ export class TileEditor {
     this.set = null;
     this.index = FONT;
     this.across = 16; // tiles to a row in the tile set (a phone held upright: 8, each a finger wide)
+    this.span = [1, 1]; // how many tiles are painted together, across and down
     this.slot = '1';
     this.history = new History();
     this.canvas = new PaintCanvas({
@@ -28,8 +29,7 @@ export class TileEditor {
         this.ensure();
       },
       onChange: (rows, done) => {
-        this.tile.rows = rows;
-        this.drawSheetTile(this.index);
+        this.setBlock(rows);
         this.renderPreview();
         if (done) this.save();
       },
@@ -41,7 +41,11 @@ export class TileEditor {
     u.sheetInfo = h('div.studio-sheetinfo');
     u.sheetTools = h('div.studio-listtools', {},
       h('button.studio-tool', { onclick: () => this.importPng(), title: 'Tiles from a picture, cut into 8x8: into the empty slots from the selected tile on' }, '⇧ PNG'),
-      h('button.studio-tool', { onclick: () => this.exportPng(), title: 'The whole tile set as one picture, 16 to a row' }, '⇩ PNG'));
+      h('button.studio-tool', { onclick: () => this.exportPng(), title: 'The whole tile set as one picture, 16 to a row' }, '⇩ PNG'),
+      h('button.studio-tool', { onclick: () => this.addRow(), title: 'More tiles than the 256 the C64 has at once: kept in the program, and put into one of the 256 by bb_tile_load()' }, '+ 16 more'));
+    const spans = (axis, word) => h('select.studio-select', { 'aria-label': `tiles ${word}`, onchange: (e) => this.setSpan(axis, Number(e.target.value)) }, ...[1, 2, 3, 4, 5, 6, 7, 8].map((n) => h('option', { value: n }, `${n}`)));
+    u.across = spans(0, 'across');
+    u.down = spans(1, 'down');
     u.tools = toolbar(this.canvas);
     u.slots = h('div.studio-slots');
     u.ops = h('div.studio-ops', {},
@@ -79,6 +83,7 @@ export class TileEditor {
       h('aside.studio-props', {},
         h('div.studio-tilenum'),
         h('label.studio-field', {}, h('span', {}, 'Name'), u.name), u.const,
+        h('div.studio-field', { title: 'A picture made of several tiles, side by side in the tile set, painted as one' }, h('span', {}, 'Paint together'), h('div.studio-animrow', {}, u.across, ' across, ', u.down, ' down')),
         h('div.studio-field', {}, h('span', {}, 'Pixels'), u.mode),
         h('div.studio-field', {}, h('span', {}, 'Its colour'), u.own),
         h('div.studio-field', {}, h('span', {}, 'Flags (bb_fget, bb_flags_at)'), u.flags),
@@ -105,6 +110,51 @@ export class TileEditor {
     if (!this.set.tiles[this.index]) this.set.tiles[this.index] = blankTile('', false);
   }
 
+  /** The tiles painted together: the selected one, those right of it and below (the set is 16 across). One alone when they mix hires and multicolour. */
+  block() {
+    const [w, hgt] = this.span;
+    const at = [];
+    for (let y = 0; y < hgt; y++) for (let x = 0; x < w; x++) at.push(this.index + y * 16 + x);
+    const fits = (this.index % 16) + w <= 16 && at.at(-1) < this.count;
+    const kinds = new Set(at.map((i) => this.set.tiles[i]).filter(Boolean).map((t) => !!t.multi));
+    return fits && kinds.size < 2 ? { w, h: hgt, at } : { w: 1, h: 1, at: [this.index] };
+  }
+
+  /** Their pixels as one picture. */
+  blockRows() {
+    const b = this.block();
+    const blank = blankTile('', !!b.at.map((i) => this.set.tiles[i]).find(Boolean)?.multi).rows;
+    return Array.from({ length: b.h * 8 }, (_, y) => Array.from({ length: b.w }, (_, x) => (this.set.tiles[b.at[(y >> 3) * b.w + x]]?.rows || blank)[y & 7]).join(''));
+  }
+
+  /** The picture `rows` back into the tiles it is made of. */
+  setBlock(rows) {
+    const b = this.block();
+    const w = rows[0].length / b.w;
+    b.at.forEach((i, n) => {
+      const x = (n % b.w) * w;
+      const y = Math.floor(n / b.w) * 8;
+      const part = rows.slice(y, y + 8).map((r) => r.slice(x, x + w));
+      if (this.set.tiles[i]) this.set.tiles[i].rows = part;
+      else if (part.some((r) => /[^.]/.test(r))) this.set.tiles[i] = { ...blankTile('', w === 4), color: this.tile?.color ?? 1, rows: part };
+      this.drawSheetTile(i);
+    });
+  }
+
+  setSpan(axis, n) {
+    this.span[axis] = n;
+    this.select(this.index);
+    if (this.block().at.length < this.span[0] * this.span[1]) toast('These tiles are painted one at a time: they run over the edge of the set, or mix hires and multicolour.');
+  }
+
+  addRow() {
+    this.history.push(this.set);
+    for (let i = 0; i < 16; i++) this.set.tiles.push(null);
+    this.drawSheet();
+    this.select(this.count - 16);
+    this.save();
+  }
+
   load(set) {
     if (!set) return;
     this.set = structuredClone(set);
@@ -121,6 +171,10 @@ export class TileEditor {
     this.drawSheet();
   }
 
+  get count() {
+    return Math.max(COUNT, this.set.tiles.length);
+  }
+
   save() {
     this.studio.commit('tiles', this.set);
   }
@@ -133,12 +187,13 @@ export class TileEditor {
   drawSheet() {
     this.across = matchMedia('(max-width: 560px)').matches ? 8 : 16;
     this.ui.sheet.width = this.across * (8 * SHEET + 1) - 1;
-    this.ui.sheet.height = (COUNT / this.across) * (8 * SHEET + 1) - 1;
+    this.ui.sheet.height = Math.ceil(this.count / this.across) * (8 * SHEET + 1) - 1;
     const ctx = this.ui.sheet.getContext('2d');
     ctx.fillStyle = '#0b0912';
     ctx.fillRect(0, 0, this.ui.sheet.width, this.ui.sheet.height);
-    for (let i = 0; i < COUNT; i++) this.drawSheetTile(i);
-    this.el.querySelector('.studio-count').textContent = `${this.set.tiles.filter(Boolean).length - FONT} of ${COUNT - FONT} used`;
+    for (let i = 0; i < this.count; i++) this.drawSheetTile(i);
+    const more = this.count - COUNT;
+    this.el.querySelector('.studio-count').textContent = `${this.set.tiles.slice(FONT, COUNT).filter(Boolean).length} of ${COUNT - FONT} used${more ? `, ${more} more` : ''}`;
   }
 
   drawSheetTile(i) {
@@ -146,7 +201,7 @@ export class TileEditor {
     const x = (i % this.across) * (8 * SHEET + 1);
     const y = Math.floor(i / this.across) * (8 * SHEET + 1);
     const t = this.set.tiles[i];
-    ctx.fillStyle = t ? PALETTE[this.set.colors.bg] : '#16131f';
+    ctx.fillStyle = t ? PALETTE[this.set.colors.bg] : i < COUNT ? '#16131f' : '#1b2416'; // (greenish: kept in the program)
     ctx.fillRect(x, y, 8 * SHEET, 8 * SHEET);
     if (t) drawRows(ctx, t.rows, x, y, (t.multi ? 2 : 1) * SHEET, SHEET, { ...this.colors(t), bg: null });
     if (i === this.index) {
@@ -161,23 +216,27 @@ export class TileEditor {
     const sx = this.ui.sheet.width / r.width;
     const x = Math.floor(((e.clientX - r.left) * sx) / (8 * SHEET + 1));
     const y = Math.floor(((e.clientY - r.top) * sx) / (8 * SHEET + 1));
-    if (x >= 0 && x < this.across && y >= 0 && y * this.across < COUNT) (this.select(y * this.across + x), this.studio.setPage('work'));
+    if (x >= 0 && x < this.across && y >= 0 && y * this.across + x < this.count) (this.select(y * this.across + x), this.studio.setPage('work'));
   }
 
   select(i) {
     const old = this.index;
-    this.index = Math.max(0, Math.min(COUNT - 1, i));
-    this.drawSheetTile(old);
+    this.index = Math.max(0, Math.min(this.count - 1, i));
+    if (old < this.count) this.drawSheetTile(old);
     this.drawSheetTile(this.index);
     const t = this.tile;
     const multi = !!t?.multi;
-    this.canvas.set(t ? t.rows : blankTile().rows, { multi, colors: this.colors(t) });
+    const b = this.block();
+    this.canvas.set(this.blockRows(), { multi: !!b.at.map((k) => this.set.tiles[k]).find(Boolean)?.multi, colors: this.colors(t) });
+    [this.ui.across.value, this.ui.down.value] = this.span;
     this.el.querySelector('.studio-tilenum').replaceChildren(h('b', {}, `Tile ${this.index}`), ' ',
       h('span', {}, this.index < FONT ? `· the font's “${screenChar(this.index)}”` : t ? '' : '· empty: paint to use it'));
     this.ui.name.value = t?.name || '';
     this.ui.name.disabled = this.index < FONT;
-    const n = t?.name ? constName('TILE', t.name, new Set()) : '';
-    this.ui.const.textContent = this.index < FONT ? `bb_text() draws it` : n ? `${n} = ${this.index}` : `tile ${this.index}`;
+    const more = this.index >= COUNT;
+    const n = t?.name ? constName(more ? 'MORE' : 'TILE', t.name, new Set()) : '';
+    const no = more ? this.index - COUNT : this.index;
+    this.ui.const.textContent = this.index < FONT ? 'bb_text() draws it' : n ? `${n} = ${no}` : more ? `bb_more_tiles[${no}]` : `tile ${no}`;
     for (const [k, b] of [...this.ui.mode.children].entries()) b.setAttribute('aria-pressed', String(k === (multi ? 1 : 0)));
     this.ui.own.replaceWith((this.ui.own = colorPicker(t?.color ?? 1, (c) => this.change((x) => (x.color = x.multi ? c & 7 : c)), { only8: multi })));
     this.el.classList.toggle('multi', multi);
@@ -187,7 +246,7 @@ export class TileEditor {
     this.canvas.value = this.slot;
     this.renderSlots();
     this.renderPreview();
-    this.ui.sheetInfo.textContent = `${this.index < FONT ? 'font' : 'yours'} · click a tile to edit it`;
+    this.ui.sheetInfo.textContent = `${this.index < FONT ? 'font' : this.index < COUNT ? 'yours' : 'kept in the program, for bb_tile_load()'} · click a tile to edit it`;
     this.studio.showPages();
   }
 
@@ -245,7 +304,7 @@ export class TileEditor {
 
   edit(fn) {
     if (!this.tile) return;
-    this.change((t) => (t.rows = fn(t.rows)));
+    this.change(() => this.setBlock(fn(this.blockRows())));
   }
 
   setMulti(multi) {
@@ -311,8 +370,8 @@ export class TileEditor {
       let slot = Math.max(FONT, this.index);
       let n = 0;
       for (const c of found) {
-        while (slot < COUNT && this.set.tiles[slot]) slot++;
-        if (slot >= COUNT) break;
+        while (slot < this.count && this.set.tiles[slot]) slot++;
+        if (slot >= this.count) break;
         this.set.tiles[slot] = tileFromCell(c.rgba, this.set.colors, '');
         n++;
       }

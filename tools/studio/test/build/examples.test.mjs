@@ -10,18 +10,12 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { Toolchain } from '../../../../docs/play/studio/toolchain.js';
 import { generate } from '../../../../docs/play/studio/codegen.js';
-import { EXAMPLES } from '../../../../docs/play/studio/examples.js';
+import { EXAMPLES, exampleFiles } from '../../../../docs/play/studio/examples.js';
 
-const DIR = new URL('../../../../docs/play/studio/examples/', import.meta.url);
 const tc = await Toolchain.load();
 
-function load(id) {
-  const list = JSON.parse(fs.readFileSync(new URL(`${id}/files.json`, DIR), 'utf8'));
-  return Object.fromEntries(list.map((p) => [p, fs.readFileSync(new URL(`${id}/${p}`, DIR), 'utf8')]));
-}
-
 export async function buildExample(id) {
-  const files = load(id);
+  const files = await exampleFiles({ id });
   const gen = await generate(files);
   const r = await tc.build({ ...files, ...gen });
   return { files, gen, r };
@@ -33,7 +27,8 @@ for (const ex of EXAMPLES.filter((e) => e.lang === 'c')) {
     const { r } = await buildExample(id);
     assert.equal(r.ok, true, r.diagnostics.map((d) => `${d.file}:${d.line}: ${d.message}`).join('\n'));
     assert.deepEqual(r.diagnostics, [], 'no warnings either');
-    assert.ok(r.memory.used < r.memory.total * 0.95, `${id} uses ${r.memory.used} bytes`);
+    // the C stack's 1 KB (toolchain.js), and a little over
+    assert.ok(r.memory.free > 0x400 + 0x100, `${id} uses ${r.memory.used} bytes`);
   });
 }
 
@@ -61,7 +56,7 @@ test('every Blip game boots, starts on FIRE, and plays on breadbin.wasm', { skip
     w.bb_machine_joy(m, 2, 0);
     for (let i = 0; i < 35; i++) w.bb_machine_frame(m);
     const playShot = new Uint8Array(w.memory.buffer, w.bb_machine_frame(m), 384 * 272 * 4).slice();
-    const holdFrames = ex.id === 'coast' || ex.id === 'rounds' ? 160 : ex.id === 'brawler' ? 110 : 40;
+    const holdFrames = ex.id === 'orbit' ? 200 /* its briefing */ : ex.id === 'coast' || ex.id === 'rounds' ? 160 : ex.id === 'brawler' ? 110 : 40;
     w.bb_machine_joy(m, 2, 0x08 | 0x01 | 0x10);
     for (let i = 0; i < holdFrames; i++) w.bb_machine_frame(m);
     w.bb_machine_joy(m, 2, 0x04 | 0x02);

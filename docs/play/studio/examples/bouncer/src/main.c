@@ -1,5 +1,5 @@
 /* Bouncer - bricks, a bat and a ball, for the C64.
- * Made with the breadbin Studio.
+ * Made with the Breadbin Studio.
  *
  *   joystick left/right  move the bat (two quick taps: dash)      fire or up  serve the ball
  *
@@ -13,6 +13,8 @@
 #include <string.h>
 #include "bb.h"
 #include "assets.h"
+#include "bbpop.h"
+#include "bbbest.h"
 
 #define SLOT_BAT   0 /* 0..2 */
 #define SLOT_BALL  3 /* 3..5 */
@@ -90,9 +92,9 @@ static int batx, bat_v; /* pixels; units a second */
 static unsigned char batw, tap_l, tap_r, dash_t, dash_left;
 static unsigned int wide_time, slow_time, fire_time, pace;
 static unsigned int since_break, in_play, pause;
-static unsigned char saved, saves;
+static unsigned char saved, saves, smash_t; /* SMASH! is up this long */
 static unsigned char state, lives, level, label;
-static unsigned int score; /* in tens */
+static unsigned int score, best; /* in tens */
 
 static void hud(void) {
   unsigned char i;
@@ -124,7 +126,7 @@ static void wall_colours(void) {
   bb_splits_on(ROWS + 2);
 }
 
-static unsigned char ground[ROWS * 40]; /* the floor behind the wall */
+#define FLOOR(x, y) BB_SPARE[(y) * 40 + (x)] /* the room as it was painted */
 
 /* Four cells of the wall from cell cx of row r. */
 static void four(unsigned char cx, unsigned char r, unsigned char left,
@@ -149,7 +151,7 @@ static void draw_brick(unsigned char i) {
     four(cx, r, TILE_BOMB, TILE_BOMB, TILE_BOMB_RIGHT, BB_YELLOW);
   else
     for (n = 0; n < 4; ++n)
-      bb_set_tile(cx + n, WALL_CY + r, ground[r * 40 + cx + n]);
+      bb_set_tile(cx + n, WALL_CY + r, FLOOR(cx + n, WALL_CY + r));
 }
 
 /* A broken brick crumbles before the floor shows: the last few, in turn. */
@@ -210,7 +212,7 @@ static void build_wall(void) {
              ? 77
              : (level - 3) * 13; /* steel: 5 in 100 more each level, to 30 */
   bb_room(state == TITLE ? ROOM_TITLE : ROOM_COURT);
-  memcpy(ground, BB_SCREEN + WALL_CY * 40, sizeof ground);
+  memcpy(BB_SPARE, BB_SCREEN, 1000);
   memset(crumb_t, 0, sizeof crumb_t);
   bricks = 0;
   for (r = 0; r < ROWS; ++r) {
@@ -243,7 +245,7 @@ static void drop_prize(unsigned char i) {
 }
 
 /* Brick i goes: its points, the ball quicker, perhaps a prize. */
-static void take_brick(unsigned char i) {
+static unsigned int take_brick(unsigned char i) {
   unsigned int tens;
   brick[i] = GONE;
   crumble(i);
@@ -255,15 +257,20 @@ static void take_brick(unsigned char i) {
   pace += PACE_BRICK;
   if (pace > PACE_MAX) pace = PACE_MAX;
   drop_prize(i);
+  return tens;
 }
 
 /* A brick breaks; a bomb takes the eight round it along, and sets off the bombs among them. */
 static void break_brick(unsigned char i) {
   static unsigned char bombs[4], n;
+  unsigned int tens;
   unsigned char r, c, j, r1, c1;
   n = 0;
   if (brick[i] == BOMB) bombs[n++] = i;
-  take_brick(i);
+  tens = take_brick(i);
+  if (chain > 1) /* only what is multiplied earns a label, in its hole */
+    bb_pop(SPR_POINTS, i % COLS * 32 + 16, (WALL_CY + i / COLS) * 8 + 16,
+           tens * 10, chain, BB_YELLOW);
   if (!n) {
     bb_sfx(SFX_BRICK);
   }
@@ -411,6 +418,7 @@ static void off_the_bat(unsigned char i) {
   spin[i] = v > 30 || v < -30 ? v * 3 / 2 : 0;
   curved[i] = 0;
   charged[i] = dash_t > 0;
+  if (dash_t) smash_t = 40;
   chain = 0;
   speed[i] = active_pace();
   a = a * (1500 / batw) / 4; /* 64ths; the bat's end is 66 degrees */
@@ -562,6 +570,7 @@ static void draw_prizes(void) {
       i = (i + 1) & (PRIZES - 1);
       if (prizeon[i]) break;
     }
+    if (s > SLOT_PRIZE && bb_pop_show(s, SPR_POINTS)) return;
     if (k == PRIZES || (s > SLOT_PRIZE && i == next_prize))
       bb_spr_hide(s);
     else
@@ -576,11 +585,20 @@ static void draw_label(void) {
   unsigned char i, now = (t + 49) / 50;
   if (now)
     now |= fire_time ? 0x40 : slow_time ? 0x80 : batw == BAT_WIDE ? 0xc0 : 0x20;
+  if (!now)
+    now = saved && state == LAUNCH ? 0x10
+          : smash_t                ? 0x11
+                                   : 0; /* else what has just happened */
+  if (smash_t) --smash_t;
   if (now == label) return;
   label = now;
-  for (i = 0; i < 8; ++i)
-    bb_set_tile(16 + i, LABEL_CY, BB_SCREEN[(LABEL_CY - 4) * 40 + 16 + i]);
+  for (i = 15; i < 25; ++i) bb_set_tile(i, LABEL_CY, FLOOR(i, LABEL_CY));
   if (!now) return;
+  if (now < 0x20) {
+    bb_text(now & 1 ? 17 : 15, LABEL_CY, now & 1 ? "SMASH!" : "BALL SAVED",
+            BB_CYAN);
+    return;
+  }
   if (fire_time)
     bb_text(17, LABEL_CY, "FIRE", BB_YELLOW);
   else if (slow_time)
@@ -698,6 +716,7 @@ static void ball_lost(void) {
   state = OFFER;
   pause = OFFER_FRAMES;
   bb_text(14, 14, "GAME  OVER", BB_RED);
+  best = bb_best(15, score, best);
   bb_text(14, 16, "CONTINUE?", BB_WHITE);
 }
 
@@ -733,12 +752,17 @@ static void title(void) {
   level = 1;
   lives = 3;
   bb_spr_all_hide();
+  bb_pop_on = 0;
   build_wall();
   for (i = 3 * COLS; i < BRICKS; ++i) {
     brick[i] = GONE;
     draw_brick(i);
   }
   clear_prizes();
+  if (best) {
+    bb_text(14, 0, "BEST", BB_YELLOW);
+    bb_score(19, 0, best, 1, BB_WHITE);
+  }
   do {
     bb_frame();
     /* the ball bobs over the bat, back and forth */
@@ -754,13 +778,11 @@ static void title(void) {
 
 /* Game over: fire within nine seconds plays on against the same wall, the score from nothing. */
 static void offer(void) {
-  unsigned char i;
+  unsigned char i, r;
   bb_num(24, 16, pause / 50, 1, BB_YELLOW);
   if (bb_btnp(BB_FIRE) && pause < OFFER_FRAMES - GRACE_FRAMES) {
-    for (i = 14; i < 25; ++i) {
-      bb_set_tile(i, 14, 32);
-      bb_set_tile(i, 16, 32);
-    }
+    for (i = 14; i < 27; ++i)
+      for (r = 14; r < 17; ++r) bb_set_tile(i, r, FLOOR(i, r));
     score = 0;
     lives = 3;
     serve();
@@ -773,7 +795,7 @@ static void offer(void) {
 int main(void) {
   bb_init();
   wall_colours();
-  bb_music(SONG_MARCH);
+  bb_music(SONG_BOUNCE);
   title();
   start_game();
   for (;;) {

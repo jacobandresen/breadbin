@@ -13,6 +13,9 @@
 #undef int
 #undef main
 
+/* Two seconds here, or less when the C64's eight sprites run out: every bubble there is can be seen. */
+const char *const own_way = "An empty bubble lasts nine seconds";
+
 static int move_start_x;
 static int jump_start_y, jump_min_y;
 static int bub_ref_idx, bub_ref_x, bub_ref_y;
@@ -69,6 +72,7 @@ static void calm(unsigned char i) {
 }
 
 static void clear_for_test(void) {
+  ready_t = 0;
   enemies_clear();
   bubbles_clear();
   room_had_monsters = 0;
@@ -112,6 +116,7 @@ int spec_given(const char *words, double v) {
   if (IS("round")) {
     round_no = (unsigned char)v;
     start_round();
+    ready_t = 0;
     jump_start_y = jump_min_y = py[0];
     move_start_x = px[0];
   } else if (IS("tile")) {
@@ -186,7 +191,8 @@ int spec_given(const char *words, double v) {
     bub_ref_y = by[idx];
   } else if (IS("bubble near the ceiling")) {
     clear_for_test();
-    idx = bubble_spawn_float(3 * TILE, 2 * TILE, E_NONE);
+    /* (an empty one is gone before it is there) */
+    idx = bubble_spawn_float(3 * TILE, 2 * TILE, E_WALK);
     bub_ref_idx = idx;
     bub_ref_y = by[idx];
   } else if (IS("bubble below")) {
@@ -361,16 +367,11 @@ int spec_when(const char *words, double v) {
 }
 
 const char *spec_place(int row, int column) {
-  const unsigned char *from;
-  unsigned char cell;
-  int n;
+  static unsigned char room[1000];
   if (row < 1 || row > ROOM_H || column < 1 || column > ROOM_W)
     return "nothing";
-  from = room_ptrs[round_no - 1];
-  for (n = (row - 1) * ROOM_W + column - 1; n > *from >> 4; ++from)
-    n -= (*from >> 4) + 1;
-  cell = *from & 15;
-  switch (cell) {
+  bb_room_get(round_no, room);
+  switch (cell_at(room[(row - 1 + ROOM_OY) * 40 + column - 1])) {
   case C_PLAT:
     return "platform";
   case C_SLOPE_L:

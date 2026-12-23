@@ -1,6 +1,6 @@
 #!/bin/sh
 # Builds the cc65 C compiler, ca65 assembler and ld65 linker as WebAssembly for
-# the Studio (the Hack tab), plus the "sysroot" they need: the C64 headers,
+# the Studio (the Studio tab), plus the "sysroot" they need: the C64 headers,
 # the assembler includes, the linker config and the C64 runtime library.
 #
 #   tools/studio/cc65.sh            (needs git, make, a C compiler and emcc)

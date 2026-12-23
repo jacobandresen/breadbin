@@ -2,7 +2,7 @@
 // program into a breadbin link, readable up to its data: #play/<Title>/<data>.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
+import { exampleFiles } from '../../../../docs/play/studio/examples.js';
 import { packCart, unpackCart, isCart } from '../../../../docs/play/cart.js';
 import { Toolchain } from '../../../../docs/play/studio/toolchain.js';
 import { generate } from '../../../../docs/play/studio/codegen.js';
@@ -27,12 +27,11 @@ test('a link of the old form (prg:<gzip of title and PRG>) still opens', async (
   assert.ok(isCart(id));
   assert.deepEqual(await unpackCart(id), { title: 'Old', prg: new Uint8Array([1, 8, 0x60]) });
   await assert.rejects(unpackCart('prg:AAAA'));
-  assert.equal(isCart('gb64:x'), false);
+  assert.equal(isCart('defender'), false);
 });
 
 test('Bubbler fits in a link of a sensible length', async () => {
-  const DIR = new URL('../../../../docs/play/studio/examples/bubbler/', import.meta.url);
-  const files = Object.fromEntries(JSON.parse(fs.readFileSync(new URL('files.json', DIR), 'utf8')).map((p) => [p, fs.readFileSync(new URL(p, DIR), 'utf8')]));
+  const files = await exampleFiles({ id: 'bubbler' });
   const r = await (await Toolchain.load()).build({ ...files, ...(await generate(files)) });
   const id = await packCart(r.prg, 'Bubbler');
   assert.ok(id.length < 24000, `${id.length} characters for a ${r.prg.length}-byte program`);

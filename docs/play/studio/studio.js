@@ -1,6 +1,6 @@
-// studio - the Hack tab: a small game studio for the C64.
-// One project at a time, in five modes - CODE (C or assembly), SPRITES,
-// TILES, MAP and MUSIC - and a C64 beside them that runs the game on ▶ Run.
+// studio - the Studio tab: a small game studio for the C64.
+// One project at a time, in six modes - CODE (C or assembly), SPRITES,
+// TILES, MAP, MUSIC and CARD (its picture) - and a C64 beside them that runs the game on ▶ Run.
 //
 // The project is a folder of plain files (project.js). It lives in this
 // browser, or in a folder on your disk (storage.js), where git, your own
@@ -10,7 +10,7 @@
 
 import * as emu from '../emu.js';
 import * as store from '../store.js';
-import { prepare, patchedKernal, patchedBasic } from '../engine.js';
+import { patchedKernal, patchedBasic } from '../engine.js';
 import { h, toast, share, showDialog } from '../ui.js';
 import { packCart } from '../cart.js';
 import { webPage } from './export.js';
@@ -18,22 +18,25 @@ import { createPad } from '../touch.js';
 import { pollGamepads } from '../gamepad.js';
 import { SidPlayer } from '../sid.js';
 import { build, warmUp, psid } from './builder.js';
-import { BrowserStore, FolderStore, canUseFolders, browserProjects, clearStudioStorage, folderIsEmpty, rememberedFolders, projectHistory, keepVersion } from './storage.js';
+import { BrowserStore, FolderStore, canUseFolders, clearStudioStorage, folderIsEmpty, projectHistory, keepVersion } from './storage.js';
 import { meta, normalise, sortPaths, isText, isGenerated, slug, pretty, hasAssets, hasSources } from './project.js';
 import { zip, unzip } from './zip.js';
 import { summary, explain } from './diagnostics.js';
 import { parseApi } from './api.js';
 import { resourceText } from './resource.js';
-import { EXAMPLES, exampleFiles } from './examples.js';
+import { EXAMPLES, exampleCard, exampleFiles } from './examples.js';
 import { PhoneEditor } from './phone-editor.js';
 import { SpriteEditor } from './sprite-editor.js';
 import { TileEditor } from './tile-editor.js';
 import { MapEditor } from './map-editor.js';
 import { MusicEditor } from './music-editor.js';
+import { CardEditor, cardCanvas } from './card-editor.js';
+import { openPicker, pickTemplate } from './picker.js';
 import { helpSheet } from './help.js';
 import { globals, format, ranges, cDecls, number, bytesOf, brief } from './variables.js';
 import { blankSprite } from './assets/sprites.js';
 import { newTileset } from './assets/tiles.js';
+import { CARD_PATH, cardOf } from './assets/card.js';
 import { blankRoom } from './assets/map.js';
 import { newMusic } from './assets/music.js';
 import { DebugInfo } from './debuginfo.js';
@@ -53,8 +56,9 @@ const MODES = [
   { id: 'tiles', label: 'Tiles', key: '3', icon: '▦' },
   { id: 'map', label: 'Map', key: '4', icon: '▤' },
   { id: 'music', label: 'Music', key: '5', icon: '♫' },
+  { id: 'card', label: 'Card', key: '6', icon: '▣' },
 ];
-const ASSET_MODES = { sprites: 'assets/sprites.json', tiles: 'assets/tiles.json', map: 'assets/map.json', music: 'assets/music.json' };
+const ASSET_MODES = { sprites: 'assets/sprites.json', tiles: 'assets/tiles.json', map: 'assets/map.json', music: 'assets/music.json', card: CARD_PATH };
 const SAVE_DELAY = 400;
 /** A phone or tablet: the control deck is on until switched off. */
 const TOUCH = matchMedia('(pointer: coarse)').matches;
@@ -100,6 +104,17 @@ window.bbsnapAgain = async ({ writes, tape }) => {
   }
   return true;
 };`;
+
+// The picture on the emulator's canvas: drawn by WebGL, so it is only there to
+// copy in the turn it was drawn in, hence at the end of a frame.
+const SHOT = `window.bbshot = () => new Promise((resolve) => requestAnimationFrame(() => {
+  const from = document.querySelector('#canvas');
+  const c = document.createElement('canvas');
+  c.width = from.width;
+  c.height = from.height;
+  c.getContext('2d').drawImage(from, 0, 0);
+  resolve(c.toDataURL());
+}));`;
 
 const prefs = {
   get: (k, d) => store.load(`studio.${k}`, d),
@@ -162,7 +177,6 @@ export class Studio {
 
   async start() {
     const r = this.root;
-    r.classList.add('studio');
     r.replaceChildren();
 
     this.ui = {};
@@ -190,6 +204,7 @@ export class Studio {
       tiles: new TileEditor(this),
       map: new MapEditor(this),
       music: new MusicEditor(this),
+      card: new CardEditor(this),
     };
     const panes = Object.entries(this.editors).map(([id, ed]) => h('section.studio-pane', { 'data-mode': id }, ed.el));
 
@@ -511,7 +526,7 @@ export class Studio {
 
   /** Do what key `name` (emu.js studioKey: a key here, or the C64's hotkeys) stands for. */
   act(name) {
-    if (/^mode[1-5]$/.test(name)) return this.setMode(MODES[name.at(-1) - 1].id);
+    if (/^mode[1-6]$/.test(name)) return this.setMode(MODES[name.at(-1) - 1].id);
     const debug = () => this.debugKey(name);
     ({
       run: () => this.run(),
@@ -548,7 +563,7 @@ export class Studio {
     this.root.dataset.mode = mode;
     if (mode !== 'code') {
       const pane = this.root.querySelector(`.studio-pane[data-mode=${mode}]`);
-      const missing = !hasAssets(this.files);
+      const missing = mode !== 'card' && !hasAssets(this.files);
       // a plain cc65 project has no assets: offer to start them
       pane.querySelector('.studio-noassets')?.remove();
       this.editors[mode].el.hidden = missing;
@@ -617,6 +632,10 @@ export class Studio {
     this.lessonCard.stop(); // (another project: the lesson was about the last one)
     const files = await s.read();
     if (!files || !Object.keys(files).length) throw new Error('there is no project there');
+    // your copy of an example from before it had a card
+    const ex = EXAMPLES.find((e) => `browser:${e.id}` === key);
+    const card = ex && !files[CARD_PATH] && (await exampleCard(ex));
+    if (card) files[CARD_PATH] = card;
     this.store = s;
     this.key = key;
     prefs.set('current', key);
@@ -645,6 +664,7 @@ export class Studio {
     this.lastValues = null;
     this.ui.vars.replaceChildren();
     this.ui.project.querySelector('.studio-project-name').textContent = this.meta.name;
+    this.showCard();
     this.root.dataset.lang = this.meta.lang;
     this.ui.modes.hidden = this.meta.lang !== 'c';
     this.showSaved();
@@ -730,7 +750,7 @@ export class Studio {
       toast(`Opened ${folder.label} from your disk. Saves go straight into it.`);
     } else if (await folderIsEmpty(folder)) {
       this.closePicker();
-      this.pickTemplate(folder);
+      pickTemplate(this, folder);
     } else {
       toast(`${folder.label} has no C or assembly in it: pick a project's folder, or an empty one for a new project.`);
     }
@@ -795,6 +815,7 @@ export class Studio {
   /** The parsed asset of editor `mode` ('sprites', ...). */
   asset(mode) {
     const path = ASSET_MODES[mode];
+    if (mode === 'card') return this.files[path]; // (a PNG: its editor reads it)
     if (!this.assetCache[path]) {
       try {
         this.assetCache[path] = JSON.parse(this.files[path] || 'null');
@@ -806,14 +827,20 @@ export class Studio {
     return this.assetCache[path];
   }
 
+  /** The project's card, small, on its button. */
+  async showCard() {
+    this.ui.project.querySelector('.studio-cart').replaceChildren(cardCanvas(await cardOf(this.files, this.meta.name), 1));
+  }
+
   /** An editor changed its asset. */
   commit(mode, value) {
     const path = ASSET_MODES[mode];
-    const text = `${pretty(value)}\n`;
+    const text = mode === 'card' ? value : `${pretty(value)}\n`;
     this.assetCache[path] = value;
     if (this.files[path] === text) return;
     this.files[path] = text;
     this.queueSave({ [path]: text });
+    if (mode === 'card') this.showCard();
     if (mode === 'sprites' || mode === 'tiles') {
       clearTimeout(this.liveTimer);
       this.liveTimer = setTimeout(() => this.liveAssets(), 60);
@@ -845,17 +872,35 @@ export class Studio {
       return;
     }
     const old = this.liveTileColor || null;
+    // only the images that changed: a game may have loaded others of its own over the rest (bb_spr_load)
+    const was = this.liveSprites || [];
+    const images = [];
+    for (let i = 0; i < b.spriteData.length; i += 64) {
+      const image = [...b.spriteData.subarray(i, i + 64)];
+      if (image.some((v, k) => v !== was[i + k])) images.push([0xd000 + i, image]);
+    }
+    // (tiles as well: bb_tile_load)
+    const wasTiles = this.liveCharset || [];
+    const tiles = [];
+    for (let i = 0; i < b.charset.length; i += 8) {
+      const tile = [...b.charset.subarray(i, i + 8)];
+      if (tile.some((v, k) => v !== wasTiles[i + k])) tiles.push([0xc800 + i, tile]);
+    }
+    this.liveCharset = b.charset;
     this.liveTileColor = b.tileColor;
+    this.liveSprites = b.spriteData;
     s.script(`(() => {
       const put = (a, bytes) => bytes.forEach((v, i) => wasm_poke(a + i, v));
       const port = wasm_peek(1);
       wasm_poke(1, (port & 0xf8) | 4); // RAM at $D000 for the sprite images
-      put(0xd000, ${JSON.stringify([...b.spriteData])});
+      for (const [a, image] of ${JSON.stringify(images)}) put(a, image);
       wasm_poke(1, port);
+      ${l._bb_pictures === undefined ? '' : `put(${l._bb_pictures}, ${JSON.stringify([...b.pictureData])});`}
       put(${l._bb_sprite_color}, ${JSON.stringify(b.spriteColor)});
       put(${l._bb_sprite_multi}, ${JSON.stringify(b.spriteMulti)});
       put(0xd025, ${JSON.stringify(b.mc)});
-      put(0xc800, ${JSON.stringify([...b.charset])});
+      for (const [a, tile] of ${JSON.stringify(tiles)}) put(a, tile);
+      ${l._bb_more_tiles === undefined ? '' : `put(${l._bb_more_tiles}, ${JSON.stringify(b.moreData)}); put(${l._bb_more_color}, ${JSON.stringify(b.moreColor)});`}
       const tc = ${JSON.stringify(b.tileColor)};
       put(${l._bb_tile_color}, tc);
       const was = ${JSON.stringify(old)};
@@ -1019,9 +1064,7 @@ export class Studio {
       this.dbg.setBreakpoints(this.breakAddrs());
     } else {
       this.session?.stop();
-      const prg = await prepare('game.prg', r.prg, { canMount: false });
-      this.session = emu.run(this.ui.stage, prg, {
-        border: 0.1,
+      this.session = emu.run(this.ui.stage, null, { // (debugFresh brings the program in)
         onAudio: (state) => (this.ui.sound.hidden = state !== 'suspended'),
         kernal: await patchedKernal(store.cachedBytes),
         basic: await patchedBasic(store.cachedBytes),
@@ -1035,7 +1078,7 @@ export class Studio {
     // live editing starts from this build's sprites and tiles
     try {
       const b = assetBytes({ sprites: this.asset('sprites'), tiles: this.asset('tiles') });
-      [this.liveCount, this.liveTileColor, this.liveWarned] = [b.count, b.tileColor, false];
+      [this.liveCount, this.liveTileColor, this.liveSprites, this.liveCharset, this.liveWarned] = [b.count, b.tileColor, b.spriteData, b.charset, false];
     } catch {
       this.liveCount = undefined;
     }
@@ -1052,18 +1095,17 @@ export class Studio {
   // ── the debugger: breakpoints, pause, steps (debugger.js does the work) ───
 
   /**
-   * A new C64 (the first Run): once its program is in, and if there are
-   * breakpoints, start the program again with them set, so that they catch
-   * its start-up code too.
+   * A new C64 (the first Run): once it is up, the program goes in as any later
+   * Run's does, with the breakpoints set, so that they catch its start-up code
+   * too. (Only once: vc64web's own loading, still copying the program in while
+   * a second start of it ran, crashed it every third time.)
    */
   async debugFresh(session, prg) {
     for (let i = 0; i < 300 && !session.started; i++) await new Promise((r) => setTimeout(r, 100));
     if (this.session !== session || !session.started) return;
     this.dbg.attach(session, this.debugInfo);
-    if (this.breakAddrs().length) {
-      session.reload(prg);
-      this.dbg.setBreakpoints(this.breakAddrs());
-    }
+    session.reload(prg);
+    this.dbg.setBreakpoints(this.breakAddrs());
     this.debugRunning();
     if (this.speed !== 100) this.setSpeed(this.speed); // a new C64 starts at full speed
   }
@@ -1559,7 +1601,7 @@ export class Studio {
           await share('play', await packCart(r.prg, name), name);
         }))),
       h('section', {}, h('span.studio-label', {}, 'Export · standalone C64 web page'), h('div.studio-cards', {},
-        card('🌐', '#b16286', 'Web page', `${base}.html: single offline file for any browser.`, 'web page', async (r) => this.download(`${base}.html`, new TextEncoder().encode(await webPage(r.prg, name)))))),
+        card('🌐', '#b16286', 'Web page', `${base}.html: single offline file for any browser.`, 'web page', async (r) => this.download(`${base}.html`, new TextEncoder().encode(await webPage(r.prg, name, cardCanvas(await cardOf(this.files, name), 3).toDataURL())))))),
       h('section', {}, h('span.studio-label', {}, 'For a C64'), h('div.studio-cards', {},
         card('💾', '#7c6f64', 'C64 program', `${base}.prg: for VICE or a real C64.`, '.prg', async (r) => this.download(`${base}.prg`, r.prg)))),
     );
@@ -1609,94 +1651,28 @@ export class Studio {
 
   // ── the projects menu ─────────────────────────────────────────────────────
 
+  /** Projects: every project as its card (picker.js). */
   async openPicker() {
-    const dlg = h('dialog.sheet.studio-picker');
-    const close = () => dlg.close();
-    const card = (ex, onclick) => h('button.studio-card', { onclick }, h('span.studio-card-art', { style: { background: ex.color } }, ex.icon),
-      h('span.studio-card-body', {}, h('b', {}, ex.title), h('span', {}, ex.about), h('span.studio-card-lang', {}, ex.lang === 'c' ? 'C · cc65' : 'ACME assembly')));
-    const own = (await browserProjects().catch(() => [])).filter((id) => !EXAMPLES.some((e) => e.id === id));
-    const ownCards = await Promise.all(own.map(async (id) => {
-      const files = await new BrowserStore(id).read();
-      const m = meta(files || {});
-      return h('div.studio-own', {}, h('button.studio-own-open', { onclick: async () => (close(), await this.openStore(new BrowserStore(id), `browser:${id}`)) }, h('b', {}, m.name), h('span', {}, m.lang === 'c' ? 'C' : 'asm')),
-        h('button.studio-tool', { title: `Delete ${m.name} from this browser`, onclick: async (e) => {
-          if (!confirm(`Delete ${m.name} from this browser? (A copy on your disk is not touched.)`)) return;
-          await new BrowserStore(id).remove();
-          e.target.closest('.studio-own').remove();
-        } }, '×'));
-    }));
-    const fileIn = h('input', { type: 'file', accept: '.zip,application/zip', hidden: true, onchange: (e) => e.target.files[0] && (close(), this.importZip(e.target.files[0])) });
-    const folders = canUseFolders();
-    // the folders worked in before (the open one aside)
-    const folderCards = (folders ? await rememberedFolders() : []).filter((f) => f.key !== this.key).map((f) => h('div.studio-own', {},
-      h('button.studio-own-open', {
-        title: `Open the project in ${f.handle.name}/ on your disk`,
-        onclick: async () => {
-          const store = new FolderStore(f.handle);
-          close();
-          try {
-            if (await store.allow(true)) await this.openStore(store, f.key);
-          } catch (e) {
-            toast(`Couldn't open ${f.handle.name}/: ${e.message}`);
-          }
-        },
-      }, h('b', {}, `📁 ${f.handle.name}/`), h('span', {}, 'on disk')),
-      h('button.studio-tool', { title: `Forget ${f.handle.name}/ (the folder itself is not touched)`, onclick: async (e) => {
-        await FolderStore.forget(f.key);
-        e.target.closest('.studio-own').remove();
-      } }, '×')));
-    let historyBox;
-    dlg.append(
-      h('header.studio-picker-head', {}, h('h2', {}, 'Projects'), h('button.key.icon.small.close', { onclick: close, 'aria-label': 'Close' }, '×')),
-      h('section.studio-picker-now', {},
-        h('div', {}, h('span.studio-label', {}, 'Open now'), h('b', {}, this.meta.name), h('span.studio-where', {}, this.store?.kind === 'folder' ? ` in ${this.store.label} on your disk` : ' in this browser')),
-        h('div.studio-picker-actions', {},
-          folders ? h('button.key.pill.primary', { onclick: () => (close(), this.saveToFolder()), title: 'Write the project into a folder on your disk and keep working there' }, '💾 Save to a folder…') : null,
-          h('button.key.pill', { onclick: () => this.exportZip() }, '⇩ Export .zip'),
-          h('button.key.pill', { onclick: () => (close(), this.openExport()), title: 'A link, a web page that plays offline, a .prg' }, '⇪ Share & export…'),
-          this.key.startsWith('browser:') && EXAMPLES.some((e) => `browser:${e.id}` === this.key)
-            ? h('button.key.pill', { onclick: async () => confirm('Throw away your changes to this example?') && (close(), await this.openExample(this.key.slice(8), { fresh: true })) }, 'Reset example') : null)),
-      (historyBox = h('details.studio-picker-history', { ontoggle: async (e) => e.target.open && historyBox.querySelector('.studio-history-body').replaceChildren(await this.historySection()) },
-        h('summary', {}, h('span.studio-label', {}, '🕘 History'), h('span.studio-small', {}, ' · a version kept at each Run')), h('div.studio-history-body'))),
-      h('section', {}, h('span.studio-label', {}, 'Open'),
-        h('div.studio-picker-actions', {},
-          h('button.key.pill', { onclick: () => (close(), this.openFolder()), disabled: !folders, title: folders ? 'A project folder on your disk, or an empty folder for a new one' : 'Needs Chrome, Edge or Opera' }, '📂 Open a folder…'),
-          h('button.key.pill', { onclick: () => fileIn.click() }, '⇧ Import .zip…'), fileIn),
-        folders ? null : h('p.studio-small', {}, 'Use Export / Import .zip here (Chrome, Edge or Opera can open disk folders directly).'),
-        folderCards.length || ownCards.length ? h('div.studio-owns', {}, ...folderCards, ...ownCards) : null),
-      h('section', {}, h('span.studio-label', {}, 'Blip games · each opens its own copy'),
-        h('div.studio-cards', {}, ...EXAMPLES.filter((e) => e.group === 'blip').map((ex) => card(ex, async () => (close(), await this.openExample(ex.id)))))),
-      h('section', {}, h('span.studio-label', {}, 'Starters & demos'),
-        h('div.studio-cards', {}, ...EXAMPLES.filter((e) => e.group === 'starter').map((ex) => card(ex, async () => (close(), await this.openExample(ex.id)))))),
-      h('section', {}, h('span.studio-label', {}, 'Classic intros · ACME assembly'),
-        h('div.studio-cards', {}, ...EXAMPLES.filter((e) => e.group === 'intro').map((ex) => card(ex, async () => (close(), await this.openExample(ex.id)))))),
-      h('section.studio-picker-lessons', {}, h('span.studio-label', {}, '🎓 Lessons'),
-        h('div.studio-lesson-list', {}, ...LESSONS.map((l) => h('button.studio-lesson-pick', { onclick: async () => (close(), await this.startLesson(l.id)) }, h('b', {}, l.title), h('span', {}, `${l.about} ${l.steps.length} steps.`))))),
-      h('section', {}, h('span.studio-label', {}, 'New project from…'), h('div.studio-picker-actions', {},
-        ...EXAMPLES.filter((e) => e.template).map((ex) => h('button.key.pill', { onclick: () => (close(), this.newProject(ex.id)) }, `${ex.icon} ${ex.title}`)))),
-      h('section', {}, h('span.studio-label', {}, 'Studio'),
-        h('div.studio-picker-actions', {},
-          h('button.key.pill.studio-reset-btn', {
-            title: 'Clear all browser projects, history, folders and Studio settings',
-            onclick: async () => confirm('Reset Studio? Clears all browser projects, history and settings (disk folders stay untouched).') && (close(), await this.resetStudio()),
-          }, '↺ Reset Studio…'))),
-    );
-    showDialog(dlg);
-    this.picker = dlg;
+    this.picker = await openPicker(this);
   }
 
   closePicker() {
     this.picker?.close();
   }
 
-  /** An empty folder was picked: which template goes in it? */
-  pickTemplate(folder) {
-    const dlg = h('dialog.sheet.studio-picker');
-    dlg.append(h('header.studio-picker-head', {}, h('h2', {}, `A new project in ${folder.label}`)),
-      h('p', {}, 'Start from:'),
-      h('div.studio-cards', {}, ...EXAMPLES.filter((e) => e.lang === 'c').map((ex) => h('button.studio-card', { onclick: async () => (dlg.close(), await this.newProject(ex.id, { folder })) },
-        h('span.studio-card-art', { style: { background: ex.color } }, ex.icon), h('span.studio-card-body', {}, h('b', {}, ex.title), h('span', {}, ex.about))))));
-    showDialog(dlg);
+  /** The running game's screen as a canvas (its 320x200, without the border), or null. */
+  async screenshot() {
+    const s = this.session;
+    if (!s?.started || s.loading) return null;
+    s.script(SHOT);
+    const url = await s.call('bbshot').catch(() => null);
+    if (!url) return null;
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    const c = h('canvas', { width: 320, height: 200 });
+    c.getContext('2d').drawImage(img, (img.width - 320) >> 1, (img.height - 200) >> 1, 320, 200, 0, 0, 320, 200);
+    return c;
   }
 
   openHelp() {
@@ -1723,7 +1699,7 @@ export class Studio {
   welcome() {
     if (prefs.get('welcomed', false)) return;
     const done = () => prefs.set('welcomed', true);
-    this.showBanner('Welcome to the Studio! Press ▶ Run to play Bubbler, or edit its code, sprites, maps and music.',
+    this.showBanner('Welcome to Breadbin Studio! Press ▶ Run to play Bubbler, or edit its code, sprites, maps and music.',
       [
         { label: '▶ Run Bubbler', onclick: () => (done(), this.run()) },
         ...(canUseFolders() ? [{ label: '💾 Work in a folder on my disk…', onclick: () => (done(), this.saveToFolder()) }] : []),
@@ -1741,7 +1717,7 @@ const place = (v) => `$${v.addr.toString(16).toUpperCase()}, ${v.size} byte${v.s
 
 const seg = (mem, name) => mem.segments.filter((s) => s.name === name).reduce((n, s) => n + s.size, 0);
 
-/** Start the Studio in the Hack tab's section. */
+/** Start the Studio in the Studio tab's section. */
 export async function initStudio(root) {
   const s = new Studio(root);
   window.breadbinStudio = s; // for the browser tests (tools/studio/test/browser) and the curious

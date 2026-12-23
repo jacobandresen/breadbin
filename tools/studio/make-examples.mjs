@@ -1,7 +1,8 @@
-// make-examples - generates each Studio example's assets/*.json, files.json,
-// project.json, README.md, Makefile, and (for the 14 games) gen/* for native
-// CLI builds. All example sources and asset generators live in one place:
-// docs/play/studio/examples/<id>/.
+// make-examples - writes what follows from each Studio example's src/ and
+// assets/: project.json, README.md, Makefile, its line in files.json, and (for the 14
+// games) gen/* for native builds. The assets are the Studio editors' own
+// files, docs/play/studio/examples/<id>/assets/: open that folder in the
+// Studio, or edit the files, and run this. Nothing else makes them.
 //
 //   node tools/studio/make-examples.mjs [example ...]
 
@@ -10,15 +11,17 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { parseStep, WAVES } from '../../docs/play/studio/assets/music.js';
-import { pretty } from '../../docs/play/studio/project.js';
-import { generateAssets, drawsPixels } from '../../docs/play/studio/codegen.js';
+import { pretty, ASSET_PATHS } from '../../docs/play/studio/project.js';
+import { CARD_PATH, cardOf } from '../../docs/play/studio/assets/card.js';
+import { generateAssets, drawsPixels, usesMath } from '../../docs/play/studio/codegen.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const OUT = path.join(here, '../../docs/play/studio/examples');
+const LISTS = path.join(OUT, 'files.json'); // every example's files, for the Studio in a browser, which can't list a folder
 const only = process.argv.slice(2);
 
-const MAKEFILE = (name, usesPixels = false) => `# Builds ${name} with a native cc65 (https://cc65.github.io), the same way
-# the breadbin Studio builds it in the browser:
+const MAKEFILE = (name, usesPixels = false, math = false) => `# Builds ${name} with a native cc65 (https://cc65.github.io), the same way
+# the Breadbin Studio builds it in the browser:
 #
 #   make            # -> game.prg; run it with x64sc game.prg, or any C64 emulator
 #
@@ -29,13 +32,13 @@ const MAKEFILE = (name, usesPixels = false) => `# Builds ${name} with a native c
 CL65   ?= $(shell command -v cl65 2>/dev/null || echo ../../../../../target/cc65/bin/cl65)
 CC65_H ?= $(abspath $(dir $(CL65))/..)
 RT      = $(if $(wildcard gen/bb.c),gen,../../runtime)
-RT_SRCS = $(if $(wildcard gen/bb.c),,$(RT)/bb.c $(RT)/bbfast.s $(RT)/bbirq.s $(RT)/bbsound.s${usesPixels ? ' $(RT)/bbpixel.c $(RT)/bbdraw.s' : ''})
+RT_SRCS = $(if $(wildcard gen/bb.c),,$(RT)/bb.c $(RT)/bbfast.s $(RT)/bbirq.s $(RT)/bbsound.s${usesPixels ? ' $(RT)/bbpixel.c $(RT)/bbdraw.s' : ''}${math ? ' $(RT)/bbmath.c' : ''})
 
 # (sorted: the order the Studio links them in, so both make the same program)
-SOURCES = $(sort $(filter-out gen/music_linux.c,$(wildcard src/*.c src/*.s gen/*.c gen/*.s))) $(RT_SRCS)
+SOURCES = $(sort $(filter-out gen/linux.c,$(wildcard src/*.c src/*.s gen/*.c gen/*.s))) $(RT_SRCS)
 
 game.prg: $(SOURCES) $(wildcard src/*.h gen/*.h $(RT)/*.h)
-\tCC65_HOME=$(CC65_H) $(CL65) -t c64 -Oirs -Cl -I src -I gen -I $(RT) -Wl -D,__HIMEM__=0xC000 -m game.map -o $@ $(SOURCES) && rm -f src/*.o gen/*.o $(RT)/*.o
+\tCC65_HOME=$(CC65_H) $(CL65) -t c64 -Oirs -Cl -I src -I gen -I $(RT) -Wl -D,__HIMEM__=0xC000,-D,__STACKSIZE__=0x400 -m game.map -o $@ $(SOURCES) && rm -f src/*.o gen/*.o $(RT)/*.o
 
 clean:
 \trm -f game.prg game.map src/*.o gen/*.o $(RT)/*.o
@@ -47,8 +50,8 @@ const README = (name, about, extra) => `# ${name}
 
 ${about}
 
-Made with the breadbin Studio: open it in the Hack tab of
-https://jacobandresen.github.io/breadbin/play/#hack, or build it here with
+Made with the Breadbin Studio: open it in the Studio tab of
+https://jacobandresen.github.io/breadbin/play/#studio, or build it here with
 \`make\` and a native cc65.
 
 ## Files
@@ -56,21 +59,27 @@ https://jacobandresen.github.io/breadbin/play/#hack, or build it here with
 - \`src/\`: the game, in C (cc65)
 - \`assets/sprites.json\`, \`tiles.json\`, \`map.json\`, \`music.json\`: the
   SPRITES, TILES, MAP and MUSIC editors' work, as text
+- \`assets/card.png\`: the game's card in Projects and its icon, from the CARD editor
 - \`gen/\`: written by every build (the runtime \`bb.h\` and the assets as C)
 - \`Makefile\`: the same build with a native cc65
 - \`game.prg\`: the program, written by every build when the project is in a
   folder on your disk (it is in \`.gitignore\`)
 ${extra}`;
 
-/** Emit C data tables of assets.music for the native Linux 3-voice SID synth (bb_linux.c). */
-function musicLinuxC(music) {
+/** What the native Linux version (bb_linux.c) needs besides assets.c: the game's name and card (its window's title and icon), and the music as tables for its 3-voice SID synth. */
+function linuxC(name, card, music) {
   const ins = music.instruments || [];
   const pats = music.patterns || [];
   const songs = music.songs || [];
   const clean = (s) => String(s ?? '').replace(/\*\//g, '* /').replace(/[^\x20-\x7e]/g, '?');
   const lines = [
-    '/* gen/music_linux.c - tracker data for native Linux 3-voice SID synth (bb_linux.c). */',
+    '/* gen/linux.c - for the native Linux version (bb_linux.c): the game\'s name\n * (project.json), its card (assets/card.png: 64x64, a colour a pixel) and its music (assets/music.json). */',
     '#include <stdint.h>',
+    '',
+    `const char bb_game[] = "${clean(name)}";`,
+    'const char *const bb_card[64] = {',
+    ...card.map((r) => `  "${r}",`),
+    '};',
     '',
     'typedef struct {',
     '  uint8_t wave, a, d, s, r, pw, vib, arp1, arp2, drum;',
@@ -148,27 +157,27 @@ function musicLinuxC(music) {
 
 async function project(id, name, about, extra = '', nativeGen = true) {
   if (only.length && !only.includes(id)) return;
-  const assets = (await import(`${OUT}/${id}/assets.mjs`))[`${id}Assets`]();
   const dir = path.join(OUT, id);
+  const assets = Object.fromEntries(ASSET_PATHS.map((p) => [path.basename(p, '.json'), JSON.parse(fs.readFileSync(path.join(dir, p), 'utf8'))]));
   const src = path.join(dir, 'src');
   const files = {
     'project.json': `${pretty({ name, lang: 'c', entry: 'src/main.c', about })}\n`,
     'README.md': README(name, about, extra),
-    '.gitignore': '# what builds make (the Studio writes game.prg into a folder it saves to)\ngame.prg\ngame.map\ngame-linux\n*.o\n',
   };
   for (const f of fs.readdirSync(src).filter((x) => /\.(c|h|s)$/.test(x)).sort()) {
     files[`src/${f}`] = fs.readFileSync(path.join(src, f), 'utf8');
   }
-  files.Makefile = MAKEFILE(name, drawsPixels(files));
+  files.Makefile = MAKEFILE(name, drawsPixels(files), usesMath(files));
   for (const [k, v] of Object.entries(assets)) files[`assets/${k}.json`] = `${pretty(v)}\n`;
+  if (fs.existsSync(path.join(dir, CARD_PATH))) files[CARD_PATH] = fs.readFileSync(path.join(dir, CARD_PATH));
 
-  fs.rmSync(path.join(dir, 'assets'), { recursive: true, force: true });
   for (const [p, text] of Object.entries(files)) {
     if (p.startsWith('src/')) continue;
     fs.mkdirSync(path.dirname(path.join(dir, p)), { recursive: true });
     fs.writeFileSync(path.join(dir, p), text);
   }
-  fs.writeFileSync(path.join(dir, 'files.json'), `${JSON.stringify(Object.keys(files).sort(), null, 1)}\n`);
+  const lists = { ...JSON.parse(fs.readFileSync(LISTS, 'utf8')), [id]: Object.keys(files).sort() };
+  fs.writeFileSync(LISTS, `${JSON.stringify(Object.fromEntries(Object.entries(lists).sort(([a], [b]) => a.localeCompare(b))), null, 1)}\n`);
   console.log(`${id}: ${Object.keys(files).length} files`);
 
   if (nativeGen) {
@@ -178,16 +187,16 @@ async function project(id, name, about, extra = '', nativeGen = true) {
     for (const [p, text] of Object.entries(gen)) {
       fs.writeFileSync(path.join(dir, p), text);
     }
-    const musicPath = path.join(genDir, 'music_linux.c');
-    fs.writeFileSync(musicPath, musicLinuxC(assets.music));
+    const linuxPath = path.join(genDir, 'linux.c');
+    fs.writeFileSync(linuxPath, linuxC(name, await cardOf(files, name), assets.music));
     try {
-      execFileSync('clang-format', ['-i', path.join(genDir, 'assets.h'), path.join(genDir, 'assets.c'), musicPath], { stdio: 'ignore' });
+      execFileSync('clang-format', ['-i', path.join(genDir, 'assets.h'), path.join(genDir, 'assets.c'), linuxPath], { stdio: 'ignore' });
     } catch { /* clang-format optional when regenerating without LLVM installed */ }
   }
 }
 
 await project('bubbler', 'Bubbler', 'A one-screen platformer: blow bubbles, trap the monsters, pop them for points..',
-  '\n## Playing\n\nJoystick left and right to run, up to jump, fire to blow a bubble. A\nmonster caught in a bubble floats up: touch it to pop it into a cherry.\nClear the room to go on to the next round.\n');
+  '\n## Playing\n\nJoystick left and right to run, up to jump, fire to blow a bubble. A\nmonster caught in a bubble floats up: touch it to pop it into a sweet.\nClear the room to go on to the next round.\n');
 await project('bouncer', 'Bouncer', 'Bricks, a bat and a ball: catch the falling pickups..',
   '\n## Playing\n\nJoystick left and right move the bat, two quick taps dash, fire launches the\nball. Steel takes two hits, a bomb takes its neighbours along. Prizes: W a wide\nbat, N a narrow one, S a slower ball, M three balls, F fire, L a life.\n');
 await project('rally', 'Rally', 'Table tennis, 1P vs CPU or 2P local. First to 7 wins..',
@@ -195,25 +204,25 @@ await project('rally', 'Rally', 'Table tennis, 1P vs CPU or 2P local. First to 7
 await project('serpent', 'Serpent', 'A snake that grows through a meadow of apples, rocks, golden mice and shears..',
   '\n## Playing\n\nSteer with the joystick. Eat fast for up to a x5 streak, catch the\nfleeing golden mouse for 50x streak, and grab shears to trim your tail.\n');
 await project('adder', 'Adder', 'Six vipers in a pit, free-angle trails in bitmap mode, 1P or 2P local..',
-  '\n## Playing\n\nLeft and right curve your viper (port 2); fire in port 1 lets a second\nplayer in at any time. Keep off walls and bodies, go through the gaps for\npoints, and be the last one in.\n');
+  '\n## Playing\n\nLeft and right curve your viper; fire on the other joystick lets a second\nplayer in at any time. Keep off walls and bodies, go through the gaps for\npoints, and be the last one in.\n');
 await project('defender', 'Defender', 'Marching alien fleet, crumbling shields, saucers, divers and wave-5 mothership..',
   '\n## Playing\n\nLeft and right move the cannon, fire shoots. Hit streaks raise the\nmultiplier; watch for saucers charging a death ray and diving aliens.\n');
 await project('meteors', 'Meteors', 'Spin, thrust and split asteroids in bitmap mode with 16 rotated ship sprites..',
   '\n## Playing\n\nLeft and right turn, up thrusts, fire shoots, down jumps to hyperspace.\nSplit rocks, catch crystals for 500 points, and watch out for saucers.\n');
 await project('kubo', 'Kubo', 'Hop over fourteen boards of cubes and light them all, for one or two..',
-  '\n## Playing\n\nPush the stick into a corner to hop that way; one way alone hops to the next\ncorner clockwise. Fire stomps, once a stage, and stuns what is near. A balloon\ntakes you back to the top. Fire in port 1 lets a second player in at any time.\n');
+  '\n## Playing\n\nPush the stick into a corner to hop that way; one way alone hops to the next\ncorner clockwise. Fire stomps, once a stage, and stuns what is near. A balloon\ntakes you back to the top. Fire on the other joystick lets a second player in at any time.\n');
 await project('warlock', 'Warlock', 'Candlelit cellar maze shooter with invisible wraiths, Reveal and Arcane Lance, 1P or 2P co-op..',
   '\n## Playing\n\nWalk and aim with the joystick. Tap fire to shoot a bolt, hold fire to\ncast Reveal (exposes wraiths and alerts hounds). Cleanse all runes and clear the cellar.\n');
 await project('raider', 'Raider', 'Carrier-launched vertical fighter sweep with throttle, stall, ammo crates and boss, 1P or 2P wingman..',
-  '\n## Playing\n\nLeft and right steer, up and down set throttle (do not stall!), fire\nshoots. Catch parachute crates for ammo and bring down the end-of-stage bomber.\n');
+  '\n## Playing\n\nLeft and right steer, up and down set throttle (do not stall!), fire\nshoots. Catch parachute crates for ammo and bring down the end-of-stage bomber.\n\n## Levels\n\nEach level is a room in MAP, from `level 1` on: paint the giant\'s guns and\nlasers (`map gun`, `map laser`) where they sit on it, up to 12. Its values are\nthe giant\'s name (8 letters), the planes to shoot down before it comes, the\nhits it takes, the rounds in its bursts, and 1 for each way it fires in:\nfans, aims, sweeps, curtains. A room more is a level more.\n');
 await project('rounds', 'Rounds', 'Copenhagen dawn cargo-bike paper round with weather and traffic, 1P or 2P tandem..',
   '\n## Playing\n\nSteer with left/right, pedal faster/slower with up/down, fire throws a\npaper toward your side. Hit lit yellow subscriber doors and reach Nyhavn.\n');
 await project('orbit', 'Orbit', 'Tube shooter on the rim of a 3D star tunnel, 100 light-hours home, 1P or 2P co-op..',
-  '\n## Playing\n\nLeft and right orbit the rim, fire shoots inward, down fires the charge\ncannon when ready. Clear every swirl to make the 100 light-hours home.\n');
+  '\n## Playing\n\nLeft and right orbit the rim, fire shoots inward, down fires the charge\ncannon when ready. Clear every swirl to make the 100 light-hours home.\n\n## Stops\n\nEach stop is a room in MAP, `stop 1` to `stop 8`: its three waves are painted, a\nrow each, with the ways its four swirls fly in (`map spiral`, `map loop`,\n`map eight`, `map edge`). Its values are its name, its card\'s words and planet,\nwhen the swirls, rocks and gates come (in 1/50 s; none: they don\'t), 1 for\n`mirror`, `narrow` and `dust`, and what the friend wants and gives:\n\n- `wish`: 1 whole swirls, 2 at most so many rocks hit, 3 gates, 4 no ship lost,\n  5 full cannons; `wish count` says how many\n- `gift`: 1 a shield, 2 double shot, 3 a full cannon, 4 a slower wave\n');
 await project('brawler', 'Brawler', 'One-on-one martial arts fighter with 6 fighters, specials, ladder, training and 2P versus..',
-  '\n## Playing\n\nBack guards high, down+back guards low, fire punches, down+fire kicks low,\nup+fire kicks high, forward+fire throws a fireball. Choose 1P Ladder, 2P Versus or Training.\n');
-await project('coast', 'Coast', 'OutRun-style summer road trip along an imaginary coast with 3 radio stations, forks and nitrous..',
-  '\n## Playing\n\nPick a radio station on the title screen. Left and right steer, up is gas,\ndown brakes, fire fires nitrous. Keep left or right at forks to choose your route.\n');
+  '\n## Playing\n\nBack guards high, down+back guards low, fire punches, down+fire kicks low,\nup+fire kicks high, forward+fire throws a fireball. Choose 1P Ladder, 2P Versus or Training.\n\n## Stages\n\nThe rooms after `arena` in MAP are the stages. Paint a stage\'s name in row 3 and\nwhat stands before its sky in rows 4 to 11; the rest is the arena\'s, and so is\nthe harbour on the docks. Its values are the colours of the sky (`sky high`,\n`sky middle`, `sky low`), the ground, the water or ground behind the people,\nwhat is behind the gauges (`top`), the ground in front and the hills, and its\ntune.\n');
+await project('coast', 'Coast', 'OutRun-style summer road trip along an imaginary coast with 5 radio stations, forks and nitrous..',
+  '\n## Playing\n\nPick a radio station on the title screen. Left and right steer, up is gas,\ndown brakes, fire fires nitrous. Keep left or right at forks to choose your route.\n\n## Stages\n\nThe 15 stages are painted in MAP, six to a room, each in a block of 20 x 8\ntiles: its name, the road as `-`, `/` and `\\` (in the middle row straight,\nabove it bending right, below it left), and its numbers down the side. From the\ntop: the stages its left and right forks lead to, length (10 m), time (1/10 s),\ntraffic, the slowest and the fastest car (km/h), sea to the left and right (`W`)\nwith sand between (`S`), then how far down the coast it is and its postcards.\nPaint a block more and send a fork there: that is a stage more.\n');
 await project('pixels', 'Pixels', 'A tour of the bitmap mode: lines, circles, fills, blits racing plots, bouncing balls, and peek and poke.',
   '\n## Playing\n\nJoystick left and right, or fire, changes the scene. Five scenes: lines,\ncircles and fills; a race between plotting and blitting; bouncing balls;\npeeking and poking pixels; and a UFO sprite flying over the bitmap.\n', false);
 await project('blank', 'My Game', 'A hero, a room, a tune. Start here.', '', false);

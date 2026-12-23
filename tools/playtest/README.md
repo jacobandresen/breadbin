@@ -10,7 +10,7 @@ Tools for finding out what runs in breadbin, and why something doesn't.
 | `probe.mjs` | One title, from the command line: a list of steps (wait, press, peek, shoot) built on `c64.mjs`. |
 | `vice.mjs` | Library: a VICE workbench with true drive emulation and its monitor, for KERNAL and drive work. |
 | `kernal.mjs` | Writes breadbin's patched Open ROMs KERNAL (`rom.rs`) to a file, for VICE. |
-| `games.txt`, `demos.txt`, `tunes.txt` | What the shelves offer, handpicked, in order. |
+| `demos.txt`, `tunes.txt` | What the shelves offer, handpicked, in order. |
 
 ```sh
 npm install                 # puppeteer-core, pngjs
@@ -23,8 +23,7 @@ the tools at another copy of the site.
 ## The playtest
 
 ```sh
-node playtest.mjs games [--ids <substring>] [--retest]
-node playtest.mjs demos [--retest]          # demos.txt
+node playtest.mjs demos [--ids <substring>] [--retest]   # demos.txt
 node playtest.mjs demos --scout --top 150   # CSDb's best that the Archive has, to pick from
 node playtest.mjs tunes [--retest]          # tunes.txt
 node playtest.mjs write     # results.json -> docs/play/verified.json
@@ -43,38 +42,18 @@ injected into every frame, tees whatever reaches an AudioContext's destination
 into an AnalyserNode. `loudness()` reads its RMS. `--fresh <hours>` with
 `--retest` skips what was tested that recently.
 
-A game passes when holding the joystick moves the player. Screens are classified
-from screenshots and sprite positions, and the result goes to `results.json`.
-There is no `--only`; `--ids` filters. A tape title is given time to load: the
-harness waits while the datasette motor runs (`$01` bit 5 low), at boot and
-before each try at the controls.
+The result goes to `results.json`. There is no `--only`; `--ids` filters.
+(breadbin's own games have a playtest of their own: `docs/play/studio/test`.)
 
-How it decides:
-- **Sprites:** a sprite moves right while the stick is held right and left
-  while it's held left (or down and up), twice. Positions come from the VIC
-  itself (`wasm_sprite_info`), since peeking `$D000` reads RAM when a game banks
-  the I/O out.
-- **Scrolling:** the fine-scroll registers change while the stick is held and
-  not while it's left alone.
-- **The picture:** for players drawn in characters (a racing game's road) or
-  sprites it can't follow, holding the stick changes much more of the screen
-  than leaving it alone does, both times.
-- **Prompts first:** trainers' Y/N questions and START GAME menus,
-  "SPACE"/"F1" prompts, a cartridge menu (the F-key whose line names the
-  game), and "insert side 2", which presses the page's Disk button once.
-
-`games.txt` lines can pin a version (`= gb64 path` or `= archive id`), the file
-to boot (`> FILE*`), a release in several Archive items (`= a + b + c`), and
-`[port 1]` (or 2) for the joystick port a game reads when the playtest can't
-tell, `[1541]` for a game that needs a real drive; `demos.txt` lines take `[1541]`
-too, for trackmos. Those run on vc64web's emulated 1541 with breadbin's free
-DOS (`tools/drive`), or with `ROM1541=<file>` in its place; a trackmo in several
-Archive items gets them all as sides, for the Disk button.
+`[1541]` after a line in `demos.txt` marks a trackmo: it runs on vc64web's
+emulated 1541 with breadbin's free DOS (`tools/drive`), or with
+`ROM1541=<file>` in its place. One in several Archive items gets them all as
+sides, for the Disk button.
 
 ## links.mjs: shared links
 
 ```sh
-node links.mjs                       # every game, demo and tune in docs/play/verified.json
+node links.mjs                       # every game, demo and tune on the shelves
 node links.mjs games demos           # some shelves
 node links.mjs tunes --ids Hubbard   # titles whose id or name holds a substring
 ```
@@ -94,14 +73,14 @@ and `waitForFunction` count as a tap and would unlock the sound by themselves.
 ```js
 import { launch, open, sleep } from './c64.mjs';
 const browser = await launch();
-const c64 = await open(browser, 'gb64:b3/BRUCELEE_01135_02.zip');
+const c64 = await open(browser, 'Rutig_Banan_1989-11-05_Fairlight');
 await c64.key('SPACE');                     // a KEYS name, or [row, col] of the matrix
 await c64.joy(2, ['PULL_RIGHT'], 1000);     // hold the stick on port 2 for 1 s
 console.log(await c64.screenText(), await c64.sprites(), await c64.pcs());
 await browser.close();
 ```
 
-`open(browser, id, { boot, run, roms, kind, wait })` opens the title's card and
+`open(browser, id, { boot, roms, kind, wait })` opens the title's card and
 presses Play, like a visitor. `roms` installs the user's own ROMs first, as in
 Settings: `{ kernal, basic, charset }` count only together, and `floppy` (a
 16 KB 1541 ROM) switches disks from breadbin's virtual drive to vc64web's
@@ -129,7 +108,7 @@ On the returned `C64`:
 ## probe.mjs: one title, step by step
 
 ```sh
-node probe.mjs gb64:b3/BRUCELEE_01135_02.zip wait:30 key:SPACE wait:5 sprites joy:2:PULL_RIGHT:1000 sprites
+node probe.mjs Rutig_Banan_1989-11-05_Fairlight wait:30 key:SPACE wait:5 sprites joy:2:PULL_RIGHT:1000 sprites
 node probe.mjs <id> parts:<id>,<id2> wait:60 click:#emu-disk key:SPACE wait:30 shot:a.png pcs
 ```
 

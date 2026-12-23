@@ -53,11 +53,11 @@ static void lose_heart(unsigned char p) {
 }
 
 void player_update(void) {
-  unsigned char p, now, was;
+  unsigned char p, now, was, cell, wet;
   int dx;
 
   /* the second one joins at any time */
-  if (!pactive[1] && bb_btnp2(BB_FIRE)) {
+  if (!pactive[1] && bb_join2()) {
     player_init(1);
     draw_hud();
   }
@@ -74,18 +74,21 @@ void player_update(void) {
     bx_ = px[p];
     by_ = py[p];
     bvy_ = pvy[p];
+    cell = body_cell();
+    wet = IN_WATER(cell);
     if (now & (BB_LEFT | BB_RIGHT)) {
       pleft[p] = now & BB_LEFT ? 1 : 0;
-      dx = pleft[p] ? -RUN_SPD : RUN_SPD;
+      dx = wet ? RUN_SPD * 7 / 8 : RUN_SPD;
+      if (pleft[p]) dx = -dx;
       body_push(dx);
       ++pstep[p];
     }
     now &= ~was;
     if (now & BB_UP && pground[p]) {
-      was = body_cell();
-      bvy_ = was == C_WATER || was == C_WTOP ? WATER_JUMP_VY : jump;
+      bvy_ = wet ? WATER_JUMP_VY : jump;
       bb_sfx(SFX_JUMP);
     }
+    if (wet && !pground[p]) bvy_ += 2; /* the water pulls */
     body_fall();
     px[p] = bx_;
     py[p] = by_;

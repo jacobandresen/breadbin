@@ -1,4 +1,4 @@
-; bbsound.s - the breadbin Studio's SID player: the songs and sound effects
+; bbsound.s - the Breadbin Studio's SID player: the songs and sound effects
 ; of the MUSIC editor, in games (called 50 times a second by bbirq.s) and in
 ; the editor itself (wrapped in a PSID file and played by breadbin's SID
 ; engine, so what you hear while composing is exactly what the game plays).
@@ -7,10 +7,15 @@
 ;
 ;   instruments  bbs_ins_wave, _ad, _sr, _pw, _pwm, _vib, _arp, _slide, _flags
 ;                (one byte each per instrument; see music.js for the meaning)
-;   patterns     bbs_pat_lo/hi -> speed, length, then per step:
-;                  note    0 = nothing new, 1..96 = C-0..B-7, $FF = release
-;                  insfx   instrument (low nybble), effect (high nybble)
-;                  param   the effect's parameter
+;   patterns     bbs_pat_lo/hi -> speed, length in steps, then the steps:
+;                  $00-$5F      a step: play C-0..B-7 on the voice's instrument
+;                  $80-$FE      1..127 steps with nothing new
+;                  $FF          a step: release the note
+;                and before a step, when it changes something:
+;                  $60-$6F      the instrument from here on
+;                  $71-$74, n   an effect and its parameter, for this step
+;                  $75-$7F, n   play what stands before it again, from n bytes
+;                               before n on, 1..11 times
 ;   songs        bbs_song_lo/hi -> rows, loop row ($FF = play once), then
 ;                per row a pattern for each of the three voices ($FF = rest)
 ;
@@ -39,11 +44,12 @@ DRUM    = $01                   ; bbs_ins_flags: a noise click on the first fram
         .segment "BSS"
 ; per voice (0-2 the song, 3 the sound effect)
 v_on:     .res 4                ; reading a pattern
-v_base_lo:.res 4                ; the pattern's first step
-v_base_hi:.res 4
-v_len:    .res 4                ; steps in the pattern
+v_pos_lo: .res 4                ; the next step to read
+v_pos_hi: .res 4
+v_len:    .res 4                ; steps left in the pattern
 v_speed:  .res 4                ; frames per step
-v_step:   .res 4                ; the next step to read
+v_wait:   .res 4                ; steps left with nothing new
+v_again:  .res 4                ; times left to play a stretch again
 v_tick:   .res 4                ; frames into the step
 v_note:   .res 4                ; 0..95
 v_ins:    .res 4
@@ -98,7 +104,8 @@ bbs_init:
         pla
         jmp music
 
-; void __fastcall__ bb_music(unsigned char n): start song n ($FF stops).
+; void __fastcall__ bb_music(unsigned char n): start song n ($FF stops); one
+; that is playing plays on.
 _bb_music:
         php
         sei
@@ -131,15 +138,20 @@ music:  cmp bbs_song_count
         lda #0
         dex
         bpl @off
-        rts
+@on:    rts
 @go:    tax
+        ldy bbs_song_hi,x
         lda bbs_song_lo,x
-        sta s_base_lo
-        lda bbs_song_hi,x
-        sta s_base_hi
-        lda #0
-        sta s_row
+        cmp s_base_lo
+        bne @new
+        cpy s_base_hi
+        bne @new
+        ldx s_on
+        bne @on                 ; it is playing: leave it
+@new:   sta s_base_lo
+        sty s_base_hi
         ldy #0
+        sty s_row
         jsr song_byte           ; rows
         sta s_rows
         iny
@@ -209,12 +221,13 @@ start_pattern:
         lda ptr                 ; the steps start after speed and length
         clc
         adc #2
-        sta v_base_lo,x
+        sta v_pos_lo,x
         lda ptr+1
         adc #0
-        sta v_base_hi,x
+        sta v_pos_hi,x
         lda #0
-        sta v_step,x
+        sta v_wait,x
+        sta v_again,x
         sta v_tick,x
         lda #1
         sta v_on,x
@@ -279,54 +292,88 @@ tick:   lda v_on,x
         bne @on
         jmp effects             ; nothing to read: the held note goes on
 @on:    lda v_tick,x
+        beq @step
+@skip:  jmp @count
+@step:  lda v_wait,x            ; nothing new for some steps?
         beq @read
-        jmp @count
-@read:  lda v_step,x            ; Y = step * 3
-        asl
-        clc
-        adc v_step,x
-        tay
-        lda v_base_lo,x
+        dec v_wait,x
+        bpl @skip               ; always
+@read:  lda v_pos_lo,x
         sta ptr
-        lda v_base_hi,x
+        lda v_pos_hi,x
         sta ptr+1
-        lda (ptr),y             ; note
-        beq @fx
+        ldy #0
+        sty tmp                 ; no effect yet
+@byte:  lda (ptr),y
+        iny
+        cmp #$60
+        bcc @note
         cmp #$ff
-        bne @note
-        lda v_ctrl,x            ; release
+        beq @off
+        cmp #$80
+        bcs @hold
+        cmp #$70
+        and #$0f                ; (leaves the carry)
+        bcs @fx
+        sta v_ins,x
+        bcc @byte               ; always
+@fx:    cmp #FX_CUT+1
+        bcs @again
+        sta v_fx,x
+        sta tmp
+        lda (ptr),y
+        iny
+        sta v_param,x
+        lda tmp
+        cmp #FX_CUT
+        bne @byte
+        lda v_param,x
+        sta v_cut,x
+        jmp @byte
+@again: sbc #FX_CUT             ; (the carry is set) how often
+        sta tmp+1
+        lda v_again,x
+        beq @first
+        dec v_again,x
+        bne @back
+        iny                     ; often enough: on, over the parameter
+        bne @byte               ; always
+@first: lda tmp+1
+        sta v_again,x
+@back:  tya
+        sec
+        sbc (ptr),y
+        tay
+        bcs @byte
+        adc ptr                 ; before where this step began (carry clear)
+        sta ptr
+        ldy #0
+        bcs @byte
+        dec ptr+1
+        bne @byte               ; always
+@hold:  and #$7f                ; this step and so many more
+        sta v_wait,x
+        bpl @read_on            ; always
+@off:   lda v_ctrl,x            ; release
         and #$fe
         sta v_ctrl,x
-        jmp @fx
-@note:  sec
-        sbc #1
-        sta v_note,x
-        iny
-        lda (ptr),y
-        and #$0f
-        sta v_ins,x
-        lda (ptr),y
-        lsr
-        lsr
-        lsr
-        lsr
-        sta v_fx,x
-        iny
-        lda (ptr),y
-        sta v_param,x
-        ; a new note
+        jmp @read_on
+@note:  sta v_note,x
         lda #0
         sta v_frame,x
         sta v_slo,x
         sta v_shi,x
         sta v_pwlo,x
+        lda tmp                 ; a new note ends the effect before it
+        bne @kept
+        sta v_fx,x
+        sta v_param,x
+@kept:  cmp #FX_CUT
+        beq @cut
+        lda #0
         sta v_cut,x
-        lda v_fx,x
-        cmp #FX_CUT
-        bne @nocut
-        lda v_param,x
-        sta v_cut,x
-@nocut: ldy v_ins,x
+@cut:   sty tmp+1
+        ldy v_ins,x
         lda bbs_ins_pw,y
         and #$0f
         sta v_pwhi,x
@@ -335,41 +382,24 @@ tick:   lda v_on,x
         sta v_ctrl,x
         lda #1
         sta v_trig,x
-        jmp @next
-@fx:    ; no new note: an effect may still change for the held one
-        lda v_step,x
-        asl
+        ldy tmp+1
+@read_on:
+        tya                     ; the next step
         clc
-        adc v_step,x
-        tay
-        iny
-        lda (ptr),y
-        lsr
-        lsr
-        lsr
-        lsr
-        beq @next
-        sta v_fx,x
-        iny
-        lda (ptr),y
-        sta v_param,x
-        lda v_fx,x
-        cmp #FX_CUT
-        bne @next
-        lda v_param,x
-        sta v_cut,x
-@next:  inc v_step,x
+        adc ptr
+        sta v_pos_lo,x
+        lda ptr+1
+        adc #0
+        sta v_pos_hi,x
 @count: inc v_tick,x
         lda v_tick,x
         cmp v_speed,x
         bcc effects
         lda #0
         sta v_tick,x
-        lda v_step,x
-        cmp v_len,x
-        bcc effects
-        lda #0                  ; the pattern is over
-        sta v_on,x
+        dec v_len,x
+        bne effects
+        sta v_on,x              ; the pattern is over
         ; fall through
 
 ; The frame's effects on voice X, and the frequency to write.

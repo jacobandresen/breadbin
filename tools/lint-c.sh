@@ -27,7 +27,7 @@ fi
 echo "lint-c: running modern C readability checks (clang-tidy)"
 for dir in "$STUDIO"/examples/*/; do
   [ -d "$dir/gen" ] || continue
-  clang-tidy --quiet "$dir"/gen/assets.c "$dir"/gen/music_linux.c \
+  clang-tidy --quiet "$dir"/gen/assets.c "$dir"/gen/linux.c \
     -- -std=c99 -I"$STUDIO/runtime" -I"$dir/gen" -I"$dir/src"
   srcs=("$dir"/src/*.c)
   clang-tidy --quiet "${srcs[@]}" \

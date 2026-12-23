@@ -113,10 +113,10 @@ async function fetchBytes(url, what) {
   return new Uint8Array(await r.arrayBuffer());
 }
 
-/** The game as one HTML page (text). */
-export async function webPage(prg, name) {
+/** The game as one HTML page (text); `icon` (a data: URL) is the page's. */
+export async function webPage(prg, name, icon = 'data:,') {
   const template = new TextDecoder().decode(await fetchBytes(new URL('./export/player.html', import.meta.url), 'The web page player'));
   const wasm = new Uint8Array(await engineBytes());
   const data = JSON.stringify({ name, prg: prg.toBase64(), font: charRom().toBase64(), wasm: wasm.toBase64() });
-  return template.replaceAll('{{NAME}}', escapeHtml(name)).replace('/*BB_DATA*/{}', data);
+  return template.replaceAll('{{NAME}}', escapeHtml(name)).replace('{{ICON}}', icon).replace('/*BB_DATA*/{}', data);
 }

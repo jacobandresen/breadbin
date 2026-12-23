@@ -18,13 +18,13 @@ test('the Studio works in Firefox', { skip, timeout: 120000 }, async () => {
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
     await page.setViewport({ width: 1400, height: 900 });
-    await page.goto(`${server.url}#hack`);
+    await page.goto(`${server.url}#studio`);
     await page.waitForFunction(() => window.breadbinStudio?.files?.['project.json'], { timeout: 60000 });
     assert.equal(await page.evaluate(() => typeof window.showDirectoryPicker), 'undefined', 'Firefox has no folder access');
     await page.evaluate(() => document.querySelector('.studio-run').click());
     await page.waitForFunction(() => /^(Built|Didn't)/.test(document.querySelector('.studio-buildinfo').textContent), { timeout: 60000 });
     assert.match(await page.$eval('.studio-buildinfo', (e) => e.textContent), /^Built in/);
-    for (const m of ['sprites', 'tiles', 'map', 'music', 'code']) {
+    for (const m of ['sprites', 'tiles', 'map', 'music', 'card', 'code']) {
       await page.evaluate((m) => document.querySelector(`.studio-mode[data-mode=${m}]`).click(), m);
       await sleep(300);
       assert.equal(await page.evaluate((m) => document.querySelector(`.studio-pane[data-mode=${m}]`).hidden, m), false, `${m} shows`);

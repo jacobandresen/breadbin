@@ -1,5 +1,5 @@
 {
-  "colors": { "border": 0, "bg": 0, "mc1": 6, "mc2": 11 },
+  "colors": { "border": 0, "bg": 0, "mc1": 14, "mc2": 6 },
   "flags": [
     "solid",
     "flag1",
@@ -1083,7 +1083,103 @@
         "........"
       ]
     },
-    null, null, null, null, null, null, null, null, null, null,
+    {
+      "name": "frame",
+      "multi": false,
+      "color": 1,
+      "flags": 0,
+      "rows": [
+        "........",
+        "........",
+        "........",
+        "...11111",
+        "...11111",
+        "...11...",
+        "...11...",
+        "...11..."
+      ]
+    },
+    {
+      "name": "",
+      "multi": false,
+      "color": 1,
+      "flags": 0,
+      "rows": [
+        "........",
+        "........",
+        "........",
+        "11111...",
+        "11111...",
+        "...11...",
+        "...11...",
+        "...11..."
+      ]
+    },
+    {
+      "name": "",
+      "multi": false,
+      "color": 1,
+      "flags": 0,
+      "rows": [
+        "...11...",
+        "...11...",
+        "...11...",
+        "...11111",
+        "...11111",
+        "........",
+        "........",
+        "........"
+      ]
+    },
+    {
+      "name": "",
+      "multi": false,
+      "color": 1,
+      "flags": 0,
+      "rows": [
+        "...11...",
+        "...11...",
+        "...11...",
+        "11111...",
+        "11111...",
+        "........",
+        "........",
+        "........"
+      ]
+    },
+    {
+      "name": "",
+      "multi": false,
+      "color": 1,
+      "flags": 0,
+      "rows": [
+        "........",
+        "........",
+        "........",
+        "11111111",
+        "11111111",
+        "........",
+        "........",
+        "........"
+      ]
+    },
+    {
+      "name": "",
+      "multi": false,
+      "color": 1,
+      "flags": 0,
+      "rows": [
+        "...11...",
+        "...11...",
+        "...11...",
+        "...11...",
+        "...11...",
+        "...11...",
+        "...11...",
+        "...11..."
+      ]
+    },
+    null, null, null, null,
     {
       "name": "balloon",
       "multi": false,
@@ -3101,9 +3197,104 @@
         "3333"
       ]
     },
+    {
+      "name": "map cube",
+      "multi": false,
+      "color": 5,
+      "flags": 0,
+      "rows": [
+        "...11...",
+        ".111111.",
+        "11111111",
+        "1.1111.1",
+        "1..11..1",
+        "1......1",
+        ".1....1.",
+        "...11..."
+      ]
+    },
+    {
+      "name": "map start",
+      "multi": false,
+      "color": 1,
+      "flags": 0,
+      "rows": [
+        "..1111..",
+        ".1.11.1.",
+        ".111111.",
+        "..1111..",
+        "...11...",
+        ".111111.",
+        ".1.11.1.",
+        "..1..1.."
+      ]
+    },
+    {
+      "name": "map lamp",
+      "multi": false,
+      "color": 7,
+      "flags": 0,
+      "rows": [
+        "..1111..",
+        ".111111.",
+        ".111111.",
+        ".111111.",
+        "..1111..",
+        "..1111..",
+        "........",
+        "..1111.."
+      ]
+    },
+    {
+      "name": "map cracked",
+      "multi": false,
+      "color": 3,
+      "flags": 0,
+      "rows": [
+        "111.1111",
+        "111.1111",
+        "11.11111",
+        "111.1111",
+        "1111.111",
+        "111.1111",
+        "11.11111",
+        "111.1111"
+      ]
+    },
+    {
+      "name": "map switch",
+      "multi": false,
+      "color": 2,
+      "flags": 0,
+      "rows": [
+        "........",
+        ".....11.",
+        "....11..",
+        "...11...",
+        "..11....",
+        "11111111",
+        "11111111",
+        "........"
+      ]
+    },
+    {
+      "name": "map spring",
+      "multi": false,
+      "color": 4,
+      "flags": 0,
+      "rows": [
+        "11111111",
+        ".11.....",
+        "...11...",
+        ".....11.",
+        "...11...",
+        ".11.....",
+        "...11...",
+        "11111111"
+      ]
+    },
     null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null,
     null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null,
-    null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null,
-    null, null, null, null
+    null, null, null, null, null, null, null, null, null, null, null, null, null, null
   ]
 }

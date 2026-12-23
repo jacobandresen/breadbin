@@ -1,4 +1,4 @@
-/* My game - made with the breadbin Studio.
+/* My game - made with the Breadbin Studio.
  *
  * A start: a hero you steer with the joystick, who walks on the ground of
  * the room ROOM_START, jumps with up and blips when you press fire. Change

@@ -141,19 +141,19 @@ int spec_given(const char *words, double v) {
     clear_entities();
     px[0] = SKY / 2;
     py[0] = 3500;
-    spawn_plane(PK_FIGHTER, px[0], 500, 0, 20, 1, 0, 0);
+    spawn_plane(PK_FIGHTER, px[0], 500, 0, 1, 0, 0);
   } else if (IS("fighter leaving")) {
     clear_entities();
     px[0] = SKY / 2;
     py[0] = 3500;
-    spawn_plane(PK_FIGHTER, px[0], 500, 0, -20, 1, 0, 0);
+    spawn_plane(PK_FIGHTER, px[0], 500, 128, 1, 0, 0);
   } else if (IS("flak gun away")) {
     flak_gx = px[0];
     flak_gy = py[0] - (int)lround(v * SKY);
   } else if (IS("beam is due")) {
     beam_t = 1;
   } else if (IS("enough planes are down")) {
-    level_kills = LVL_QUOTA[level - 1];
+    level_kills = LEVEL_QUOTA;
   } else if (IS("plane cannot be hurt")) {
     invuln_cheat = 1;
   } else if (IS("laser is charging")) {
@@ -234,29 +234,29 @@ int spec_when(const char *words, double v) {
     unsigned char pk = IS("shoot down fighter")  ? PK_FIGHTER
                        : IS("shoot down raider") ? PK_RAIDER
                                                  : PK_ACE;
-    signed char s = spawn_plane(pk, SKY / 2, 1000, 0, 0, 1, 0, 0);
+    signed char s = spawn_plane(pk, SKY / 2, 1000, 0, 1, 0, 0);
     if (s < 0) broken("no plane slot");
     stat_hits = shoot_plane_slot(s);
   } else if (IS("shoot down formation")) {
     clear_entities();
-    spawn_formation((unsigned char)n, PK_FIGHTER);
+    spawn_flight(PK_FIGHTER, VIC, (unsigned char)n, 2000, 900, 0, L_AWAY, 0);
     for (i = 0; i < MAX_PLANES; ++i) {
       if (pkind[i] && !(epflags[i] & 1)) shoot_plane_slot(i);
     }
   } else if (IS("a burning plane meets a fighter")) {
     signed char b, f;
     clear_entities();
-    b = spawn_plane(PK_FIGHTER, 2000, 1500, 0, 0, 1, 0, 1);
+    b = spawn_plane(PK_FIGHTER, 2000, 1500, 0, 1, 0, 1);
     epchain[b] = (unsigned char)chain_given;
     epburn[b] = (unsigned char)lround(burn_share * BURN_DUR);
-    f = spawn_plane(PK_FIGHTER, 2000, 1500, 0, 0, 1, 0, 0);
+    f = spawn_plane(PK_FIGHTER, 2000, 1500, 0, 1, 0, 0);
     (void)f;
-    frames(1);
+    frames(2); /* planes and rounds go every second frame */
   } else if (IS("many rounds hit")) {
     int glances = 0;
     signed char s;
     clear_entities();
-    s = spawn_plane(PK_FIGHTER, 2000, 1000, 0, 0, 250, 0, 0);
+    s = spawn_plane(PK_FIGHTER, 2000, 1000, 0, 250, 0, 0);
     for (k = 0; k < TRIES; ++k) {
       ephp[s] = 250;
       if (!hit_plane_by_shot((unsigned char)s)) ++glances;
@@ -268,7 +268,7 @@ int spec_when(const char *words, double v) {
     for (k = 0; k < TRIES; ++k) {
       signed char s;
       clear_entities();
-      s = spawn_plane(pk, 2000, 1000, 0, 0, 1, 0, 0);
+      s = spawn_plane(pk, 2000, 1000, 0, 1, 0, 0);
       kill_plane((unsigned char)s, 0);
       for (i = 0; i < MAX_DROPS; ++i) {
         if (drkind[i] == DR_GUN)
@@ -302,7 +302,7 @@ int spec_when(const char *words, double v) {
     int dodges = 0;
     signed char s;
     clear_entities();
-    s = spawn_plane(PK_ACE, 2000, 1000, 0, 0, 250, 0, 0);
+    s = spawn_plane(PK_ACE, 2000, 1000, 0, 250, 0, 0);
     for (k = 0; k < TRIES; ++k) {
       ammo = 400;
       fire_cd = 0;
@@ -314,7 +314,7 @@ int spec_when(const char *words, double v) {
     stat_dodges = 10.0 * dodges / TRIES;
   } else if (IS("ace from behind is called")) {
     clear_entities();
-    behind_ace_t = 75;
+    behind_ace_t = 74;
   } else if (IS("shoot it down") || IS("shoot the ace down")) {
     for (i = 0; i < MAX_PLANES; ++i) {
       if (pkind[i] && !(epflags[i] & 1)) {
@@ -336,22 +336,22 @@ int spec_when(const char *words, double v) {
     psx[0] = 2000;
     psy[0] = 1600;
     psvx[0] = 0;
-    frames(1);
+    frames(2);
   } else if (IS("shoot small island") || IS("shoot middle island") ||
              IS("shoot large island")) {
     unsigned char sz = IS("shoot small island")    ? 0
                        : IS("shoot middle island") ? 1
                                                    : 2;
     clear_entities();
-    spawn_island(sz, 2000, 1500);
+    spawn_island(sz, 2000, 400);
     stat_flak_guns = ISL_GUNS[sz];
     stat_hits = 0;
     while (islon[0]) {
       pson[0] = 1;
       psx[0] = 2000;
-      psy[0] = isly[0] + 100;
+      psy[0] = isly[0] + 200;
       psvx[0] = 0;
-      frames(1);
+      frames(2);
       ++stat_hits;
     }
   } else if (IS("it fires")) {
@@ -401,12 +401,18 @@ int spec_when(const char *words, double v) {
   } else if (IS("shoot gun on land")) {
     over_land = 1;
     coast_guns = 16;
-    for (i = 0; i < 16; ++i) coast_hp[i] = 4;
+    clear_entities();
+    spawn_island(ON_LAND, 2000, 400);
     stat_hits = 0;
-    while (coast_hp[0]) {
-      hit_coast_gun(0);
+    while (islon[0]) {
+      pson[0] = 1;
+      psx[0] = 2000;
+      psy[0] = isly[0] + 200;
+      psvx[0] = 0;
+      frames(2);
       ++stat_hits;
     }
+    if (coast_guns != 15) broken("the gun still counts");
   } else if (IS("wingman joins")) {
     join_wingman();
   } else if (IS("wingman is shot down")) {
@@ -505,19 +511,19 @@ int spec_fact(const char *words, double *v) {
   else if (IS("giant"))
     *v = giant_on ? 1 : 0;
   else if (IS("rounds in a burst"))
-    *v = BOSS_BURST[level - 1];
+    *v = room_burst[LEVEL_ROOM];
   else if (IS("bursts before it reloads"))
     *v = 5;
   else if (IS("reloading takes"))
     *v = 130.0 / 50.0;
   else if (IS("fans"))
-    *v = (BOSS_MODES[level - 1] & BM_FAN) ? 1 : 0;
+    *v = room_fans[LEVEL_ROOM];
   else if (IS("aims"))
-    *v = (BOSS_MODES[level - 1] & BM_AIM) ? 1 : 0;
+    *v = room_aims[LEVEL_ROOM];
   else if (IS("sweeps"))
-    *v = (BOSS_MODES[level - 1] & BM_SWEEP) ? 1 : 0;
+    *v = room_sweeps[LEVEL_ROOM];
   else if (IS("curtains"))
-    *v = (BOSS_MODES[level - 1] & BM_CURTAIN) ? 1 : 0;
+    *v = room_curtains[LEVEL_ROOM];
   else if (IS("laser burns")) {
     int b = 0;
     for (i = 0; i < giant_turrets; ++i)
@@ -542,7 +548,7 @@ int spec_fact(const char *words, double *v) {
   else if (IS("wingman guns"))
     *v = w_guns;
   else if (IS("planes to shoot down"))
-    *v = LVL_QUOTA[level - 1];
+    *v = LEVEL_QUOTA;
   else if (IS("hits the giant takes"))
     *v = giant_max_hp;
   else if (IS("fighters come with it"))

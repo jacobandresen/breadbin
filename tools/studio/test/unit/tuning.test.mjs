@@ -3,10 +3,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { exampleFiles } from '../../../../docs/play/studio/examples.js';
 import { tunables, sliderRange } from '../../../../docs/play/studio/tuning.js';
 
-const DIR = new URL('../../../../docs/play/studio/examples/bubbler/', import.meta.url);
-const files = Object.fromEntries(JSON.parse(fs.readFileSync(new URL('files.json', DIR), 'utf8')).map((p) => [p, fs.readFileSync(new URL(p, DIR), 'utf8')]));
+const files = await exampleFiles({ id: 'bubbler' });
 
 test('Bubbler\'s knobs: the jump\'s settings, not the spawn point the game sets', () => {
   const k = tunables(files);

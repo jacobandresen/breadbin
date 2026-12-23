@@ -8,7 +8,6 @@ import * as store from './store.js';
 import { pick, prepare, patchedKernal, patchedBasic, joinSplit } from './engine.js';
 import { createPad } from './touch.js';
 import { swapScript } from './drive.js';
-import { scroller } from './scroller.js';
 import { pollGamepads } from './gamepad.js';
 import { settings, save, loadRoms } from './settings.js';
 import { $, h, pixel, toast, share } from './ui.js';
@@ -19,7 +18,6 @@ let pad = null;
 let port = 2; // the joystick port the keys, gamepad and pad drive
 let stopGamepads = null;
 let swapDisk = null; // puts the next side of a multi-disk release in the drive
-let intro = null; // the scroller for a game whose loader breadbin patched
 let playing = null; // what runs, as { tab, item }, for the Share button
 
 /** The file to boot from an Internet Archive item. */
@@ -69,27 +67,29 @@ function loadError(e) {
   return m;
 }
 
-/** The scroller for a game whose loader breadbin patched. */
-const hackedBy = (title) =>
-  `HACKED BY CLAUDE CODE ... ${title.toUpperCase()} HAD ITS LOADER PATCHED TO RUN ON THE FREE MEGA65 OPEN ROMS AND BREADBIN'S VIRTUAL DRIVE, NO COMMODORE ROMS NEEDED ... GREETINGS TO THE MEGA65 TEAM, VICE, EXOMIZER, EASYFLASH AND THE SCENE THAT KEPT THESE GAMES ALIVE ...      `;
+/** One of breadbin's own games (games.js), as this deploy has it. */
+async function ownGame(item) {
+  const r = await fetch(new URL(item.prg, import.meta.url), { cache: 'no-cache' });
+  if (!r.ok) throw new Error(`${item.title} isn't here (${r.status}): run \`make games\``);
+  return { name: `${item.id}.prg`, bytes: new Uint8Array(await r.arrayBuffer()) };
+}
 
 /** The program of `item`: { name, bytes, sides? }, downloaded (`progress(got, total)`) unless it came in the link. */
 async function fetchProgram(item, progress) {
   if (item.bytes) return { name: item.name, bytes: item.bytes }; // in the link itself (cart.js, the Studio's Share)
-  if (item.gb) return { name: item.gb.split('/').pop(), bytes: await ia.gb64Game(item.gb, progress) };
+  if (item.prg) return ownGame(item);
   return item.parts ? releaseParts(item, progress) : archiveFile(item.ia || item.id, progress);
 }
 
-/** Start `item` (a game from GameBase64 or the archive, or a demo). */
+/** Start `item` (one of breadbin's games, one from a link, or a demo). */
 export async function launch(kind, item) {
   dispatchEvent(new Event('breadbin:launch'));
   const [stage, status, note] = [$('#emu-stage'), $('#emu-status'), $('#emu-note')];
   $('#emu-title').textContent = pixel(item.title);
   playing = { tab: { game: 'games', tune: 'tunes' }[kind] || 'demos', item };
-  const online = $('#emu-online');
-  online.hidden = kind !== 'game' || !ia.onlineAt(item);
-  if (!online.hidden) online.href = ia.onlineAt(item);
   note.textContent = status.textContent = '';
+  const shelf = playing.tab[0].toUpperCase() + playing.tab.slice(1);
+  Object.assign($('#emu-close'), { textContent: `← ${shelf}`, title: `Back to the ${playing.tab} (Esc)` });
   const bar = h('i');
   const label = h('div', {}, `SEARCHING FOR ${item.title.toUpperCase()}`);
   stage.replaceChildren(h('div.emu-loading', {}, label, h('div.bar', {}, bar)));
@@ -111,14 +111,10 @@ export async function launch(kind, item) {
     if (item.rom1541 && !roms.floppy) roms.floppy = await freeDrive();
     const kernal = roms.kernal ? null : await patchedKernal(store.cachedBytes, !!roms.floppy);
     const basic = kernal && (await patchedBasic(store.cachedBytes));
-    const file = { ...(await prepare(name, bytes, { canMount: !!roms.floppy, prefer: item.run || '' })), boot: item.boot, patches: item.patches };
-    port = item.port || 2;
+    const file = { ...(await prepare(name, bytes, { canMount: !!roms.floppy, prefer: item.run || '' })), boot: item.boot };
+    port = 2;
     const all = sides || (file.disks.length > 1 && file.disks.map((d) => ({ name: d, zip: [name, bytes] }))) || [];
     setDisks(file, all);
-    intro?.stop();
-    intro?.el.remove();
-    intro = item.patches?.length ? scroller(hackedBy(item.title)) : null;
-    if (intro) $('#emu .emu-bar').after(intro.el);
     // the virtual drive also gets the other sides, and turns the disk over itself
     // when a game asks for a file that is on one of them
     if (file.vdrive) file.others = await Promise.all(all.filter((d) => d.name !== file.name).map(async (d) => d.bytes || (await prepare(...d.zip, { prefer: d.name })).bytes));
@@ -128,6 +124,7 @@ export async function launch(kind, item) {
       kernal,
       basic,
       port,
+      border: !item.prg, // (a demo may draw in it; our own games are bigger without)
       onState: (s) => (status.textContent = s.running ? (s.warping ? 'warp' : 'running') : 'paused'),
       onDrive: (d) => {
         if (d.event === 'load') status.textContent = `loaded ${d.name}`;
@@ -135,6 +132,7 @@ export async function launch(kind, item) {
       },
       // Safari starts vc64web's sound only after a tap inside it: say so
       onAudio: (state) => ($('#emu-sound').hidden = state !== 'suspended'),
+      onPlayerKey: playerAct,
       onAlert: (text) => {
         note.textContent = /jammed/.test(text) ? 'The program crashed the C64 (its CPU jammed), so the emulator restarted it.' : text;
       },
@@ -190,7 +188,7 @@ function setPad(on) {
   pad = null;
   $('#emu').classList.toggle('touch', on);
   $('#emu-pad').setAttribute('aria-pressed', String(on));
-  if (on && session) pad = createPad($('#emu'), (m) => session.send(m), { port });
+  if (on && session) pad = createPad($('#emu'), (m) => session.send(m), { port, keys: !playing.item.prg }); // (our own games need the joystick alone)
 }
 
 /** Point the keys, gamepad and pad at joystick port `n`. */
@@ -229,9 +227,6 @@ $('#emu-pad').addEventListener('click', () => {
 });
 /** Stop the session and hide the player. */
 function closeEmu() {
-  intro?.stop();
-  intro?.el.remove();
-  intro = null;
   setPad(false);
   stopGamepads?.();
   stopGamepads = null;
@@ -250,11 +245,18 @@ function closeEmu() {
   opener = null;
 }
 let opener = null;
-// Esc closes the player (while the page has the keys; inside the C64 they are the game's), as it closes a sheet
+// Esc closes the player, as it closes a sheet (from fullscreen it leaves that first); Alt+Enter goes in and
+// out of fullscreen. Pressed inside the C64 they come by onPlayerKey.
+function playerAct(key) {
+  if (key === 'fullscreen') $('#emu-full').click();
+  else if (!document.fullscreenElement) $('#emu-close').click();
+}
 addEventListener('keydown', (e) => {
-  if (e.key !== 'Escape' || $('#emu').hidden || document.querySelector('dialog[open]') || document.fullscreenElement) return;
+  const key = emu.playerKey(e);
+  if (!key || $('#emu').hidden || document.querySelector('dialog[open]')) return;
   if (e.target.closest?.('.emu-tools input, .emu-tools textarea')) return;
-  $('#emu-close').click();
+  e.preventDefault();
+  playerAct(key);
 });
 // the player is a step in the history, so Back (a swipe on a phone) closes it
 $('#emu-close').addEventListener('click', () => (history.state?.emu ? history.back() : closeEmu()));
@@ -264,6 +266,7 @@ addEventListener('popstate', () => $('#emu').hidden || closeEmu());
 const emuEl = $('#emu');
 const goFull = emuEl.requestFullscreen?.bind(emuEl) || emuEl.webkitRequestFullscreen?.bind(emuEl);
 $('#emu-full').hidden = !goFull;
+emuEl.classList.toggle('always-full', !goFull);
 $('#emu-full').addEventListener('click', () => {
   const exit = document.exitFullscreen?.bind(document) || document.webkitExitFullscreen?.bind(document);
   if (document.fullscreenElement || document.webkitFullscreenElement) exit();

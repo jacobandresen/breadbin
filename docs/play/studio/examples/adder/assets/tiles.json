@@ -1051,7 +1051,71 @@
         "........"
       ]
     },
-    null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null,
+    {
+      "name": "coin",
+      "multi": false,
+      "color": 7,
+      "flags": 0,
+      "rows": [
+        "........",
+        "..111...",
+        ".11111..",
+        ".111.1..",
+        ".111.1..",
+        ".11111..",
+        "..111...",
+        "........"
+      ]
+    },
+    {
+      "name": "heart",
+      "multi": false,
+      "color": 2,
+      "flags": 0,
+      "rows": [
+        "........",
+        ".11.11..",
+        "1111111.",
+        "1111111.",
+        ".11111..",
+        "..111...",
+        "...1....",
+        "........"
+      ]
+    },
+    {
+      "name": "wood left",
+      "multi": false,
+      "color": 9,
+      "flags": 0,
+      "rows": [
+        "111111..",
+        "111111..",
+        "111111..",
+        "111111..",
+        "111111..",
+        "111111..",
+        "111111..",
+        "111111.."
+      ]
+    },
+    {
+      "name": "wood right",
+      "multi": false,
+      "color": 9,
+      "flags": 0,
+      "rows": [
+        "..111111",
+        "..111111",
+        "..111111",
+        "..111111",
+        "..111111",
+        "..111111",
+        "..111111",
+        "..111111"
+      ]
+    },
+    null, null, null, null, null, null, null, null, null, null, null, null,
     {
       "name": "",
       "multi": false,

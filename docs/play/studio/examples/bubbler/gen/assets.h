@@ -1,41 +1,49 @@
-/* gen/assets.h - written by the breadbin Studio from the assets/ folder.
+/* gen/assets.h - written by the Breadbin Studio from the assets/ folder.
  * Change the assets in the Studio's editors: this file is made again on every build. */
 #ifndef ASSETS_H
 #define ASSETS_H
 
-/* sprite images, for bb_spr() */
-#define SPR_BUB_STAND       0
-#define SPR_BUB_STAND_FLIP  1
-#define SPR_BUB_WALK        2
-#define SPR_BUB_WALK_FLIP   3
-#define SPR_BUB_JUMP        4
-#define SPR_BUB_JUMP_FLIP   5
-#define SPR_BUB_BLOW        6
-#define SPR_BUB_BLOW_FLIP   7
-#define SPR_BARE_STAND      8
-#define SPR_BARE_STAND_FLIP 9
-#define SPR_BARE_WALK       10
-#define SPR_BARE_WALK_FLIP  11
-#define SPR_BARE_JUMP       12
-#define SPR_BARE_JUMP_FLIP  13
-#define SPR_BARE_BLOW       14
-#define SPR_BARE_BLOW_FLIP  15
-#define SPR_BUB_HURT        16
-#define SPR_BUB_HURT_FLIP   17
-#define SPR_BUBBLE          18
-#define SPR_BUBBLE_POP      19
-#define SPR_OWL             20
-#define SPR_OWL_STEP        21
-#define SPR_BUNNY           22
-#define SPR_BUNNY_FLIP      23
-#define SPR_GHOST           24
-#define SPR_GHOST_FLIP      25
-#define SPR_TRAPPED         26
-#define SPR_TRAPPED_WOBBLE  27
-#define SPR_CHERRY          28
-#define SPR_COUNT           29
+/* assets/sprites.json: sprite images, for bb_spr() */
+#define SPR_BUB_STAND            0
+#define SPR_BUB_STAND_FLIP       1
+#define SPR_BUB_WALK             2
+#define SPR_BUB_WALK_FLIP        3
+#define SPR_BUB_JUMP             4
+#define SPR_BUB_JUMP_FLIP        5
+#define SPR_BUB_BLOW             6
+#define SPR_BUB_BLOW_FLIP        7
+#define SPR_BARE_STAND           8
+#define SPR_BARE_STAND_FLIP      9
+#define SPR_BARE_WALK            10
+#define SPR_BARE_WALK_FLIP       11
+#define SPR_BARE_JUMP            12
+#define SPR_BARE_JUMP_FLIP       13
+#define SPR_BARE_BLOW            14
+#define SPR_BARE_BLOW_FLIP       15
+#define SPR_BUB_HURT             16
+#define SPR_BUB_HURT_FLIP        17
+#define SPR_BUBBLE               18
+#define SPR_BUBBLE_POP           19
+#define SPR_OWL                  20
+#define SPR_OWL_STEP             21
+#define SPR_BUNNY                22
+#define SPR_BUNNY_FLIP           23
+#define SPR_GHOST                24
+#define SPR_GHOST_FLIP           25
+#define SPR_TRAPPED              26
+#define SPR_TRAPPED_WOBBLE       27
+#define SPR_TRAPPED_BUNNY        28
+#define SPR_TRAPPED_BUNNY_WOBBLE 29
+#define SPR_TRAPPED_GHOST        30
+#define SPR_TRAPPED_GHOST_WOBBLE 31
+#define SPR_BONBON               32
+#define SPR_LOLLIPOP             33
+#define SPR_DONUT                34
+#define SPR_CUPCAKE              35
+#define SPR_POINTS               36
+#define SPR_COUNT                37
 
-/* tiles (0..63 are the font, in screen-code order), for bb_set_tile() */
+/* assets/tiles.json: tiles (0..63 are the font, in screen-code order), for bb_set_tile() */
 #define TILE_WALL         64
 #define TILE_WALL_R       65
 #define TILE_DUSK         66
@@ -62,7 +70,7 @@
 #define TILE_SPRING       126
 #define TILE_WATER        128
 
-/* tile flags, for bb_fget() and bb_flags_at() */
+/* assets/tiles.json: tile flags, for bb_fget() and bb_flags_at() */
 #define FLAG_SOLID 0x01
 #define FLAG_WALL  0x02
 #define FLAG_FLAG2 0x04
@@ -72,33 +80,110 @@
 #define FLAG_FLAG6 0x40
 #define FLAG_FLAG7 0x80
 
-/* rooms, for bb_room() */
-#define ROOM_TITLE 0
-#define ROOM_COUNT 1
+/* assets/map.json: rooms, for bb_room() */
+#define ROOM_TITLE    0
+#define ROOM_ROUND_1  1
+#define ROOM_ROUND_2  2
+#define ROOM_ROUND_3  3
+#define ROOM_ROUND_4  4
+#define ROOM_ROUND_5  5
+#define ROOM_ROUND_6  6
+#define ROOM_ROUND_7  7
+#define ROOM_ROUND_8  8
+#define ROOM_ROUND_9  9
+#define ROOM_ROUND_10 10
+#define ROOM_ROUND_11 11
+#define ROOM_ROUND_12 12
+#define ROOM_ROUND_13 13
+#define ROOM_ROUND_14 14
+#define ROOM_COUNT    15
 
-/* songs, for bb_music() */
-#define SONG_THEME 0
-#define SONG_HURRY 1
+/* assets/map.json: the rooms' own values, by room */
+extern const unsigned char room_walls[15];
+extern const unsigned char room_sky[15];
+extern const unsigned char room_horizon[15];
+extern const unsigned char room_ledges[15];
+extern const unsigned char room_tune[15];
 
-/* patterns, for bb_sfx() */
-#define SFX_THEME_LEAD_1 0
-#define SFX_THEME_LEAD_2 1
-#define SFX_THEME_LEAD_3 2
-#define SFX_THEME_LEAD_4 3
-#define SFX_THEME_BASS_1 4
-#define SFX_THEME_BASS_2 5
-#define SFX_THEME_BASS_3 6
-#define SFX_THEME_BASS_4 7
-#define SFX_THEME_DRUMS  8
-#define SFX_JUMP         9
-#define SFX_BLOW         10
-#define SFX_CATCH        11
-#define SFX_POP          12
-#define SFX_YUM          13
-#define SFX_OUCH         14
-#define SFX_CLEAR        15
-#define SFX_HURRY_LEAD   16
-#define SFX_HURRY_BASS   17
-#define SFX_HURRY_DRUMS  18
+/* assets/music.json: songs, for bb_music() */
+#define SONG_THEME   0
+#define SONG_BOUNCE  1
+#define SONG_CASCADE 2
+#define SONG_SLIDE   3
+#define SONG_CLEVER  4
+#define SONG_TECHNO  5
+#define SONG_HURRY   6
+
+/* assets/music.json: patterns, for bb_sfx() */
+#define SFX_JUMP            0
+#define SFX_BLOW            1
+#define SFX_CATCH           2
+#define SFX_POP             3
+#define SFX_YUM             4
+#define SFX_OUCH            5
+#define SFX_CLEAR           6
+#define SFX_THEME_LEAD_1    7
+#define SFX_THEME_BASS_1    8
+#define SFX_THEME_DRUMS_1   9
+#define SFX_THEME_LEAD_2    10
+#define SFX_THEME_BASS_2    11
+#define SFX_THEME_LEAD_3    12
+#define SFX_THEME_BASS_3    13
+#define SFX_THEME_LEAD_4    14
+#define SFX_THEME_BASS_4    15
+#define SFX_BOUNCE_LEAD_1   16
+#define SFX_BOUNCE_BASS_1   17
+#define SFX_BOUNCE_DRUMS_1  18
+#define SFX_BOUNCE_LEAD_2   19
+#define SFX_BOUNCE_BASS_2   20
+#define SFX_BOUNCE_LEAD_3   21
+#define SFX_BOUNCE_BASS_3   22
+#define SFX_BOUNCE_LEAD_4   23
+#define SFX_BOUNCE_BASS_4   24
+#define SFX_CASCADE_LEAD_1  25
+#define SFX_CASCADE_BASS_1  26
+#define SFX_CASCADE_DRUMS_1 27
+#define SFX_CASCADE_LEAD_2  28
+#define SFX_CASCADE_BASS_2  29
+#define SFX_CASCADE_LEAD_3  30
+#define SFX_CASCADE_BASS_3  31
+#define SFX_CASCADE_LEAD_4  32
+#define SFX_CASCADE_BASS_4  33
+#define SFX_SLIDE_LEAD_1    34
+#define SFX_SLIDE_BASS_1    35
+#define SFX_SLIDE_DRUMS_1   36
+#define SFX_SLIDE_LEAD_2    37
+#define SFX_SLIDE_BASS_2    38
+#define SFX_SLIDE_LEAD_3    39
+#define SFX_SLIDE_BASS_3    40
+#define SFX_SLIDE_LEAD_4    41
+#define SFX_SLIDE_BASS_4    42
+#define SFX_CLEVER_LEAD_1   43
+#define SFX_CLEVER_BASS_1   44
+#define SFX_CLEVER_DRUMS_1  45
+#define SFX_CLEVER_LEAD_2   46
+#define SFX_CLEVER_BASS_2   47
+#define SFX_CLEVER_LEAD_3   48
+#define SFX_CLEVER_BASS_3   49
+#define SFX_CLEVER_LEAD_4   50
+#define SFX_CLEVER_BASS_4   51
+#define SFX_TECHNO_LEAD_1   52
+#define SFX_TECHNO_BASS_1   53
+#define SFX_TECHNO_DRUMS_1  54
+#define SFX_TECHNO_LEAD_2   55
+#define SFX_TECHNO_BASS_2   56
+#define SFX_TECHNO_LEAD_3   57
+#define SFX_TECHNO_BASS_3   58
+#define SFX_TECHNO_LEAD_4   59
+#define SFX_TECHNO_BASS_4   60
+#define SFX_HURRY_LEAD_1    61
+#define SFX_HURRY_BASS_1    62
+#define SFX_HURRY_DRUMS_1   63
+#define SFX_HURRY_LEAD_2    64
+#define SFX_HURRY_BASS_2    65
+#define SFX_HURRY_LEAD_3    66
+#define SFX_HURRY_BASS_3    67
+#define SFX_HURRY_LEAD_4    68
+#define SFX_HURRY_BASS_4    69
 
 #endif /* ASSETS_H */

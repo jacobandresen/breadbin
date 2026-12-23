@@ -4,17 +4,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { exampleFiles } from '../../../../docs/play/studio/examples.js';
 import { Toolchain } from '../../../../docs/play/studio/toolchain.js';
 import { generate } from '../../../../docs/play/studio/codegen.js';
 import { setCell } from '../../../../docs/play/studio/assets/map.js';
 import { parseStep, formatStep, parseNote } from '../../../../docs/play/studio/assets/music.js';
 import { pretty } from '../../../../docs/play/studio/project.js';
 
-const DIR = new URL('../../../../docs/play/studio/examples/blank/', import.meta.url);
 const GUIDE = fs.readFileSync(new URL('../../README.md', import.meta.url), 'utf8');
 
 test('the coins tutorial builds', async () => {
-  const files = Object.fromEntries(JSON.parse(fs.readFileSync(new URL('files.json', DIR), 'utf8')).map((p) => [p, fs.readFileSync(new URL(p, DIR), 'utf8')]));
+  const files = await exampleFiles({ id: 'blank' });
 
   // 1. TILES: a yellow coin in slot 66, named, with the pickup flag
   const tiles = JSON.parse(files['assets/tiles.json']);

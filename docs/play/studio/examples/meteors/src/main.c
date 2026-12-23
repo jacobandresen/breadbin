@@ -10,6 +10,7 @@
 #include <string.h>
 #include "bb.h"
 #include "assets.h"
+#include "bbpop.h"
 
 #define SLOT_SHIP    0
 #define SLOT_SHOT0   1
@@ -48,36 +49,6 @@ enum { STATE_TITLE, STATE_PLAY, STATE_DEAD, STATE_OVER };
 #define RAD_SAUCER_L 1542
 #define RAD_SAUCER_S 867
 #define SAFE_RAD     10600 /* ~ 0.1617 */
-
-/* The rocks: lumpy, cratered, dithered away from the light. As big as they are hit: a radius on this field, wider than
- * it is high, is an ellipse. Two large ones, 40 x 22 pixels, a middling one of 20 x 12 and a small one of 10 x 7. */
-static const unsigned char rock_lg_a[110] = {
-  0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x07, 0xff, 0xf0, 0x00, 0x00, 0x7f, 0xff,
-  0xfc, 0x00, 0x01, 0xff, 0xff, 0xfe, 0x00, 0x03, 0xff, 0xff, 0x83, 0x00, 0x03,
-  0xff, 0xff, 0xbb, 0x80, 0x07, 0x80, 0xff, 0x83, 0x80, 0x07, 0x00, 0x7f, 0xff,
-  0xe0, 0x07, 0x3e, 0x7f, 0xff, 0xf0, 0x0f, 0x1c, 0x7f, 0xff, 0xdc, 0x0f, 0x80,
-  0xff, 0xfe, 0xae, 0x1f, 0xff, 0xfc, 0x07, 0x57, 0x3f, 0xff, 0xf8, 0x03, 0xab,
-  0x3f, 0xff, 0xf9, 0xf3, 0x57, 0x3f, 0xf8, 0xf8, 0xe2, 0xae, 0x3f, 0xf7, 0x7c,
-  0x05, 0x5c, 0x3f, 0xf8, 0xbe, 0xaa, 0xf0, 0x0f, 0xfd, 0x55, 0x57, 0x80, 0x03,
-  0xea, 0xaa, 0xac, 0x00, 0x00, 0x0f, 0xd5, 0xf0, 0x00, 0x00, 0x00, 0x1e, 0x00,
-  0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
-static const unsigned char rock_lg_b[110] = {
-  0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x1f, 0xf8, 0x00, 0x00, 0x00, 0x7f, 0xff,
-  0x00, 0x00, 0x01, 0xff, 0xff, 0xf8, 0x00, 0x03, 0xff, 0xfc, 0x1f, 0xe0, 0x07,
-  0xff, 0xf0, 0x07, 0xf8, 0x0f, 0xff, 0xe0, 0x03, 0xfc, 0x1f, 0xff, 0xe3, 0xe3,
-  0xfe, 0x3f, 0xff, 0xe3, 0xe3, 0xfe, 0x3f, 0xff, 0xf0, 0x07, 0xd6, 0x3f, 0xff,
-  0xfc, 0x1e, 0xae, 0x1f, 0xe0, 0xff, 0xff, 0x5c, 0x1f, 0xc0, 0x7f, 0xfe, 0xac,
-  0x0f, 0xdf, 0x7f, 0xfd, 0x58, 0x07, 0xce, 0x7f, 0xc0, 0xb0, 0x03, 0xe0, 0xff,
-  0xd5, 0x70, 0x03, 0xff, 0xfa, 0x80, 0xe0, 0x01, 0xff, 0xf5, 0x55, 0x80, 0x00,
-  0xea, 0xaa, 0xbe, 0x00, 0x00, 0xd5, 0x57, 0xc0, 0x00, 0x00, 0x3a, 0xbc, 0x00,
-  0x00, 0x00, 0x07, 0x80, 0x00, 0x00};
-static const unsigned char rock_md[36] = {
-  0x00, 0xf0, 0x00, 0x07, 0xfc, 0x00, 0x1f, 0xfe, 0x00, 0x38, 0x3f, 0x80,
-  0x3b, 0xbf, 0xe0, 0x38, 0x3f, 0x50, 0x3f, 0xf1, 0xb0, 0x3f, 0xee, 0x60,
-  0x3f, 0xf0, 0xc0, 0x3f, 0x55, 0x00, 0x1a, 0xae, 0x00, 0x00, 0x00, 0x00};
-static const unsigned char rock_sm[14] = {0x1e, 0x00, 0x3f, 0x00, 0x7f,
-                                          0x80, 0x75, 0x40, 0xff, 0xc0,
-                                          0x75, 0x80, 0x0c, 0x00};
 
 /* ship */
 static unsigned int sx, sy, sang, invuln;
@@ -204,10 +175,6 @@ static unsigned char saucer_fire_cd(unsigned char w) {
   return cd < 35 ? 35 : cd;
 }
 
-static const unsigned char coin_bmp[8] = {0x00, 0x38, 0x7c, 0x74,
-                                          0x74, 0x7c, 0x38, 0x00};
-static const unsigned char heart_bmp[8] = {0x00, 0x6c, 0xfe, 0xfe,
-                                           0x7c, 0x38, 0x10, 0x00};
 static unsigned char hud_score[6], hud_mult, hud_lives; /* what it shows */
 
 /* n times 10 at the top left; only the figures that are new. */
@@ -249,7 +216,7 @@ static void draw_hud(void) {
   if (lives != hud_lives) {
     hud_lives = lives;
     for (i = 0; i < 3; ++i)
-      bb_blit(280 + i * 8, 0, i < lives ? heart_bmp : bb_tile_picture(32), 1,
+      bb_blit(280 + i * 8, 0, bb_tile_picture(i < lives ? TILE_HEART : ' '), 1,
               8);
   }
   bb_pen(BB_FLIP);
@@ -263,42 +230,93 @@ static void draw_level(void) {
   bb_pen(BB_FLIP);
 }
 
+/* A few words over the middle, flipped in and flipped out again, so that the sky is whole after them */
+static char banner[11];
+static unsigned char banner_t;
+
+static void flip_banner(unsigned char ink) {
+  unsigned char i;
+  for (i = 0; banner[i]; ++i)
+    if (banner[i] != ' ') bb_ink(15 + i, 8, 1, 1, ink, BB_BLACK);
+  bb_btext(15, 8, banner);
+}
+
+static void announce(const char *s) {
+  unsigned char i;
+  if (banner_t) flip_banner(BB_BLUE);
+  strcpy(banner, s);
+  if (s[0] == ' ') { /* the wave's number */
+    i = 7;
+    if (wave > 9) banner[i++] = '0' + wave / 10;
+    banner[i] = '0' + wave % 10;
+  }
+  flip_banner(BB_YELLOW);
+  banner_t = 100;
+}
+
 static void award(unsigned int tens) {
   score += tens;
   while (score >= next_extra) {
     if (lives < 99) ++lives;
     next_extra += 1000;
     bb_sfx(SFX_CRYSTAL);
+    announce("EXTRA LIFE");
   }
   draw_hud();
 }
 
 /* The player shot something. */
-static void shot_down(unsigned char tens) {
-  unsigned int pts = tens * streak_mult();
+static void shot_down(unsigned char tens, unsigned int x, unsigned int y) {
+  unsigned char times = streak_mult();
+  unsigned int pts = tens * times;
+  if (times > 1)
+    bb_pop(SPR_POINTS, scr_x(x), scr_y(y), pts * 10, times, BB_YELLOW);
   if (streak < 200) ++streak;
   bb_sfx(SFX_BOOM);
   award(pts);
 }
 
+/* The rocks are pictures in TILES, as in Blip: angular chips with a dotted rim and round craters. As big as they are
+ * hit: a radius on this field, wider than it is high, is an ellipse. Two large ones, 40 x 22 pixels in 5 by 3 tiles, a
+ * middling one of 20 x 12 and a small one of 10 x 7. From wave 3 on, more and more rocks are flowers instead, of the
+ * same sizes. */
+
 /* A rock moves by 2 pixels, a byte is 8: so each is kept 4 times, a byte wider, moved 0, 2, 4 and 6 to the right. */
 #define LG_SIZE (6 * 22)
 #define MD_SIZE (4 * 12)
 #define SM_SIZE (3 * 7)
-static unsigned char moved_lg[2][4][LG_SIZE], moved_md[4][MD_SIZE],
-  moved_sm[4][SM_SIZE];
+static unsigned char moved_lg[3][4][LG_SIZE], moved_md[2][4][MD_SIZE],
+  moved_sm[2][4][SM_SIZE]; /* the last of each: the flower */
 static const unsigned char rock_wb[4] = {3, 3, 4, 6};
 static const unsigned char rock_h[4] = {7, 7, 12, 22};
 static const unsigned char rock_hw[4] = {5, 5, 10, 20};
-static const unsigned char rock_ink[4] = {BB_PURPLE, BB_LIGHTBLUE, BB_PURPLE,
-                                          BB_LIGHTBLUE};
+/* A rock's colour is the purple of wave 1 or some places from it round the rainbow: further every wave, and from wave 4
+ * on all of them drift round it, as in Blip. */
+static unsigned char rock_ink(unsigned char i) {
+  static const unsigned char rainbow[8] = {BB_PURPLE,    BB_PINK,     BB_ORANGE,
+                                           BB_YELLOW,    BB_GREEN,    BB_CYAN,
+                                           BB_LIGHTBLUE, BB_LIGHTBLUE};
+  static const unsigned char places[4][4] = {
+    {0, 0, 0, 0}, {0, 7, 0, 1}, {0, 6, 1, 5}, {0, 5, 2, 7}};
+  unsigned char at = places[wave < 4 ? wave - 1 : 3][i & 3];
+  if (wave > 3) at += (unsigned char)(bb_frames >> 7);
+  return rainbow[at & 7];
+}
 
-static void move_rock(const unsigned char *from, unsigned char *to,
-                      unsigned char wb, unsigned char h) {
+/* A quarter of the rocks on wave 3, half on 4, then three quarters, and nearly all */
+static unsigned char is_flower(unsigned char i) {
+  static const unsigned char turn[8] = {3, 6, 1, 5, 0, 7, 2, 4};
+  if (wave < 3) return 0;
+  return turn[i & 7] < (wave > 5 ? 7 : (wave - 2) * 2);
+}
+
+static void move_rock(unsigned char tile, unsigned char *to, unsigned char wb,
+                      unsigned char h) {
   unsigned char k, x, y, b, carry;
   const unsigned char *last = to;
   for (y = 0; y < h; ++y) {
-    for (x = 1; x < wb; ++x) *to++ = *from++;
+    for (x = 0; x < wb - 1; ++x)
+      *to++ = bb_tile_picture(tile + (y >> 3) * 16 + x)[y & 7];
     *to++ = 0;
   }
   for (k = 1; k < 4; ++k)
@@ -311,28 +329,33 @@ static void move_rock(const unsigned char *from, unsigned char *to,
 }
 
 static void make_rocks(void) {
-  move_rock(rock_lg_a, moved_lg[0][0], 6, 22);
-  move_rock(rock_lg_b, moved_lg[1][0], 6, 22);
-  move_rock(rock_md, moved_md[0], 4, 12);
-  move_rock(rock_sm, moved_sm[0], 3, 7);
+  move_rock(TILE_ROCK, moved_lg[0][0], 6, 22);
+  move_rock(TILE_ROCK_2, moved_lg[1][0], 6, 22);
+  move_rock(TILE_FLOWER, moved_lg[2][0], 6, 22);
+  move_rock(TILE_MID_ROCK, moved_md[0][0], 4, 12);
+  move_rock(TILE_MID_FLOWER, moved_md[1][0], 4, 12);
+  move_rock(TILE_SMALL_ROCK, moved_sm[0][0], 3, 7);
+  move_rock(TILE_SMALL_FLOWER, moved_sm[1][0], 3, 7);
 }
 
-/* Give the cells of rock i a colour: all but the line with the level. */
+/* Give the cells of rock i a colour. Leaving them (BB_BLUE, the sky's), the
+ * level on the bottom line gets its grey back. */
 static void ink_rock(unsigned char i, unsigned char ink) {
   unsigned char cx = rdx[i] >> 2, cy = rdy[i] >> 3, w = rock_wb[rsz[i]],
                 end = ((unsigned char)(rdy[i] + rock_h[rsz[i]] - 1) >> 3) + 1;
   if (cx + w > 40) w = 40 - cx;
-  if (end > 24) end = 24;
-  if (cy < end) bb_ink(cx, cy, w, end - cy, ink, BB_BLACK);
+  bb_ink(cx, cy, w, end - cy, ink, BB_BLACK);
+  if (end == 25 && ink == BB_BLUE && cx < 12)
+    bb_ink(cx, 24, cx + w > 12 ? 12 - cx : w, 1, BB_LIGHTGREY, BB_BLACK);
 }
 
 /* Flip rock i in or out. */
 static void blit_rock(unsigned char i) {
-  unsigned char sz = rsz[i], k = rdx[i] & 3;
+  unsigned char sz = rsz[i], k = rdx[i] & 3, flower = is_flower(i);
   bb_blit((int)(rdx[i] >> 2) << 3, rdy[i],
-          sz == 3   ? moved_lg[i & 1][k]
-          : sz == 2 ? moved_md[k]
-                    : moved_sm[k],
+          sz == 3   ? moved_lg[flower ? 2 : i & 1][k]
+          : sz == 2 ? moved_md[flower][k]
+                    : moved_sm[flower][k],
           rock_wb[sz], rock_h[sz]);
 }
 
@@ -346,7 +369,7 @@ static void erase_rock(unsigned char i) {
   for (j = 0; j < rock_cap; ++j)
     if (rvis[j] && (unsigned char)(rdx[j] - rdx[i] + 24) < 48 &&
         (unsigned char)(rdy[j] - rdy[i] + 28) < 56)
-      ink_rock(j, rock_ink[j & 3]);
+      ink_rock(j, rock_ink(j));
 }
 
 static unsigned char draw_rock(unsigned char i) {
@@ -374,7 +397,7 @@ static unsigned char draw_rock(unsigned char i) {
   rdx[i] = col;
   rdy[i] = py;
   blit_rock(i);
-  ink_rock(i, rock_ink[i & 3]);
+  ink_rock(i, rock_ink(i));
   rvis[i] = 1;
   return 1;
 }
@@ -418,17 +441,16 @@ static void split_rock(unsigned char i, int pvx, int pvy) {
   }
 }
 
-/* A cloud of thin dashes, 25 columns wide: its middle is column cx, line y. */
-static void nebula(unsigned char cx, unsigned char y) {
-  static const unsigned char half[12] = {12, 12, 12, 12, 11, 11,
-                                         10, 9,  8,  7,  5,  2};
-  static unsigned char dash[25];
+/* A faint round cloud about column cx, line y: in dots, for lines would cut up the rocks that cross it. */
+static void nebula(unsigned char cx, unsigned char y, unsigned char lines) {
+  static const unsigned char half[12] = {9, 9, 9, 9, 8, 8, 8, 7, 6, 5, 4, 2};
+  static unsigned char dots[18];
   unsigned char k, w;
-  for (k = 0; k < 12; ++k) {
-    memset(dash, k & 1 ? 0x22 : 0x88, 25);
-    w = half[k];
-    bb_blit(((int)cx - w) << 3, y - 4 * k, dash, w + w + 1, 1);
-    bb_blit(((int)cx - w) << 3, y + 4 * k, dash, w + w + 1, 1);
+  for (k = 0; k < lines; ++k) {
+    memset(dots, k & 1 ? 0x22 : 0x88, 18);
+    w = half[k + 12 - lines];
+    bb_blit((cx - w) << 3, y - 4 * k, dots, w << 1, 1);
+    bb_blit((cx - w) << 3, y + 4 * k, dots, w << 1, 1);
   }
 }
 
@@ -441,19 +463,59 @@ static void setup_bitmap(void) {
   bb_ink(0, 1, 40, 23, BB_BLUE, BB_BLACK);
   bb_ink(0, 24, 12, 1, BB_LIGHTGREY, BB_BLACK);
   bb_pen(BB_DRAW);
-  nebula(12, 66);
-  nebula(27, 136);
+  nebula(10, 70, 12);
+  nebula(30, 142, 9);
   for (i = 0; i < 42; ++i)
     bb_plot((i * 53 + 17) % 316, 14 + (i * 37 + 11) % 176);
   bb_split(0, 0, BB_BLACK, BB_BLACK);
   bb_split(1, 1, BB_BLACK, BB_BLACK);
   bb_splits_on(2);
   bb_pen(BB_COPY);
-  bb_blit(8, 0, coin_bmp, 1, 8);
+  bb_blit(8, 0, bb_tile_picture(TILE_COIN), 1, 8);
   memset(hud_score, 32, sizeof hud_score);
   hud_mult = 1;
   hud_lives = 0;
   draw_hud();
+}
+
+/* A mushroom behind the field, w wide each way from the middle of its cap. */
+static void mushroom(int x, int y, unsigned char w) {
+  unsigned char a, tall = w - (w >> 3);
+  int x0 = x + w, y0 = y, x1, y1;
+  for (a = 16; a; a += 16) { /* the cap, and its flat underside */
+    x1 = x + scale127(bb_cos(a), w);
+    y1 = y + scale127(bb_sin(a), a > 128 ? tall : w >> 2);
+    bb_line(x0, y0, x1, y1);
+    x0 = x1;
+    y0 = y1;
+  }
+  bb_line(x0, y0, x + w, y);
+  x1 = w >> 2;
+  y1 = y + w + 4;
+  bb_line(x - x1, y + x1 + 2, x - x1 - 2, y1);
+  bb_line(x + x1, y + x1 + 2, x + x1 + 2, y1);
+  bb_line(x - x1 - 1, y1 + 1, x + x1 + 1, y1 + 1);
+  bb_circle(x - (w >> 1), y - (w >> 1), w >> 3);
+  bb_circle(x + (w >> 3), y - tall + (w >> 2) + 2, w >> 3);
+  bb_circle(x + (w >> 1) + 2, y - (w >> 2) - 2, w >> 4);
+}
+
+/* The field turns strange with the waves: mushrooms at the hearts of the
+ * clouds from the third on, then a thread from one to the other, then more. */
+static void sprout(void) {
+  unsigned char i;
+  if (wave == 3) {
+    mushroom(84, 62, 26);
+    mushroom(236, 126, 30);
+  } else if (wave == 4) {
+    for (i = 0; i < 64; ++i) bb_plot(90 + i * 2, 94 + i + (bb_sin(i * 4) >> 3));
+  } else if (wave == 6) {
+    mushroom(250, 46, 16);
+    mushroom(48, 150, 20);
+  } else if (wave == 8) {
+    mushroom(160, 40, 14);
+    mushroom(136, 160, 18);
+  }
 }
 
 static void start_wave(void) {
@@ -464,8 +526,10 @@ static void start_wave(void) {
     rsz[i] = 0;
   }
   rock_cap = 0;
-  bb_music((wave - 1) % 3);
+  sprout();
+  bb_music(wave < 3 ? SONG_DRIFT : wave < 5 ? SONG_BLOOM : SONG_STORM);
   draw_level();
+  announce("  WAVE    ");
   while (n--) {
     do {
       x = bb_rnd16();
@@ -501,6 +565,7 @@ static void start_game(void) {
   memset(rvis, 0, sizeof rvis);
   bb_spr_all_hide();
   saucer_cd = bb_rnd_range(saucer_spawn_min(1), saucer_spawn_max(1));
+  banner_t = 0;
   setup_bitmap();
   respawn_ship();
   start_wave();
@@ -518,11 +583,28 @@ static void kill_ship(void) {
     respawn_t = RESPAWN_DELAY;
     return;
   }
-  if (score > best) best = score;
   state = STATE_OVER;
   over_t = OVER_DELAY;
+  /* a plate, for the words to be read on */
+  bb_pen(BB_ERASE);
+  bb_fill(104, 80, 112, 48);
+  bb_pen(BB_COPY);
+  bb_ink(13, 10, 14, 2, BB_RED, BB_BLACK);
+  bb_ink(13, 12, 14, 2, BB_YELLOW, BB_BLACK);
+  bb_ink(13, 14, 14, 2, BB_WHITE, BB_BLACK);
   bb_btext(15, 11, "GAME  OVER");
   bb_btext(14, 14, "PRESS  FIRE");
+  if (best) {
+    bb_btext(15, 12, score > best ? "NEW BEST!" : "BEST");
+    if (score <= best)
+      bb_bscore(20, 12, best * 10L,
+                best < 100     ? 3
+                : best < 1000  ? 4
+                : best < 10000 ? 5
+                               : 6);
+  }
+  if (score > best) best = score;
+  bb_pen(BB_FLIP);
 }
 
 /* From 5000 points on more and more of them are small. */
@@ -579,10 +661,16 @@ static void fly_saucer(void) {
     saucer_fire();
     ufire_t = saucer_fire_cd(wave);
   }
-  bb_spr(SLOT_SAUCER, SPR_SAUCER, scr_x(ux) - 10, scr_y(uy) - 6);
-  bb_spr_color(SLOT_SAUCER, ufire_t < 16 && bb_frames & 2 ? BB_WHITE
-                            : ubig                        ? BB_ORANGE
-                                                          : BB_PINK);
+}
+
+/* Does a saucer's shot come by here within half a second? */
+static unsigned char in_fire(unsigned int x, unsigned int y) {
+  unsigned char i, k;
+  for (i = 0; i < MAX_ESHOTS; ++i)
+    for (k = 0; ettl[i] && k < 32; k += 8)
+      if (circle_hit(x, y, ex[i] + evx[i] * k, ey[i] + evy[i] * k, 3000))
+        return 1;
+  return 0;
 }
 
 /* To a place with nothing near, if one is found; one jump in twenty kills. */
@@ -593,7 +681,7 @@ static void hyperspace(void) {
     sx = bb_rnd16();
     sy = bb_rnd16();
   } while (--tries &&
-           (!clear_at(sx, sy, 5200) ||
+           (!clear_at(sx, sy, 5200) || in_fire(sx, sy) ||
             (uon && circle_hit(sx, sy, ux, uy, saucer_rad() + 6800))));
   svx = svy = 0;
   if (bb_rnd() < 13) kill_ship();
@@ -615,14 +703,21 @@ static void maybe_drop_crystal(unsigned int x, unsigned int y, unsigned char sz,
   }
 }
 
-static void render_shots_and_crystals(void) {
+static void draw_flying(void) {
   static const unsigned char slots[4] = {SLOT_SHOT0, SLOT_SHOT1, SLOT_SHOT2,
                                          SLOT_SHOT3};
   unsigned char i, n = 0;
+  if (uon) {
+    bb_spr(SLOT_SAUCER, SPR_SAUCER, scr_x(ux) - 10, scr_y(uy) - 6);
+    bb_spr_color(SLOT_SAUCER, ufire_t < 16 && bb_frames & 2 ? BB_WHITE
+                              : ubig                        ? BB_ORANGE
+                                                            : BB_PINK);
+  }
   for (i = 0; i < MAX_SHOTS && n < 4; ++i)
     if (bttl[i])
       bb_spr(slots[n++], SPR_SHOT, scr_x(bx[i]) - 2, scr_y(by[i]) - 2);
-  while (n < 4) bb_spr_hide(slots[n++]);
+  i = n < 4 && bb_pop_show(SLOT_SHOT3, SPR_POINTS) ? 3 : 4;
+  while (n < i) bb_spr_hide(slots[n++]);
 
   /* the saucer's shots share a sprite, and so do the crystals */
   i = bb_frames & 1;
@@ -655,19 +750,29 @@ static void fly_eshots(void) {
   }
 }
 
-/* All rocks move, and as many are drawn as a frame has time for. */
-static void drift_rocks(void) {
-  static unsigned char i, k, high, budget;
+/* All rocks move on by this many frames. */
+static void drift_rocks(unsigned char frames) {
+  static unsigned char i, k;
+  static int dx, dy;
   active_n = 0;
   for (i = 0; i < rock_cap; ++i) {
     if (!rsz[i]) continue;
-    rx[i] += rvx[i];
-    ry[i] += rvy[i];
+    dx = rvx[i];
+    dy = rvy[i];
+    for (k = frames; k; --k) {
+      rx[i] += dx;
+      ry[i] += dy;
+    }
     near_x[active_n] = rx[i] >> 8;
     near_y[active_n] = ry[i] >> 8;
     active_rocks[active_n++] = i;
   }
   while (rock_cap && !rsz[rock_cap - 1]) --rock_cap;
+}
+
+/* As many as there is time for. */
+static void draw_rocks(void) {
+  static unsigned char i, k, high, budget;
   budget = 22; /* rows of rock */
   for (k = 0; k < active_n; ++k) {
     if (draw_cur >= active_n) draw_cur = 0;
@@ -679,18 +784,21 @@ static void drift_rocks(void) {
   }
 }
 
-static void drift_crystals(void) {
-  unsigned char i;
+static void drift_crystals(unsigned char frames) {
+  unsigned char i, k;
   for (i = 0; i < MAX_CRYSTALS; ++i) {
     if (!crttl[i]) continue;
-    --crttl[i];
-    crx[i] += crvx[i];
-    cry[i] += crvy[i];
+    for (k = frames; k && crttl[i]; --k) {
+      --crttl[i];
+      crx[i] += crvx[i];
+      cry[i] += crvy[i];
+    }
     if (!ship_alive ||
         !circle_hit(sx, sy, crx[i], cry[i], RAD_SHIP + RAD_CRYSTAL))
       continue;
     crttl[i] = 0;
     bb_sfx(SFX_CRYSTAL);
+    bb_pop(SPR_POINTS, scr_x(sx), scr_y(sy), 500, 1, BB_CYAN);
     award(50);
   }
 }
@@ -721,14 +829,14 @@ static unsigned char shot_hits(unsigned char j) {
     y = ry[i];
     pvx = rvx[i] + (bvx[j] >> 5);
     pvy = rvy[i] + (bvy[j] >> 5);
-    shot_down(rock_pts[sz]);
+    shot_down(rock_pts[sz], x, y);
     split_rock(i, pvx, pvy);
     maybe_drop_crystal(x, y, sz, pvx, pvy);
     return 1;
   }
   if (!uon || !circle_hit(bx[j], by[j], ux, uy, saucer_rad())) return 0;
   remove_saucer();
-  shot_down(ubig ? 20 : 100);
+  shot_down(ubig ? 20 : 100, ux, uy);
   return 1;
 }
 
@@ -747,21 +855,27 @@ static void fly_shots(void) {
   }
 }
 
-static void update_world(void) {
+/* What flies fast goes a frame at a time. */
+static void fly_all(void) {
   fly_eshots();
-  drift_rocks();
   fly_saucer();
-  drift_crystals();
   fly_shots();
-  if (!rock_cap) {
-    ++wave;
-    start_wave();
-  }
   if (beat_t && --beat_t == 0) { /* quicker the fewer rocks there are */
     bb_sfx(beat_n++ & 1 ? SFX_BEAT_A : SFX_BEAT_B);
     beat_t = 12 + (active_n > 20 ? 20 : active_n) * 2;
   }
-  render_shots_and_crystals();
+}
+
+/* The rest once for all the frames that passed. */
+static void drift_all(unsigned char frames) {
+  drift_rocks(frames);
+  drift_crystals(frames);
+  if (!rock_cap) {
+    ++wave;
+    start_wave();
+  }
+  draw_rocks();
+  draw_flying();
 }
 
 static void fire(unsigned char a) {
@@ -833,8 +947,19 @@ static unsigned char ship_hit(void) {
 }
 
 static void update_play(void) {
-  steer_ship();
-  update_world();
+  unsigned char frames = 0;
+  do {
+    ++frames;
+    steer_ship();
+    fly_all();
+  } while (state == STATE_PLAY && bb_again());
+  drift_all(frames);
+  if (banner_t > frames) {
+    banner_t -= frames;
+  } else if (banner_t) {
+    banner_t = 0;
+    flip_banner(BB_BLUE);
+  }
   if (ship_alive && !invuln && ship_hit()) kill_ship();
   if (!ship_alive) return;
   if (invuln && !(bb_frames & 2)) {
@@ -848,11 +973,14 @@ static void update_play(void) {
 }
 
 static void update_dead(void) {
-  update_world();
-  if (respawn_t)
-    --respawn_t;
-  else if (clear_at(32768u, 32768u, SAFE_RAD - 3855))
-    respawn_ship();
+  unsigned char frames = 0;
+  do {
+    ++frames;
+    fly_all();
+    if (respawn_t) --respawn_t;
+  } while (bb_again());
+  drift_all(frames);
+  if (!respawn_t && clear_at(32768u, 32768u, SAFE_RAD - 3855)) respawn_ship();
 }
 
 static void update_over(void) {
@@ -865,7 +993,7 @@ static void update_over(void) {
 static void init_title(void) {
   bb_colors(BB_BLACK, BB_BLACK, BB_DARKGREY, BB_LIGHTGREY);
   bb_room(ROOM_TITLE);
-  bb_music(SONG_SPACE);
+  bb_music(SONG_DRIFT);
   if (best) {
     bb_text(14, 20, "BEST", BB_YELLOW);
     bb_score(19, 20, best, 1, BB_WHITE);

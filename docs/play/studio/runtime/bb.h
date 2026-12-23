@@ -1,4 +1,4 @@
-/* bb.h - the breadbin Studio runtime: a small game library for the C64,
+/* bb.h - the Breadbin Studio runtime: a small game library for the C64,
  * with a small API. Every Studio project links it; the Studio
  * writes it into the project's gen/ folder with the assets, so the folder
  * also builds with a native cc65 (see the project's Makefile).
@@ -21,7 +21,7 @@
  * itself: the screen at $C000 (the bitmap's colours in bitmap mode), the
  * tiles (a 256-character set) at $C800, up to 64 sprite images from $D000
  * (in the RAM under the I/O chips) and the 320x200 bitmap at $E000 (in the
- * RAM under the KERNAL ROM).
+ * RAM under the KERNAL ROM). A game short of memory has BB_SPARE, too.
  *
  * Coordinates are screen pixels: x 0..319, y 0..199, for sprites too
  * (a sprite at 0,0 has its top-left corner at the screen's). Cells are the
@@ -45,21 +45,38 @@
 
 /* The joysticks (both ports, merged), as BB_ bits. */
 unsigned char bb_joy(void);
-/* Player 1's joystick (C64 port 2, $DC00), as BB_ bits. */
+/* Player 1's joystick (C64 port 2, $DC00, or see bb_player_one()), as BB_ bits. */
 unsigned char bb_joy1(void);
-/* Player 2's joystick (C64 port 1, $DC01), as BB_ bits. */
+/* Player 2's joystick (the other port), as BB_ bits. */
 unsigned char bb_joy2(void);
+/* Whoever presses fire now is player 1 from here on, in whichever port the joystick is. For the title screen, when fire
+ * starts the game: without it a lone player in port 1 is taken for player 2. */
+void bb_player_one(void);
+/* Player 2 asks to join a game that is on: holds fire while player 1's stick is at rest. (A C64's keys share the
+ * joysticks' wires: with one stick pushed, a key can look like fire on the other.) */
+#ifdef __CC65__
+#define bb_join2() (bb_joy2_now & BB_FIRE && !bb_joy1_now)
+#else
+/* The same on Linux, where it is the 2 key: both hands' keys are a lone player's. */
+unsigned char bb_join2(void);
+#endif
+/* What a title screen says about it (27 characters). */
+#ifdef __CC65__
+#define BB_JOIN_TEXT "PLAYER 2: HOLD FIRE TO JOIN"
+#else
+#define BB_JOIN_TEXT " PLAYER 2: PRESS 2 TO JOIN "
+#endif
 /* Held now? `b` is BB_ bits; true if any of them is held. Updated by bb_frame(). */
 #define bb_btn(b) (bb_joy_now & (b))
 /* Pressed since the last frame (held now, not before)? */
 #define bb_btnp(b) (bb_joy_now & ~bb_joy_was & (b))
-/* Player 1 (port 2) held now? Updated by bb_frame(). */
+/* Player 1 held now? Updated by bb_frame(). */
 #define bb_btn1(b) (bb_joy1_now & (b))
-/* Player 1 (port 2) pressed since the last frame? */
+/* Player 1 pressed since the last frame? */
 #define bb_btnp1(b) (bb_joy1_now & ~bb_joy1_was & (b))
-/* Player 2 (port 1) held now? Updated by bb_frame(). */
+/* Player 2 held now? Updated by bb_frame(). */
 #define bb_btn2(b) (bb_joy2_now & (b))
-/* Player 2 (port 1) pressed since the last frame? */
+/* Player 2 pressed since the last frame? */
 #define bb_btnp2(b) (bb_joy2_now & ~bb_joy2_was & (b))
 /* The joystick bits of this frame and of the one before (bb_frame reads them). */
 extern unsigned char bb_joy_now, bb_joy_was;
@@ -74,6 +91,11 @@ extern unsigned char bb_joy2_now, bb_joy2_was;
 void bb_init(void);
 /* Wait for the next frame (the bottom of the picture), then read the joysticks. */
 void bb_frame(void);
+/* Has another frame passed since the game's last step? A game whose frame takes
+ * longer than a frame keeps its speed so, with one drawing for several steps
+ * (up to four): `bb_frame(); do step(); while (bb_again()); draw();`. A press
+ * counts in the first of them only. */
+unsigned char bb_again(void);
 /* Frames since bb_init(), counting up 50 times a second (wraps at 65535). */
 extern volatile unsigned int bb_frames;
 /* The tape (bb.c): the joystick frame by frame, which the Studio plays back
@@ -129,7 +151,8 @@ enum {
 
 /* ── sprites (the eight hardware sprites, slots 0..7) ─────────────────── */
 
-/* Show slot `n` as sprite image `img` (an SPR_ constant) with its top-left at x, y. */
+/* Show slot `n` as sprite image `img` (an SPR_ constant) with its top-left at x, y. Sprites change together, below the
+ * picture, once bb_frame() is called; so don't poke their registers ($D000-$D010, $D015, $D017, $D01C, $D01D, $D027 on). */
 void __fastcall__ bb_spr(unsigned char n, unsigned char img, int x, int y);
 /* Hide slot `n`. */
 void __fastcall__ bb_spr_hide(unsigned char n);
@@ -139,7 +162,8 @@ void bb_spr_all_hide(void);
 void __fastcall__ bb_spr_color(unsigned char n, unsigned char color);
 /* Put the picture at `rows` (63 bytes, 3 for each of the 21 lines) into sprite image `img` while the game runs, for
  * more pictures than the 64 images hold. `mirror` turns it to look the other way: a table of 256 bytes with each byte's
- * pixels in reverse, or 0 to leave it. `color` is the image's own colour from now on. */
+ * pixels in reverse, or 0 to leave it. The sprites "loaded while playing" are such pictures: bb_pictures[PIC_...].
+ * `color` is the image's own colour from now on. */
 void __fastcall__ bb_spr_load(unsigned char img, const unsigned char *rows,
                               const unsigned char *mirror, unsigned char color);
 /* Set slot `n`'s hardware double-width (`dw`) and double-height (`dh`) flags. */
@@ -154,6 +178,21 @@ unsigned char __fastcall__ bb_overlap(int ax, int ay, unsigned char aw,
 
 /* Draw room `n` (a ROOM_ constant, painted in the MAP editor) on the screen. */
 void __fastcall__ bb_room(unsigned char n);
+/* Room `n`'s 1000 tiles into memory at `to` (BB_SPARE has the room), row after row, 40 to each, and not on the screen:
+ * for a game that reads its level from the MAP editor and draws it itself. */
+#define bb_room_get(n, to) bb_unpack(to, bb_rooms[n], 1000)
+/* Unpack `size` bytes to `to`: a byte is itself, but 255 is followed by a count and the byte to repeat (how the Studio
+ * packs the rooms, sprites and tiles). */
+void __fastcall__ bb_unpack(unsigned char *to, const unsigned char *from,
+                            unsigned int size);
+extern const unsigned char *const bb_rooms[];
+/* The lights out (0) while a room is drawn, and on again (1): the whole screen is the border's colour, and drawing is
+ * quicker, as the video chip reads no text. Not in bitmap mode. */
+#ifdef __CC65__
+#define bb_lights(on) (*(volatile unsigned char *)0xD011 = (on) ? 0x1B : 0x0B)
+#else
+#define bb_lights(on) ((void)(on))
+#endif
 /* The tile in cell cx, cy (0..39, 0..24). */
 unsigned char __fastcall__ bb_tile(unsigned char cx, unsigned char cy);
 /* Put tile `t` in cell cx, cy, in its own colour. */
@@ -197,7 +236,8 @@ void __fastcall__ bb_cls(unsigned char t, unsigned char color);
 
 /* ── sound (the MUSIC editor's songs and sound effects) ───────────────── */
 
-/* Start song `n` (a SONG_ constant); BB_STOP stops the music. */
+/* Start song `n` (a SONG_ constant), or let it play on if it is playing;
+ * BB_STOP stops the music. */
 void __fastcall__ bb_music(unsigned char n);
 /* Play pattern `n` (an SFX_ constant) once, on the third voice. */
 void __fastcall__ bb_sfx(unsigned char n);
@@ -228,6 +268,10 @@ extern unsigned char bb_pen_mode;
 void __fastcall__ bb_plot(int x, int y);
 /* Is the pixel at x, y set? (0 off the screen) */
 unsigned char __fastcall__ bb_pget(int x, int y);
+/* bb_pget() and bb_ray() don't see the pixels in cells of this ink: a floor can have a pattern on it that isn't a wall. */
+#define bb_unseen(ink) (bb_unseen_ink = (unsigned char)((ink) << 4))
+/* The ink bb_unseen() has set, times 16 (0xff: none). */
+extern unsigned char bb_unseen_ink;
 /* How many pixels are free from x, y on the way `a` (256ths of a turn: 0 right, 64 down) before a set
  * pixel or the screen's edge: looks in steps of 2, and no further than `max` (which means free). */
 unsigned char __fastcall__ bb_ray(int x, int y, unsigned char a,
@@ -266,6 +310,10 @@ void __fastcall__ bb_blit(int x, int y, const unsigned char *src,
  * bb_blit), to put back later what something drawn over it hid. */
 void __fastcall__ bb_grab(int x, int y, unsigned char *dst, unsigned char wb,
                           unsigned char h);
+/* Put `n` of the tile pictures the program keeps besides the 256 (TILES, "+ 16 more") into tile `t` and those after it,
+ * from `more` (a MORE_ constant) on; bb_more_color[more] is its colour, for bb_set_tile_col(). */
+#define bb_tile_load(t, more, n)                                               \
+  memcpy((unsigned char *)bb_tile_picture(t), bb_more_tiles[more], (n) * 8)
 /* The 8 bytes of tile `t`'s picture, for bb_blit. */
 #ifdef __CC65__
 #define bb_tile_picture(t)                                                     \
@@ -278,6 +326,11 @@ void __fastcall__ bb_grab(int x, int y, unsigned char *dst, unsigned char wb,
 /* Screen RAM (40x25 tile codes) and Colour RAM (40x25 colour bytes). */
 #define BB_SCREEN ((unsigned char *)0xc000)
 #define BB_COLOR  ((unsigned char *)0xd800)
+/* 1024 bytes more for the program, not cleared: the C64's own text screen,
+ * which the runtime has no use for. */
+#define BB_SPARE ((unsigned char *)0x0400)
+/* And 1024 more, between the screen and the tiles. */
+#define BB_SPARE_2 ((unsigned char *)0xc400)
 /* The byte at `addr` in the C64's memory or its chips (bb_peek(0xd012): the raster line). */
 #define bb_peek(addr) (*(volatile unsigned char *)(addr))
 /* Write `v` to `addr` (bb_poke(0xd020, BB_RED): a red border). */

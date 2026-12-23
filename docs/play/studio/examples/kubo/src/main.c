@@ -1,9 +1,9 @@
 /* Kubo - a hero hops over a stair of cubes and lights them all. Kubo, whose rules it keeps
- * (blip-spec's kubo.spec). Made with the breadbin Studio.
+ * (blip-spec's kubo.spec). Made with the Breadbin Studio.
  *
  *   up: up right   right: down right   down: down left   left: up left   (or push the stick into the corner)
  *   fire: stomp, once a stage
- *   port 2: hero one      port 1: hero two, who joins with fire at any time */
+ *   whoever starts is hero one; fire on the other joystick lets hero two in at any time */
 
 #ifdef __CC65__
 #pragma codesize(                                                              \
@@ -12,6 +12,8 @@
 #include <string.h>
 #include "bb.h"
 #include "assets.h"
+#include "bbpop.h"
+#include "bbbest.h"
 
 #define SECS(hundredths)                                                       \
   ((hundredths) / 2) /* a frame is 2 hundredths of a second */
@@ -74,7 +76,6 @@
 #define EXTRA_EVERY 2000
 
 #define LIVES       3
-#define STAGES      14
 #define AGAIN       5 /* after the last stage they come again from this one */
 #define NONE        255
 
@@ -88,216 +89,18 @@ static const unsigned char way[4] = {(unsigned char)-20, (unsigned char)-18, 18,
 enum { EMPTY, PLAIN, LAMP, CRACKED, SWITCH, SPRING };
 enum { DIE, SHADOW, MOTH, GLITCH, COMET, KINDS };
 
-typedef struct {
-  unsigned char kind, first, every;
-} Foe; /* seconds to the first, and from one's end to the next */
-typedef struct {
-  const char *name, *tip, *map;
-  unsigned char rows, cols, bonus, foes;
-  Foe foe[KINDS];
-} Stage;
-
-/* o a cube, @ the start, L a lamp, C cracked, S a switch, J a spring, b a balloon: row after row */
-static const Stage stages[STAGES] = {
-  {"FIRST LIGHT",
-   "HOP ON EVERY CUBE TO LIGHT IT",
-   "      @      "
-   "     o o     "
-   "    o o o    "
-   " b o o o o b "
-   "  o o o o o  "
-   " o o o o o o ",
-   6,
-   13,
-   0,
-   0,
-   {{0, 0, 0}}},
-  {"LAMPLIGHT",
-   "A LAMP LIGHTS ITS NEIGHBOURS",
-   "       @       "
-   "      o o      "
-   "     o L o     "
-   "    o o o o    "
-   " b o L o L o b "
-   "  o o o o o o  "
-   " o o L o L o o ",
-   7,
-   15,
-   0,
-   1,
-   {{DIE, 6, 7}}},
-  {"THIN ICE",
-   "CRACKED CUBES TAKE TWO HOPS",
-   "    @    "
-   "   o o   "
-   "b o C o  "
-   " o C C o "
-   "o o C o o"
-   " o C C o "
-   "  o C o b"
-   "   o o   "
-   "    o    ",
-   9,
-   9,
-   0,
-   2,
-   {{DIE, 8, 8}, {MOTH, 14, 12}}},
-  {"NIGHT SHIFT",
-   "A SWITCH TURNS ITS ROW OFF",
-   "     o @ o     "
-   "    o o o o    "
-   "   o S o o o   "
-   "b o o o o o o b"
-   " o o o o S o o ",
-   5,
-   15,
-   0,
-   2,
-   {{MOTH, 10, 12}, {SHADOW, 7, 6}}},
-  {"SPRINGTIME",
-   "SPRINGS JUMP TWO CUBES ON",
-   "      @      "
-   "     o o     "
-   "    J o J    "
-   " b o o o o b "
-   "  o   J   o  "
-   " o o o o o o "
-   "  o o o o o  ",
-   7,
-   13,
-   0,
-   2,
-   {{DIE, 7, 8}, {GLITCH, 12, 6}}},
-  {"STARLIGHT",
-   "BONUS: LIGHT THEM ALL IN 15 SECONDS",
-   "   o o @ o o   "
-   "    o L L o    "
-   "   b o o o b   "
-   "    o L L o    "
-   "   o o o o o   ",
-   5,
-   15,
-   1,
-   0,
-   {{0, 0, 0}}},
-  {"MIXTAPE",
-   "EVERYTHING AT ONCE",
-   "       @       "
-   "      o o      "
-   "     L o L     "
-   "  b o C o C b  "
-   "   o o S o o   "
-   "  o L o o L o  "
-   " o o C o C o o ",
-   7,
-   15,
-   0,
-   3,
-   {{DIE, 6, 6}, {SHADOW, 10, 6}, {MOTH, 16, 12}}},
-  {"HOURGLASS",
-   "MIND THE WAIST",
-   " o o @ o o "
-   "  o L o L  "
-   "   o C o   "
-   "  b J o b  "
-   "   o o o   "
-   "  o L S o  "
-   " o o o o o ",
-   7,
-   11,
-   0,
-   3,
-   {{DIE, 6, 6}, {GLITCH, 9, 5}, {MOTH, 15, 11}}},
-  {"CHECKERS",
-   "LAMPS AND SPRINGS",
-   "      @      "
-   "     L o     "
-   "    o J o    "
-   " b L o o L b "
-   "  o o C o o  "
-   "   o L o L   "
-   "    o J o    "
-   "     o o     "
-   "      o      ",
-   9,
-   13,
-   0,
-   3,
-   {{SHADOW, 6, 5}, {DIE, 8, 6}, {GLITCH, 12, 5}}},
-  {"TWIN PEAKS",
-   "TWO TOPS, ONE BOARD",
-   "    @       o    "
-   "   o o     o o   "
-   "  o L o   o L o  "
-   " o C o o o o C o "
-   "b o o S o o o o b"
-   " o o o o L o o o ",
-   6,
-   17,
-   0,
-   4,
-   {{DIE, 5, 5}, {SHADOW, 8, 5}, {MOTH, 12, 10}, {GLITCH, 14, 6}}},
-  {"BRIDGES",
-   "COMETS SHOW THEIR LINE FIRST",
-   "   @         o   "
-   "  o o       o o  "
-   " o L o C C o L o "
-   "b o o o C o o o b"
-   "   o o     o o   ",
-   5,
-   17,
-   0,
-   3,
-   {{DIE, 5, 6}, {COMET, 8, 7}, {MOTH, 12, 10}}},
-  {"LANTERNS",
-   "ONE LAMP LIGHTS THE NEXT",
-   "     @     "
-   "    L L    "
-   "   L o L   "
-   "b o L L o b"
-   " L o S o L "
-   "  o L L o  "
-   "   L o L   "
-   "    o o    "
-   "     o     ",
-   9,
-   11,
-   0,
-   3,
-   {{MOTH, 6, 8}, {GLITCH, 9, 5}, {DIE, 11, 7}}},
-  {"STEPPING STONES",
-   "SPRING TO SPRING",
-   "      @      "
-   "     o o     "
-   "    o J o    "
-   "   o     o   "
-   "  o J   J o  "
-   " b o o o o b "
-   "  o o o o o  ",
-   7,
-   13,
-   0,
-   3,
-   {{SHADOW, 6, 5}, {GLITCH, 8, 5}, {DIE, 12, 6}}},
-  {"GRAND STAIR",
-   "THE WHOLE BAG OF TRICKS",
-   "        @        "
-   "       o o       "
-   "      o L o      "
-   "     o C C o     "
-   "  b o o S o o b  "
-   "   o L o o J o   "
-   "  o o C o C o o  "
-   " o L o o S o L o ",
-   8,
-   17,
-   0,
-   5,
-   {{DIE, 4, 5},
-    {SHADOW, 7, 5},
-    {MOTH, 10, 9},
-    {GLITCH, 12, 5},
-    {COMET, 15, 8}}}};
+/* The stages are rooms in MAP, all from "first light" on: a tile for each cube, at the top left, every second column as
+ * they stand. The "map ..." tiles are the cubes, and a balloon is a balloon. A room has the stage's name and tip, if it
+ * is a bonus stage, and for each kind of danger the seconds to the first and from one's end to the next: 0 for none. */
+#define STAGES   (ROOM_COUNT - ROOM_FIRST_LIGHT)
+#define MOST_ROW 10
+#define MOST_COL 17
+static const unsigned char *const foe_first[KINDS] = {
+  room_die_first, room_shadow_first, room_moth_first, room_glitch_first,
+  room_comet_first};
+static const unsigned char *const foe_every[KINDS] = {
+  room_die_every, room_shadow_every, room_moth_every, room_glitch_every,
+  room_comet_every};
 
 enum { TITLE, INTRO_ST, PLAY, CLEAR_ST, OFFER_ST, OVER };
 static unsigned char state;
@@ -325,7 +128,7 @@ static unsigned char total, lit_n, start, rows;
   2 /* a row of cubes is this much lower than the one before, in characters */
 static unsigned char balloon[2], balloons; /* their cells, NONE once used */
 
-static const Stage *st;
+static unsigned char st;          /* its room */
 static unsigned char stage, pace; /* pace: the dangers' speed in twentieths */
 static unsigned int stage_t;
 
@@ -341,7 +144,7 @@ enum { STAND, HOPPING, FALLING, RIDING, HELD, OUT };
 static unsigned char joined[2], mode[2], cell[2], from[2], mt[2], dur[2],
   dir[2];
 static unsigned char lives[2], stomp_left[2], squash[2], missed[2], run[2];
-static unsigned int score[2], extra_at[2], safe[2], best;
+static unsigned int score[2], extra_at[2], safe[2], best, best_was;
 static unsigned char trail[2][8],
   trail_n[2]; /* the cells landed on lately (a ring of eight) */
 static int px[2], py[2], vx[2], vy[2]; /* in 1/64 pixels */
@@ -364,9 +167,9 @@ static unsigned char pick[48], pick_n;
 /* A stage's colours, four in turn: the tops that are not lit, and all the left and the right sides. */
 static const unsigned char top_col[4] = {BB_PURPLE, BB_CYAN, BB_PURPLE,
                                          BB_GREEN};
-static const unsigned char left_col[4] = {BB_BLUE, BB_LIGHTBLUE, BB_PINK,
+static const unsigned char left_col[4] = {BB_LIGHTBLUE, BB_LIGHTBLUE, BB_PINK,
                                           BB_GREY};
-static const unsigned char right_col[4] = {BB_DARKGREY, BB_BLUE, BB_RED,
+static const unsigned char right_col[4] = {BB_BLUE, BB_BLUE, BB_RED,
                                            BB_DARKGREY};
 
 #define PLAYING(p) (joined[p] && mode[p] != OUT)
@@ -387,7 +190,7 @@ static void wipe(unsigned char x, unsigned char y, unsigned char wide,
 }
 
 /* Half a cube's top and the start of its side, in 2 x 2 tiles, with the foot of the cube behind it over its edge
- * (assets.mjs draws them); `c` may be a cell without a cube, which has only that foot. */
+ * (they are drawn in TILES); `c` may be a cell without a cube, which has only that foot. */
 static void draw_half(unsigned char c, unsigned char right, unsigned char col) {
   static const unsigned char mark[6] = {0, 0, 1, 2, 4, 5};
   unsigned char x = AT_X(c) + right + right, y = AT_Y(c), k = cube[c], t,
@@ -517,6 +320,14 @@ static void pay(unsigned char p, unsigned int tens) {
     bb_sfx(SFX_CLEAR);
   }
   hud_old |= 1 << p;
+}
+
+/* Points that rise from cell c. */
+static void pay_at(unsigned char p, unsigned int tens, unsigned char c,
+                   unsigned char color) {
+  bb_pop(SPR_POINTS, CELL_X(c) / 64 + 12, CELL_Y(c) / 64 - 2, tens * 10, 1,
+         color);
+  pay(p, tens);
 }
 
 static unsigned char hops_apart(unsigned char a, unsigned char b) {
@@ -693,8 +504,8 @@ static void high_five(unsigned char p) {
       !near_(cell[p], cell[o]))
     return;
   five_t = 0;
-  pay(p, PT_FIVE);
   pay(o, PT_FIVE);
+  pay_at(p, PT_FIVE, cell[p], BB_WHITE);
   bb_sfx(SFX_CLEAR);
 }
 
@@ -717,12 +528,12 @@ static void settle(unsigned char p) {
   }
   if (star == c) {
     star = NONE;
-    pay(p, PT_STAR);
+    pay_at(p, PT_STAR, c, BB_YELLOW);
     bb_sfx(SFX_CLEAR);
   }
   if (light(c)) {
     if (run[p] < 100) ++run[p];
-    pay(p, times(p) + (st->bonus ? PT_BONUS_CUBE : 0));
+    pay_at(p, times(p) + (room_bonus[st] ? PT_BONUS_CUBE : 0), c, BB_WHITE);
     if (k == LAMP) light_round(c, p);
   } else if (k != SPRING) {
     run[p] = 0;
@@ -780,8 +591,8 @@ static void lose_life(unsigned char p) {
   --lives[p];
   hud_old |= 1 << p;
   clear_dangers();
-  for (k = 0; k < st->foes; ++k)
-    due[k] = (st->foe[k].first < 4 ? st->foe[k].first : 4) * 1000u;
+  for (k = 0; k < KINDS; ++k)
+    due[k] = (foe_first[k][st] < 4 ? foe_first[k][st] : 4) * 1000u;
   if (lives[p]) {
     place(p, start_for(p), SAFE);
     return;
@@ -837,7 +648,7 @@ static void stomp(unsigned char p) {
       on[k] = 0;
     else
       stun[k] = STUN;
-    pay(p, PT_STUN);
+    pay_at(p, PT_STUN, f_cell[k], BB_YELLOW);
   }
 }
 
@@ -877,7 +688,7 @@ static void move_hero(unsigned char p) {
     vy[p] += 24;
     if (py[p] < 13000) py[p] += vy[p];
     if (mt[p] < FALL) return;
-    if (st->bonus)
+    if (room_bonus[st])
       place(p, start_for(p), SECS(50));
     else
       lose_life(p);
@@ -901,7 +712,7 @@ static void move_hero(unsigned char p) {
 
 static void move_star(void) {
   unsigned char i, c, p;
-  if (st->bonus) return;
+  if (room_bonus[st]) return;
   if (star != NONE) {
     if (!--star_t) star = NONE;
     return;
@@ -1030,15 +841,17 @@ static unsigned char spawn(unsigned char k) {
 }
 
 static void send(void) {
-  unsigned char i, k;
-  for (i = 0; i < st->foes; ++i) {
-    k = st->foe[i].kind;
+  static unsigned char k;
+  static unsigned int every;
+  for (k = 0; k < KINDS; ++k) {
+    every = foe_every[k][st] * 1000u;
+    if (!every) continue;
     if (on[k]) {
-      if (due[i] < st->foe[i].every * 1000u) due[i] = st->foe[i].every * 1000u;
-    } else if (due[i] > pace)
-      due[i] -= pace;
+      if (due[k] < every) due[k] = every;
+    } else if (due[k] > pace)
+      due[k] -= pace;
     else
-      due[i] = spawn(k) ? st->foe[i].every * 1000u : 1000;
+      due[k] = spawn(k) ? every : 1000;
   }
 }
 
@@ -1178,7 +991,7 @@ static void meet(unsigned char p) {
     if (k == MOTH) {
       if ((mode[p] == STAND || late) && a == cell[p]) {
         on[k] = 0;
-        pay(p, PT_SHOO);
+        pay_at(p, PT_SHOO, cell[p], BB_YELLOW);
         bb_sfx(SFX_CLEAR);
       }
       continue;
@@ -1195,18 +1008,24 @@ static void meet(unsigned char p) {
   }
 }
 
+static void stage_music(void) {
+  bb_music(stage < 4   ? SONG_HOPSCOTCH
+           : stage < 7 ? SONG_NIGHTLIGHT
+                       : SONG_CIRCUIT);
+}
+
 /* ---- the stages */
 
 static void load_stage(void) {
   unsigned char i = stage - 1, lap = 0, r, c, n, lo = 255, hi = 0, x0, y0, k;
-  const char *m;
+  const unsigned char *m;
   static const unsigned char beats[KINDS] = {DIE_BEAT, SHADOW_BEAT, MOTH_BEAT,
                                              0, SHADOW_FAST};
   while (i >= STAGES) {
     i -= STAGES - AGAIN;
     ++lap;
   }
-  st = &stages[i];
+  st = ROOM_FIRST_LIGHT + i;
   pace = 20 + 3 * lap;
   /* beat[COMET] is the shadow's when it hurries: a comet keeps its own step on every lap */
   for (k = 0; k < KINDS; ++k) beat[k] = beats[k] * 20u / pace;
@@ -1217,15 +1036,17 @@ static void load_stage(void) {
               right_col[(stage - 1) & 3]);
   bb_split_text(2, 23, BB_BLACK, BB_BLACK);
   bb_splits_on(3);
-  bb_music((unsigned char)((stage - 1) % 3));
+  stage_music();
   memset(cube, 0, sizeof cube);
   memset(marks, 0, sizeof marks);
-  rows = st->rows;
-  for (r = 0, m = st->map; r < rows; ++r)
-    for (c = 0; c < st->cols; ++c, ++m) {
-      if (*m == ' ') continue;
+  bb_room_get(st, BB_SPARE);
+  rows = 0;
+  for (r = 0, m = BB_SPARE; r < MOST_ROW; ++r, m += 40)
+    for (c = 0; c < MOST_COL; ++c) {
+      if (m[c] == ' ') continue;
       if (c < lo) lo = c;
       if (c > hi) hi = c;
+      rows = r + 1;
     }
   x0 = 18 - lo - hi;
   y0 = 3 + (20 - rows * STEP) / 2;
@@ -1234,31 +1055,32 @@ static void load_stage(void) {
   clear_dangers();
   left = x0 - 2; /* row_of and col_of count the margin */
   for (r = 0; r <= rows; ++r) row_y[r + 1] = y0 + r * STEP;
-  for (r = 0, m = st->map; r < rows; ++r)
-    for (c = 0; c < st->cols; ++c, ++m) {
-      if (*m == ' ') continue;
+  for (r = 0, m = BB_SPARE; r < rows; ++r, m += 40)
+    for (c = 0; c < MOST_COL; ++c) {
+      if (m[c] == ' ' || cells_n == sizeof cells) continue;
       n = (r + 1) * WIDE + c + 1;
-      switch (*m) {
-      case 'b':
+      switch (m[c]) {
+      case TILE_BALLOON:
+        if (balloons == 2) continue;
         balloon[balloons] = n;
         draw_balloon(balloons);
         ++balloons;
         continue;
-      case '@':
+      case TILE_MAP_START:
         start = n; /* fall through */
       default:
         cube[n] = PLAIN;
         break;
-      case 'L':
+      case TILE_MAP_LAMP:
         cube[n] = LAMP;
         break;
-      case 'C':
+      case TILE_MAP_CRACKED:
         cube[n] = CRACKED;
         break;
-      case 'S':
+      case TILE_MAP_SWITCH:
         cube[n] = SWITCH;
         break;
-      case 'J':
+      case TILE_MAP_SPRING:
         cube[n] = SPRING;
         break;
       }
@@ -1266,15 +1088,15 @@ static void load_stage(void) {
       ++total;
       show_cube(n);
     }
-  for (k = 0; k < st->foes; ++k) due[k] = st->foe[k].first * 1000u;
+  for (k = 0; k < KINDS; ++k) due[k] = foe_first[k][st] * 1000u;
   stage_t = 0;
   for (k = 0; k < 2; ++k) {
     run[k] = missed[k] = 0;
     stomp_left[k] = 1;
     if (joined[k] && lives[k]) place(k, start_for(k), 0);
   }
-  say(st->name, 23, BB_CYAN);
-  say(st->tip, 24, BB_LIGHTGREY);
+  say(room_name[st], 23, BB_CYAN);
+  say(room_tip[st], 24, BB_LIGHTGREY);
   hud_old = 7;
   into(INTRO_ST);
 }
@@ -1289,12 +1111,10 @@ static void begin(unsigned char p) {
   hud_old |= 1 << p;
 }
 
-static void new_game(unsigned char two) {
-  bb_music(SONG_HOP);
+static void new_game(void) {
   begin(0);
   joined[1] = 0;
   mode[1] = OUT;
-  if (two) begin(1);
   five_t = FIVE;
   stage = 1;
   load_stage();
@@ -1310,39 +1130,62 @@ static void go_on(unsigned char p) {
 }
 
 static void maybe_join(void) {
-  if (joined[1] || !FIRED(1)) return;
+  if (joined[1] || !bb_join2()) return;
   begin(1);
   place(1, start_for(1), SAFE);
   bb_text(24, 0, "               ", BB_WHITE);
   bb_sfx(SFX_CLEAR);
 }
 
+/* The board that says CLEAR! is painted in the room "clear", in the middle, and under it comes what the stage paid each hero, line after line. */
+#define BOARD_X 5
+#define BOARD_Y 4
+#define BOARD_W 30
+#define BOARD_H 10
+#define PAID    3
+static const char *const paid_for[PAID] = {"BALLOONS", "SPEED", "NO MISS"};
+static unsigned int paid[PAID]; /* in tens */
+
+static void show_board(void) {
+  const unsigned char *from = BB_SPARE + BOARD_Y * 40 + BOARD_X;
+  unsigned char x, y;
+  bb_spr_all_hide();
+  bb_room_get(ROOM_CLEAR, BB_SPARE);
+  for (y = BOARD_Y; y < BOARD_Y + BOARD_H; ++y, from += 40 - BOARD_W)
+    for (x = BOARD_X; x < BOARD_X + BOARD_W; ++x) bb_set_tile(x, y, *from++);
+}
+
+static void show_paid(unsigned char i) {
+  unsigned char p, y = 10, k;
+  for (k = 0; k < i; ++k)
+    if (paid[k]) ++y;
+  if (!paid[i]) {
+    if (y == 10 && i == PAID - 1) bb_text(16, 10, "NO BONUS", BB_WHITE);
+    return;
+  }
+  bb_text(9, y, room_bonus[st] ? "PERFECT" : paid_for[i], BB_YELLOW);
+  for (p = 0; p < 2; ++p)
+    if (PLAYING(p) && !(i == 2 && missed[p]))
+      bb_score(19 + p * 7, y, paid[i], 1, p ? BB_CYAN : BB_WHITE);
+}
+
 static void clear_stage(void) {
-  unsigned char p, perfect = st->bonus && lit_n == total, left = 0;
+  unsigned char p, perfect = room_bonus[st] && lit_n == total, left = 0;
   unsigned int tens, par = total * 50u;
   into(CLEAR_ST);
   bb_sfx(SFX_CLEAR);
   clear_dangers();
   star = NONE;
-  if (!st->bonus && par > stage_t) left = (par - stage_t) / 50;
+  if (!room_bonus[st] && par > stage_t) left = (par - stage_t) / 50;
+  paid[0] = perfect ? PT_PERFECT : room_bonus[st] ? 0 : balloons * PT_BALLOON;
+  paid[1] = left * PT_SECOND;
+  paid[2] = 0;
   for (p = 0; p < 2; ++p) {
     if (!PLAYING(p)) continue;
-    tens = left * PT_SECOND;
-    if (!st->bonus)
-      tens += balloons * PT_BALLOON + (missed[p] ? 0 : PT_NO_MISS);
-    if (perfect) tens += PT_PERFECT;
+    tens = paid[0] + paid[1];
+    if (!room_bonus[st] && !missed[p]) tens += paid[2] = PT_NO_MISS;
     pay(p, tens);
     if (mode[p] != STAND) place(p, start_for(p), 0);
-  }
-  if (perfect)
-    say("PERFECT: 5000", 23, BB_YELLOW);
-  else if (st->bonus)
-    say("TIME IS UP", 23, BB_WHITE);
-  else {
-    say("BALLOONS     SECONDS      NO MISS     ", 23, BB_LIGHTGREY);
-    bb_num(10, 23, balloons * 250, 3, BB_WHITE);
-    bb_num(22, 23, left * 20, 4, BB_WHITE);
-    bb_text(35, 23, missed[0] ? "NO" : "1000", BB_WHITE);
   }
 }
 
@@ -1354,7 +1197,7 @@ static void play(void) {
   if (state != PLAY) return;
   ++stage_t;
   if (five_t < FIVE) ++five_t;
-  if (st->bonus && stage_t >= BONUS) {
+  if (room_bonus[st] && stage_t >= BONUS) {
     clear_stage();
     return;
   }
@@ -1372,14 +1215,56 @@ static void play(void) {
   clear_stage();
 }
 
+/* While hero p's stick is held, the cube it will come down on, or a cross over
+ * thin air; on the first stage, one who only waits is shown the four ways to
+ * hop: in `slot`, the other hero's when that one isn't playing. */
+static void show_landing(unsigned char slot, unsigned char p) {
+  static unsigned char waits;
+  unsigned char c = cell[p], d = queued[p] != NONE ? queued[p] : held[p];
+  if (d != NONE || mode[p] != STAND || state != PLAY) waits = 0;
+  if (stage == 1 && d == NONE && mode[p] == STAND && state == PLAY) {
+    if (waits < 125) {
+      ++waits;
+    } else {
+      d = bb_frames >> 4 & 3;
+      c += way[d];
+      bb_spr_size(slot, 0, 0);
+      bb_spr(slot, SPR_WAY + d, px[p] / 64 + (d & 1 ? 20 : -20),
+             py[p] / 64 + (d & 2 ? 18 : -14));
+      if (!cube[c] && balloon[0] != c && balloon[1] != c)
+        bb_spr_color(slot, BB_RED);
+      return;
+    }
+  }
+  if (!PLAYING(p) || d == NONE || !cube[c] || state != PLAY ||
+      (mode[p] != STAND && (mode[p] != HOPPING || cube[c] == SPRING))) {
+    bb_spr_hide(slot);
+    return;
+  }
+  d = way[d];
+  for (c += d; cube[c] == SPRING;) c += d + d;
+  bb_spr_size(slot, 1, 0);
+  bb_spr(slot,
+         cube[c] || balloon[0] == c || balloon[1] == c ? SPR_LANDING
+                                                       : SPR_NOWHERE,
+         CELL_X(c) / 64 - 12, CELL_Y(c) / 64 + 10);
+  if (bb_frames & 8 && cube[c]) bb_spr_color(slot, BB_LIGHTGREY);
+}
+
 static void show_sprites(void) {
-  static const unsigned char image[KINDS] = {SPR_DIE, SPR_SHADOW, SPR_DIMMER,
+  static const unsigned char image[KINDS] = {SPR_DIE_1, SPR_SHADOW, SPR_DIMMER,
                                              SPR_GLITCH, SPR_COMET};
-  unsigned char p, k, t, up, blink = bb_frames & 4;
+  unsigned char p, k, t, up, blink = bb_frames & 4, spare = 0;
   int y;
   for (p = 0; p < 2; ++p) {
-    if (!PLAYING(p) || (safe[p] && blink && mode[p] != RIDING) ||
-        (mode[p] == HELD && blink)) {
+    if (!PLAYING(p)) {
+      spare = p;
+      show_landing(p, p ^ 1);
+      continue;
+    }
+    bb_spr_size(p, 0, 0);
+    if ((safe[p] && blink && mode[p] != RIDING) || (mode[p] == HELD && blink)) {
+      spare = p;
       bb_spr_hide(p);
       continue;
     }
@@ -1400,6 +1285,7 @@ static void show_sprites(void) {
   for (k = 0; k < KINDS; ++k) {
     if (!on[k] ||
         ((show[k] || stun[k] || (k == SHADOW && lost)) && blink && k != DIE)) {
+      spare = k + 2;
       bb_spr_hide(k + 2);
       continue;
     }
@@ -1413,12 +1299,16 @@ static void show_sprites(void) {
       bb_spr_hide(k + 2);
       continue;
     }
-    bb_spr(k + 2, image[k], fx[k] / 64, y);
+    t = image[k];
+    if (k == DIE && pips) t += pips - 1; /* its spots: the hops it has left */
+    bb_spr(k + 2, t, fx[k] / 64, y);
   }
   if (star == NONE || (star_t < 100 && blink))
     bb_spr_hide(7);
   else
     bb_spr(7, SPR_STAR, CELL_X(star) / 64, CELL_Y(star) / 64 + 2);
+  if (star == NONE) spare = 7;
+  if (spare && bb_pop_show(spare, SPR_POINTS)) bb_spr_size(spare, 0, 0);
 }
 
 /* The title's little stair: the cells the hero hops over, lighting them. */
@@ -1435,7 +1325,7 @@ static void title(void) {
   bb_split_mc(1, 10, BB_BLACK, BB_BLACK, left_col[0], right_col[0]);
   bb_split_text(2, 18, BB_BLACK, BB_BLACK);
   bb_splits_on(3);
-  bb_music(SONG_HOP);
+  bb_music(SONG_TWINKLE);
   if (best) {
     bb_text(15, 1, "BEST", BB_YELLOW);
     bb_score(20, 1, best, 1, BB_WHITE);
@@ -1490,10 +1380,10 @@ int main(void) {
       bb_text(14, 19, (bb_frames & 32) ? "PRESS  FIRE" : "           ",
               BB_WHITE);
       title_tour();
-      if (FIRED(1))
-        new_game(1);
-      else if (FIRED(0))
-        new_game(0);
+      if (any) {
+        bb_player_one();
+        new_game();
+      }
       break;
     case INTRO_ST:
       maybe_join();
@@ -1514,39 +1404,49 @@ int main(void) {
       /* a ripple of light over the board */
       if (state_t <= cells_n) {
         if (cube[cells[state_t - 1]]) draw_top(cells[state_t - 1], BB_WHITE);
-      } else if (state_t > 40 && state_t <= (unsigned int)(cells_n + 40))
-        draw_top(cells[state_t - 41], colour(cells[state_t - 41]));
+      }
+      if (state_t > 20 && state_t <= (unsigned int)(cells_n + 20))
+        draw_top(cells[state_t - 21], colour(cells[state_t - 21]));
+      i = (unsigned char)state_t - cells_n - 20;
+      if (state_t < 200) {
+        if (i == 5) show_board();
+        if (i == 20 || i == 35 || i == 50) show_paid((i - 20) / 15);
+      }
       if (state_t < CLEAR && !(any && state_t >= CLEAR_ON)) break;
       ++stage;
       load_stage();
       break;
     case OFFER_ST:
       bb_num(19, 24, (OFFER + 49 - state_t) / 50, 1, BB_YELLOW);
-      for (i = 0; i < 2; ++i)
-        if (score[i] > best) best = score[i];
+      if (state_t == 1) {
+        best_was = best;
+        for (i = 0; i < 2; ++i)
+          if (score[i] > best) best = score[i];
+      }
       if (any && state_t >= OFFER_ON) {
         for (i = 0; i < 2; ++i)
           if (joined[i]) go_on(i);
         say_no_more();
-        bb_music(SONG_HOP);
+        stage_music();
         into(PLAY);
       } else if (state_t >= OFFER) {
         say("GAME OVER", 23, BB_RED);
         say("", 24, BB_WHITE);
+        bb_best(24, best, best_was);
         into(OVER);
       }
       break;
     case OVER:
       if (state_t < OVER_ON) break;
-      if (FIRED(1))
-        new_game(1);
-      else if (FIRED(0))
-        new_game(0);
+      if (any) {
+        bb_player_one();
+        new_game();
+      }
       break;
     }
     if (state != TITLE) {
       hud();
-      show_sprites();
+      if (state != CLEAR_ST || state_t < cells_n + 25u) show_sprites();
     }
   }
 }

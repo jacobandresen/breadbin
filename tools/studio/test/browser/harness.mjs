@@ -125,7 +125,7 @@ export async function openStudio(browser, base, { folder = true, width = 1500, h
     // a browser without folder access (Firefox, Safari)
     await page.evaluateOnNewDocument(() => delete window.showDirectoryPicker);
   }
-  await page.goto(`${base}#hack`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`${base}#studio`, { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => window.breadbinStudio?.files?.['project.json'], { timeout: 30000 });
   return page;
 }
@@ -227,7 +227,7 @@ export async function c64(page, where = '.studio-stage') {
  */
 export async function sharedLink(page, base) {
   await page.evaluate(() => (navigator.clipboard.writeText = async (t) => (window.__copied = t)));
-  await page.click('.studio-share');
+  await page.$eval('.studio-share', (b) => b.click()); // (not by the mouse: the panel over it still grows as the C64 starts)
   await (await page.waitForSelector('.studio-export[open] .studio-card')).click();
   const link = await page.waitForFunction(() => window.__copied, { timeout: 20000 }).then((h) => h.jsonValue());
   return link.replace(/^https?:\/\/[^/]+/, new URL(base).origin);

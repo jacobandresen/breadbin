@@ -23,6 +23,8 @@ const KERNAL_IN = `(async () => {
 })();`;
 // on an iPhone, sound that plays even with the silent switch on, like a video
 const AUDIO_SESSION = `if (navigator.audioSession) navigator.audioSession.type = 'playback';`;
+// the screen stays on while the C64 runs: a demo or a gamepad game has no taps to keep a phone awake
+const AWAKE = 'set_wake_lock(true);';
 /**
  * Script that keeps breadbin's KERNAL (and BASIC) in: vc64web downloads the
  * stock Open ROMs as it starts and installs each when it arrives, which can be
@@ -45,11 +47,11 @@ function kernalGuard(kernal, basic) {
  * The Studio's keys (studio.js act), as names: a key press, or null when it
  * is not one of them. `stopped`: the debugger has stopped the CPU (F5 runs
  * on; elsewhere it is the browser's reload). `c64`: pressed while the C64 has
- * the keyboard, where Escape goes back to the code. Self-contained: HOTKEYS
+ * the keyboard, where Escape goes back to the code. Self-contained: hotkeys
  * puts its source in vc64web's page.
  */
 export function studioKey(e, stopped = false, c64 = false) {
-  if (e.altKey && /^[1-5]$/.test(e.key)) return `mode${e.key}`;
+  if (e.altKey && /^[1-6]$/.test(e.key)) return `mode${e.key}`;
   if (e.ctrlKey || e.metaKey) return { Enter: 'run', r: 'run', s: 'save', S: 'save', '=': 'bigger', '+': 'bigger', '-': 'smaller', b: 'files' }[e.key] ?? null;
   if (e.altKey && e.key === 'Enter') return 'fullscreen';
   if (e.key === 'F5') return stopped ? 'pause' : null;
@@ -59,10 +61,13 @@ export function studioKey(e, stopped = false, c64 = false) {
   return { F1: 'help', F10: 'over', ...(c64 && { Escape: 'escape' }) }[e.key] ?? null;
 }
 
-// With onHotkey (the Studio): its keys come to the page while the C64 has the
-// keyboard, caught before vc64web sees them (none of them is a C64 key).
-const HOTKEYS = `addEventListener('keydown', (e) => {
-  const key = (${studioKey})(e, false, true);
+/** The player's keys, as names, or null; self-contained too. */
+export const playerKey = (e) => (e.key === 'Escape' ? 'escape' : e.altKey && e.key === 'Enter' ? 'fullscreen' : null);
+
+// With onHotkey (the Studio) or onPlayerKey (the player): keys that come to the
+// page while the C64 has the keyboard, caught before vc64web sees them.
+const hotkeys = (keyOf) => `addEventListener('keydown', (e) => {
+  const key = (${keyOf})(e, false, true);
   if (!key) return;
   e.preventDefault();
   e.stopImmediatePropagation();
@@ -97,20 +102,20 @@ const WAIT_READY = `const readies = () => { let n = 0; for (let a = 0x400; a < 0
 const SID_QUALITY = `wasm_set_sid_engine('ReSID ${matchMedia('(pointer: coarse)').matches ? 'interpolate' : 'resample'}');`;
 
 /**
- * Start `file` ({ name, bytes, vdrive?, boot?, patches?, others? }) in a new
- * vc64web frame inside `host`. With `vdrive` the D64 is served by breadbin's
+ * Start `file` ({ name, bytes, vdrive?, boot?, others? }; null: nothing yet,
+ * reload() brings the program once `started`) in a new vc64web frame inside `host`. With `vdrive` the D64 is served by breadbin's
  * virtual drive instead of being mounted, starting with the file named `boot`
- * (else the first), with live `patches` for the game's loader and the
- * release's `others` disks (drive.js). `roms`
+ * (else the first), with the release's `others` disks (drive.js). `roms`
  * optionally carries the user's own { kernal, basic, charset, floppy }; without them, `kernal` and `basic` are the patched Open ROMs. `port` is
- * the joystick port (1 or 2) the controls drive, `border` how much of the
- * C64's border shows (0..1). With `onHotkey(key)`, Ctrl+Enter, Ctrl+S, F1 and
+ * the joystick port (1 or 2) the controls drive, `border` whether the
+ * C64's border shows. With `onHotkey(key)`, Ctrl+Enter, Ctrl+S, F1 and
  * Escape pressed while the C64 has the keyboard come to the page instead
- * ('run', 'save', 'help', 'escape').
+ * ('run', 'save', 'help', 'escape'); with
+ * `onPlayerKey(key)` only Escape and Alt+Enter do ('escape', 'fullscreen').
  * Returns { frame, send(), stop(), reload() }.
  */
-export function run(host, file, { roms = {}, kernal = null, basic = null, port = 2, border = 0.3, onState, onDrive, onAlert, onAudio, onHotkey } = {}) {
-  const disk = !file.vdrive && /\.(d64|g64)$/i.test(file.name);
+export function run(host, file, { roms = {}, kernal = null, basic = null, port = 2, border = true, onState, onDrive, onAlert, onAudio, onHotkey, onPlayerKey } = {}) {
+  const disk = file && !file.vdrive && /\.(d64|g64)$/i.test(file.name);
   const config = {
     openROMS: !roms.kernal,
     dialog_on_missing_roms: false,
@@ -118,12 +123,12 @@ export function run(host, file, { roms = {}, kernal = null, basic = null, port =
     ...(disk ? { dialog_on_disk: false } : {}),
     navbar: false,
     [`port${port}`]: true, // the cursor keys + space
-    wide: false,
-    border, // how much of the C64's border shows (0..1)
+    border: border ? 1 : 0, // (vc64web draws all of it or none)
+    wide: !border, // without it the picture fills the frame, whose shape is then the 320x200's own (.borderless)
     dark: true,
   };
   const frame = document.createElement('iframe');
-  frame.className = 'emu-frame';
+  frame.className = `emu-frame${border ? '' : ' borderless'}`;
   frame.allow = 'autoplay; fullscreen; gamepad; keyboard-map';
   frame.title = 'C64 emulator';
   frame.src = `${VC64WEB}#${encodeURIComponent(JSON.stringify(config))}`;
@@ -149,7 +154,7 @@ export function run(host, file, { roms = {}, kernal = null, basic = null, port =
     breadbin_peek: (d) => answer(peekWaiting, d, d.bytes),
     breadbin_call: (d) => answer(callWaiting, d, d),
     breadbin_loaded: () => (loading = false),
-    breadbin_hotkey: (d) => onHotkey?.(d.key),
+    breadbin_hotkey: (d) => (onHotkey || onPlayerKey)?.(d.key),
     render_current_audio_state: (d) => onAudio?.(d.value), // 'suspended' until a tap inside vc64web on Safari
     render_run_state: (d) => {
       onState?.({ running: d.value, warping: d.is_warping });
@@ -171,7 +176,7 @@ export function run(host, file, { roms = {}, kernal = null, basic = null, port =
   const boot = () => {
     if (booted || !sent) return;
     booted = true;
-    for (const s of [NO_MENU, SID_QUALITY, AUDIO_SESSION, onHotkey && HOTKEYS]) if (s) script(s);
+    for (const s of [NO_MENU, SID_QUALITY, AUDIO_SESSION, AWAKE, onHotkey ? hotkeys(studioKey) : onPlayerKey && hotkeys(playerKey)]) if (s) script(s);
     // a patched Open ROMs KERNAL resets the C64; the program goes in once the
     // patch shows in the ROM and the C64 has booted again
     if (!kernal || roms.kernal) return start();
@@ -191,15 +196,17 @@ export function run(host, file, { roms = {}, kernal = null, basic = null, port =
     if (started || !frame.contentWindow) return;
     started = true;
     const load = { cmd: 'load' };
-    if (!file.vdrive) Object.assign(load, { file_name: file.name, file: file.bytes });
+    if (file && !file.vdrive) Object.assign(load, { file_name: file.name, file: file.bytes });
     if (roms.kernal) Object.assign(load, { kernal_rom: roms.kernal, basic_rom: roms.basic, charset_rom: roms.charset });
     if (roms.floppy && !kernal) load.floppy_rom = roms.floppy; // else sent with the KERNAL
     frame.contentWindow.postMessage(load, ORIGIN);
     // these run inside vc64web via its scripting API
     script(PAD_LISTENER);
     frame.contentWindow.postMessage({ bbport: port }, ORIGIN);
-    if (file.vdrive) {
-      engineBytes().then((engine) => driveScripts(engine, file.bytes, file.boot || '*', file.patches, file.others).forEach(script));
+    if (!file) {
+      // (the C64 waits at READY)
+    } else if (file.vdrive) {
+      engineBytes().then((engine) => driveScripts(engine, file.bytes, file.boot || '*', file.others).forEach(script));
     } else if (/\.tap$/i.test(file.name)) {
       // insert past vc64web's tape dialog (without its reset), then LOAD from
       // device 1 (the Open ROMs' bare LOAD means the disk drive), press PLAY,

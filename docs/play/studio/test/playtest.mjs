@@ -31,45 +31,54 @@ const put = (b) => {
 };
 const font = new Uint8Array(4096);
 
-function runGame(prg, mode, scriptFn, frames = 160, id = '', syms = null) {
+function runGame(prg, mode, scriptFn, frames = 160, id = '', syms = null, port = 2) {
   const m = w.bb_machine_new(...put(prg), ...put(font), 44100);
   // Boot into title
-  for (let i = 0; i < (id === 'coast' ? 100 : 50); i++) w.bb_machine_frame(m);
+  for (let i = 0; i < (id === 'coast' || id === 'orbit' ? 100 : 50); i++) w.bb_machine_frame(m);
   const titlePx = new Uint32Array(w.memory.buffer, w.bb_machine_frame(m), 384 * 272).slice();
 
-  // If 2P test, press DOWN once on title before FIRE
-  if (mode === '2p') {
-    w.bb_machine_joy(m, 2, DOWN);
+  // For two players, press DOWN once on the title before FIRE (Rally and Brawler have a menu)
+  if (mode !== '1p') {
+    w.bb_machine_joy(m, port, mode === 'calm' ? 0 : DOWN);
     for (let i = 0; i < 3; i++) w.bb_machine_frame(m);
-    w.bb_machine_joy(m, 2, 0);
+    w.bb_machine_joy(m, port, 0);
     for (let i = 0; i < 4; i++) w.bb_machine_frame(m);
   }
 
   // Start game with FIRE
-  w.bb_machine_joy(m, 2, FIRE);
+  w.bb_machine_joy(m, port, FIRE);
   for (let i = 0; i < 4; i++) w.bb_machine_frame(m);
-  w.bb_machine_joy(m, 2, 0);
+  w.bb_machine_joy(m, port, 0);
   for (let i = 0; i < 30; i++) w.bb_machine_frame(m);
   // In Brawler 2P Versus, confirm both fighters on the select screen
   if (mode === '2p' && id === 'brawler') {
-    w.bb_machine_joy(m, 2, FIRE);
+    w.bb_machine_joy(m, port, FIRE);
     w.bb_machine_joy(m, 1, FIRE);
     for (let i = 0; i < 4; i++) w.bb_machine_frame(m);
-    w.bb_machine_joy(m, 2, 0);
+    w.bb_machine_joy(m, port, 0);
     w.bb_machine_joy(m, 1, 0);
     for (let i = 0; i < 115; i++) w.bb_machine_frame(m); // past 2.1s round bow
   }
   // In Raider, carrier take-off takes 4.4s holding fire before flight controls unlock
   if (mode === '2p' && id === 'raider') {
-    w.bb_machine_joy(m, 2, FIRE);
+    w.bb_machine_joy(m, port, FIRE);
     for (let i = 0; i < 280; i++) w.bb_machine_frame(m);
-    w.bb_machine_joy(m, 2, 0);
+    w.bb_machine_joy(m, port, 0);
   }
   // In some games player 2 joins with fire in port 1
   if (mode === '2p' && id !== 'brawler') {
     w.bb_machine_joy(m, 1, FIRE);
     for (let i = 0; i < 20; i++) w.bb_machine_frame(m);
     w.bb_machine_joy(m, 1, 0);
+  }
+  // The key M shares a wire with fire in port 1, and shows there while fire is held in port 2
+  if (mode === 'nudge' || mode === 'calm') {
+    w.bb_machine_joy(m, port, FIRE);
+    for (let i = 0; i < 12; i++) {
+      w.bb_machine_key(m, 4, 4, mode === 'nudge' && i > 3 && i < 8 ? 1 : 0);
+      w.bb_machine_frame(m);
+    }
+    w.bb_machine_joy(m, port, 0);
   }
   const startPx = new Uint32Array(w.memory.buffer, w.bb_machine_frame(m), 384 * 272).slice();
   const lateAddr = syms?._bb_busy_late ?? null;
@@ -89,16 +98,17 @@ function runGame(prg, mode, scriptFn, frames = 160, id = '', syms = null) {
   for (let f = 0; f < frames; f++) {
     const bits = scriptFn(f);
     if (mode === '2p') {
-      w.bb_machine_joy(m, 2, 0);
+      w.bb_machine_joy(m, port, 0);
       w.bb_machine_joy(m, 1, bits);
     } else {
-      w.bb_machine_joy(m, 2, bits);
+      w.bb_machine_joy(m, port, bits);
     }
     const ptr = w.bb_machine_frame(m);
     const curPx = new Uint32Array(w.memory.buffer, ptr, 384 * 272);
     if (lateAddr != null) {
       const curLate = w.bb_machine_peek(m, lateAddr);
-      lateCount += (curLate - prevLate) & 0xff;
+      const lost = (curLate - prevLate) & 0xff;
+      if (lost < 12) lateCount += lost; // more at once is a new screen being made
       prevLate = curLate;
     }
     if (lineAddr != null) {
@@ -140,7 +150,7 @@ function runGame(prg, mode, scriptFn, frames = 160, id = '', syms = null) {
 
   let titleToPlay = 0;
   for (let i = 0; i < titlePx.length; i++) if (titlePx[i] !== startPx[i]) titleToPlay++;
-  // Effective game-loop FPS (50 PAL Hz minus missed frames; each missed frame stalls >= 1 frame)
+  // The game's speed: its steps a second, 50 less the frames it lost (bb_busy_late)
   const ticks = Math.max(1, frames - lateCount);
   const fps = Math.round((ticks / frames) * 50);
   const cpuPct = cpuSamples ? Math.round(cpuSum / cpuSamples) : 0;
@@ -436,7 +446,18 @@ for (const id of list) {
 
   let p2Str = '-';
   let p2Ok = true;
+  let phantom = 0;
+  let uninvited = 0;
+  // (a player stays; one moment alone is a picture caught half drawn)
+  const apart = (a, b) => a.moments.map((px, k) => px.reduce((n, v, i) => n + (v !== b.moments[k][i]), 0)).sort((x, y) => y - x)[1];
   if (TWO_P.has(id)) {
+    // A lone player may have the joystick in either port: the same moves give the same game, and no player 2 in it
+    // (but for a few pixels caught while they are drawn)
+    const other = runGame(prg, '1p', SCRIPTS[id], activeFramesN, id, syms, 1);
+    phantom = apart(active, other);
+    // Nor does one come in by a push of the stick at the title, or by a key
+    if (id !== 'rally' && id !== 'brawler')
+      uninvited = apart(...['nudge', 'calm'].map((mode) => runGame(prg, mode, SCRIPTS[id], id === 'orbit' ? 400 : activeFramesN, id, syms)));
     const p2Frames = id === "brawler" || id === "warlock" ? 160 : id === "adder" ? 500 : 100;
     const p2Act = runGame(prg, '2p', SCRIPTS[id], p2Frames, id, syms);
     const p2Idle = runGame(prg, '2p', () => 0, p2Frames, id, syms);
@@ -447,7 +468,7 @@ for (const id of list) {
   }
 
   const botRes = BLIP_VERIFIERS[id] ? BLIP_VERIFIERS[id](prg, syms) : { info: '-' };
-  const extraErr = botRes.err || (active.fps < 38 ? `slow 6502 (${active.fps}fps, ${active.lateCount} late)` : null);
+  const extraErr = botRes.err || (phantom > 100 ? `another game with the joystick in port 1 (${phantom}px)` : null) || (uninvited > 100 ? `another game after a push at the title or a key (${uninvited}px)` : null) || (active.fps < 38 ? `slow 6502 (${active.fps}fps, ${active.lateCount} late)` : null);
   const ok = !active.ended && active.titleToPlay > 200 && ctrlDiff > 0 && active.activeFrames > 5 && active.colors >= 3 && active.audioPeak > 100 && p2Ok && !extraErr;
   if (!ok) failed++;
   const motion = `${Math.round((active.activeFrames / active.totalChecks) * 100)}%`;

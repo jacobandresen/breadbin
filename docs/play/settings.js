@@ -78,12 +78,10 @@ const CREDITS = [
   ['Exomizer', 'https://bitbucket.org/magli143/exomizer', 'by Magnus Lind: its decruncher, ported to unpack EasySplit files (zlib-style licence).'],
   ['EasyFlash', 'https://skoe.de/easyflash/', 'by Thomas Giesel (skoe): the cartridge and EasySplit formats.'],
   ['blip-deck', 'https://github.com/jacobandresen/blip-deck', 'the control deck of the touch pad: its arcade stick and button (MIT).'],
-  ['ACME', 'https://github.com/meonwax/acme', 'by Marco Baye: the cross-assembler of the Hack tab (GPL-2.0).'],
-  ['GameBase64', 'https://www.gb64.com/', 'the games and their facts.'],
-  ['Internet Archive', 'https://archive.org/details/softwarelibrary_c64', 'the games, demos and HVSC copy everything downloads from.'],
+  ['ACME', 'https://github.com/meonwax/acme', 'by Marco Baye: the cross-assembler of the Studio tab (GPL-2.0).'],
+  ['Internet Archive', 'https://archive.org/details/softwarelibrary_c64', 'the demos and the HVSC copy breadbin downloads.'],
   ['CSDb', 'https://csdb.dk/', 'the scene database: ratings, groups and parties.'],
   ['High Voltage SID Collection', 'https://www.hvsc.de/', 'the music.'],
-  ['libretro-thumbnails', 'https://github.com/libretro-thumbnails/Commodore_-_64', 'the box art.'],
   ['Noto Emoji', 'https://fonts.google.com/noto/specimen/Noto+Emoji', 'the emoji (SIL Open Font License).'],
   ['PXL font', 'https://github.com/MEGA65/open-roms', 'by Retrofan, from the MEGA65 Open ROMs: breadbin\'s type (LGPL-3.0).'],
 ];
@@ -114,11 +112,11 @@ export function openSettings() {
     h('p', {}, 'csdb.dk only lets sites on its allowlist read it, so the details shown for tunes go through a relay: r.jina.ai by default, or your own, with {url} where the CSDb address goes (e.g. https://your-worker.workers.dev/?url={url}).'),
     h('label.field', {}, 'Relay URL', relay),
     h('h3', {}, 'Downloads'),
-    h('p', {}, 'Games, demos, tunes and catalogue pages are cached so they open again without a download. ', usage),
+    h('p', {}, 'Demos, tunes and catalogue pages are cached so they open again without a download. ', usage),
     h('div.actions', {}, h('button.key.pill', { onclick: clear }, 'Clear cache')),
     h('h3', {}, 'Credits'),
     h('ul.credits', {}, CREDITS.map(([name, url, what]) => h('li', {}, h('a', { href: url, target: '_blank', rel: 'noopener' }, name), h('span', {}, what[0].toUpperCase() + what.slice(1))))),
-    h('p', {}, 'And the coders, musicians, graphicians and crackers whose work this is: each card names them, from GameBase64 and CSDb.'),
+    h('p', {}, 'And the coders, musicians and graphicians of the demos and tunes, whose work this is: each card names them, from CSDb.'),
   ));
   dlg.showModal();
 }

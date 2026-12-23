@@ -9,22 +9,27 @@ import { openSite, sleep, setup } from './harness.mjs';
 
 const { server, browser } = await setup();
 
-const TABS = ['games', 'tunes', 'demos', 'hack'];
+const TABS = ['games', 'tunes', 'demos', 'studio'];
 /** Which view shows, which tab says it is selected, the search's placeholder. */
 const state = (page) => page.evaluate(() => ({
-  shown: [...document.querySelectorAll('#games, #tunes, #demos, #hack')].filter((v) => !v.hidden).map((v) => v.id),
+  shown: [...document.querySelectorAll('#games, #tunes, #demos, #studio')].filter((v) => !v.hidden).map((v) => v.id),
   selected: [...document.querySelectorAll('.tab[aria-selected="true"]')].map((t) => t.dataset.tab),
   placeholder: document.querySelector('#search').placeholder,
-  searchVisible: document.querySelector('#search').closest('label').style.visibility !== 'hidden',
+  searchVisible: document.querySelector('#search').checkVisibility(),
   hash: location.hash,
 }));
 
-test('the boot screen gives way to the Games shelf, which has the playtested games', async () => {
+test('the boot screen gives way to the Games shelf, which has breadbin\'s own games, each with its card and a Hack button', async () => {
   const page = await openSite(browser, server.url);
   await page.waitForSelector('#boot.done', { timeout: 6000 });
   await page.waitForSelector('#games .card', { visible: true, timeout: 10000 });
   const titles = await page.$$eval('#games .card .card-title', (l) => l.map((e) => e.textContent));
-  assert.ok(titles.includes('Bruce Lee'), `Bruce Lee on the shelf: ${titles.slice(0, 5)}`);
+  assert.equal(titles.length, 14, titles.join(' '));
+  assert.equal(await page.$eval('#games .card[title="Defender"]', (c) => c.innerText.trim().split(/\n+/).at(-1)), '2026 · Blip');
+  assert.equal((await page.$$('#games .game-hack')).length, 14);
+  assert.equal(await page.$eval('#games .blip-link a', (a) => a.href), 'https://jacobandresen.github.io/blip/', 'and the way to the Blip games under them');
+  await page.waitForFunction(() => document.querySelectorAll('#games .art img.loaded').length === 14);
+  assert.deepEqual(page.blocked.filter((u) => /archive\.org|libretro/.test(u)), [], 'nothing from outside');
   assert.deepEqual((await state(page)).shown, ['games']);
   assert.deepEqual(page.errors, []);
 });
@@ -37,7 +42,8 @@ test('the tabs: each shows its view alone, says so, and is an address of its own
     const s = await state(page);
     assert.deepEqual(s.shown, [tab], `${tab}: only its view`);
     assert.deepEqual(s.selected, [tab], `${tab}: its tab selected`);
-    assert.equal(s.searchVisible, tab !== 'hack', `${tab}: the search ${tab === 'hack' ? 'hidden' : 'there'}`);
+    const searched = tab === 'games' || tab === 'demos'; // (the tunes list has a filter of its own)
+    assert.equal(s.searchVisible, searched, `${tab}: the search ${searched ? 'there' : 'hidden'}`);
   }
   assert.deepEqual(page.errors, []);
 });
@@ -57,19 +63,38 @@ test('Back and Forward go through the tabs; an address opens its tab; an unknown
   assert.deepEqual((await state(page)).selected, ['games']);
 });
 
+test('Hack opens the game in the Studio, and its address too; a game that isn\'t there says so', async () => {
+  const page = await openSite(browser, server.url);
+  await (await page.waitForSelector('.game-hack[href="#studio/defender"]', { visible: true })).click();
+  await page.waitForFunction(() => window.breadbinStudio?.key === 'browser:defender', { timeout: 30000 });
+  assert.deepEqual((await state(page)).shown, ['studio']);
+  assert.equal((await state(page)).hash, '#studio');
+  await page.evaluate(() => (location.hash = '#studio/kubo'));
+  await page.waitForFunction(() => window.breadbinStudio.key === 'browser:kubo');
+  await page.evaluate(() => (location.hash = '#studio/nothing'));
+  await page.waitForFunction(() => /no game called nothing/.test(document.querySelector('#toast').textContent));
+  assert.deepEqual(page.errors, []);
+});
+
+test('a link to a game that is gone from the shelf says so', async () => {
+  const page = await openSite(browser, server.url, { hash: 'games/no-such-game/play' });
+  await page.waitForFunction(() => /isn't on the Games shelf/.test(document.querySelector('#toast').textContent));
+  assert.ok(await page.$eval('#emu', (e) => e.hidden));
+});
+
 test('search: the placeholder fits the tab; words narrow the games; nothing found says so; empty is the shelf again', async () => {
   const page = await openSite(browser, server.url);
   await page.waitForSelector('#games .card', { visible: true });
   assert.equal((await state(page)).placeholder, 'Search games…');
   await page.click('#search');
-  await page.keyboard.type('bruce');
+  await page.keyboard.type('defen');
   await page.waitForSelector('#games .results .card', { visible: true });
   const hits = await page.$$eval('#games .results .card-title', (l) => l.map((e) => e.textContent));
-  assert.deepEqual(hits, ['Bruce Lee']);
+  assert.deepEqual(hits, ['Defender']);
   assert.ok(await page.$eval('#games .shelves', (e) => e.hidden), 'the shelf steps aside');
   await page.click('#search', { count: 3 });
   await page.keyboard.type('zzqx nothing');
-  await page.waitForFunction(() => /Nothing playtested matches/.test(document.querySelector('#games .results')?.textContent || ''));
+  await page.waitForFunction(() => /Nothing here matches/.test(document.querySelector('#games .results')?.textContent || ''));
   await page.click('#search', { count: 3 });
   await page.keyboard.press('Backspace');
   await page.waitForFunction(() => !document.querySelector('#games .results') && !document.querySelector('#games .shelves').hidden);
@@ -104,12 +129,12 @@ for (const [name, width, height, touch] of [['a phone', 390, 844, true], ['a tab
     for (const tab of TABS) {
       await page.evaluate((t) => (location.hash = `#${t}`), tab);
       await page.waitForFunction((t) => !document.querySelector(`#${t}`).hidden, {}, tab);
-      if (tab !== 'hack') await page.waitForFunction((t) => document.querySelector(`#${t}`).textContent.trim().length > 0, { timeout: 10000 }, tab);
+      if (tab !== 'studio') await page.waitForFunction((t) => document.querySelector(`#${t}`).textContent.trim().length > 0, { timeout: 10000 }, tab);
       await sleep(300);
       const over = await page.evaluate(() => document.scrollingElement.scrollWidth - innerWidth);
       assert.ok(over <= 1, `${tab}: the page is ${over}px wider than the screen`);
       // (the Studio on a phone has the whole screen: its ← key goes back to the tabs)
-      if (tab === 'hack' && width <= 900) {
+      if (tab === 'studio' && width <= 900) {
         await page.waitForSelector('.studio-back', { visible: true });
         await page.tap('.studio-back');
         await page.waitForFunction(() => !document.querySelector('#games').hidden);
@@ -136,10 +161,10 @@ test('a shelf with more than it shows: Show All lays out every card, Show Less f
 });
 
 test('from the keyboard: Tab reaches a card, Enter starts it in fullscreen; offline it says why and offers Try again; closing gives the focus back', async () => {
-  const page = await openSite(browser, server.url, { hash: 'games' });
-  await page.waitForSelector('#games .card:not(.skeleton)', { visible: true });
-  for (let i = 0; i < 40 && !(await page.evaluate(() => document.activeElement?.matches('#games .card'))); i++) await page.keyboard.press('Tab');
-  const title = await page.evaluate(() => document.activeElement?.matches('#games .card') && document.activeElement.title);
+  const page = await openSite(browser, server.url, { hash: 'demos' });
+  await page.waitForSelector('#demos .card:not(.skeleton)', { visible: true });
+  for (let i = 0; i < 40 && !(await page.evaluate(() => document.activeElement?.matches('#demos .card'))); i++) await page.keyboard.press('Tab');
+  const title = await page.evaluate(() => document.activeElement?.matches('#demos .card') && document.activeElement.title);
   assert.ok(title, 'Tab reached a card');
   await page.keyboard.press('Enter');
   await page.waitForFunction(() => !document.querySelector('#emu').hidden && document.fullscreenElement?.id === 'emu', { timeout: 5000 });
@@ -148,7 +173,7 @@ test('from the keyboard: Tab reaches a card, Enter starts it in fullscreen; offl
   await page.waitForSelector('#emu-stage .emu-error', { timeout: 20000 });
   assert.match(await page.$eval('#emu-stage .emu-error', (e) => e.textContent), /LOAD ERROR/);
   assert.ok(await page.$('#emu-stage .emu-error button'), 'Try again');
-  assert.ok(page.blocked.length > 0, 'it did try to fetch the game');
+  assert.ok(page.blocked.length > 0, 'it did try to fetch the demo');
   await page.click('#emu-close');
   await page.waitForFunction(() => document.querySelector('#emu').hidden && !document.fullscreenElement);
   await page.waitForFunction((t) => document.activeElement?.title === t, { timeout: 2000 }, title);

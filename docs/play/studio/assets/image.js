@@ -78,14 +78,27 @@ export function toRows(rgba, cw, ch, { multi = false, colors = [null, 1, 2, 3] }
 }
 
 /**
- * A sprite from a 24x21 cell: hires when it has one colour, else multicolour
- * with its most common colour as its own (the shared `mc1`, `mc2` for the rest).
+ * A sprite from a cell of 24x21 pixels, or of `size` times that: hires when it
+ * has one colour, else multicolour with its most common colour as its own (the
+ * shared `mc1`, `mc2` for the rest). With `outline`, what is black in the cell
+ * becomes the outline layer, hires.
  */
-export function spriteFromCell(rgba, { mc1, mc2 }, name) {
+export function spriteFromCell(rgba, { mc1, mc2 }, name, { size = [1, 1], outline = false } = {}) {
+  const [w, h] = [24 * size[0], 21 * size[1]];
+  const black = (i) => rgba[i + 3] >= 128 && nearest([rgba[i], rgba[i + 1], rgba[i + 2]]) === 0;
+  let lines = null;
+  if (outline) {
+    lines = Array.from({ length: h }, (_, y) => Array.from({ length: w }, (_, x) => (black((y * w + x) * 4) ? '1' : '.')).join(''));
+    rgba = rgba.slice();
+    for (let i = 0; i < rgba.length; i += 4) if (black(i)) rgba[i + 3] = 0;
+  }
   const used = histogram(rgba);
   const own = used.find(([c]) => c !== mc1 && c !== mc2)?.[0] ?? used[0]?.[0] ?? 1;
-  const multi = used.length > 1;
-  return { name, multi, color: own, flip: false, rows: toRows(rgba, 24, 21, { multi, colors: [null, own, mc1, mc2] }) };
+  const multi = used.length > 1 || outline;
+  return {
+    name, multi, color: own, flip: false, ...(size.some((n) => n > 1) && { size: [...size] }),
+    rows: toRows(rgba, w, h, { multi, colors: [null, own, mc1, mc2] }), ...(lines && { outline: lines }),
+  };
 }
 
 /** A tile from an 8x8 cell, over background `bg` (pixels near it become '.'). */

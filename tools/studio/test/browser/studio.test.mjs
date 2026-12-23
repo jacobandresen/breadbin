@@ -28,7 +28,7 @@ test('opens on Bubbler, at its main.c', async () => {
 test('the first visit says what to try; once is enough', async () => {
   const page = await openStudio(browser, server.url);
   await page.waitForSelector('.studio-banner:not([hidden])');
-  assert.match(await page.$eval('.studio-banner', (e) => e.textContent), /Welcome to the Studio/);
+  assert.match(await page.$eval('.studio-banner', (e) => e.textContent), /Welcome to Breadbin Studio/);
   await page.click('.studio-banner .studio-tool'); // got it
   assert.ok(await page.$eval('.studio-banner', (e) => e.hidden));
   await page.reload({ waitUntil: 'domcontentloaded' });
@@ -102,11 +102,16 @@ test('SPRITES: painting a pixel changes sprites.json; undo puts it back', async 
   // O: the onion skin shows the sprite before this one underneath
   await page.keyboard.press(']');
   await page.keyboard.press('o');
-  assert.deepEqual(await page.evaluate(() => window.breadbinStudio.editors.sprites.canvas.under?.rows), JSON.parse(before).sprites[0].rows);
+  assert.deepEqual(await page.evaluate(() => window.breadbinStudio.editors.sprites.canvas.under[0]?.rows), JSON.parse(before).sprites[0].rows);
 });
 
 test('SPRITES: export the sheet as a PNG, import it back: the same pixels', async () => {
   const page = await openStudio(browser, server.url);
+  await page.evaluate(() => { // (eight sprites, so there is room for as many again)
+    const s = window.breadbinStudio;
+    const sheet = JSON.parse(s.files['assets/sprites.json']);
+    s.commit('sprites', { ...sheet, sprites: sheet.sprites.slice(0, 8) });
+  });
   await page.click('.studio-mode[data-mode=sprites]');
   await page.waitForSelector('.studio-sprites .studio-paint');
   // the export, as the ⇩ PNG button makes it
@@ -132,10 +137,11 @@ test('TILES: ticking a flag and renaming it changes tiles.json and the constant'
   const page = await openStudio(browser, server.url);
   await page.click('.studio-mode[data-mode=tiles]');
   await page.waitForSelector('.studio-flags input[type=checkbox]');
-  // tile 64 (wall a) is solid and wall; tick flag 2 too
+  // tile 64's flags, and flag 2 too
+  const flags = await page.evaluate(() => JSON.parse(window.breadbinStudio.files['assets/tiles.json']).tiles[64].flags);
   await page.$$eval('.studio-flags input[type=checkbox]', (els) => els[2].click());
   const set = JSON.parse(await page.evaluate(() => window.breadbinStudio.files['assets/tiles.json']));
-  assert.equal(set.tiles[64].flags, 7);
+  assert.equal(set.tiles[64].flags, flags ^ 4);
   await page.$$eval('.studio-flagname', (els) => {
     els[2].value = 'slippery';
     els[2].dispatchEvent(new Event('change'));
@@ -157,6 +163,38 @@ test('MAP: painting a cell changes that room\'s row in map.json', async () => {
   await sleep(100);
   const map = JSON.parse(await page.evaluate(() => window.breadbinStudio.files['assets/map.json']));
   assert.equal(map.legend[map.rooms[1].rows[5][20]], 65);
+});
+
+test('MAP: the Type tool writes in the font; a value\'s swatch opens its palette', async () => {
+  const page = await openStudio(browser, server.url);
+  await page.click('.studio-mode[data-mode=map]');
+  await page.waitForSelector('.studio-room');
+  await page.$$eval('.studio-roomitem', (els) => els[1].click()); // round 1
+  const box = await page.$eval('.studio-room', (c) => { const r = c.getBoundingClientRect(); return { x: r.x + c.clientLeft, y: r.y + c.clientTop, w: c.clientWidth, h: c.clientHeight }; });
+  const room = () => page.evaluate(() => { const m = window.breadbinStudio.asset('map'); return m.rooms[1].rows.map((r) => [...r].map((ch) => m.legend[ch])); });
+  const before = await room();
+  await page.click('.studio-toolbtn[title="Type (T)"]');
+  await page.mouse.click(box.x + (20.5 / 40) * box.w, box.y + (5.5 / 25) * box.h);
+  await page.keyboard.type('gx');
+  await page.keyboard.press('Backspace');
+  await page.keyboard.type('o!');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('42'); // (no tool's or room's key while typing)
+  const after = await room();
+  assert.deepEqual(after[5].slice(20, 23), [7, 15, 33]);
+  assert.deepEqual(after[6].slice(20, 22), [52, 50]);
+  await page.keyboard.press('Escape');
+  await page.keyboard.down('Control');
+  await page.keyboard.press('z');
+  await page.keyboard.up('Control');
+  assert.deepEqual(await room(), before, 'one undo takes back all that was typed');
+  await page.click('.studio-valuesbox > summary');
+  await page.click('.studio-swatch > summary');
+  await page.click('.studio-swatch[open] .studio-color[title="13"]');
+  assert.equal(await page.$('.studio-swatch[open]'), null, 'it closes');
+  const [prop, value] = await page.evaluate(() => { const m = window.breadbinStudio.asset('map'); const p = m.props.find((x) => x.kind === 'color').name; return [p, m.rooms[1].props[p]]; });
+  assert.equal(value, 13, prop);
+  assert.deepEqual(page.errors, []);
 });
 
 test('MUSIC: the keyboard piano writes notes into the pattern, and Space plays it', async () => {
@@ -197,7 +235,7 @@ test('MUSIC: ⇩ .sid saves the songs as a PSID file', async () => {
   const text = (a, n) => String.fromCharCode(...file.slice(a, a + n)).replace(/\0.*$/, '');
   assert.equal(text(0, 4), 'PSID');
   assert.equal(text(0x16, 32), 'Bubbler');
-  assert.equal((file[14] << 8) | file[15], 1, 'one song');
+  assert.equal((file[14] << 8) | file[15], await page.evaluate(() => JSON.parse(window.breadbinStudio.files['assets/music.json']).songs.length), 'all its songs');
   assert.ok(file.length > 0x7c + 1000);
 });
 
@@ -244,7 +282,7 @@ test('save to a folder: the files go to disk, edits follow, and changes made the
   await page.waitForFunction(() => window.breadbinStudio.store?.kind === 'browser');
   await page.click('.studio-project');
   await page.waitForSelector('.studio-picker[open]');
-  const folderButton = await page.waitForSelector('.studio-own-open[title*="bubbler-on-disk"]');
+  const folderButton = await page.waitForSelector('.studio-own .studio-game[title*="bubbler-on-disk"]');
   await folderButton.click();
   await page.waitForFunction(() => window.breadbinStudio.store?.kind === 'folder' && window.breadbinStudio.meta.name === 'Bubbler');
 });
@@ -285,7 +323,6 @@ test('without folder access (Firefox, Safari): zips instead, said so, nothing br
   await page.waitForSelector('.studio-picker[open]');
   const picker = await page.$eval('.studio-picker', (e) => e.textContent);
   assert.doesNotMatch(picker, /Save to a folder/);
-  assert.match(picker, /Use Export \/ Import \.zip here/);
   assert.ok(await page.$eval('.studio-picker button[title="Needs Chrome, Edge or Opera"]', (b) => b.disabled), 'Open a folder is off');
   // Export .zip downloads
   const blobs = await page.evaluate(() => {
@@ -346,12 +383,53 @@ test('the projects menu and the cheat sheet open', async () => {
   const page = await openStudio(browser, server.url);
   await page.click('.studio-project');
   await page.waitForSelector('.studio-picker[open]');
-  const cards = await page.$$eval('.studio-picker .studio-card b', (els) => els.map((e) => e.textContent));
+  const cards = await page.$$eval('.studio-picker .studio-game b', (els) => els.map((e) => e.textContent));
   assert.deepEqual(cards.slice(0, 4), ['Bubbler', 'Bouncer', 'Rally', 'Serpent']);
+  assert.ok(await page.$$eval('.studio-picker .studio-game', (els) => els.every((e) => e.querySelector('canvas')?.width)), 'each with its picture');
   await page.keyboard.press('Escape');
   await page.keyboard.press('F1');
   await page.waitForSelector('.studio-help[open]');
   assert.match(await page.$eval('.studio-help', (e) => e.textContent), /bb_spr\(unsigned char n/);
+});
+
+test('CARD: drawn on, stamped with a sprite, kept as a PNG and shown in Projects', async () => {
+  const page = await openStudio(browser, server.url);
+  const color = () => page.evaluate(async () => {
+    const { decode } = await import('./studio/assets/png.js');
+    const { rgba } = await decode(window.breadbinStudio.files['assets/card.png']);
+    return [...rgba.slice((3 * 64 + 3) * 4, (3 * 64 + 3) * 4 + 4)];
+  });
+  await page.click('.studio-project');
+  await (await page.waitForSelector('.studio-picker[open] .studio-picker-face')).click();
+  await page.waitForSelector('.studio-cardedit .studio-stamp');
+  await page.click('.studio-cardedit .studio-color:nth-child(2)'); // white
+  const at = await page.$eval('.studio-cardedit .studio-paint', (c) => { const r = c.getBoundingClientRect(); return { x: r.x, y: r.y, cell: r.width / 64 }; });
+  const click = (x, y) => page.mouse.click(at.x + (x + 0.5) * at.cell, at.y + (y + 0.5) * at.cell);
+  await click(3, 3);
+  assert.deepEqual(await color(), [255, 255, 255, 255]);
+  const before = await page.evaluate(() => window.breadbinStudio.editors.card.rows.join('\n'));
+  await page.click('.studio-cardedit .studio-stamp');
+  await click(32, 32);
+  assert.notEqual(await page.evaluate(() => window.breadbinStudio.editors.card.rows.join('\n')), before, 'stamped');
+  await page.evaluate(() => window.breadbinStudio.editors.card.undo());
+  assert.equal(await page.evaluate(() => window.breadbinStudio.editors.card.rows.join('\n')), before, 'and undone');
+  await page.evaluate(() => window.breadbinStudio.saveNow());
+  await page.click('.studio-project');
+  await page.waitForSelector('.studio-picker[open] .studio-game[aria-current]');
+  assert.deepEqual(await page.$eval('.studio-picker .studio-game[aria-current] canvas', (c) => [...c.getContext('2d').getImageData(3 * c.width / 64, 3 * c.width / 64, 1, 1).data]), [255, 255, 255, 255]);
+});
+
+test('a copy of an example from before the cards shows the example\'s own', async () => {
+  const page = await openStudio(browser, server.url);
+  const same = await page.evaluate(async () => {
+    const [{ BrowserStore }, { exampleCard }] = await Promise.all([import('./studio/storage.js'), import('./studio/examples.js')]);
+    const old = { ...window.breadbinStudio.files };
+    delete old['assets/card.png'];
+    await new BrowserStore('kubo').write(old);
+    await window.breadbinStudio.openExample('kubo');
+    return String(window.breadbinStudio.files['assets/card.png']) === String(await exampleCard({ id: 'kubo' }));
+  });
+  assert.ok(same);
 });
 
 test('Reset Studio clears custom browser projects, edits and Studio settings', async () => {
@@ -516,7 +594,7 @@ test('every editor reads: its text at 4.5:1 or more on its background, no smalle
   const problems = [];
   for (const width of [1100, 1400]) {
     const page = await openStudio(browser, server.url, { width, height: 820 });
-    for (const mode of ['code', 'sprites', 'tiles', 'map', 'music']) {
+    for (const mode of ['code', 'sprites', 'tiles', 'map', 'music', 'card']) {
       await page.evaluate((m) => window.breadbinStudio.setMode(m), mode);
       await sleep(500);
       problems.push(...(await page.evaluate((where) => {

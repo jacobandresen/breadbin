@@ -87,5 +87,5 @@ Code, La Linea, Mekanix, Red Storm, Radio Napalm, We Are New, Desert Dream,
 Amplifire, Another Beginning, Natural Wonders 1 and 2, 1991, Krestology, The
 Megademo, Tower Power, So-Phisticated III, Cycle, Soiled Legacy, Road of Excess,
 and the game Creatures II. Others are shelved as WIP, with the reason. A demo marked
-`[1541]` in `tools/playtest/demos.txt` (or a game in `games.txt`) gets the
+`[1541]` in `tools/playtest/demos.txt` gets the
 emulated 1541 with this ROM; a visitor's own 1541 ROM (Settings) takes its place.

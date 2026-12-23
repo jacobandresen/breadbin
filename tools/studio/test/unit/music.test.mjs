@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  parseNote, noteName, parseStep, formatStep, stepBytes, patternBytes, songBytes, instrumentTables,
+  parseNote, noteName, parseStep, formatStep, patternBytes, songBytes, instrumentTables,
   musicSource, newMusic, songFrames, EMPTY,
 } from '../../../../docs/play/studio/assets/music.js';
 
@@ -21,15 +21,17 @@ test('steps parse and print the same', () => {
   assert.deepEqual(parseStep('A-4 2 D1F'), { note: 57, release: false, ins: 2, fx: 2, param: 0x1f });
 });
 
-test('a step is three bytes: note+1 / $FF release / 0 nothing, effect<<4|instrument, parameter', () => {
-  assert.deepEqual(stepBytes('A-4 2 V05'), [58, 0x32, 5]);
-  assert.deepEqual(stepBytes('=== . ...'), [0xff, 0, 0]);
-  assert.deepEqual(stepBytes(EMPTY), [0, 0, 0]);
+test('a step is its note or $FF, an instrument and an effect before it when they change, and quiet steps are counted', () => {
+  const steps = (...list) => patternBytes({ speed: 4, steps: list }).slice(2);
+  assert.deepEqual(steps('A-4 2 V05', 'A-4 2 ...'), [0x62, 0x73, 5, 57, 57]);
+  assert.deepEqual(steps('=== . ...', EMPTY, EMPTY, 'C-0 0 ...'), [0xff, 0x81, 0x60, 0]);
+  assert.deepEqual(steps(EMPTY, '--- . U08', EMPTY), [0x80, 0x71, 8, 0x80, 0x80]);
+  assert.deepEqual(steps('C-1 0 ...', 'D-1 0 ...', 'E-1 0 ...', 'D-1 0 ...', 'E-1 0 ...', 'D-1 0 ...', 'E-1 0 ...'), [0x60, 12, 14, 16, 0x76, 3], 'a stretch that comes again');
 });
 
 test('a pattern is speed, length and its steps; a note without an instrument keeps the last', () => {
   const b = patternBytes({ speed: 4, steps: ['C-4 3 ...', 'D-4 . ...', EMPTY] });
-  assert.deepEqual(b, [4, 3, 49, 3, 0, 51, 3, 0, 0, 0, 0]);
+  assert.deepEqual(b, [4, 3, 0x63, 48, 50, 0x80]);
   assert.equal(patternBytes({ speed: 0, steps: [] })[0], 6, 'speed 0 means the default');
   assert.equal(patternBytes({ speed: 1, steps: Array(100).fill(EMPTY) })[1], 64, 'at most 64 steps');
 });

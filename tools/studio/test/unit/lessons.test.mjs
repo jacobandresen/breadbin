@@ -3,13 +3,13 @@
 // and the coins lesson's files build.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
+import { exampleFiles } from '../../../../docs/play/studio/examples.js';
 import { LESSONS } from '../../../../docs/play/studio/lessons.js';
 import { Toolchain } from '../../../../docs/play/studio/toolchain.js';
 import { generate } from '../../../../docs/play/studio/codegen.js';
 
-const DIR = new URL('../../../../docs/play/studio/examples/blank/', import.meta.url);
-const blank = () => Object.fromEntries(JSON.parse(fs.readFileSync(new URL('files.json', DIR), 'utf8')).map((p) => [p, fs.readFileSync(new URL(p, DIR), 'utf8')]));
+const EMPTY = await exampleFiles({ id: 'blank' });
+const blank = () => ({ ...EMPTY });
 const ctx = (files, more = {}) => ({ files, vars: [], running: false, value: () => undefined, ...more });
 
 for (const lesson of LESSONS) {

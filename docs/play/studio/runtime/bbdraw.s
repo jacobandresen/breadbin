@@ -1,4 +1,4 @@
-; bbdraw.s - the breadbin Studio runtime's pixels, in assembly (see bb.h):
+; bbdraw.s - the Breadbin Studio runtime's pixels, in assembly (see bb.h):
 ; plotting, horizontal spans and blits on the 320x200 hires bitmap at $E000.
 ; The shapes (lines, circles, rectangles) are in bb.c, built on these.
 ;
@@ -16,13 +16,14 @@
 ; The C side (bb.c) clips, then calls these with arguments in the bbd_
 ; variables below: cheaper than cc65's argument stack for inner loops.
 
-        .export _bb_plot, _bb_pget, _bb_ray, _bb_pen_mode
+        .export _bb_plot, _bb_pget, _bb_ray, _bb_pen_mode, _bb_unseen_ink
         .export _bbd_span, _bbd_vspan, _bbd_blit, _bbd_grab
         .export _bbd_x0, _bbd_x1, _bbd_y, _bbd_src, _bbd_cx, _bbd_wb, _bbd_h
         .import addysp, _bb_sin, _bb_cos
         .importzp c_sp, ptr1, ptr2, tmp1, tmp2, tmp3, tmp4
 
 BITMAP  = $e000
+SCREEN  = $c000                 ; a cell's colours: ink * 16 + paper
 
 ; bb_pen modes
 DRAW    = 0                     ; set (OR)
@@ -33,6 +34,8 @@ COPY    = 3                     ; blit: replace
         .segment "DATA"
 _bb_pen_mode:
         .byte DRAW
+_bb_unseen_ink:
+        .byte $ff               ; as in a cell's high bits; $ff: every ink is seen
 
         .segment "BSS"
 _bbd_x0:  .res 2                ; a span from x0 to x1 (0..319) on row y
@@ -176,6 +179,29 @@ _bb_plot:
         CLOSE
 @done:  rts
 
+; Are the pixels at ptr1 in a cell of the ink that isn't seen (bb_unseen)?
+; Z set if so. ptr1's cell is (ptr1 - BITMAP) / 8, and so is its colours' place
+; on the screen.
+unseen: lda ptr1+1
+        and #$1f
+        sta tmp3
+        lda ptr1
+        lsr tmp3
+        ror
+        lsr tmp3
+        ror
+        lsr tmp3
+        ror
+        sta ptr2
+        lda tmp3
+        ora #>SCREEN
+        sta ptr2+1
+        ldy #0
+        lda (ptr2),y
+        and #$f0
+        cmp _bb_unseen_ink
+        rts
+
 ; unsigned char __fastcall__ bb_pget(int x, int y)
 _bb_pget:
         jsr takexy
@@ -189,6 +215,8 @@ _bb_pget:
         sta tmp2
         CLOSE
         lda tmp2
+        beq @no
+        jsr unseen
         beq @no
         lda #1
         ldx #0
@@ -278,14 +306,17 @@ _bb_ray:
         sta tmp2
         CLOSE
         lda tmp2
+        beq @free
+        jsr unseen
         bne @hit
-        lda raylen
+@free:  lda raylen
         clc
         adc #2
         sta raylen
         cmp raymax
-        bcc @step
-        lda raymax              ; nothing in the way
+        bcs @clear
+        jmp @step
+@clear: lda raymax              ; nothing in the way
         ldx #0
         rts
 @hit:   lda raylen

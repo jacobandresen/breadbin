@@ -1,4 +1,4 @@
-; bbirq.s - the breadbin Studio runtime's frame interrupt & raster split engine.
+; bbirq.s - the Breadbin Studio runtime's frame interrupt & raster split engine.
 ;
 ; C64 Trick: VIC-II $D012 Raster Interrupt Splits (classic C64 demoscene &
 ; arcade technique; documented on C64-Wiki & Codebase64). By chaining $D012
@@ -16,6 +16,7 @@
         .export _bb_irq_on, _bb_frames, _bb_busy_line, _bb_busy_late
         .export _bb_split_line, _bb_split_bg, _bb_split_bd
         .export _bb_split_mc1, _bb_split_mc2, _bb_split_mode, _bb_split_n, _bb_split_i
+        .export _bb_spr_done, done_on, spr_xy, spr_msb, spr_on, spr_dh, spr_mc, spr_dw, spr_col, spr_ptr
         .import bbs_play, bbs_init
 
         .segment "BSS"
@@ -41,6 +42,24 @@ _bb_split_n:
         .res 1                  ; active split count (0..20)
 _bb_split_i:
         .res 1                  ; current split index inside the frame
+spr_xy: .res 16                 ; the sprites as the game set them (bb_spr): $D000 on,
+spr_msb: .res 1                 ; $D010
+spr_on: .res 1                  ; $D015
+spr_dh: .res 1                  ; $D017
+spr_mc: .res 1                  ; $D01C
+spr_dw: .res 1                  ; $D01D
+spr_col: .res 8                 ; $D027 on
+spr_ptr: .res 8                 ; the pointers, at the end of the screen
+SPR_REGS = * - spr_xy
+done_xy: .res SPR_REGS          ; the same, of the last whole drawing (_bb_spr_done)
+done_msb = done_xy + (spr_msb - spr_xy)
+done_on  = done_xy + (spr_on - spr_xy)
+done_dh  = done_xy + (spr_dh - spr_xy)
+done_mc  = done_xy + (spr_mc - spr_xy)
+done_dw  = done_xy + (spr_dw - spr_xy)
+done_col = done_xy + (spr_col - spr_xy)
+done_ptr = done_xy + (spr_ptr - spr_xy)
+ready:  .res 1                  ; there is one to show
 
         .segment "CODE"
 
@@ -68,6 +87,19 @@ _bb_irq_on:
         lda #$ff
         jsr bbs_init
         cli
+        rts
+
+; void bb_spr_done(void): the drawing is done, show its sprites (bb_frame calls it). They are copied, as a game that is
+; late goes straight on to its next drawing: the interrupt must not find that one half done. (Some 500 cycles.)
+_bb_spr_done:
+        lda #0
+        sta ready               ; no copying while they change
+        ldx #SPR_REGS-1
+@keep:  lda spr_xy,x
+        sta done_xy,x
+        dex
+        bpl @keep
+        inc ready
         rts
 
 irq:    lda #$01
@@ -100,8 +132,37 @@ irq:    lda #$01
         sta $d012
         jmp @done
 @frame: inc _bb_frames
-        bne @play
+        bne @sprites
         inc _bb_frames+1
+; C64 Trick: shadow registers (classic; on Codebase64). A drawing that is
+; done goes to the VIC here, below the picture, in some 400 cycles; one that
+; the game is still busy with waits for the next frame.
+@sprites:
+        lda ready
+        beq @play
+        lda #0
+        sta ready
+        ldx #7
+@copy:  lda done_xy,x
+        sta $d000,x
+        lda done_xy+8,x
+        sta $d008,x
+        lda done_col,x
+        sta $d027,x
+        lda done_ptr,x
+        sta $c3f8,x
+        dex
+        bpl @copy
+        lda done_msb
+        sta $d010
+        lda done_dh
+        sta $d017
+        lda done_mc
+        sta $d01c
+        lda done_dw
+        sta $d01d
+        lda done_on
+        sta $d015
 @play:  jsr bbs_play
         lda _bb_split_n
         beq @done

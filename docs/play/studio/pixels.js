@@ -10,8 +10,9 @@ import { PALETTE } from './assets/palette.js';
 import { h } from '../ui.js';
 
 
-/** The CSS colour of value `v` for `colors` = { bg, own, mc1, mc2 } (C64 colour numbers). */
+/** The CSS colour of value `v` for `colors` = { bg, own, mc1, mc2 } (C64 colour numbers), or { all }: the value is the colour. */
 function colorOf(v, colors) {
+  if (colors.all) return v === '.' ? null : PALETTE[parseInt(v, 16)]; // (a game card: card.js)
   if (v === '1') return PALETTE[colors.own & 15];
   if (v === '2') return PALETTE[colors.mc1 & 15];
   if (v === '3') return PALETTE[colors.mc2 & 15];
@@ -145,7 +146,7 @@ export class History {
  * undo), onChange(rows) during it, onPick(value) for the picker.
  */
 export class PaintCanvas {
-  constructor({ onBegin, onChange, onPick, onHover } = {}) {
+  constructor({ onBegin, onChange, onPick, onHover, onStamp } = {}) {
     this.el = h('canvas.studio-paint', { tabIndex: 0 });
     this.ctx = this.el.getContext('2d');
     this.rows = [];
@@ -161,6 +162,8 @@ export class PaintCanvas {
     this.onChange = onChange;
     this.onPick = onPick;
     this.onHover = onHover;
+    this.onStamp = onStamp; // the tool 'stamp': the editor puts a picture there (the game card)
+    this.brush = 1; // the pen's width
     this.el.addEventListener('contextmenu', (e) => e.preventDefault());
     this.el.addEventListener('pointerdown', (e) => this.down(e));
     this.el.addEventListener('touchstart', (e) => e.preventDefault()); // (else a quick stroke is a fling to the browser, and the next tap only stops it)
@@ -225,6 +228,7 @@ export class PaintCanvas {
       return;
     }
     this.onBegin?.();
+    if (this.tool === 'stamp') return this.onStamp?.(at);
     this.stroke = { from: at, last: at, v, base: this.rows.slice() };
     this.apply(at);
   }
@@ -247,11 +251,14 @@ export class PaintCanvas {
     const s = this.stroke;
     const grid = (s.base && (this.tool === 'line' || this.tool === 'rect') ? s.base : this.rows).map((r) => [...r]);
     let cells = [];
-    if (this.tool === 'pen') cells = line(...s.last, ...at);
+    if (this.tool === 'pen') {
+      const off = this.brush >> 1;
+      for (const [x, y] of line(...s.last, ...at)) for (let b = 0; b < this.brush; b++) for (let a = 0; a < this.brush; a++) cells.push([x - off + a, y - off + b]);
+    }
     else if (this.tool === 'line') cells = line(...s.from, ...at);
     else if (this.tool === 'rect') cells = rect(...s.from, ...at);
     else if (this.tool === 'fill') flood(grid, at[0], at[1], s.v);
-    for (const [x, y] of cells) if (grid[y] && x < grid[y].length) grid[y][x] = s.v;
+    for (const [x, y] of cells) if (grid[y]?.[x] !== undefined) grid[y][x] = s.v;
     s.last = at;
     this.rows = grid.map((r) => r.join(''));
     this.draw();
@@ -270,13 +277,15 @@ export class PaintCanvas {
       ctx.fillStyle = PALETTE[this.colors.bg & 15];
       ctx.fillRect(0, 0, W, H);
     }
-    // the onion skin: another image (the frame before), faint, under this one
-    if (this.under) {
-      ctx.globalAlpha = 0.28;
-      drawRows(ctx, this.under.rows, 0, 0, this.cell * (this.under.multi ? 2 : 1), this.cell, { ...this.under.colors, bg: null });
+    // the onion skin: another image (the frame before), faint, under this one; a sprite's other layer, under or over it
+    const layer = ({ rows, multi, colors, alpha = 0.28 }) => {
+      ctx.globalAlpha = alpha;
+      drawRows(ctx, rows, 0, 0, this.cell * (multi ? 2 : 1), this.cell, { ...colors, bg: null });
       ctx.globalAlpha = 1;
-    }
+    };
+    for (const l of this.under || []) layer(l);
     drawRows(ctx, this.rows, 0, 0, pw, this.cell, this.colors.bg == null ? this.colors : { ...this.colors, bg: null });
+    if (this.over) layer(this.over);
     if (this.grid && this.cell >= 6) {
       ctx.strokeStyle = 'rgb(255 255 255 / 0.07)';
       ctx.lineWidth = 1;
@@ -289,6 +298,14 @@ export class PaintCanvas {
       ctx.beginPath();
       for (let x = 8 / wide; x < this.cols; x += 8 / wide) (ctx.moveTo(x * pw + 0.5, 0), ctx.lineTo(x * pw + 0.5, H));
       ctx.stroke();
+      // where one sprite image ends and the next begins
+      if (this.seams) {
+        ctx.strokeStyle = 'rgb(255 211 107 / 0.5)';
+        ctx.beginPath();
+        for (let x = 24 / wide; x < this.cols; x += 24 / wide) (ctx.moveTo(x * pw + 0.5, 0), ctx.lineTo(x * pw + 0.5, H));
+        for (let y = 21; y < this.rows.length; y += 21) (ctx.moveTo(0, y * this.cell + 0.5), ctx.lineTo(W, y * this.cell + 0.5));
+        ctx.stroke();
+      }
     }
     if (this.hover && !this.stroke) {
       const [x, y] = this.hover;
@@ -360,7 +377,7 @@ export function pickImage() {
 }
 
 /**
- * A PNG of `items` (each { rows, multi, colors }) in a grid of `perRow`,
+ * A PNG of `items` (each { rows, multi, colors, outline (over it, black) }) in a grid of `perRow`,
  * each cell w x h C64 pixels at real size (see-through stays clear).
  */
 export function sheetPng(items, { w, h: ch, perRow }) {
@@ -368,7 +385,11 @@ export function sheetPng(items, { w, h: ch, perRow }) {
   c.width = Math.min(items.length, perRow) * w;
   c.height = Math.ceil(items.length / perRow) * ch;
   const ctx = c.getContext('2d');
-  items.forEach((it, i) => drawRows(ctx, it.rows, (i % perRow) * w, Math.floor(i / perRow) * ch, it.multi ? 2 : 1, 1, it.colors));
+  items.forEach((it, i) => {
+    const at = [(i % perRow) * w, Math.floor(i / perRow) * ch];
+    drawRows(ctx, it.rows, ...at, it.multi ? 2 : 1, 1, it.colors);
+    if (it.outline) drawRows(ctx, it.outline, ...at, 1, 1, { bg: null, own: 0 });
+  });
   return new Promise((resolve) => c.toBlob(resolve, 'image/png'));
 }
 
@@ -395,7 +416,7 @@ export function pixelKey(ed, e, { keys = {}, ctrl = {} } = {}) {
   if (e.ctrlKey || e.metaKey) act = { z: () => (e.shiftKey ? ed.redo() : ed.undo()), y: () => ed.redo(), ...ctrl }[k];
   else if (e.altKey) return;
   else if (tool) act = () => ((ed.canvas.tool = tool.id), ed.ui.tools.render());
-  else if (/^[1-4]$/.test(k)) act = () => ed.pickSlot('.123'[k - 1]);
+  else if (ed.pickSlot && /^[1-4]$/.test(k)) act = () => ed.pickSlot('.123'[k - 1]);
   else act = { h: () => ed.edit(flipH), v: () => ed.edit(flipV), ...keys }[k];
   if (!act) return;
   e.preventDefault();

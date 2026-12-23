@@ -9,6 +9,10 @@
 // Hires rows are 8 pixels ('.' background, '1' the tile's colour);
 // multicolour rows are 4 double-wide pixels: '1' the tile's colour (0..7
 // only, a C64 limit), '2' and '3' the shared multicolours ($D022, $D023).
+//
+// Tiles after the 256th are more than the C64 has room for at once: they are
+// kept in the program, as bb_more_tiles[MORE_<NAME>], for the game to put into
+// one of the 256 while it runs (bb_tile_load).
 
 import { fontTiles } from './font.js';
 
@@ -55,12 +59,13 @@ export function encodeCharset(set) {
 }
 
 /** The colour RAM value of each tile: its colour, +8 for multicolour. */
-export const tileColors = (set) => [...Array(COUNT)].map((_, i) => {
-  const t = set.tiles[i];
-  return t ? (t.multi ? (t.color & 7) | 8 : t.color & 15) : 1;
-});
+export const tileColor = (t) => (t ? (t.multi ? (t.color & 7) | 8 : t.color & 15) : 1);
+export const tileColors = (set) => [...Array(COUNT)].map((_, i) => tileColor(set.tiles[i]));
 
 export const tileFlags = (set) => [...Array(COUNT)].map((_, i) => (set.tiles[i]?.flags ?? 0) & 255);
+
+/** The tiles kept in the program: their pictures, 8 bytes each, and colours. */
+export const moreTiles = (set) => set.tiles.slice(COUNT);
 
 /** A new tile set: the font, then empty tiles. */
 export function newTileset() {

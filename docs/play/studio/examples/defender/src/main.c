@@ -8,6 +8,8 @@
 
 #include "bb.h"
 #include "assets.h"
+#include "bbpop.h"
+#include "bbbest.h"
 
 #include <string.h>
 
@@ -98,6 +100,7 @@ static unsigned int boss_fire_t;
 /* score is stored in tens (score10 * 10 = points) */
 static unsigned int score10, best10, next_life;
 static unsigned char lives, wave, streak;
+static unsigned char cheer_t; /* the extra cannon is called out so long yet */
 
 static int to_sx(int fp) {
   int x = fp >> 4;
@@ -119,13 +122,18 @@ static void hud(void) {
   unsigned char i, m = streak_mult();
   bb_set_tile_col(1, 0, TILE_COIN, BB_YELLOW);
   bb_score(3, 0, score10, 1, BB_WHITE);
-  bb_text(14, 0, "WAVE", BB_GREY);
-  bb_num(19, 0, wave, 2, BB_LIGHTGREY);
+  if (cheer_t) {
+    bb_text(14, 0, "EXTRA CANNON", BB_LIGHTGREEN);
+  } else {
+    bb_text(14, 0, "WAVE        ", BB_GREY);
+    bb_score(19, 0, wave, 0, BB_LIGHTGREY);
+  }
   for (i = 0; i < 4; ++i) {
     bb_set_tile_col(35 + i, 0, i < lives ? TILE_HEART : 32,
                     i < lives ? BB_RED : BB_BLACK);
   }
   bb_num(8, 24, streak, 2, BB_YELLOW);
+  if (streak < 10) bb_set_tile(8, 24, 32);
   bb_text(11, 24, "IN A ROW", BB_YELLOW);
   bb_text(21, 24, "X", BB_LIGHTGREEN);
   bb_num(22, 24, m, 1, BB_LIGHTGREEN);
@@ -143,6 +151,7 @@ static void add_score(unsigned int pts10) {
   while (score10 >= next_life) {
     ++lives;
     next_life += 1000;
+    cheer_t = 100;
   }
   hud();
 }
@@ -188,6 +197,7 @@ static void place_fleet(int y) {
   fleet_cx = (signed char)((at + 9) >> 3) - 1;
   at = to_sy((y + (int)arows * (ALIEN_DY / 2)) << 4) - (int)arows * 8;
   if (at < 8) at = 8;
+  if ((at & 7) > 5) at += at & 1 ? 1 : -1; /* 11 of a slot's 16 lines */
   fleet_cy = at >> 3;
   fleet_sub = (unsigned char)at & 7;
 }
@@ -312,12 +322,28 @@ static void show_fleet(void) {
   make_kind(set_made++, fdrop_next ? fanim : !fanim, fleet_sub);
 }
 
-/* The other set shows from here on, row by row. */
+static unsigned char alive_in(unsigned char c) {
+  unsigned char r, n = 0;
+  for (r = 0; r < arows; ++r) n |= grid[r][c];
+  return n;
+}
+
+/* The other set shows from here on, row by row. The fleet steps a little past the edge before it turns, but it is drawn
+ * no further out than its outer invaders are whole on the screen. */
 static void turn_fleet(void) {
+  unsigned char c;
+  signed char most;
   set ^= 1;
   set_made = 0;
   place_fleet(fy);
   rows_left = arows;
+  if (!falive) return;
+  for (c = 0; !alive_in(c); ++c);
+  most = -(signed char)col_cell[c];
+  if (fleet_cx < most) fleet_cx = most;
+  for (c = acols - 1; !alive_in(c); --c);
+  most = 37 - (c & 1) - (signed char)col_cell[c];
+  if (fleet_cx > most) fleet_cx = most;
 }
 
 /* The whole fleet at once, for a new wave. */
@@ -439,7 +465,7 @@ static void start_wave(void) {
   memcpy(back, BB_SCREEN, sizeof back);
   memcpy(back_col, BB_COLOR, sizeof back_col);
   memcpy(under, back[SHIELD_CY], sizeof under);
-  bb_music(SONG_TITLE);
+  bb_music(wave & 1 ? SONG_INVASION : SONG_OCCUPATION);
 
   memcpy(row_kind, waves[th].kinds, sizeof row_kind);
   arows = waves[th].rows - (wave < 3);
@@ -489,6 +515,7 @@ static void ufo_gone(void) {
 
 /* The cannon is gone, and all that flew with it. */
 static void lose_cannon(void) {
+  unsigned char y;
   streak = dpick_on = don = 0;
   bb_sfx(SFX_BOOM);
   bb_spr_hide(SLOT_CANNON);
@@ -500,11 +527,13 @@ static void lose_cannon(void) {
   state = ST_DEAD;
   dead_t = 120;
   if (lives) return;
-  if (score10 > best10) best10 = score10;
   state = ST_OVER;
   dead_t = 100;
+  for (y = 10; y < 17; ++y)
+    bb_text(11, y, "                  ", BB_BLACK); /* a plate */
   bb_text(15, 11, "GAME  OVER", BB_RED);
-  bb_text(14, 14, "PRESS  FIRE", BB_WHITE);
+  best10 = bb_best(13, score10, best10);
+  bb_text(14, 15, "PRESS  FIRE", BB_WHITE);
 }
 
 static void step_fleet(void) {
@@ -631,7 +660,7 @@ static void start_boss(void) {
   boss_on = 1;
   boss_fire_t = 70;
   bb_spr_size(SLOT_BOSS, 1, 1);
-  bb_music(SONG_BOSS);
+  bb_music(SONG_MOTHERSHIP);
   bb_sfx(SFX_UFO);
 }
 
@@ -647,8 +676,11 @@ static void end_shot(void) {
   bb_spr_hide(SLOT_SHOT);
 }
 
-/* It hit something worth this much. */
-static void score_hit(unsigned int pts10) {
+/* It hit something worth this much, `times` over. */
+static void score_hit(unsigned int pts10, unsigned char times) {
+  pts10 *= times;
+  bb_pop(SPR_POINTS, to_sx(shotx) + 2, to_sy(shot_top << 4) + 6, pts10 * 10,
+         times, times > 1 ? BB_YELLOW : BB_WHITE);
   end_shot();
   bb_sfx(SFX_BOOM);
   add_score(pts10);
@@ -677,7 +709,7 @@ static void update_boss(void) {
     boss_fire_t = boss_volley_frames();
   }
   if (!shot_in(x, y, BOSS_W, BOSS_H)) return;
-  score_hit(1);
+  score_hit(1, 1);
   if (--bosshp) return;
   boss_on = 0;
   boss_done = 1;
@@ -788,7 +820,7 @@ static void update_ufo(void) {
   bb_spr(SLOT_SAUCER, SPR_SAUCER, to_sx(ux), to_sy(UFO_Y << 4));
   if (ustate != UFO_FIRE && shot_in(ux >> 4, UFO_Y, UFO_W, UFO_H)) {
     bon[UFO_BOMB] = 0;
-    score_hit((1 + bb_rnd() % 6) * 5);
+    score_hit((1 + bb_rnd() % 6) * 5, 1);
     ufo_gone();
   }
 }
@@ -854,14 +886,14 @@ static void shoot_fleet(void) {
       remove_alien(r, c, 1);
       m = streak_mult();
       if (streak < 24) ++streak;
-      score_hit((3 - row_kind[r]) * wave * m);
+      score_hit((3 - row_kind[r]) * wave, m);
       return;
     }
   }
 }
 
 static void move_bombs(void) {
-  unsigned char i, slot = SLOT_BOMB0;
+  unsigned char i;
   int x, y, low, off;
   for (i = 0; i < NBOMBS; ++i) {
     if (!bon[i]) continue;
@@ -882,8 +914,12 @@ static void move_bombs(void) {
     }
     if (low > FIELD_H) bon[i] = 0;
   }
-  /* they take turns at the two sprites */
-  i = bb_frames & 3;
+}
+
+/* They take turns at the two sprites. */
+static void show_bombs(void) {
+  static unsigned char next;
+  unsigned char i = ++next & 3, y, slot = SLOT_BOMB0;
   for (y = 0; y < NBOMBS && slot <= SLOT_BOMB1; ++y) {
     if (bon[i]) bb_spr(slot++, SPR_BOMB, to_sx(bx[i]) - 6, to_sy(by[i]) - 4);
     if (++i == NBOMBS) i = 0;
@@ -903,10 +939,13 @@ static unsigned char landed(void) {
 
 static void update_play(void) {
   if (falive) march(); /* first, ahead of the beam */
-  if ((bb_frames & 15) == 0) bb_char_scroll_down(TILE_STAR);
   if (grace_t) --grace_t;
   move_cannon();
   move_shot();
+  if (don)
+    bb_pop_on = 0;
+  else if (!bb_pop_show(SLOT_DIVER, SPR_POINTS))
+    bb_spr_hide(SLOT_DIVER);
   if (burst_t && !--burst_t && ustate != UFO_FIRE) bb_spr_hide(SLOT_RAY);
   if (falive && !boss_on && bomb_t && --bomb_t == 0) drop_bomb();
 
@@ -916,7 +955,7 @@ static void update_play(void) {
   if (don && shot_in(dx >> 4, dy >> 4, ALIEN_W, ALIEN_H)) {
     diver_gone();
     if (streak < 24) ++streak;
-    score_hit((3 - dkind) * wave * 2);
+    score_hit((3 - dkind) * wave, 2);
   }
   if (fy + arows * ALIEN_DY > SHIELD_Y) plow_shields();
   move_bombs();
@@ -946,6 +985,7 @@ static void update_play(void) {
     start_boss();
   } else {
     bb_sfx(SFX_CLEAR);
+    bb_text(15, 10, "WAVE CLEAR", BB_GREEN);
     ++wave;
     dead_t = 75;
     state = ST_WIN;
@@ -958,7 +998,7 @@ static void show_title(void) {
   bb_spr_all_hide();
   bb_spr_size(SLOT_BOSS, 0, 0);
   bb_room(ROOM_TITLE);
-  bb_music(SONG_TITLE);
+  bb_music(SONG_INVASION);
   if (best10) {
     bb_text(14, 0, "BEST", BB_YELLOW);
     bb_score(19, 0, best10, 1, BB_WHITE);
@@ -967,6 +1007,7 @@ static void show_title(void) {
 }
 
 int main(void) {
+  unsigned char drawings = 0;
   bb_init();
   set_bands();
   show_title();
@@ -981,7 +1022,11 @@ int main(void) {
       if (bb_btnp(BB_FIRE)) start_game();
       break;
     case ST_PLAY:
-      update_play();
+      do update_play();
+      while (state == ST_PLAY && bb_again());
+      if (cheer_t && !--cheer_t) hud();
+      if (state == ST_PLAY) show_bombs();
+      if (!(++drawings & 7)) bb_char_scroll_down(TILE_STAR);
       break;
     case ST_DEAD:
       bb_poke(0xd020, dead_t > 111 && dead_t & 1 ? BB_RED : BB_BLACK);
