@@ -3,7 +3,8 @@
 
     python3 docs/play/studio/test/graphics.py [game ...]      (needs numpy and Pillow; Blip built: cargo build --release)
 
-Both games are played and photographed ten times, Blip's dim pictures made as bright as a C64's. Four distances are taken between the two sets of pictures:
+Both games are played and photographed sixteen times, and the ten pictures with most on them are taken, so that play is
+held to play and not to a title or a chamber's name on black. Blip's dim pictures are made as bright as a C64's. Four distances are taken between the two sets of pictures:
 
   colour   the colours and how much of each, wherever they are (CIELAB, sliced Wasserstein distance)
   layout   which colour is where, on a coarse 16 x 10 grid, averaged over the pictures (mean CIELAB distance)
@@ -33,7 +34,7 @@ ROOT = HERE.parents[3]
 BLIP = Path(os.environ.get("BLIP", ROOT.parent / "blip")).resolve()
 OUT = ROOT / "target/graphics"
 GAMES = "bubbler bouncer rally serpent adder defender meteors kubo warlock raider rounds orbit brawler coast".split()
-SHOTS, W, H = 10, 160, 200          # a C64 multicolour picture: 160 x 200 wide pixels
+TAKEN, SHOTS, W, H = 16, 10, 160, 200          # a C64 multicolour picture: 160 x 200 wide pixels
 NAMES = ("black white red cyan purple green blue yellow orange brown pink darkgrey grey lightgreen lightblue "
          "lightgrey").split()
 # the emulator's colours (crates/breadbin/src/machine.rs)
@@ -66,29 +67,37 @@ def far(c, palette):
     return (c[..., 0] - palette[:, 0]) ** 2 + (0.4 * (chroma - own)) ** 2 + turn ** 2
 
 
+def busiest(pictures):
+    """The pictures with most drawn on them, in their order."""
+    light = lab(pictures)[..., 0].reshape(TAKEN, 25, 8, 40, -1)
+    drawn = (light.max((2, 4)) - light.min((2, 4)) > 8).mean((1, 2))
+    return pictures[np.sort(np.argsort(-drawn, kind="stable")[:SHOTS])]
+
+
 def blip_pictures(game):
-    """Blip plays itself; a picture every two seconds. They are kept until the game is built again."""
+    """Blip plays itself; a picture every two seconds. They are kept until the game is built again. (One game at a time:
+    a slow Blip leaves out its scan lines and its dim glass, and the pictures are of no use.)"""
     made = BLIP / "target/release" / game
     if not made.exists():
         sys.exit(f"{made} is not there: build Blip (cargo build --release), or say where it is with BLIP=")
-    kept = OUT / f"{game}.npy"
+    kept = OUT / f"{game}-{TAKEN}.npy"
     if kept.exists() and kept.stat().st_mtime > made.stat().st_mtime:
         return np.load(kept).astype(float)
     with tempfile.TemporaryDirectory() as d:
-        env = dict(os.environ, BLIP_SILENT="1", BLIP_BOT="1", BLIP_BOT_SEED="1", BLIP_BOT_MAXT=str(2 * SHOTS + 4),
+        env = dict(os.environ, BLIP_SILENT="1", BLIP_BOT="1", BLIP_BOT_SEED="1", BLIP_BOT_MAXT=str(2 * TAKEN + 4),
                    BLIP_BOT_SHOTS=d, BLIP_BOT_SHOT_EVERY="2", BLIP_BOT_DRAW="1")
         subprocess.run(["xvfb-run", "-a", "-s", "-screen 0 1280x1024x24", str(made)], env=env,
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=200, check=False)
-        files = sorted(Path(d).glob("*.png"))[1:SHOTS + 1]
-        if len(files) < SHOTS:
-            sys.exit(f"{game}: Blip gave {len(files)} pictures of {SHOTS}")
+        files = sorted(Path(d).glob("*.png"))[1:TAKEN + 1]
+        if len(files) < TAKEN:
+            sys.exit(f"{game}: Blip gave {len(files)} pictures of {TAKEN}")
         np.save(kept, np.stack([np.asarray(Image.open(f).convert("RGB").resize((W, H), Image.BOX)) for f in files]))
     return np.load(kept).astype(float)
 
 
 def c64_pictures(game):
-    raw = subprocess.run(["node", str(HERE / "shots.mjs"), game, str(SHOTS), "100"], stdout=subprocess.PIPE, check=True).stdout
-    px = np.frombuffer(raw, np.uint8).reshape(SHOTS, 200, 320, 4)[..., 2::-1].astype(float)   # it is BGRA
+    raw = subprocess.run(["node", str(HERE / "shots.mjs"), game, str(TAKEN), "100"], stdout=subprocess.PIPE, check=True).stdout
+    px = np.frombuffer(raw, np.uint8).reshape(TAKEN, 200, 320, 4)[..., 2::-1].astype(float)   # it is BGRA
     return px
 
 
@@ -196,7 +205,7 @@ def main():
     blips, nows = {}, {}
     rows = []
     for game in games:
-        pics, seen = exposed(blip_pictures(game)), c64_pictures(game)
+        pics, seen = busiest(exposed(blip_pictures(game))), busiest(c64_pictures(game))
         mine = (seen[:, :, ::2] + seen[:, :, 1::2]) / 2
         best = as_c64(pics)
         a, b = measures(best), measures(mine)

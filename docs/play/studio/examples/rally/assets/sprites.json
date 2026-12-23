@@ -34,7 +34,7 @@
     {
       "name": "pad r",
       "multi": true,
-      "color": 10,
+      "color": 8,
       "flip": false,
       "rows": [
         ".1332.......",

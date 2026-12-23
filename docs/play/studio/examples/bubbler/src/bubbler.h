@@ -13,7 +13,7 @@
 /* The character a cell starts in: they start 4 pixels in, 3 to a pair. */
 #define CELL_X(c) ((unsigned char)(((c) * 3 + 1) >> 1))
 /* From this row of the screen on the sky's two colours change places. */
-#define DUSK_ROW 18
+#define DUSK_ROW 10
 
 /* Fixed-point tile coordinates: 1 tile = 512 units. */
 #define TILE   512
@@ -54,11 +54,11 @@ enum { ST_TITLE, ST_PLAY, ST_CLEAR, ST_CONTINUE, ST_WON };
 #define MAX_SWEETS  12
 #define MAX_SHOTS   6
 #define MAX_TRAPS   16
-#define MAX_ROUNDS  14
+#define MAX_ROUNDS  (ROOM_COUNT - 1) /* the rooms in MAP after the title */
 
 /* Physics (50 Hz, TILE = 512). */
 #define RUN_SPD       49
-#define WATER_JUMP_VY -243
+#define WATER_JUMP_VY -265
 extern int jump;
 extern unsigned char gravity;
 extern unsigned char max_fall;
@@ -71,7 +71,10 @@ extern unsigned char max_fall;
 #define BUB_RISE_EMPTY    19
 #define BUB_RISE_CAUGHT   26
 #define BUB_DRIFT_SPD     18
-#define BUB_EMPTY_LIFE    450
+#define BUB_WATER_DOWN    47 /* in two frames */
+#define BUB_WATER_OUT     58
+#define IN_WATER(cell)    ((cell) == C_WATER || (cell) == C_WTOP)
+#define BUB_EMPTY_LIFE    100 /* short, as sprites are */
 #define SWEET_LIFE        450
 #define TRAP_SHAKE_FRAMES 32
 #define TRAP_OPEN_FRAMES  125
@@ -118,10 +121,15 @@ enum { SH_NONE, SH_ROCK, SH_SPARK };
 /* main.c */
 extern unsigned char gstate, round_no, tick;
 extern unsigned int cont_timer;
-extern unsigned int catch_frames, angry_frames, skull_frames; /* this round's */
+extern unsigned int catch_frames, angry_frames, skull_frames,
+  hurry_frames; /* this round's */
 unsigned char round_pace(unsigned char r);
 void add_score(unsigned char p, unsigned int tens);
+void show_points(int x, int y, unsigned int tens,
+                 unsigned char color); /* they rise from there */
 void draw_hud(void);
+void call_chain(unsigned char n); /* so many went in one pop */
+void call_out(const char *s);     /* nine letters in the bar */
 
 /* rooms.c */
 #define ROOM_STRIDE 32
@@ -158,6 +166,7 @@ extern unsigned char bstate[MAX_BUBBLES], bub_cap; /* none from bub_cap on */
 extern int bx[MAX_BUBBLES], by[MAX_BUBBLES];
 extern signed char bdir[MAX_BUBBLES];
 extern unsigned int btime[MAX_BUBBLES];
+extern unsigned char bmon[MAX_BUBBLES];
 void bubbles_clear(void);
 unsigned char bubble_blow(unsigned char p);
 void bubble_update(void);

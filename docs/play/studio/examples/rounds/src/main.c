@@ -1,5 +1,5 @@
 /* Rounds - Copenhagen dawn paper round on a cargo bike (1P or 2P tandem).
- * Made with the breadbin Studio.
+ * Made with the Breadbin Studio.
  *
  *   1P: left/right steer, up/down pedal/brake, fire throws toward held/nearest side
  *   2P tandem: port 2 steers & throws left, port 1 pedals & throws right
@@ -9,6 +9,7 @@
 
 #include <string.h>
 #include "bb.h"
+#include "bbbest.h"
 #include "assets.h"
 
 /* hardware sprite slots */
@@ -74,6 +75,7 @@
 /* landmarks & junctions in Q2 */
 #define STOP_D_Q2      4824 /* (11*110 + 16 - 18 - 2) * 4 */
 #define NEW_STREET_ROW 30
+#define BRIDGE_ROW     20    /* and the next: the bridge in the street */
 #define JD_Q2          12760 /* 29 * 440 */
 #define MOUTH_HALF_Q2  360   /* 90 * 4 */
 #define WORKS_D_Q2     13304 /* (30 * 110 + 26) * 4 */
@@ -98,8 +100,13 @@
 #define CANAL_F     900 /* 18.0 s */
 #define CONT_F      450 /* 9.00 s */
 #define SPLASH_F    25  /* 0.50 s */
+#define CROSS_ROW   11  /* the side street */
+#define CROSS_D_Q2  (CROSS_ROW * LOT_Q2)
 #define LIGHT_CYCLE 550 /* 11.0 s */
 #define LIGHT_GREEN 275 /* 5.50 s */
+#define LIGHT_AMBER 335 /* 6.70 s */
+#define CROSS_GO    345 /* the side street drives from 6.90 s */
+#define CROSS_STOP  430 /* to 8.60 s */
 #define ASSIST_F    150 /* 3.00 s */
 
 /* hazard timing in frames */
@@ -133,7 +140,6 @@
 #define HF_SUB    0x04
 #define HF_DONE   0x08
 #define HF_SAMP   0x10
-#define HF_JUDGED 0x20
 #define HF_SAD    0x40
 
 /* paper outcomes */
@@ -173,17 +179,14 @@
 #define HZF_TOUCHED  0x02
 #define HZF_ONCOMING 0x04
 #define HZF_BUS      0x08
+#define HZF_AWAKE    0x10 /* in awake[] */
+#define HZF_RANG     0x20 /* its bell */
+#define HZF_HELD     0x40 /* stands still: a red light, or someone ahead */
 
 #define MAX_HAZARDS  36
 #define MAX_PAP      6
-#define MAX_TARGETS  20
-
-typedef struct {
-  unsigned char row;
-  unsigned char side;
-  unsigned char kind;
-  int xpx; /* used for puddle/pigeons x */
-} DayHz;
+#define MAX_TARGETS  24
+#define FIRST_BOAT   20 /* from here on they are boats that sail */
 
 typedef struct {
   unsigned char kind;
@@ -218,108 +221,16 @@ typedef struct {
   unsigned char hit;
 } Target;
 
-/* The 46-house Copenhagen route: Left side, Right side */
-static const char route_str[2][ROWS + 1] = {
-  "PPHhhDhhBhHCHdhHhhhH==hRdHhBhJJXHdhMhdhHAAHhPP",
-  "PPhhDhhHhHdChhHBhdPP==HdhHhhHhHdhhHhhhHhAADhPP"};
-
-static const unsigned char day_weather[7] = {
-  W_CLEAR, W_CLEAR, W_WIND, W_RAIN, W_FOG, W_MARKET, W_BUNDLES};
-
-static const char *const day_names[7] = {"MON", "TUE", "WED", "THU",
-                                         "FRI", "SAT", "SUN"};
-
-static const char *const weather_names[6] = {"DAWN", "WIND", "RAIN",
-                                             "FOG ", "MRKT", "BNDL"};
-
-/* Bus stops: (row, side) */
-static const unsigned char bus_stops[5][2] = {
-  {6, SIDE_R}, {14, SIDE_L}, {26, SIDE_R}, {33, SIDE_L}, {37, SIDE_R}};
-
-/* Day hazard tables (matching blip-spec/rounds.spec) */
-static const DayHz hz_mon[] = {
-  {5, SIDE_L, HZ_CAR, 0},      {7, SIDE_R, HZ_PIGEONS, 232},
-  {10, SIDE_R, HZ_DOG, 0},     {14, SIDE_L, HZ_CART, 0},
-  {17, SIDE_R, HZ_CAR, 0},     {28, SIDE_R, HZ_PIGEONS, 260},
-  {33, SIDE_L, HZ_CAR, 0},     {38, SIDE_R, HZ_BLADER, 0},
-  {8, SIDE_R, HZ_CYCLIST, 0},  {17, SIDE_L, HZ_CYCLIST, 0},
-  {30, SIDE_R, HZ_CYCLIST, 0}, {23, SIDE_R, HZ_TOURIST, 0}};
-static const unsigned char tr_mon[] = {26, 36};
-
-static const DayHz hz_tue[] = {
-  {4, SIDE_R, HZ_CAR, 0},        {6, SIDE_L, HZ_SPRINKLER, 0},
-  {13, SIDE_L, HZ_CAR, 0},       {15, SIDE_L, HZ_CART, 0},
-  {16, SIDE_R, HZ_SPRINKLER, 0}, {24, SIDE_R, HZ_VAN, 0},
-  {26, SIDE_L, HZ_BLADER, 0},    {31, SIDE_R, HZ_CAR, 0},
-  {34, SIDE_L, HZ_SPRINKLER, 0}, {37, SIDE_L, HZ_CAR, 0},
-  {7, SIDE_L, HZ_CYCLIST, 0},    {12, SIDE_R, HZ_CYCLIST, 0},
-  {28, SIDE_R, HZ_CYCLIST, 0},   {36, SIDE_L, HZ_CYCLIST, 0},
-  {22, SIDE_L, HZ_TOURIST, 0},   {34, SIDE_R, HZ_TOURIST, 0}};
-static const unsigned char tr_tue[] = {12, 27, 38};
-
-static const DayHz hz_wed[] = {
-  {5, SIDE_L, HZ_CAR, 0},        {8, SIDE_R, HZ_BLADER, 0},
-  {12, SIDE_R, HZ_PIGEONS, 250}, {16, SIDE_L, HZ_CART, 0},
-  {17, SIDE_R, HZ_CAR, 0},       {23, SIDE_R, HZ_DOG, 0},
-  {25, SIDE_L, HZ_VAN, 0},       {30, SIDE_R, HZ_BLADER, 0},
-  {33, SIDE_L, HZ_CAR, 0},       {36, SIDE_R, HZ_SPRINKLER, 0},
-  {42, SIDE_R, HZ_CAR, 0},       {6, SIDE_R, HZ_CYCLIST, 0},
-  {14, SIDE_L, HZ_CYCLIST, 0},   {27, SIDE_R, HZ_CYCLIST, 0},
-  {23, SIDE_R, HZ_TOURIST, 0},   {38, SIDE_L, HZ_TOURIST, 0}};
-static const unsigned char tr_wed[] = {14, 26, 34};
-
-static const DayHz hz_thu[] = {
-  {4, SIDE_R, HZ_CAR, 0},      {6, SIDE_L, HZ_PUDDLE, 200},
-  {9, SIDE_R, HZ_PUDDLE, 286}, {13, SIDE_L, HZ_CAR, 0},
-  {16, SIDE_R, HZ_CART, 0},    {18, SIDE_R, HZ_PUDDLE, 230},
-  {23, SIDE_R, HZ_CAR, 0},     {28, SIDE_L, HZ_PUDDLE, 190},
-  {31, SIDE_R, HZ_CAR, 0},     {33, SIDE_R, HZ_PUDDLE, 262},
-  {36, SIDE_L, HZ_BLADER, 0},  {37, SIDE_L, HZ_CAR, 0},
-  {11, SIDE_R, HZ_CYCLIST, 0}, {26, SIDE_L, HZ_CYCLIST, 0}};
-static const unsigned char tr_thu[] = {10, 25, 30, 38};
-
-static const DayHz hz_fri[] = {
-  {5, SIDE_L, HZ_CAR, 0},      {10, SIDE_R, HZ_CAR, 0},
-  {13, SIDE_L, HZ_BLADER, 0},  {15, SIDE_L, HZ_CART, 0},
-  {17, SIDE_R, HZ_CAR, 0},     {24, SIDE_L, HZ_CAR, 0},
-  {26, SIDE_R, HZ_BLADER, 0},  {31, SIDE_R, HZ_CAR, 0},
-  {34, SIDE_L, HZ_DOG, 0},     {38, SIDE_R, HZ_VAN, 0},
-  {42, SIDE_R, HZ_CAR, 0},     {12, SIDE_R, HZ_CYCLIST, 0},
-  {29, SIDE_L, HZ_CYCLIST, 0}, {24, SIDE_L, HZ_TOURIST, 0},
-  {36, SIDE_R, HZ_TOURIST, 0}};
-static const unsigned char tr_fri[] = {16, 27, 36};
-
-static const DayHz hz_sat[] = {
-  {4, SIDE_L, HZ_STALL, 0},      {6, SIDE_R, HZ_PIGEONS, 246},
-  {7, SIDE_R, HZ_STALL, 0},      {9, SIDE_L, HZ_WALKER, 0},
-  {12, SIDE_L, HZ_STALL, 0},     {14, SIDE_R, HZ_WALKER, 0},
-  {16, SIDE_L, HZ_CART, 0},      {17, SIDE_R, HZ_STALL, 0},
-  {19, SIDE_L, HZ_WALKER, 0},    {23, SIDE_L, HZ_STALL, 0},
-  {25, SIDE_R, HZ_WALKER, 0},    {27, SIDE_R, HZ_STALL, 0},
-  {28, SIDE_L, HZ_PIGEONS, 214}, {31, SIDE_L, HZ_WALKER, 0},
-  {33, SIDE_R, HZ_STALL, 0},     {35, SIDE_L, HZ_STALL, 0},
-  {37, SIDE_R, HZ_WALKER, 0},    {39, SIDE_L, HZ_STALL, 0},
-  {10, SIDE_R, HZ_TOURIST, 0},   {22, SIDE_R, HZ_TOURIST, 0},
-  {26, SIDE_L, HZ_TOURIST, 0},   {34, SIDE_R, HZ_TOURIST, 0}};
-
-static const DayHz hz_sun[] = {
-  {6, SIDE_R, HZ_BLADER, 0},   {14, SIDE_L, HZ_CART, 0},
-  {17, SIDE_R, HZ_CAR, 0},     {22, SIDE_R, HZ_DOG, 0},
-  {26, SIDE_L, HZ_BLADER, 0},  {30, SIDE_R, HZ_CART, 0},
-  {33, SIDE_L, HZ_CAR, 0},     {36, SIDE_R, HZ_BLADER, 0},
-  {5, SIDE_R, HZ_CYCLIST, 0},  {11, SIDE_L, HZ_CYCLIST, 0},
-  {19, SIDE_R, HZ_CYCLIST, 0}, {28, SIDE_L, HZ_CYCLIST, 0},
-  {35, SIDE_R, HZ_CYCLIST, 0}, {13, SIDE_L, HZ_TOURIST, 0},
-  {23, SIDE_L, HZ_TOURIST, 0}, {31, SIDE_R, HZ_TOURIST, 0},
-  {38, SIDE_R, HZ_TOURIST, 0}};
-static const unsigned char tr_sun[] = {26};
-
-static const DayHz *const day_hz_ptr[7] = {hz_mon, hz_tue, hz_wed, hz_thu,
-                                           hz_fri, hz_sat, hz_sun};
-static const unsigned char day_hz_len[7] = {12, 16, 16, 14, 15, 22, 17};
-static const unsigned char *const day_tr_ptr[7] = {
-  tr_mon, tr_tue, tr_wed, tr_thu, tr_fri, 0, tr_sun};
-static const unsigned char day_tr_len[7] = {2, 3, 3, 4, 3, 0, 1};
+/* The street and the week are rooms in MAP. "the street" has the houses, from the bottom up: the first 23 in the left
+ * half of the room, the rest in the right one; in each half the street's left side is on the left. A bus stop
+ * stands on its side. From "monday" on, each room is a day, laid out the same way: where its cars, dogs and stalls are,
+ * with its name, what the morning card tells, and its weather (a number: the W_ ones). */
+#define HALF  23
+#define DAYS  (ROOM_COUNT - ROOM_MONDAY)
+#define TODAY (ROOM_MONDAY + day)
+/* the room in BB_SPARE: house r's place, 20 columns of it */
+#define HOUSE_AT(r) (BB_SPARE + (24 - (r) % HALF) * 40 + ((r) < HALF ? 0 : 20))
+static unsigned char street[2][ROWS]; /* what stands there: a "map" tile */
 
 /* ---- game state ---- */
 static unsigned char state;
@@ -335,9 +246,12 @@ static unsigned long score, score2, best;
 
 static int bike_x, bike_d; /* Q2 (1/4 px) */
 static int bike_x_rem, bike_d_rem;
-static int steer_v; /* 1/10 px/s */
-static int speed;   /* 1/10 px/s */
-static int heading; /* 1/16 of bb_sin unit; 1024 = 90 deg left */
+static int top_speed, cruise; /* the day's */
+static unsigned char judged;  /* rows of houses left behind, */
+static int judge_d;           /* and the next row's door */
+static int steer_v;           /* 1/10 px/s */
+static int speed;             /* 1/10 px/s */
+static int heading;           /* 1/16 of bb_sin unit; 1024 = 90 deg left */
 
 static unsigned int ride_t;    /* frames since day start */
 static unsigned int state_t;   /* timer for current state */
@@ -346,13 +260,20 @@ static unsigned int stuck_t;   /* frames stuck at corner barrier */
 static unsigned char safe_t;   /* invulnerability frames */
 static unsigned char splash_t; /* puddle slowdown frames */
 static unsigned char throw_cd[2];
-static unsigned int cycle_next[2];
+static unsigned int cycle_next[2], cross_next[2];
+static unsigned char light;    /* the lights' colour, 0 far from them */
+static unsigned char cross_go; /* the side street may drive */
 
-static unsigned char tally_lbox, tally_step, tally_misses;
+static unsigned char tally_lbox, tally_step, tally_misses, tally_samples,
+  tally_lost, tally_won;
 static unsigned char house_st[2][ROWS];
 
 static Hazard hazards[MAX_HAZARDS];
 static unsigned char haz_n;
+static Hazard *awake[MAX_HAZARDS]; /* those near the bike */
+static unsigned char awake_n, asleep_i;
+static Hazard *van;          /* the last one that woke */
+static int fetch_x, fetch_d; /* the paper a dog runs to */
 static Paper paps[MAX_PAP];
 static Target targets[MAX_TARGETS];
 static unsigned char targ_n;
@@ -362,8 +283,8 @@ static int last_flew_q2;
 
 /* ---- helpers ---- */
 
-static unsigned char is_house_char(char c) {
-  return c == 'H' || c == 'h' || c == 'D' || c == 'd';
+static unsigned char is_house(unsigned char c) {
+  return c >= TILE_MAP_SUBSCRIBER && c <= TILE_MAP_NEIGHBOUR_DRIVE;
 }
 
 static int door_d_q2(unsigned char r) {
@@ -379,7 +300,7 @@ static signed char row_at_q2(int d) {
 }
 
 static unsigned char weather_now(void) {
-  return day_weather[day];
+  return room_weather[TODAY];
 }
 
 static int wind_now(void) {
@@ -396,15 +317,11 @@ static int paced(int v) {
   return (int)(((long)v * pace_10()) / 10);
 }
 
-static int top_speed_now(void) {
-  return weather_now() == W_MARKET ? MARKET_MAX : paced(SPEED_MAX);
-}
-
 static unsigned char subscribers_count(void) {
-  unsigned char s, r, n = 0;
-  for (s = 0; s < 2; ++s)
-    for (r = 0; r < ROWS; ++r)
-      if (house_st[s][r] & HF_SUB) ++n;
+  const unsigned char *h = house_st[0];
+  unsigned char i, n = 0;
+  for (i = 0; i < 2 * ROWS; ++i, ++h)
+    if (*h & HF_SUB) ++n;
   return n;
 }
 
@@ -434,10 +351,8 @@ static unsigned char in_junction(void) {
 }
 
 static unsigned char on_bridge(void) {
-  signed char r0 = row_at_q2(bike_d - BIKE_HL),
-              r1 = row_at_q2(bike_d + BIKE_HL);
-  return (r0 >= 0 && route_str[0][r0] == '=') ||
-         (r1 >= 0 && route_str[0][r1] == '=');
+  return bike_d + BIKE_HL >= BRIDGE_ROW * LOT_Q2 &&
+         bike_d - BIKE_HL < (BRIDGE_ROW + 2) * LOT_Q2;
 }
 
 static unsigned char hz_is_rider(unsigned char k) {
@@ -447,7 +362,7 @@ static unsigned char hz_is_rider(unsigned char k) {
 static void hud(void) {
   unsigned char i, here = bike_d > 0 ? (bike_d >> 5) * 14 / (END_D_Q2 >> 5) : 0;
   bb_set_tile_col(1, 0, TILE_COIN, BB_YELLOW);
-  bb_score(3, 0, score > 65535UL ? 65535U : (unsigned int)score, 0, BB_WHITE);
+  bb_score(3, 0, (unsigned int)(score / 10), 1, BB_WHITE);
   if (run_multiple() > 1) {
     bb_text(10, 0, "X", BB_YELLOW);
     bb_num(11, 0, run_multiple(), 1, BB_YELLOW);
@@ -456,7 +371,8 @@ static void hud(void) {
   }
   for (i = 0; i < 3; ++i)
     bb_set_tile_col(36 + i, 0, i < lives ? TILE_HEART : 32, BB_RED);
-  bb_text(1, 24, day_names[day], BB_WHITE);
+  for (i = 0; i < 3; ++i)
+    bb_set_tile_col(1 + i, 24, room_name[TODAY][i] & 63, BB_WHITE);
   bb_set_tile_col(6, 24, TILE_PAPERS, BB_WHITE);
   bb_num(8, 24, papers, 2, papers <= 3 ? BB_RED : BB_WHITE);
   bb_set_tile_col(12, 24, TILE_HOMES, BB_RED);
@@ -464,6 +380,56 @@ static void hud(void) {
   for (i = 0; i < 15; ++i)
     bb_set_tile_col(22 + i, 24, i == here ? TILE_HERE : TILE_WAY,
                     i <= here ? BB_YELLOW : BB_BLUE);
+}
+
+/* The sign in the top bar: the street's name, or for a while what has just happened. */
+static const char *called, *hung; /* what to call out, and what hangs there */
+static unsigned char call_t;
+
+static void call_out(const char *s) {
+  called = s;
+  call_t = 22; /* drawings */
+}
+
+static void street_sign(void) {
+  static const struct {
+    unsigned char row; /* from this row of houses on */
+    const char *name;
+  } places[] = {{0, "ASSISTENS KIRKEGAARD"},
+                {2, "NOERREBROGADE"},
+                {11, "BLAAGAARDSGADE"},
+                {12, "NOERREBROGADE"},
+                {18, "SOEERNE"},
+                {20, "DRONNING LOUISES BRO"},
+                {22, "KOEBMAGERGADE"},
+                {23, "RUNDETAARN"},
+                {25, "STORE KONGENSGADE"},
+                {26, "NYBODER"},
+                {30, "FREDERIKSGADE"},
+                {35, "MARMORKIRKEN"},
+                {36, "FREDERIKSGADE"},
+                {40, "AMALIENBORG SLOTSPLADS"},
+                {42, "AMALIEHAVEN"},
+                {255, ""}};
+  static unsigned char at;
+  const char *s = called;
+  if (call_t) {
+    --call_t;
+  } else if (state == ST_CANAL) {
+    s = "NYHAVN QUAY";
+  } else if (in_junction() && heading < 512) {
+    s = "TURN LEFT HERE";
+  } else {
+    if (bike_d < LOT_Q2)
+      at = 0;
+    else if ((unsigned int)bike_d >= places[at + 1].row * (unsigned int)LOT_Q2)
+      ++at;
+    s = places[at].name;
+  }
+  if (s == hung) return;
+  hung = s;
+  bb_text(13, 0, "                      ", BB_WHITE);
+  bb_text(24 - (strlen(s) >> 1), 0, s, call_t ? BB_YELLOW : BB_WHITE);
 }
 
 /* ---- the street ---- */
@@ -475,7 +441,6 @@ static void hud(void) {
 static unsigned char lot;   /* of the next row to come in at the top */
 static unsigned int lot_at; /* how far into it */
 static int next_row; /* which row that is, from the start of the street */
-static unsigned char scrolls; /* steps left of moving everything down one */
 static unsigned char line[20];
 
 static unsigned char door_tile(unsigned char s, unsigned char r) {
@@ -486,19 +451,19 @@ static unsigned char door_tile(unsigned char s, unsigned char r) {
 
 static void make_side(unsigned char s) {
   unsigned char k = lot_at >> 6, r = lot < ROWS ? lot : ROWS - 1, x, wall,
-                c = state == ST_CANAL ? 'N' : route_str[s][r];
-  if (c == 'C' || c == 'J') { /* a side street */
+                c = state == ST_CANAL ? 0 : street[s][r];
+  if (c == TILE_MAP_SIDE_STREET || c == TILE_MAP_CORNER) {
     memset(line, 32, sizeof line);
     if (k == 3)
       for (x = 0; x < 12; x += 3) line[x] = TILE_SIDE_DASH;
-    if ((k == 0 && route_str[s][r - 1] != c) ||
-        (k == 6 && route_str[s][r + 1] != c))
+    if ((k == 0 && street[s][r - 1] != c) || (k == 6 && street[s][r + 1] != c))
       line[15] = line[17] = line[19] = TILE_ZEBRA;
     line[13] = line[14] = TILE_CROSSING;
+    if (r == CROSS_ROW && (k == 0 || k == 6)) line[12] = TILE_LIGHT;
     return;
   }
   wall = TILE_WINDOW + ((lot * 3 + s * 2) & 3) * 4;
-  if (c == 'N') { /* Nyhavn: houses and terraces along the water */
+  if (!c) { /* Nyhavn: houses and terraces along the water */
     memset(line, k ? wall : wall + 2, 4);
     if (k == 3) line[3] = TILE_DOOR;
     memset(line + 4, TILE_PAVE, 16);
@@ -514,7 +479,7 @@ static void make_side(unsigned char s) {
   line[12] = TILE_KERB;
   line[14] = TILE_LANE;
   if (k == 1) line[13] = TILE_BIKE_MARK;
-  if (c == '=') {
+  if (c == TILE_MAP_BRIDGE) {
     for (x = 0; x < 9; ++x)
       line[x] = (x * 3 + next_row * 5) & 7 ? TILE_RIPPLE : TILE_WATER;
     line[9] = TILE_RAILING;
@@ -524,7 +489,16 @@ static void make_side(unsigned char s) {
     line[10] = k == 5 ? TILE_TREE : TILE_TREE_FOOT;
     line[11] = line[10] + 1;
   }
-  if (c == 'P' || c == 'A') {
+  if ((lot & 3) == 2 && (k == 5 || k == 6)) { /* a flag shows the wind */
+    x = k == 5;
+    if (wind_now() > 0)
+      line[9] = x ? TILE_FLAG_UP : TILE_FLAG_UP_TIP;
+    else if (wind_now())
+      line[9] = x ? TILE_FLAG_DOWN_TIP : TILE_FLAG_DOWN;
+    else if (!x && (lot >> 2 & 1) == s)
+      line[9] = TILE_FLAG_DOWN; /* limp */
+  }
+  if (c == TILE_MAP_PARK || c == TILE_MAP_SQUARE) {
     for (x = 0; x < 9; ++x)
       line[x] = (x * 5 + next_row * 3) & 7 ? TILE_LAWN : TILE_BUSH;
     return;
@@ -536,7 +510,7 @@ static void make_side(unsigned char s) {
   }
   for (x = 1; x < 6; ++x) line[x] = wall + ((x * 5 + next_row * 3) >> 2 & 1);
   line[6] = wall + 3;
-  if (!is_house_char(c)) { /* a shop */
+  if (!is_house(c)) { /* a shop */
     if (k < 6) line[7] = line[8] = TILE_AWNING;
   } else if (k == 3) {
     line[6] = door_tile(s, r);
@@ -547,6 +521,36 @@ static void make_side(unsigned char s) {
   } else if (k == 4) {
     line[9] = house_st[s][r] & HF_SUB ? TILE_LETTERBOX : TILE_BIN;
   }
+}
+
+/* Every third house: a street lamp on wires across the street, lit until the morning is there, and pennants on market
+ * day. */
+static void hang_over(unsigned char *at, unsigned char *ink) {
+  static const unsigned char colors[4] = {BB_RED, BB_YELLOW, BB_CYAN, BB_GREEN};
+  unsigned char k = lot_at >> 6, x, t, c;
+  if (state == ST_CANAL || lot >= ROWS || lot % 3) return;
+  if (k != 1 && (k != 6 || weather_now() != W_MARKET)) return;
+  c = street[0][lot];
+  if (c == TILE_MAP_SIDE_STREET || c == TILE_MAP_CORNER ||
+      c == TILE_MAP_BRIDGE || c == TILE_MAP_SQUARE)
+    return;
+  for (x = 7; x < 33; ++x) {
+    t = at[x];
+    if (t != 32 && t != TILE_PAVE && t != TILE_DASH) continue;
+    c = 0;
+    if (k == 6) {
+      t = t == TILE_PAVE ? TILE_PENNANT_PAVE : TILE_PENNANT;
+      c = colors[x & 3];
+    } else {
+      t = t == TILE_PAVE ? TILE_WIRE_PAVE : TILE_WIRE;
+    }
+    at[x] = t;
+    ink[x] = (bb_tile_color[t] & 8) | c;
+  }
+  if (k == 6) return;
+  at[19] = TILE_LAMP;
+  at[20] = TILE_LAMP + 1;
+  ink[19] = ink[20] = 8 | (lot < 12 ? BB_YELLOW : BB_WHITE);
 }
 
 /* Draw the next row of the street at line y. */
@@ -569,6 +573,7 @@ static void draw_row(unsigned char y) {
     at[20] = TILE_DASH;
     ink[20] = bb_tile_color[TILE_DASH];
   }
+  hang_over(at, ink);
   ++next_row;
   lot_at += 64;
   if (lot_at >= LOT_Q2) {
@@ -585,22 +590,29 @@ static void draw_street(unsigned char top) {
   at = next_row < 0 ? 0 : next_row * 64; /* (the quay starts at 0) */
   lot = at / LOT_Q2;
   lot_at = at % LOT_Q2;
-  scrolls = 0;
   for (y = 23; y >= top; --y) draw_row(y);
 }
 
-/* The street follows the bike: a quarter of it moves down each frame. */
+/* The street follows the bike, all of it at once: in parts, a row would show twice where they meet. */
 static void scroll_street(void) {
-  if (scrolls == 0) {
-    if (next_row >= (bike_d >> 6) + BIKE_ROW) return;
-    scrolls = 4;
-  }
-  --scrolls;
-  bb_scroll_down(scrolls * 6 + (scrolls == 0),
-                 scrolls == 3 ? 23 : scrolls * 6 + 6);
-  if (scrolls) return;
+  if (next_row >= (bike_d >> 6) + BIKE_ROW) return;
+  bb_scroll_down(1, 23);
   draw_row(1);
   if ((next_row & 7) == 0) hud();
+}
+
+/* Colour the lights at the side street's corners. */
+static void show_lights(void) {
+  static const unsigned char rows[2] = {(CROSS_D_Q2 + 63) >> 6,
+                                        ((CROSS_D_Q2 + 63) >> 6) + 6};
+  unsigned char i, *ink;
+  int y;
+  for (i = 0; i < 2; ++i) {
+    y = next_row - rows[i];
+    if (y < 1 || y > 23) continue;
+    ink = BB_COLOR + y * 40;
+    ink[12] = ink[27] = light | 8;
+  }
 }
 
 /* A house's door has changed while in sight. */
@@ -614,17 +626,19 @@ static void show_door(unsigned char s, unsigned char r) {
 /* ---- route & day setup ---- */
 
 static void reset_route(void) {
-  unsigned char s, r;
-  char c;
+  unsigned char s, r, c;
+  bb_room_get(ROOM_THE_STREET, BB_SPARE);
   for (s = 0; s < 2; ++s) {
     for (r = 0; r < ROWS; ++r) {
-      c = route_str[s][r];
-      house_st[s][r] = (c == 'H' || c == 'D') ? (HF_SUB | 2) : 2;
+      c = street[s][r] = HOUSE_AT(r)[s ? 18 : 1];
+      house_st[s][r] =
+        c == TILE_MAP_SUBSCRIBER || c == TILE_MAP_SUBSCRIBER_DRIVE ? HF_SUB | 2
+                                                                   : 2;
     }
   }
 }
 
-/* Where each kind stands on the left and right (0: the table of the day says),
+/* Where each kind stands on the left and right (0: where the day's room has it),
  * half its width and length if it can be hit, how near the bike wakes it, and
  * its speed on each side once it goes (1/10 px/s). */
 static const int hz_x[14][2] = {
@@ -651,6 +665,10 @@ static const int hz_wake[14] = {1320, 1080,  -9999, 2000, 1680,  -9999, 520,
 static const int hz_go[14][2] = {
   {0, 0},       {0, 0}, {0, 0}, {-700, -700}, {620, 620}, {0, 0}, {0, 0},
   {-240, -240}, {0, 0}, {0, 0}, {-850, 580},  {0, 0},     {0, 0}, {-950, 800}};
+/* The same a frame, in quarter pixels. */
+static const signed char hz_step[14][2] = {
+  {0, 0},   {0, 0}, {0, 0}, {-5, -5}, {4, 4}, {0, 0}, {0, 0},
+  {-1, -1}, {0, 0}, {0, 0}, {-6, 4},  {0, 0}, {0, 0}, {-7, 6}};
 
 static Hazard *init_hazard(Hazard *h, unsigned char kind, unsigned char side,
                            unsigned char row, int xpx) {
@@ -668,23 +686,45 @@ static Hazard *init_hazard(Hazard *h, unsigned char kind, unsigned char side,
   return h;
 }
 
-static void load_day(void) {
-  unsigned char i, s, r;
-  const DayHz *dh = day_hz_ptr[day];
-  const unsigned char *tr = day_tr_ptr[day];
+/* Everything on the street that room n has. The tiles from TILE_MAP_CAR on stand in the order of the HZ_ kinds; in the
+ * place of the two that come by themselves are the car and the bus of the other lane, and last is a bus stop. A puddle
+ * and the pigeons are where they are painted, a column 8 pixels, the rest where their kind stands on that side. */
+static void put_out(unsigned char n) {
+  static unsigned char r, x, k;
+  static const unsigned char *at;
   Hazard *h;
-
-  haz_n = 0;
-  for (i = 0; i < day_hz_len[day]; ++i, ++dh)
-    init_hazard(&hazards[haz_n++], dh->kind, dh->side, dh->row, dh->xpx);
-  for (i = 0; i < day_tr_len[day]; ++i) {
-    h = init_hazard(&hazards[haz_n++], HZ_CAR, SIDE_L, tr[i], 0);
-    h->x = CAR_LANE_L;
-    h->d = door_d_q2(tr[i]);
-    h->flags = tr[i] & 1 ? HZF_ONCOMING : HZF_ONCOMING | HZF_BUS;
+  bb_room_get(n, BB_SPARE);
+  for (r = 0; r < ROWS; ++r) {
+    at = HOUSE_AT(r);
+    for (x = 0; x < 20; ++x) {
+      k = at[x] - TILE_MAP_CAR;
+      if (k > TILE_MAP_BUS_STOP - TILE_MAP_CAR || haz_n > MAX_HAZARDS - 4)
+        continue;
+      if (k == HZ_CROSSCAR || k == HZ_BUS) {
+        h = init_hazard(&hazards[haz_n++], HZ_CAR, SIDE_L, r, 0);
+        h->x = CAR_LANE_L;
+        h->d = door_d_q2(r);
+        h->flags = k == HZ_BUS ? HZF_ONCOMING | HZF_BUS : HZF_ONCOMING;
+      } else {
+        if (k == TILE_MAP_BUS_STOP - TILE_MAP_CAR) k = HZ_BUS;
+        init_hazard(&hazards[haz_n++], k, x < 10 ? SIDE_L : SIDE_R, r,
+                    160 + x * 8);
+      }
+    }
   }
-  for (i = 0; i < 5; ++i)
-    init_hazard(&hazards[haz_n++], HZ_BUS, bus_stops[i][1], bus_stops[i][0], 0);
+}
+
+static void load_day(void) {
+  unsigned char s, r;
+
+  top_speed = weather_now() == W_MARKET ? MARKET_MAX : paced(SPEED_MAX);
+  cruise = paced(CRUISE);
+  awake_n = 0;
+  judged = 0;
+  judge_d = LOT_Q2 / 2;
+  haz_n = 0;
+  put_out(ROOM_THE_STREET); /* the bus stops */
+  put_out(TODAY);
 
   memset(paps, 0, sizeof paps);
   bike_x = BIKE_LANE_R;
@@ -693,6 +733,8 @@ static void load_day(void) {
   bike_x_rem = bike_d_rem = steer_v = heading = 0;
   safe_t = splash_t = turned = throw_cd[0] = throw_cd[1] = 0;
   stuck_t = ride_t = cycle_next[0] = cycle_next[1] = 0;
+  cross_next[0] = cross_next[1] = 0;
+  van = 0;
 
   for (s = 0; s < 2; ++s)
     for (r = 0; r < ROWS; ++r) house_st[s][r] &= HF_HEARTS | HF_SUB;
@@ -703,7 +745,7 @@ static void show_street(unsigned char top, unsigned char sky) {
   bb_spr_all_hide();
   draw_street(top);
   bb_split_text(0, 0, sky, BB_BLACK);
-  bb_split_mc(1, top, BB_DARKGREY, BB_BLACK, BB_LIGHTGREY, BB_ORANGE);
+  bb_split_mc(1, top, BB_DARKGREY, BB_BLACK, BB_GREY, BB_PINK);
   bb_split_text(2, 24, BB_BLACK, BB_BLACK);
   bb_splits_on(3);
 }
@@ -711,6 +753,7 @@ static void show_street(unsigned char top, unsigned char sky) {
 static void setup_street_gfx(void) {
   bb_cls(32, BB_BLACK);
   show_street(1, BB_BLACK);
+  hung = 0;
   hud();
 }
 
@@ -718,16 +761,38 @@ static void set_papers(unsigned char n) {
   papers = n > MAX_PAPERS ? MAX_PAPERS : n;
 }
 
+/* A dark card over the street, from row y to the last */
+static void card(unsigned char y, unsigned char last) {
+  for (; y <= last; ++y)
+    bb_text(5, y, "                              ", BB_WHITE);
+}
+
+static void middle(unsigned char y, const char *s, unsigned char color) {
+  bb_text((40 - strlen(s)) >> 1, y, s, color);
+}
+
 static void begin_day(void) {
   load_day();
   set_papers(subscribers_count() + (weather_now() == W_BUNDLES ? 3 : 8));
-  tally_lbox = tally_step = tally_misses = 0;
+  tally_lbox = tally_step = tally_misses = tally_samples = tally_lost =
+    tally_won = 0;
   state = ST_CARD;
   state_t = CARD_F;
+  bb_spr_all_hide();
   setup_street_gfx();
-  bb_music(day % 3);
-  bb_text(16, 11, day_names[day], BB_YELLOW);
-  bb_text(16, 13, weather_names[weather_now()], BB_WHITE);
+  bb_music(!day                                      ? SONG_DISCO
+           : weather_now() && weather_now() <= W_FOG ? SONG_GRUNGE
+           : week > 1 || TODAY > ROOM_FRIDAY         ? SONG_RUSH
+                                                     : SONG_MORNING);
+  card(5, 17);
+  bb_text(16, 6, "WEEK", BB_CYAN);
+  bb_score(21, 6, week, 0, BB_CYAN);
+  middle(8, room_name[TODAY], BB_YELLOW);
+  middle(11, room_tell[TODAY], BB_WHITE);
+  bb_text(13, 14, "ROUND    HOMES", BB_CYAN);
+  bb_num(19, 14, subscribers_count(), 2, BB_CYAN);
+  bb_text(15, 16, "PAPERS", BB_WHITE);
+  bb_num(22, 16, papers, 2, BB_WHITE);
 }
 
 /* A game, or the rest of one that is continued. */
@@ -748,6 +813,7 @@ static void start_game(void) {
 static void join_tandem(void) {
   if (two_player) return;
   two_player = 1;
+  call_out("2P THROWS RIGHT");
   bb_sfx(SFX_DELIVER);
 }
 
@@ -786,12 +852,12 @@ static void calc_flight(Paper *p) {
 static unsigned char paper_outcome(const Paper *p, signed char r) {
   unsigned char side = p->side;
   int fx = p->fx, off, ahead;
-  char ch;
+  unsigned char ch;
   if (r < 0) return OUT_STREET;
-  ch = route_str[side][r];
-  if (ch == '=') return OUT_SPLASH;
+  ch = street[side][r];
+  if (ch == TILE_MAP_BRIDGE) return OUT_SPLASH;
   if (side ? fx < FENCE_R : fx > FENCE_L) return OUT_STREET;
-  if (!is_house_char(ch)) return OUT_GARDEN;
+  if (!is_house(ch)) return OUT_GARDEN;
   ahead = p->fd - door_d_q2(r);
   off = bb_abs(ahead);
   if (p->wall && !p->slid && off <= SLOT_HALF_Q2) return OUT_LETTERBOX;
@@ -818,6 +884,8 @@ static void dog_fetches(int px, int pd) {
         !(h->flags & HZF_GONE) && bb_abs(h->x - px) < 360 &&
         bb_abs(h->d - pd) < 360) {
       enter(h, PH_AWAY);
+      fetch_x = px;
+      fetch_d = pd;
       return;
     }
   }
@@ -847,6 +915,7 @@ static void throw_paper(unsigned char side, unsigned char by) {
   if (throw_cd[side] || (in_junction() && bb_abs(heading) > 130)) return;
   if (!papers) {
     throw_cd[side] = 25;
+    call_out("NO PAPERS");
     return;
   }
   p = new_paper(side, by);
@@ -887,6 +956,7 @@ static void land_paper(Paper *p) {
     } else if (out == OUT_SAMPLE && !(*st & (HF_SUB | HF_SAMP))) {
       *st |= HF_SAMP;
       delivered(p, worth_pts(PTS_SAMPLE));
+      ++tally_samples;
     }
   }
   dog_fetches(p->fx, p->fd);
@@ -931,22 +1001,27 @@ static void update_papers(void) {
   }
 }
 
+static unsigned char lost_one; /* a subscriber, since update_play() looked */
+
 /* Houses left 200 px behind: a subscriber without a paper loses heart. */
 static void judge_houses(void) {
   int behind = bike_d - 800;
-  unsigned char s, r, st;
-  for (s = 0; s < 2; ++s) {
-    for (r = 0; r < ROWS && door_d_q2(r) <= behind; ++r) {
-      st = house_st[s][r];
-      if (st & HF_JUDGED) continue;
+  unsigned char s, st;
+  for (; judged < ROWS && judge_d <= behind; ++judged, judge_d += LOT_Q2) {
+    for (s = 0; s < 2; ++s) {
+      st = house_st[s][judged];
       if ((st & (HF_SUB | HF_DONE)) == HF_SUB) {
         ++tally_misses;
         run_count = 0;
         st |= HF_SAD;
         if (st & HF_HEARTS) --st;
-        if (!(st & HF_HEARTS)) st &= ~HF_SUB;
+        if (!(st & HF_HEARTS)) {
+          st &= ~HF_SUB;
+          lost_one = 1;
+          ++tally_lost;
+        }
       }
-      house_st[s][r] = st | HF_JUDGED;
+      house_st[s][judged] = st;
     }
   }
 }
@@ -961,7 +1036,7 @@ static unsigned char hz_solid(const Hazard *h) {
   if (h->flags & HZF_GONE) return 0;
   hw = hz_half[kind][0];
   hl = hz_half[kind][1];
-  if (kind == HZ_DOG) return phase >= PH_GO;
+  if (kind == HZ_DOG) return phase >= PH_GO && phase != PH_PAUSE;
   if (kind == HZ_CAR) {
     if (h->flags & HZF_BUS) {
       hw = 52;
@@ -975,29 +1050,29 @@ static unsigned char hz_solid(const Hazard *h) {
   return hw != 0;
 }
 
-/* Its velocity in 1/10 px/s. */
-static int vx, vd;
+/* How far it goes in a frame. */
+static signed char vx, vd;
 
 static void hz_velocity(const Hazard *h) {
   unsigned char kind = h->kind, phase = h->phase, right = h->side;
   int d;
   vx = vd = 0;
   if (kind == HZ_CROSSCAR) {
-    vx = right ? -1700 : 1700;
+    vx = right ? -13 : 13;
   } else if (phase == PH_AWAY) {
-    if (kind == HZ_BUS) vd = right ? 1200 : -1000;
-    if (kind == HZ_CAR) vd = right ? 1600 : -1200;
+    if (kind == HZ_BUS) vd = right ? 9 : -8;
+    if (kind == HZ_CAR) vd = right ? 12 : -9;
   } else if (h->flags & HZF_ONCOMING) {
-    if (phase) vd = -1100;
+    if (phase) vd = -8;
   } else if (phase == PH_GO) {
-    vd = hz_go[kind][right];
-    if (kind == HZ_CAR) vx = right ? -650 : 650;
-    if (kind == HZ_WALKER) vx = right ? -340 : 340;
+    vd = hz_step[kind][right];
+    if (kind == HZ_CAR) vx = right ? -5 : 5;
+    if (kind == HZ_WALKER) vx = right ? -2 : 2;
     if (kind == HZ_DOG) { /* to the bike, on its side of the street */
       d =
         right ? (bike_x > 1064 ? bike_x : 1064) : (bike_x < 856 ? bike_x : 856);
-      if (d != h->x) vx = d > h->x ? 1200 : -1200;
-      if (bike_d != h->d) vd = bike_d > h->d ? 1350 : -1350;
+      if (d != h->x) vx = d > h->x ? 9 : -9;
+      if (bike_d != h->d) vd = bike_d > h->d ? 10 : -10;
     }
   }
 }
@@ -1011,6 +1086,64 @@ static unsigned int cycle_gap_frames(unsigned char side) {
                         (60 + ((unsigned int)bb_rnd() * 81U >> 8)) / 200);
 }
 
+static void wake(Hazard *h) {
+  h->flags |= HZF_AWAKE;
+  if (h->kind == HZ_VAN) van = h;
+  awake[awake_n++] = h;
+}
+
+/* A place for one more: a new one, or that of one left behind. */
+static Hazard *free_hazard(void) {
+  unsigned char i;
+  Hazard *h;
+  if (haz_n < MAX_HAZARDS) return &hazards[haz_n++];
+  for (i = 0, h = hazards; i < MAX_HAZARDS; ++i, ++h)
+    if ((h->flags & (HZF_GONE | HZF_AWAKE)) == HZF_GONE) return h;
+  return 0;
+}
+
+/* Is there a rider, bus or van near d on side s? */
+static unsigned char taken(unsigned char s, int d) {
+  unsigned char i, kind;
+  const Hazard *h;
+  for (i = 0; i < awake_n; ++i) {
+    h = awake[i];
+    kind = h->kind;
+    if (h->side == s &&
+        bb_abs(h->d - d) < (hz_is_rider(kind)                  ? 120
+                            : kind == HZ_BUS || kind == HZ_VAN ? 240
+                                                               : 0))
+      return 1;
+  }
+  return 0;
+}
+
+/* The lights of the side street, and a car from each side for every red. */
+static void cross_traffic(void) {
+  unsigned char s, i;
+  unsigned int t;
+  Hazard *h;
+  if (turned || bike_d < CROSS_D_Q2 - 2800 || bike_d > CROSS_D_Q2 + 1400) {
+    light = 0;
+    return;
+  }
+  t = ride_t % LIGHT_CYCLE;
+  light = t < LIGHT_GREEN ? BB_GREEN : t < LIGHT_AMBER ? BB_YELLOW : BB_RED;
+  cross_go = t >= CROSS_GO && t < CROSS_STOP;
+  show_lights();
+  for (s = 0; s < 2; ++s) {
+    if (ride_t < cross_next[s]) continue;
+    cross_next[s] = ride_t + 100 + (bb_rnd() >> 1);
+    for (i = 0; i < awake_n; ++i)
+      if (awake[i]->kind == HZ_CROSSCAR && awake[i]->side == s) break;
+    if (i < awake_n) continue;
+    h = free_hazard();
+    if (!h) return;
+    init_hazard(h, HZ_CROSSCAR, s, CROSS_ROW, 0);
+    wake(h);
+  }
+}
+
 static void cycle_traffic(void) {
   unsigned char s;
   signed char r;
@@ -1021,13 +1154,16 @@ static void cycle_traffic(void) {
     cycle_next[s] = ride_t + cycle_gap_frames(s);
     d = bike_d + (s ? 1880 : 2240);
     r = row_at_q2(d);
-    if (haz_n >= MAX_HAZARDS || r < 0 || route_str[0][r] == '=' ||
+    if (r < 0 || street[0][r] == TILE_MAP_BRIDGE || taken(s, d) ||
         (!turned && d > JD_Q2 - MOUTH_HALF_Q2))
       continue;
-    h = init_hazard(&hazards[haz_n++], HZ_CYCLIST, s, r, 0);
+    h = free_hazard();
+    if (!h) continue;
+    init_hazard(h, HZ_CYCLIST, s, r, 0);
     h->d = d;
     h->phase = PH_GO;
     h->seg = turned;
+    wake(h);
   }
 }
 
@@ -1067,16 +1203,126 @@ static void hz_think(Hazard *h) {
   } else if (phase == PH_TELL) {
     if (h->t > (kind == HZ_CAR   ? CAR_TELL_F
                 : kind == HZ_DOG ? DOG_TELL_F
-                                 : BUS_DWELL_F))
+                                 : BUS_DWELL_F)) {
       enter(h, kind == HZ_BUS ? PH_AWAY : PH_GO);
+      if (kind == HZ_DOG) bb_sfx(SFX_BARK);
+    }
   } else if (kind == HZ_DOG) {
     if (phase == PH_GO && h->t > DOG_CHASE_F) enter(h, PH_HOME);
   } else if (kind == HZ_CAR) {
     if (phase == PH_GO &&
-        (h->side ? h->x <= CAR_LANE_R + 11 : h->x >= CAR_LANE_L - 11))
+        (h->side ? h->x <= CAR_LANE_R + 16 : h->x >= CAR_LANE_L - 16))
       enter(h, PH_PAUSE);
-    else if (phase == PH_PAUSE && h->t > 25)
+    else if (phase == PH_PAUSE && h->t > 25 &&
+             (bb_abs(h->x - bike_x) > 120 || bb_abs(ahead) > 280))
       enter(h, PH_AWAY);
+  }
+}
+
+/* Does it stand still this time: at a red light, or for someone in its way? */
+static unsigned char waits(const Hazard *h) {
+  unsigned char kind = h->kind, i;
+  int nx, ahead, to;
+  const Hazard *o;
+  if (kind == HZ_CROSSCAR || kind == HZ_CAR) {
+    nx = bb_abs(h->x - bike_x);
+    ahead = h->d - bike_d;
+  }
+  if (kind == HZ_CROSSCAR) {
+    to = h->side ? h->x - CURB_R - 104 : CURB_L - 104 - h->x;
+    if (to >= 0 && to < 40 && !cross_go) return 1;
+    return speed < 200 && bb_abs(ahead) < 112 && nx < 180 &&
+           (h->x > bike_x) == h->side;
+  }
+  if (kind == HZ_CAR && nx < 104) {
+    if (h->flags & HZF_ONCOMING) {
+      if (ahead >= 0 && ahead < 280) return 1;
+    } else if (h->phase == PH_AWAY) {
+      to = h->side ? -ahead : ahead;
+      if (to > -40 && to < 400) return 1;
+    }
+  }
+  if (!light || light == BB_GREEN || !vd || kind == HZ_DOG || kind == HZ_CART)
+    return 0;
+  hz_solid(h); /* (for hl) */
+  to =
+    vd > 0 ? CROSS_D_Q2 + 64 - hl - h->d : h->d - CROSS_D_Q2 - LOT_Q2 + 64 - hl;
+  if (to >= 0 && to < 48) return 1;
+  if (kind != HZ_CYCLIST) return 0;
+  for (i = 0; i < awake_n; ++i) { /* behind one that waits */
+    o = awake[i];
+    to = vd > 0 ? o->d - h->d : h->d - o->d;
+    if (to > 0 && to < 120 && o->side == h->side && o->flags & HZF_HELD)
+      return 1;
+  }
+  return 0;
+}
+
+static unsigned char detours; /* a van or the bridge is near */
+
+/* Go up to `step` nearer to `to`. */
+static int nearer(int x, int to, unsigned char step) {
+  if (x < to) return x + step < to ? x + step : to;
+  return x - step > to ? x - step : to;
+}
+
+/* People on wheels keep to their track, but swing round a van on it and go
+ * between a bridge's rails. Tourists weave, and now and then stray far out. */
+static void keep_track(Hazard *h) {
+  unsigned char right = h->side, t;
+  int lane = hz_x[h->kind][right], gap;
+  if (h->d >= BRIDGE_ROW * LOT_Q2 && h->d < (BRIDGE_ROW + 2) * LOT_Q2) {
+    lane = right ? RAIL_R - 36 : RAIL_L + 36;
+  } else if (van && van->seg == h->seg && bb_abs(van->x - lane) < 40 &&
+             (gap = vd > 0 ? van->d - h->d : h->d - van->d) > -200 &&
+             gap < 360) {
+    lane = right ? van->x - 96 : van->x + 96;
+  } else if (h->kind == HZ_TOURIST) {
+    if (h->t >= 230) h->t = 0;
+    t = h->t;
+    lane += bb_sin((unsigned char)(t << 1)) >> 2;
+    gap = t < 170 ? 0 : t < 200 ? (t - 170) * 5 : (230 - t) * 5;
+    lane += right ? -gap : gap;
+    if (t >= 130 && t < 170) h->d -= vd * 2; /* look at that! */
+  }
+  h->x = nearer(h->x, lane, 15);
+}
+
+/* A dog runs to the paper it saw, or home. */
+static void dog_runs(Hazard *h) {
+  unsigned char away = h->phase == PH_AWAY;
+  int x = away ? fetch_x : hz_x[HZ_DOG][h->side];
+  h->x = nearer(h->x, x, 39);
+  if (away) h->d = nearer(h->d, fetch_d, 39);
+  if (h->x != x || (away && (h->d != fetch_d || h->t < 40))) return;
+  enter(h, away ? PH_HOME : PH_PAUSE);
+}
+
+/* It goes a step of three frames. */
+static void hz_move(Hazard *h) {
+  unsigned char kind = h->kind, phase = h->phase;
+  hz_velocity(h);
+  if (!vx && !vd && kind != HZ_DOG) return;
+  if ((light || kind == HZ_CAR) && waits(h)) {
+    h->flags |= HZF_HELD;
+    return;
+  }
+  h->flags &= (unsigned char)~HZF_HELD;
+  if (vx) h->x += vx * 3;
+  if (vd) h->d += vd * 3;
+  if (hz_is_rider(kind)) {
+    if (detours || kind == HZ_TOURIST || h->x != hz_x[kind][h->side])
+      keep_track(h);
+  } else if (kind == HZ_DOG) {
+    if (phase == PH_HOME || phase == PH_AWAY) dog_runs(h);
+  } else if (kind == HZ_CROSSCAR) {
+    if (h->x < -200 || h->x > 2120) h->flags |= HZF_GONE;
+  } else if (phase == PH_AWAY || (kind == HZ_VAN && vd)) {
+    if (kind == HZ_BUS)
+      h->x = nearer(h->x, h->side ? CAR_LANE_R : CAR_LANE_L, 7);
+    /* none drives into the roadworks, or the statue */
+    if (h->d > (h->seg ? STATUE_D_Q2 - 2 * LOT_Q2 : JD_Q2 - MOUTH_HALF_Q2))
+      h->flags |= HZF_GONE;
   }
 }
 
@@ -1102,33 +1348,61 @@ static unsigned char touches(const Hazard *h) {
            : 0;
 }
 
+static unsigned char third; /* which of them go in this frame */
+
+/* The hazards near the bike think and go every third frame, a third of them in
+ * each, and one of the others is looked at: has the bike come near? */
 static void update_hazards(void) {
-  unsigned char i, touch;
+  static unsigned char rounds;
+  unsigned char i = asleep_i, touch;
   signed char away;
+  int v;
   Hazard *h;
-  for (i = 0, h = hazards; i < haz_n; ++i, ++h) {
-    if (h->flags & HZF_GONE || h->seg > turned) continue;
-    ++h->t;
-    hz_think(h);
-    hz_velocity(h);
-    if (vx) h->x += vx / 125;
-    if (vd) h->d += vd / 125;
-    if (h->d < bike_d - 2400) {
-      h->flags |= HZF_GONE;
+  detours = van || bb_abs(bike_d - (BRIDGE_ROW + 1) * LOT_Q2) < 2900;
+  if (++asleep_i >= haz_n) asleep_i = 0;
+  h = hazards + i;
+  if (i < haz_n && !(h->flags & (HZF_GONE | HZF_AWAKE)) && h->seg <= turned &&
+      h->d - bike_d < 3200)
+    wake(h);
+
+  if (!third--) {
+    third = 2;
+    ++rounds;
+  }
+  for (i = third; i < awake_n; i += 3) {
+    h = awake[i];
+    v = h->d - bike_d;
+    if (v < -1000) h->flags |= HZF_GONE;
+    if (h->flags & HZF_GONE) {
+      h->flags = HZF_GONE;
+      if (h == van) van = 0;
+      awake[i] = awake[--awake_n];
       continue;
     }
-
-    if (state != ST_PLAY || h->seg != turned) continue;
+    if (v > 1400 && rounds & 1 && h->kind != HZ_SPRINKLER)
+      continue; /* not in sight yet: half as fast */
+    h->t += 3;
+    hz_think(h);
+    if (h->phase || h->kind == HZ_CROSSCAR) hz_move(h);
+    if (v > 480 || v < -480 || state != ST_PLAY || h->seg != turned) continue;
+    if (h->kind == HZ_CYCLIST && !(h->flags & HZF_RANG) && v > 0 &&
+        bb_abs(h->x - bike_x) < 112 &&
+        v < (speed - hz_go[HZ_CYCLIST][h->side]) >> 1) {
+      h->flags |= HZF_RANG;
+      bb_sfx(SFX_RING);
+    }
     touch = touches(h);
     if (touch == 2) {
-      if (!hz_is_rider(h->kind) || bb_abs(speed - vd) >= 700) {
+      v = h->phase == PH_GO && !(h->flags & HZF_HELD) ? hz_go[h->kind][h->side]
+                                                      : 0;
+      if (!hz_is_rider(h->kind) || bb_abs(speed - v) >= 700) {
         crash_bike();
         return;
       }
       away = bike_x < h->x ? -1 : 1; /* a nudge from another rider */
       steer_v = away * 1400;
       bike_x += away * 12;
-      speed = vd > 0 ? vd : 0;
+      speed = v > 0 ? v : 0;
       safe_t = 18;
     } else if (touch) {
       h->flags |= HZF_TOUCHED;
@@ -1137,9 +1411,11 @@ static void update_hazards(void) {
       } else if (h->kind == HZ_CART) {
         h->flags |= HZF_GONE;
         set_papers(papers + 10);
+        call_out("+10 PAPERS");
         bb_sfx(SFX_DELIVER);
       } else if (papers) {
         --papers;
+        call_out("SOGGY PAPER");
       }
       hud();
     }
@@ -1237,6 +1513,7 @@ static void bump_edge(int x) {
 
 static void ride_bike(signed char steer, signed char pedal) {
   unsigned char quay = state == ST_CANAL, stop_red;
+  static int went, went_q, went_rem;
   int want, q, before = bike_d;
 
   if (in_junction()) {
@@ -1249,13 +1526,17 @@ static void ride_bike(signed char steer, signed char pedal) {
     q = steer * 30; /* a loaded cargo bike */
     push_bike(steer_v && (q ^ steer_v) < 0 ? steer * 44 : q);
   } else { /* the heavy front box slowly straightens up */
-    steer_v = (int)(((long)steer_v * 98) / 100);
-    if (bb_abs(steer_v) < 15) steer_v = 0;
+    if (bb_abs(steer_v) < 50)
+      steer_v = 0;
+    else if (steer_v)
+      steer_v -= steer_v / 50;
   }
-  bike_x_rem += steer_v;
-  q = bike_x_rem / 125;
-  bike_x += q;
-  bike_x_rem -= q * 125;
+  if (steer_v) {
+    bike_x_rem += steer_v;
+    q = bike_x_rem / 125;
+    bike_x += q;
+    bike_x_rem -= q * 125;
+  }
   if (bike_x < (quay ? QUAY_L : RIDE_L))
     bump_edge(quay ? QUAY_L : RIDE_L);
   else if (bike_x > (quay ? QUAY_R : RIDE_R))
@@ -1263,21 +1544,28 @@ static void ride_bike(signed char steer, signed char pedal) {
 
   stop_red = pedal < 0 && !quay && !turned && STOP_D_Q2 >= bike_d - 2 &&
              STOP_D_Q2 - bike_d < 640 && !light_is_green();
-  want = top_speed_now();
+  want = top_speed;
   if (stop_red) {
     want = 0;
   } else if (pedal < 0) {
     want = SPEED_MIN;
   } else if (!pedal) {
-    q = paced(CRUISE);
-    if (q < want) want = q;
+    if (cruise < want) want = cruise;
   }
   change_speed(want, stop_red ? 46 : 12, stop_red ? 46 : 22);
 
-  bike_d_rem += splash_t ? (int)(((long)speed * 6) / 10) : speed;
-  q = bike_d_rem / 125;
-  bike_d += q;
-  bike_d_rem -= q * 125;
+  q = splash_t ? speed / 5 * 3 : speed;
+  if (q != went) { /* the speed is mostly the same: divide when it changes */
+    went = q;
+    went_q = q / 125;
+    went_rem = q - went_q * 125;
+  }
+  bike_d += went_q;
+  bike_d_rem += went_rem;
+  if (bike_d_rem >= 125) {
+    bike_d_rem -= 125;
+    ++bike_d;
+  }
   if (stop_red && before <= STOP_D_Q2 && bike_d > STOP_D_Q2) {
     bike_d = STOP_D_Q2;
     speed = 0;
@@ -1287,22 +1575,31 @@ static void ride_bike(signed char steer, signed char pedal) {
 /* ---- canal run ---- */
 
 static void start_canal(void) {
-  unsigned char i;
+  unsigned char i, r;
+  int d = 0;
   Target *t;
   state = ST_CANAL;
+  bb_music(SONG_CANAL);
   state_t = CANAL_F;
   bike_x = QUAY_MID;
   speed = CRUISE;
   bike_d = bike_x_rem = bike_d_rem = steer_v = 0;
+  safe_t = 0;
   memset(paps, 0, sizeof paps);
   memset(targets, 0, sizeof targets);
   targ_n = MAX_TARGETS;
+  /* Cafe tables, ships along the quay, and boats that come sailing */
   for (i = 0, t = targets; i < MAX_TARGETS; ++i, ++t) {
-    t->x = i & 1 ? 1280 : 240; /* boats and cafe tables */
-    t->d = 1200 + i * 480;
+    if (i == 0 || i == 12 || i == FIRST_BOAT) d = 1200;
+    r = bb_rnd();
+    t->x = i < 12           ? 128 + r - (r >> 3)
+           : i < FIRST_BOAT ? 1262
+                            : 1408 + (r >> 1);
+    t->d = d;
+    r = bb_rnd();
+    d += i < 12 ? 600 + r : i < FIRST_BOAT ? 900 + r : 1520 + r * 2;
   }
   setup_street_gfx();
-  bb_text(8, 1, "NYHAVN QUAY", BB_BLACK);
 }
 
 static void canal_throw(unsigned char side, unsigned char by) {
@@ -1314,7 +1611,7 @@ static void canal_throw(unsigned char side, unsigned char by) {
 }
 
 static void next_day(void) {
-  if (day < 6) {
+  if (day < DAYS - 1) {
     ++day;
     begin_day();
     return;
@@ -1323,12 +1620,23 @@ static void next_day(void) {
   ++lives;
   state = ST_WEEK;
   state_t = TALLY_F;
-  bb_text(13, 12, "WEEK COMPLETE!", BB_YELLOW);
+  setup_street_gfx();
+  card(5, 17);
+  bb_text(14, 6, week > 9 ? "WEEK    DONE" : "WEEK   DONE", BB_YELLOW);
+  bb_num(19, 6, week, week > 9 ? 2 : 1, BB_YELLOW);
+  bb_text(13, 9, "   HOMES KEPT", BB_WHITE);
+  bb_num(13, 9, subscribers_count(), 2, BB_WHITE);
+  bb_text(17, 11, "+", BB_YELLOW);
+  bb_score(18, 11, subscribers_count() * (PTS_KEPT / 10), 1, BB_YELLOW);
+  middle(14, "A SPARE LIFE", BB_WHITE);
+  middle(16, "THE STREETS GET BUSIER", BB_CYAN);
   bb_sfx(SFX_DELIVER);
   hud();
 }
 
 static void update_canal(void) {
+  unsigned char i;
+  for (i = FIRST_BOAT; i < MAX_TARGETS; ++i) targets[i].d -= 2;
   update_papers();
   if (--state_t == 0) next_day();
 }
@@ -1336,13 +1644,21 @@ static void update_canal(void) {
 /* ---- day/game transitions ---- */
 
 static void end_game(void) {
-  if (score > best) best = score;
   state = ST_OVER;
   state_t = 0;
   cont_t = subscribers_count() ? CONT_F : 0;
   bb_music(BB_STOP);
-  bb_text(15, 11, "GAME OVER", BB_RED);
-  bb_text(15, 13, cont_t ? " CONTINUE" : "PRESS FIRE", BB_WHITE);
+  bb_spr_all_hide(); /* the words are read, not driven over */
+  card(6, 18);
+  middle(8, cont_t ? "GAME OVER" : "NO ONE LEFT", BB_YELLOW);
+  middle(10, room_name[TODAY], BB_CYAN);
+  bb_text(12, 12, "WEEK", BB_CYAN);
+  bb_score(17, 12, week, 0, BB_WHITE);
+  bb_text(20, 12, "HOMES", BB_CYAN);
+  bb_score(26, 12, subscribers_count(), 0, BB_WHITE);
+  bb_best(14, (unsigned int)(score / 10), (unsigned int)(best / 10));
+  if (score > best) best = score;
+  bb_text(15, 16, cont_t ? "CONTINUE?" : "PRESS FIRE", BB_WHITE);
 }
 
 static void end_day(void) {
@@ -1355,8 +1671,10 @@ static void end_day(void) {
     score += (unsigned long)PTS_PERFECT * (day + 1);
   for (s = 0; s < 2; ++s) /* a sample wins six neighbours in ten */
     for (r = 0; r < ROWS; ++r)
-      if ((house_st[s][r] & (HF_SAMP | HF_SUB)) == HF_SAMP && bb_rnd() < 154)
+      if ((house_st[s][r] & (HF_SAMP | HF_SUB)) == HF_SAMP && bb_rnd() < 154) {
         house_st[s][r] = (house_st[s][r] & ~HF_HEARTS) | HF_SUB | 2;
+        ++tally_won;
+      }
 
   if (!subscribers_count()) {
     end_game();
@@ -1365,13 +1683,41 @@ static void end_day(void) {
   state = ST_TALLY;
   state_t = TALLY_F;
   bb_sfx(SFX_DELIVER);
-  bb_text(13, 12, "DAY COMPLETE!", BB_YELLOW);
+  bb_spr_all_hide();
+  card(4, 20);
+  middle(5, room_name[TODAY], BB_YELLOW);
   hud();
+}
+
+/* The day's sums, a line at a time */
+static void show_tally(void) {
+  static const char *const lines[6] = {
+    "LETTERBOX", "DOORSTEP", "SAMPLES", "MISSED", "CANCELLED", "NEW TOMORROW"};
+  static const unsigned int pts[3] = {PTS_LBOX, PTS_STEP, PTS_SAMPLE};
+  unsigned char i = (TALLY_F - 12 - state_t) / 11, n;
+  if (state_t == TALLY_F - 100 && !tally_misses && (tally_lbox || tally_step)) {
+    bb_text(11, 19, "PERFECT DAY +", BB_YELLOW);
+    bb_score(24, 19, (day + 1) * (PTS_PERFECT / 10), 1, BB_YELLOW);
+  }
+  if (state_t > TALLY_F - 12 || i > 5 || (TALLY_F - 12 - state_t) % 11) return;
+  n = i == 0   ? tally_lbox
+      : i == 1 ? tally_step
+      : i == 2 ? tally_samples
+      : i == 3 ? tally_misses
+      : i == 4 ? tally_lost
+               : tally_won;
+  bb_text(7, 7 + i * 2, lines[i], BB_WHITE);
+  bb_num(n > 9 ? 22 : 23, 7 + i * 2, n, n > 9 ? 2 : 1, BB_WHITE);
+  if (i < 3) {
+    bb_text(25, 7 + i * 2, "X", BB_CYAN);
+    bb_score(27, 7 + i * 2, worth_pts(pts[i]) / 10, 1, BB_CYAN);
+  }
 }
 
 static void update_play(void) {
   ++ride_t;
   cycle_traffic();
+  cross_traffic();
   if (safe_t) --safe_t;
   if (splash_t) --splash_t;
   update_papers();
@@ -1384,10 +1730,11 @@ static void update_play(void) {
       (bb_abs(bike_x - MID_X) < STATUE_HALF_Q2 + BIKE_HW - 4 &&
        bb_abs(bike_d - STATUE_D_Q2) < STATUE_HALF_Q2 + BIKE_HL - 6))
     crash_bike();
-  else if (!subscribers_count())
+  else if (lost_one && !subscribers_count())
     end_game();
   else if (bike_d >= END_D_Q2)
     end_day();
+  lost_one = 0;
 }
 
 static void update_crash(void) {
@@ -1439,13 +1786,14 @@ static const unsigned char hz_colour[14] = {
 
 static void draw_bike(void) {
   int x = across(bike_x);
-  bb_spr(SLOT_BIKE_HI, SPR_BIKE_HI, x, BIKE_Y);
-  bb_spr(SLOT_BIKE, SPR_BIKE, x, BIKE_Y);
+  bb_spr(SLOT_BIKE_HI, two_player ? SPR_TANDEM_HI : SPR_BIKE_HI, x, BIKE_Y);
+  bb_spr(SLOT_BIKE, two_player ? SPR_TANDEM : SPR_BIKE, x, BIKE_Y);
 }
 
 static void draw_sprites(void) {
   static const unsigned char slots[4] = {SLOT_HZ0, SLOT_HZ1, SLOT_HZ2,
                                          SLOT_HZ3};
+  static unsigned char from;
   unsigned char i, n, img, kind, tall;
   int x, d, y;
   const Paper *p;
@@ -1463,8 +1811,8 @@ static void draw_sprites(void) {
     x = p->fx;
     d = p->fd;
     if (!p->landed) {
-      x = p->x + (int)((long)(x - p->x) * p->t / p->ft);
-      d = p->d + (int)((long)(d - p->d) * p->t / p->ft);
+      x = p->x + (((x - p->x) >> 2) * p->t / p->ft << 2);
+      d = p->d + (((d - p->d) >> 2) * p->t / p->ft << 2);
     }
     y = BIKE_Y - ((d - bike_d) >> 3);
     if (y >= 0 && y < 178)
@@ -1474,17 +1822,25 @@ static void draw_sprites(void) {
   }
   while (n < 2) bb_spr_hide(SLOT_PAP0 + n++);
 
+  /* With more than four in sight they take turns: each drawing goes on where
+   * the last one ran out of sprites. */
   n = 0;
-  for (i = 0; state == ST_CANAL && i < targ_n && n < 4; ++i) {
+  if (from >= (state == ST_CANAL ? targ_n : awake_n)) from = 0;
+  for (i = from, from = 0; state == ST_CANAL && i < targ_n; ++i) {
     y = BIKE_Y - ((targets[i].d - bike_d) >> 3);
     if (y < 0 || y > 176) continue;
+    if (n == 4) {
+      from = i;
+      break;
+    }
     img = targets[i].hit            ? SPR_PUDDLE
           : targets[i].x < QUAY_MID ? SPR_TABLE
                                     : SPR_BOAT;
     bb_spr_size(slots[n], 0, 0);
     bb_spr(slots[n++], img, across(targets[i].x), y);
   }
-  for (i = 0, h = hazards; state != ST_CANAL && i < haz_n && n < 4; ++i, ++h) {
+  for (; state != ST_CANAL && i < awake_n; ++i) {
+    h = awake[i];
     if (h->flags & HZF_GONE || h->seg != turned) continue;
     d = h->d - bike_d;
     if (d > 1280 || d < -320) continue;
@@ -1494,6 +1850,10 @@ static void draw_sprites(void) {
     y = BIKE_Y - (d >> 3) - (tall ? 10 : 0);
     x = across(h->x);
     if (y < 0 || y > (tall ? 158 : 176) || x < -23) continue;
+    if (n == 4) {
+      from = i;
+      break;
+    }
     if (img == SPR_SPRAY && bb_frames & 4) ++img;
     if (img == SPR_CYCLIST && h->side == SIDE_L) ++img;
     bb_spr_size(slots[n], 0, tall);
@@ -1505,6 +1865,7 @@ static void draw_sprites(void) {
 
 static void show_title(void) {
   state = ST_TITLE;
+  two_player = 0; /* (one may have joined the last game) */
   bb_room(ROOM_TITLE);
   reset_route();
   bike_x = 1120;
@@ -1515,10 +1876,10 @@ static void show_title(void) {
   bb_spr_size(SLOT_HZ0, 0, 1);
   bb_spr(SLOT_HZ0, SPR_BUS, across(CAR_LANE_L), 70);
   bb_spr(SLOT_HZ1, SPR_CYCLIST, across(BIKE_LANE_R), 92);
-  bb_music(SONG_DAWN);
+  bb_music(SONG_DISCO);
   if (best) {
     bb_text(1, 0, "HI", BB_YELLOW);
-    bb_num32(4, 0, best, 5, BB_WHITE);
+    bb_score(4, 0, best / 10, 1, BB_WHITE);
   }
 }
 
@@ -1529,9 +1890,9 @@ static void throw_side(unsigned char side, unsigned char by) {
     throw_paper(side, by);
 }
 
-static void ride(void) {
+static void ride_on(void) {
   unsigned char steer = bb_joy_now, pedal = bb_joy_now;
-  if (!two_player && bb_btnp2(BB_FIRE)) join_tandem();
+  if (!two_player && bb_join2()) join_tandem();
   if (two_player) {
     steer = bb_joy1_now;
     pedal = bb_joy2_now;
@@ -1557,7 +1918,15 @@ static void ride(void) {
     update_canal();
   else
     update_play();
-  draw_sprites();
+}
+
+/* A step for each frame that has passed, then a drawing. */
+static void ride(void) {
+  do ride_on();
+  while ((state == ST_PLAY || state == ST_CANAL) && bb_again());
+  if (state == ST_PLAY || state == ST_CANAL) street_sign();
+  if (state == ST_PLAY || state == ST_CANAL || state == ST_CRASH)
+    draw_sprites();
 }
 
 int main(void) {
@@ -1567,29 +1936,31 @@ int main(void) {
     bb_frame();
     switch (state) {
     case ST_TITLE:
-      if (bb_btnp(BB_UP | BB_DOWN)) {
-        two_player ^= 1;
-        bb_sfx(SFX_THROW);
-      }
-      bb_text(16, 14, "1P SOLO  ", two_player ? BB_WHITE : BB_YELLOW);
-      bb_text(16, 16, "2P TANDEM", two_player ? BB_YELLOW : BB_WHITE);
+      bb_text(16, 14, "PLAYER 2", BB_WHITE);
+      bb_text(16, 16, "HOLD FIRE", BB_WHITE);
       bb_text(15, 22, bb_frames & 32 ? "PRESS FIRE" : "          ", BB_WHITE);
-      if (bb_btnp(BB_FIRE)) start_game();
+      if (bb_btnp(BB_FIRE)) {
+        bb_player_one();
+        start_game();
+      }
       break;
     case ST_CARD:
       if (--state_t && (state_t >= CARD_F - 40 || !bb_btnp(BB_FIRE))) break;
       state = ST_PLAY;
       setup_street_gfx();
+      call_out("GO!");
       break;
     case ST_PLAY:
     case ST_CANAL:
       ride();
       break;
     case ST_CRASH:
-      update_crash();
-      draw_sprites();
+      do update_crash();
+      while (state == ST_CRASH && bb_again());
+      if (state != ST_OVER) draw_sprites();
       break;
     case ST_TALLY:
+      show_tally();
       if (!--state_t) start_canal();
       break;
     case ST_WEEK:
@@ -1599,13 +1970,13 @@ int main(void) {
       begin_day();
       break;
     case ST_OVER:
-      if (state_t < 25) ++state_t;
+      if (state_t < 40) ++state_t; /* a press counts after 0.8 s */
       if (cont_t) {
-        if (bb_btnp(BB_FIRE))
+        if (state_t == 40 && bb_btnp(BB_FIRE))
           begin_ride();
         else if (!--cont_t)
-          bb_text(15, 13, "PRESS FIRE", BB_WHITE);
-      } else if (state_t == 25 && bb_btnp(BB_FIRE)) {
+          bb_text(15, 16, "PRESS FIRE", BB_WHITE);
+      } else if (state_t == 40 && bb_btnp(BB_FIRE)) {
         show_title();
       }
     }

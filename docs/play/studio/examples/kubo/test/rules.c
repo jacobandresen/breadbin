@@ -183,13 +183,15 @@ static int dangers(int biting) {
   return n;
 }
 
-/* The stage's foe of kind k, or -1. */
+/* The kind itself if this stage has it, or -1. */
 static int foe(int k) {
-  int i;
-  if (k >= 0)
-    for (i = 0; i < st->foes; ++i)
-      if (st->foe[i].kind == k) return i;
-  return -1;
+  return k >= 0 && foe_every[k][st] ? k : -1;
+}
+
+static int dangers_here(void) {
+  int k, n = 0;
+  for (k = 0; k < KINDS; ++k) n += foe_every[k][st] > 0;
+  return n;
 }
 
 const char *spec_place(int row, int column) {
@@ -205,7 +207,7 @@ int spec_fact(const char *words, double *v) {
   if ((i = foe(named(words, "", " due in"))) >= 0)
     *v = due[i] / 1000.0;
   else if ((i = foe(named(words, "another ", " after"))) >= 0)
-    *v = st->foe[i].every;
+    *v = foe_every[i][st];
   else if (IS("time"))
     *v = (bb_frames - clock0) / 50.0;
   else if (IS("lives"))
@@ -233,9 +235,9 @@ int spec_fact(const char *words, double *v) {
   else if (IS("balloons"))
     *v = balloons;
   else if (IS("bonus stage"))
-    *v = st->bonus;
+    *v = room_bonus[st];
   else if (IS("kinds of danger"))
-    *v = st->foes;
+    *v = dangers_here();
   else if (IS("stomp left"))
     *v = stomp_left[0];
   else if (IS("falling"))

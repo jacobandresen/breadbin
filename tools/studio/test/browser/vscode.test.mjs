@@ -1,4 +1,4 @@
-// The Hack tab's code editor, the full one (VS Code for the Web: docs/play/code,
+// The Studio tab's code editor, the full one (VS Code for the Web: docs/play/code,
 // tools/vscode.sh): it is the code pane, shows the Studio's project, an edit in
 // it is an edit in the Studio, its Ctrl+Enter runs the game on the Studio's C64,
 // and the Studio's "go there" opens the file in it. Skipped where VS Code isn't
@@ -17,7 +17,7 @@ test.after(async () => {
   server.close();
 });
 
-test('the full editor is the Hack tab\'s code: the same project, an edit goes to the Studio, Ctrl+Enter runs it, the Studio opens files in it', { skip, timeout: 120000 }, async () => {
+test('the full editor is the Studio tab\'s code: the same project, an edit goes to the Studio, Ctrl+Enter runs it, the Studio opens files in it', { skip, timeout: 120000 }, async () => {
   const page = await openStudio(browser, server.url);
   assert.ok(await page.$eval('.studio-pane-code', (e) => !e.querySelector('.cm-editor') && !e.querySelector('.studio-files')?.getClientRects().length), 'no other editor, no other file list');
   const frame = await (await page.waitForSelector('.studio-vscode-frame')).contentFrame();

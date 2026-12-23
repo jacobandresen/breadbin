@@ -1,13 +1,14 @@
 // sprite-editor - the SPRITES mode: paint the C64's 24x21 hardware sprites,
-// hires or multicolour, with a live preview at real size and an animation
-// player for runs of frames. Saves to assets/sprites.json (sprites.js).
+// hires or multicolour, or figures of several of them with a black outline
+// over the colours, with a live preview at real size and an animation player
+// for runs of frames. Saves to assets/sprites.json (sprites.js).
 //
 // Keys: 1-4 pick the colour slot, P F L R I the tools, H / V flip, arrows
 // shift the image, [ ] the previous / next sprite, Ctrl+Z / Ctrl+Y undo.
 
 import { h, toast } from '../ui.js';
 import { PaintCanvas, History, colorPicker, toolbar, thumb, shift, flipH, flipV, drawRows, readImage, pickImage, sheetPng, saveBlob, pixelKey } from './pixels.js';
-import { blankSprite, convert } from './assets/sprites.js';
+import { blankSprite, convert, resize, withOutline, size, height, images, parts, H } from './assets/sprites.js';
 import { cells, spriteFromCell } from './assets/image.js';
 import { PALETTE, COLOR_NAMES } from './assets/palette.js';
 import { constName } from './codegen.js';
@@ -19,18 +20,19 @@ export class SpriteEditor {
     this.index = 0;
     this.history = new History();
     this.slot = '1';
+    this.layer = 'rows'; // what is painted: the sprite's 'rows' or its 'outline'
     this.anim = { from: 0, to: 0, fps: 8, timer: 0, frame: 0 };
 
     this.canvas = new PaintCanvas({
       onBegin: () => this.history.push(this.sheet),
       onChange: (rows, done) => {
-        this.sprite.rows = rows;
+        this.sprite[this.layer] = rows;
         this.renderPreview();
         if (done) this.save();
         else this.renderItem(this.index);
       },
       onPick: (v) => this.pickSlot(v),
-      onHover: (at) => (this.ui.where.textContent = at ? `x ${at[0] * (this.sprite.multi ? 2 : 1)}, y ${at[1]}` : ''),
+      onHover: (at) => (this.ui.where.textContent = at ? `x ${at[0] * (this.canvas.multi ? 2 : 1)}, y ${at[1]}` : ''),
     });
 
     const u = (this.ui = {});
@@ -44,8 +46,8 @@ export class SpriteEditor {
       h('button.studio-tool', { onclick: () => this.move(1), title: 'Move down' }, '↓'),
       h('button.studio-tool.danger', { onclick: () => this.remove(), title: 'Delete this sprite' }, '×')),
       h('span.studio-group', {},
-      h('button.studio-tool', { onclick: () => this.importPng(), title: 'Sprites from a picture: a 24x21 image, or a sheet of them' }, '⇧ PNG'),
-      h('button.studio-tool', { onclick: () => this.exportPng(), title: 'All the sprites as one picture, 8 to a row: edit it elsewhere and import it back' }, '⇩ PNG')));
+      h('button.studio-tool', { onclick: () => this.importPng(), title: 'Sprites from a picture: one of the size of this sprite, or a sheet of them' }, '⇧ PNG'),
+      h('button.studio-tool', { onclick: () => this.exportPng(), title: 'The sprites of this size as one picture, 8 to a row: edit it elsewhere and import it back' }, '⇩ PNG')));
     u.tools = toolbar(this.canvas);
     u.slots = h('div.studio-slots');
     u.ops = h('div.studio-ops', {},
@@ -70,6 +72,14 @@ export class SpriteEditor {
     u.mode = h('div.studio-seg', {},
       h('button', { onclick: () => this.setMulti(false) }, 'Hires 24×21'),
       h('button', { onclick: () => this.setMulti(true) }, 'Multicolour 12×21'));
+    const sizes = (axis, word) => h('select.studio-select', { 'aria-label': `images ${word}`, onchange: (e) => this.setSize(axis, Number(e.target.value)) }, ...[1, 2, 3, 4].map((n) => h('option', { value: n }, `${n}`)));
+    u.across = sizes(0, 'across');
+    u.down = sizes(1, 'down');
+    u.outline = h('input', { type: 'checkbox', onchange: (e) => this.change((s) => withOutline(s, e.target.checked), e.target.checked ? 'outline' : 'rows') });
+    u.layer = h('div.studio-seg', {},
+      h('button', { onclick: () => this.setLayer('rows') }, 'Colours'),
+      h('button', { onclick: () => this.setLayer('outline') }, 'Outline'));
+    u.load = h('input', { type: 'checkbox', onchange: (e) => this.setLoad(e.target.checked) });
     u.flip = h('input', { type: 'checkbox', onchange: (e) => (this.history.push(this.sheet), (this.sprite.flip = e.target.checked), this.save()) });
     u.own = colorPicker(1, (c) => this.setColor('color', c));
     u.mc1 = colorPicker(1, (c) => this.setColor('mc1', c));
@@ -83,10 +93,13 @@ export class SpriteEditor {
 
     this.el = h('div.studio-sprites.studio-editor', { tabIndex: -1 },
       h('aside.studio-assetlist', {}, h('div.studio-listhead', {}, 'Sprites', h('span.studio-count')), u.list, u.listTools),
-      h('div.studio-canvasarea', {}, h('div.studio-canvasbar', {}, u.tools, u.slots), h('div.studio-canvasbox', {}, this.canvas.el, u.where), h('div.studio-canvasfoot', {}, u.ops)),
+      h('div.studio-canvasarea', {}, h('div.studio-canvasbar', {}, u.tools, u.slots, u.layer), h('div.studio-canvasbox', {}, this.canvas.el, u.where), h('div.studio-canvasfoot', {}, u.ops)),
       h('aside.studio-props', {},
         h('label.studio-field', {}, h('span', {}, 'Name'), u.name), u.const,
         h('div.studio-field', {}, h('span', {}, 'Pixels'), u.mode),
+        h('div.studio-field', { title: 'A bigger figure is several sprites side by side, drawn here as one' }, h('span', {}, 'Size, in sprites'), h('div.studio-animrow', {}, u.across, ' across, ', u.down, ' down')),
+        h('label.studio-check', { title: 'A second drawing over the colours, black and always hires: sharp lines over the double-wide pixels' }, u.outline, ' Black outline over it'),
+        h('label.studio-check', { title: 'Not one of the 64 images the C64 shows from: kept in the program, and put into one of them by bb_spr_load(). For more pictures than 64.' }, u.load, ' Loaded while playing'),
         h('div.studio-field', {}, h('span', {}, 'Its colour'), u.own),
         h('div.studio-field.studio-mconly', {}, h('span', {}, 'Shared multicolour 2 (all sprites)'), u.mc1),
         h('div.studio-field.studio-mconly', {}, h('span', {}, 'Shared multicolour 3 (all sprites)'), u.mc2),
@@ -128,6 +141,12 @@ export class SpriteEditor {
     this.studio.commit('sprites', this.sheet);
   }
 
+  /** Draw `s`, all of it, at x, y. */
+  draw(ctx, s, x, y, scale) {
+    drawRows(ctx, s.rows, x, y, (s.multi ? 2 : 1) * scale, scale, this.colors(s));
+    if (s.outline) drawRows(ctx, s.outline, x, y, scale, scale, OUTLINE);
+  }
+
   colors(s = this.sprite) {
     return { bg: null, own: s.color, mc1: this.sheet.mc1 ?? 1, mc2: this.sheet.mc2 ?? 2 };
   }
@@ -138,8 +157,10 @@ export class SpriteEditor {
   }
 
   item(s, i) {
+    const small = thumb(s.rows, { multi: s.multi, colors: this.colors(s), scale: Math.max(...size(s)) > 1 ? 1 : 2 });
+    if (s.outline) drawRows(small.getContext('2d'), s.outline, 0, 0, small.width / (24 * size(s)[0]), small.height / height(s), OUTLINE);
     return h('button.studio-assetitem', { 'aria-selected': String(i === this.index), onclick: () => (this.select(i), this.studio.setPage('work')), title: s.name },
-      thumb(s.rows, { multi: s.multi, colors: this.colors(s), scale: 2 }),
+      small,
       h('span.studio-assetname', {}, s.name || `#${i}`), h('span.studio-assetidx', {}, s.flip ? `${i} ⇋` : `${i}`));
   }
 
@@ -154,11 +175,25 @@ export class SpriteEditor {
     for (const [k, el] of [...this.ui.list.children].entries()) el.setAttribute('aria-selected', String(k === this.index));
     this.ui.list.children[this.index]?.scrollIntoView({ block: 'nearest' });
     const before = this.sheet.sprites[this.index - 1];
-    this.canvas.under = this.ui.onion.checked && before ? { rows: before.rows, multi: before.multi, colors: this.colors(before) } : null;
-    this.canvas.set(s.rows, { multi: s.multi, colors: this.colors() });
+    if (!s.outline) this.layer = 'rows';
+    const drawing = (of) => ({ rows: of.rows, multi: of.multi, colors: this.colors(of) });
+    const outlined = this.layer === 'outline';
+    this.canvas.under = [
+      ...(this.ui.onion.checked && before ? [drawing(before)] : []),
+      ...(outlined ? [{ ...drawing(s), alpha: 0.75 }] : []),
+    ];
+    this.canvas.over = s.outline && !outlined ? { rows: s.outline, multi: false, colors: OUTLINE, alpha: 0.75 } : null;
+    this.canvas.seams = true;
+    if (outlined) this.canvas.set(s.outline, { multi: false, colors: OUTLINE });
+    else this.canvas.set(s.rows, { multi: s.multi, colors: this.colors() });
+    [this.ui.across.value, this.ui.down.value] = size(s);
+    this.ui.outline.checked = !!s.outline;
+    this.ui.load.checked = !!s.load;
+    this.ui.layer.hidden = !s.outline;
+    for (const [k, b] of [...this.ui.layer.children].entries()) b.setAttribute('aria-pressed', String(k === (outlined ? 1 : 0)));
     this.ui.name.value = s.name;
     this.ui.flip.checked = !!s.flip;
-    const cname = constName('SPR', s.name, new Set());
+    const cname = constName(s.load ? 'PIC' : 'SPR', s.name, new Set());
     this.ui.const.textContent = cname;
     this.el.querySelector('.studio-flipname').textContent = `${cname}_FLIP`;
     for (const [k, b] of [...this.ui.mode.children].entries()) b.setAttribute('aria-pressed', String(k === (s.multi ? 1 : 0)));
@@ -166,7 +201,7 @@ export class SpriteEditor {
     this.ui.own.setValue(s.color);
     this.ui.mc1.setValue(this.sheet.mc1 ?? 1);
     this.ui.mc2.setValue(this.sheet.mc2 ?? 2);
-    if (!s.multi && /[23]/.test(this.slot)) this.slot = '1';
+    if (!this.canvas.multi && /[23]/.test(this.slot)) this.slot = '1';
     this.canvas.value = this.slot;
     this.renderSlots();
     this.renderPreview();
@@ -175,9 +210,10 @@ export class SpriteEditor {
 
   renderSlots() {
     const s = this.sprite;
-    const slots = s.multi ? ['.', '1', '2', '3'] : ['.', '1'];
+    const slots = this.canvas.multi ? ['.', '1', '2', '3'] : ['.', '1'];
     const names = { '.': 'see-through', 1: `its colour (${COLOR_NAMES[s.color]})`, 2: `multicolour 2 (${COLOR_NAMES[this.sheet.mc1 ?? 1]})`, 3: `multicolour 3 (${COLOR_NAMES[this.sheet.mc2 ?? 2]})` };
-    const col = { '.': null, 1: s.color, 2: this.sheet.mc1 ?? 1, 3: this.sheet.mc2 ?? 2 };
+    if (this.layer === 'outline') names[1] = 'black, over the colours';
+    const col = { '.': null, 1: this.layer === 'outline' ? 0 : s.color, 2: this.sheet.mc1 ?? 1, 3: this.sheet.mc2 ?? 2 };
     this.ui.slots.replaceChildren(...slots.map((v, i) => h('button.studio-slot', {
       'aria-pressed': String(v === this.slot), title: `${names[v]} (${i + 1}; right button erases)`,
       style: { background: col[v] == null ? undefined : PALETTE[col[v]] }, className: `studio-slot${v === '.' ? ' clear' : ''}`,
@@ -186,7 +222,7 @@ export class SpriteEditor {
   }
 
   pickSlot(v) {
-    if (!this.sprite.multi && /[23]/.test(v)) return;
+    if (!this.canvas.multi && /[23]/.test(v)) return;
     this.slot = v;
     this.canvas.value = v;
     if (this.canvas.tool === 'pick') {
@@ -204,9 +240,10 @@ export class SpriteEditor {
     ctx.fillStyle = PALETTE[bg];
     ctx.fillRect(0, 0, p.width, p.height);
     let x = 4;
-    for (const scale of [1, 2, 3]) {
-      drawRows(ctx, s.rows, x, 4, (s.multi ? 2 : 1) * scale, scale, { ...this.colors(s), bg: null });
-      x += 24 * scale + 6;
+    const [across, down] = size(s);
+    for (const scale of [1, 2, 3].filter((n) => n * down <= 4 || n === 1)) {
+      this.draw(ctx, s, x, 4, scale);
+      x += 24 * across * scale + 6;
     }
     p.width !== x && ((p.width = x), this.renderPreview());
   }
@@ -227,7 +264,9 @@ export class SpriteEditor {
       const ctx = c.getContext('2d');
       ctx.fillStyle = PALETTE[this.studio.asset('tiles')?.colors?.bg ?? 0];
       ctx.fillRect(0, 0, c.width, c.height);
-      drawRows(ctx, s.rows, (c.width - 72) / 2, (c.height - 63) / 2, (s.multi ? 2 : 1) * 3, 3, { ...this.colors(s), bg: null });
+      const [w, hgt] = [24 * size(s)[0], height(s)];
+      const scale = Math.max(1, Math.floor(Math.min(c.width / w, c.height / hgt, 3)));
+      this.draw(ctx, s, (c.width - w * scale) / 2, (c.height - hgt * scale) / 2, scale);
       f = f >= to ? from : f + 1;
     };
     draw();
@@ -238,8 +277,8 @@ export class SpriteEditor {
 
   edit(fn) {
     this.history.push(this.sheet);
-    this.sprite.rows = fn(this.sprite.rows);
-    this.canvas.set(this.sprite.rows);
+    this.sprite[this.layer] = fn(this.sprite[this.layer]);
+    this.canvas.set(this.sprite[this.layer]);
     this.renderItem(this.index);
     this.renderPreview();
     this.save();
@@ -254,12 +293,39 @@ export class SpriteEditor {
   }
 
   setMulti(multi) {
-    if (multi === !!this.sprite.multi) return;
-    this.history.push(this.sheet);
-    this.sheet.sprites[this.index] = convert(this.sprite, multi);
+    if (multi !== !!this.sprite.multi) this.change((s) => convert(s, multi));
+  }
+
+  /** The sprite becomes `fn(sprite)`, if its images still fit; then `layer` is painted. */
+  change(fn, layer = this.layer) {
+    const before = this.sprite;
+    const undo = structuredClone(this.sheet);
+    this.sheet.sprites[this.index] = fn(before);
+    if (tooMany(this.sheet) && imageCount(this.sheet) > imageCount(undo)) {
+      this.sheet.sprites[this.index] = before;
+      this.select(this.index);
+      return toast(`That is more than the ${MAX_IMAGES} sprite images the C64 has room for: tick "Loaded while playing" for pictures it need not have at once.`);
+    }
+    this.history.push(undo);
+    this.layer = layer;
     this.renderItem(this.index);
     this.select(this.index);
     this.save();
+  }
+
+  setSize(axis, n) {
+    const to = [...size(this.sprite)];
+    to[axis] = n;
+    this.change((s) => resize(s, ...to));
+  }
+
+  setLayer(layer) {
+    this.layer = layer;
+    this.select(this.index);
+  }
+
+  setLoad(on) {
+    this.change(({ load: _, ...s }) => (on ? { ...s, load: true } : s));
   }
 
   setColor(which, c) {
@@ -285,10 +351,13 @@ export class SpriteEditor {
 
   add() {
     this.sprites((list) => {
-      list.splice(this.index + 1, 0, { ...blankSprite(`sprite ${list.length}`, this.sprite?.multi ?? true), color: this.sprite?.color ?? 1 });
-      if (imageCount(this.sheet) <= MAX_IMAGES) return this.index + 1;
+      // like the one before it: its size, colour and layers
+      const s = this.sprite;
+      const blank = { ...blankSprite(`sprite ${list.length}`, s?.multi ?? true), color: s?.color ?? 1, ...(s?.load && { load: true }) };
+      list.splice(this.index + 1, 0, s ? withOutline(resize(blank, ...size(s)), !!s.outline) : blank);
+      if (!tooMany(this.sheet)) return this.index + 1;
       list.splice(this.index + 1, 1);
-      toast(`${MAX_IMAGES} sprite images (mirrors count too) fill the runtime's sprite memory.`);
+      toast(`${MAX_IMAGES} sprite images (mirrors count too) fill the C64's sprite memory: tick "Loaded while playing" for pictures it need not have at once.`);
     });
   }
 
@@ -314,17 +383,21 @@ export class SpriteEditor {
     this.sprites((list) => (list.splice(this.index, 1), this.index));
   }
 
-  /** Sprites from a picture: each 24x21 cell with something in it, after the selected sprite. */
+  /** Sprites from a picture: each cell of the selected sprite's size with something in it, after that one and like it (loaded, outlined). */
   async importPng() {
     const file = await pickImage();
     if (!file) return;
     try {
       const img = await readImage(file);
-      const found = cells(img.rgba, img.width, img.height, 24, 21);
-      if (!found.length) return toast(`Nothing to import: ${file.name} needs to be at least 24x21, with something in it.`);
-      const room = Math.max(0, MAX_IMAGES - imageCount(this.sheet));
+      const like = this.sprite;
+      const [cw, ch] = [24 * size(like)[0], height(like)];
+      const found = cells(img.rgba, img.width, img.height, cw, ch);
+      if (!found.length) return toast(`Nothing to import: ${file.name} needs to be at least ${cw}x${ch} (the selected sprite's size), with something in it.`);
+      const each = parts(like).length;
+      const room = like.load ? Infinity : Math.max(0, Math.floor((MAX_IMAGES - imageCount(this.sheet)) / each));
       const base = file.name.replace(/\.\w+$/, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim() || 'sprite';
-      const added = found.slice(0, room).map((c, i) => spriteFromCell(c.rgba, { mc1: this.sheet.mc1 ?? 0, mc2: this.sheet.mc2 ?? 1 }, found.length > 1 ? `${base} ${i + 1}` : base));
+      const added = found.slice(0, room).map((c, i) => spriteFromCell(c.rgba, { mc1: this.sheet.mc1 ?? 0, mc2: this.sheet.mc2 ?? 1 }, found.length > 1 ? `${base} ${i + 1}` : base, { size: size(like), outline: !!like.outline }))
+        .map((s) => (like.load ? { ...s, load: true } : s));
       this.history.push(this.sheet);
       this.sheet.sprites.splice(this.index + 1, 0, ...added);
       this.renderList();
@@ -337,8 +410,9 @@ export class SpriteEditor {
   }
 
   async exportPng() {
-    const items = this.sheet.sprites.map((s) => ({ rows: s.rows, multi: s.multi, colors: { ...this.colors(s), bg: null } }));
-    saveBlob(await sheetPng(items, { w: 24, h: 21, perRow: 8 }), 'sprites.png');
+    const [across, down] = size(this.sprite);
+    const items = this.sheet.sprites.filter((s) => String(size(s)) === String([across, down])).map((s) => ({ rows: s.rows, multi: s.multi, colors: this.colors(s), outline: s.outline }));
+    saveBlob(await sheetPng(items, { w: 24 * across, h: H * down, perRow: 8 }), 'sprites.png');
   }
 
   undo() {
@@ -375,8 +449,11 @@ export class SpriteEditor {
 
 /** The most sprite images the runtime has room for: 64 x 64 bytes at $D000 (bb.h). */
 const MAX_IMAGES = 64;
-/** The images a sheet makes: each sprite, and its mirror when "flip" is ticked. */
-const imageCount = (sheet) => sheet.sprites.reduce((n, s) => n + (s.flip ? 2 : 1), 0);
+/** The images a sheet makes: each sprite's, and its mirror's when "flip" is ticked. */
+const imageCount = (sheet) => images(sheet).length;
+const tooMany = (sheet) => imageCount(sheet) > MAX_IMAGES;
+/** The outline layer's colour. */
+const OUTLINE = { bg: null, own: 0 };
 
 /** "walk 1" -> "walk 2", "hero" -> "hero 2", avoiding `taken`. */
 export function nextName(name, taken) {

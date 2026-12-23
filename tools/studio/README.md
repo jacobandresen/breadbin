@@ -1,7 +1,7 @@
-# The Studio
+# Breadbin Studio
 
-The Hack tab is a small game studio for the C64:
-one project at a time, five modes, and a C64 beside them that runs the game
+Breadbin Studio, the **Studio** tab, is a small game studio for the C64:
+one project at a time, six modes, and a C64 beside them that runs the game
 when you press **▶ Run**.
 
 | Mode | What you make there | Saved as |
@@ -11,6 +11,7 @@ when you press **▶ Run**.
 | **Tiles** | the 256 characters of the screen, with colours and flags | `assets/tiles.json` |
 | **Map** | rooms: screens of 40×25 tiles | `assets/map.json` |
 | **Music** | SID instruments, tracker patterns, songs and sound effects | `assets/music.json` |
+| **Card** | the project's picture in Projects, and the game's icon | `assets/card.png` |
 
 ![The Studio: Bubbler's code beside the game running on the C64](../../docs/images/shots/studio.png)
 
@@ -22,6 +23,7 @@ plays on breadbin's own SID engine. Nothing is installed.
 - [Saving to your disk](#saving-to-your-disk)
 - [The runtime: bb.h](#the-runtime-bbh)
 - [The asset files](#the-asset-files)
+- [The game card](#the-game-card)
 - [Music and sound effects](#music-and-sound-effects)
 - [The C64's limits, and making C fast](#the-c64s-limits-and-making-c-fast)
 - [How the Studio works](#how-the-studio-works)
@@ -29,8 +31,8 @@ plays on breadbin's own SID engine. Nothing is installed.
 
 ## Making a game
 
-Open the Hack tab. The Studio starts on **Bubbler**, a one-screen platformer
-(after blip's Bubbler); the projects menu (the cartridge, top left) has all
+Open the Studio tab. The Studio starts on **Bubbler**, a one-screen platformer
+(after blip's Bubbler); the projects menu (its card, top left) has all
 **14 Blip games** (Bubbler, Bouncer, Rally, Serpent, Adder, Defender, Meteors,
 Kubo, Warlock, Raider, Rounds, Orbit, Brawler, and Coast), **Pixels** (a tour
 of the bitmap mode, blits and peek/poke), an **Empty game** to start from, and
@@ -50,9 +52,9 @@ of the 46 KB it has.
 
 ### On a phone
 
-The C64's keyboard is the menu. **F1** to **F5** along the bottom (down the
+The C64's keyboard is the menu. **F1** to **F6** along the bottom (down the
 right side when the phone is held sideways) are CODE, SPRITE, TILES, MAP and
-MUSIC, and **F7** runs the game; while it plays out of sight, F7 says GAME and
+MUSIC and CARD, and **F7** runs the game; while it plays out of sight, F7 says GAME and
 goes back to it. The row of tabs at the top has the pages of the mode you are
 in, one on the screen at a time: the work itself, the list to pick from (it
 carries the picked one's name), and the settings. **←** leaves the Studio.
@@ -140,8 +142,34 @@ The problems list explains cc65's commonest messages in plain words.
 
 **All variables** (folded, under the memory bar) lists every global at once.
 
-Art made elsewhere comes in with **⇧ PNG** in SPRITES (a 24×21 picture, or a
-sheet of them) and TILES (cut into 8×8): each picture becomes the nearest
+**Figures bigger than one sprite.** In SPRITES, *Size* makes a drawing up to
+4 by 4 sprites big, painted as one picture; *Black outline over it* adds a
+second, sharp layer (switch between **Colours** and **Outline** over the
+canvas); *Loaded while playing* keeps it in the program and not among the 64
+images, for games with many poses. Brawler's fighters are made of all three:
+open `gi kick` and repaint it, and the next kick has your picture.
+
+**Pictures of several tiles.** In TILES, *Paint together* shows, say, 2 by 2
+neighbouring tiles as one canvas. **+ 16 more** adds tiles beyond the 256 the
+C64 has at once, kept in the program until the game asks for them: the faces
+in Brawler are those.
+
+**Levels.** A room in MAP is 40 by 25 tiles, painted; for words and numbers take
+the **Type** tool (T), click a cell and type. Open *Values for each
+room* over the tiles to give the rooms something of their own: a colour, a
+song, a number, a line of text. The code looks them up by room: `room_walls[ROOM_ROUND_1]`.
+Bubbler's rounds are all made this way: its ledges, trapdoors, pins and
+springs are tiles, a letter is who starts there (1 and 2 the players, W a
+walker, H a hopper, G a ghost, C a clever one), and the colours and the song
+are the room's values. **copy** the last round, change it, ▶ Run, and the game
+has one round more. Warlock's chambers are rooms too, a tile for each square,
+with their names and what the warlock says there. So are Kubo's and Coast's
+stages, Raider's levels, Orbit's stops, Rounds' days and Brawler's stages; each
+game's README says what is painted in them.
+
+Art made elsewhere comes in with **⇧ PNG** in SPRITES (a picture as big as the
+selected sprite, 24×21 or its multiples, or a sheet of them; for a sprite with
+an outline, black becomes the outline) and TILES (cut into 8×8): each picture becomes the nearest
 colours the C64 can show there. **⇩ PNG** saves the sprites or the tile set as
 one picture, to edit in Aseprite or anything else and import back.
 
@@ -150,7 +178,7 @@ one picture, to edit in Aseprite or anything else and import back.
 | Ctrl+Enter, Ctrl+R | build and run (Ctrl+Enter works while the C64 has the keyboard, too) |
 | Esc (on the C64) | back to the code |
 | Ctrl+S | save now (it saves by itself, too) |
-| Alt+1 … Alt+5 | Code, Sprites, Tiles, Map, Music |
+| Alt+1 … Alt+6 | Code, Sprites, Tiles, Map, Music, Card |
 | ? | the cheat sheet: every call in bb.h; one picked goes into the code at the cursor |
 | In the pixel editors | 1-4 colour slot, P F L R I pen fill line box pick, H V flip, arrows shift, [ ] previous/next, O onion skin (sprites: the frame before, faint, underneath), Ctrl+Z undo; the right button erases |
 
@@ -269,7 +297,7 @@ A project lives in one of three places:
   bubbler/
     project.json      name, language, entry file
     src/              your code
-    assets/           sprites.json, tiles.json, map.json, music.json
+    assets/           sprites.json, tiles.json, map.json, music.json, card.png
     gen/              written by every build: the runtime and the assets as C
     Makefile          the same build with a native cc65: `make`
     README.md
@@ -352,6 +380,7 @@ int main(void) {
 | | |
 |---|---|
 | `bb_init()`, `bb_frame()`, `bb_frames` | start, wait for the next frame, the frame count |
+| `bb_again()` | has another frame passed since? A slow game steps again before it draws, and keeps its speed |
 | `bb_btn(b)`, `bb_btnp(b)`, `bb_joy()` | joystick held / just pressed (`BB_UP` `BB_DOWN` `BB_LEFT` `BB_RIGHT` `BB_FIRE`, either port) |
 | `bb_spr(n, img, x, y)`, `bb_spr_hide(n)`, `bb_spr_color(n, c)` | hardware sprite `n` (0-7) as image `img` (`SPR_...`) at screen pixel x, y |
 | `bb_overlap(...)` | do two boxes overlap |
@@ -373,7 +402,9 @@ int main(void) {
 | `bb_split_x(i, x)` | a band's own fine scroll |
 | `bb_score(...)`, `bb_bscore(...)` | a number without leading zeros, as text or in the bitmap |
 | `bb_sinr(a, r)`, `bb_cosr(a, r)` | the point at angle `a`, distance `r` |
-| `bb_spr_load(img, ...)` | another picture into a sprite image while the game runs |
+| `bb_room_get(n, to)` | a room's tiles into memory, for a game that draws its levels itself |
+| `bb_spr_load(img, ...)` | another picture into a sprite image while the game runs: `bb_pictures[PIC_...]`, the sprites *Loaded while playing* |
+| `bb_tile_load(t, more, n)` | `n` of the tiles beyond the 256 (`MORE_...`) into tile `t` and on |
 
 F1 in the Studio shows all of it with each call's description, read from
 `bb.h`'s comments (`runtime/bb.h` is the reference). The asset names are in
@@ -387,9 +418,10 @@ mirror a sprite, so the Studio stores the mirror); a tile named `brick` is
 for the picture: the screen at $C000 (in bitmap mode, the cells' colours),
 the 256 tiles at $C800, up to 64 sprite images at $D000 (in the RAM under the
 I/O chips) and the 320x200 bitmap at $E000 (under the KERNAL ROM); the VIC
-reads all of it. The pixel code (`gen/bbpixel.c`, `gen/bbdraw.s`) comes with
+reads all of it. A game that is short of memory has the 1024 bytes of
+`BB_SPARE` as well (the C64's own text screen). The pixel code (`gen/bbpixel.c`, `gen/bbdraw.s`) comes with
 a project only when its code calls a pixel function: a game of tiles and
-sprites stays 4 KB smaller.
+sprites stays 4 KB smaller. So do the square root, the angle and long numbers (`gen/bbmath.c`).
 
 **Pixels and blits.** In bitmap mode a plot costs a few hundred cycles; a blit
 moves a byte, 8 pixels, for a few dozen. The **Pixels** example races them:
@@ -409,6 +441,11 @@ pixel rows one per line, as text.
 `{ "name", "multi", "color", "flip", "rows" }`: 21 rows of 24 hires pixels
 (`.` see-through, `1` its colour) or 12 double-wide multicolour pixels (`1`
 its colour, `2` and `3` the shared `mc1` and `mc2`).
+A bigger figure has `"size": [across, down]` and as many more pixels;
+`"outline"` holds the rows of its hires black layer; `"load": true` keeps it
+out of the 64 images. Its images follow each other from `SPR_<NAME>` (or
+`PIC_<NAME>` in `bb_pictures`, when loaded) on: the outline's, then the
+drawing's, each left to right, top to bottom.
 
 **tiles.json** - `{ "colors": { "border", "bg", "mc1", "mc2" }, "flags":
 [8 names], "tiles": [256] }`. A tile is `{ "name", "multi", "color", "flags",
@@ -416,16 +453,39 @@ its colour, `2` and `3` the shared `mc1` and `mc2`).
 multicolour ones (`1` its colour, `2` `3` the shared ones). A multicolour
 tile's own colour is 0-7: a C64 limit (the build warns otherwise). Tiles 0-63
 are the font, in screen-code order (the Studio's own font: no Commodore ROM
-is used); `null` is an empty slot.
+is used); `null` is an empty slot. Tiles after the 256th are kept in the
+program: `bb_more_tiles[MORE_<NAME>]` and `bb_more_color[MORE_<NAME>]`.
 
 **map.json** - `{ "legend": { "#": 64, ... }, "rooms": [{ "name", "rows" }] }`:
 each room is 25 rows of 40 characters, each character a tile through the
-legend, like a level written by hand. The editor keeps the legend.
+legend, like a level written by hand. The editor keeps the legend. With
+`"props": [{ "name": "walls", "kind": "color" }]` (or `"number"`, `"song"`, `"text"`)
+each room can have `"props": { "walls": 4 }`, in the code as `room_walls[]`.
 
 **music.json** - see [Music](#music-and-sound-effects).
 
 The build turns them into `gen/assets.c` (the sprite images, the character
 set, tile colours and flags, the rooms run-length coded) and `gen/music.s`.
+
+**card.png** - 64×64 pixels in the C64's 16 colours. Any paint program can
+change it too: another size is fitted, another colour becomes the nearest.
+
+## The game card
+
+Every project is a card in Projects. **Card** (or the ✎ on it there) is where
+it is drawn: a pen, fill, lines and boxes in all 16 colours, and *see-through*
+for an icon that isn't square. Click a sprite under **Stamp**, then on the
+card, to put it there one, two or three times its size. **from the game**
+takes a square of the running game's screen, **⇧ PNG** of any picture, and
+**make one** starts from the project's first sprite, which is also what a
+project without a card shows.
+
+The card is the icon of the web page Share & export makes, and **⇩ PNG** saves it
+at 512×512. On Linux it is the native game's window icon, and
+
+    make -C docs/play/studio install-kubo      # uninstall-kubo takes it out again
+
+puts the game among the desktop's applications with it.
 
 ## Music and sound effects
 
@@ -493,7 +553,8 @@ docs/play/studio/
   vscode-bridge.js  the full editor's wire to the Studio (files, run, problems, go-to-line)
   phone-editor.js   CODE on a phone: a textarea in colours, C's keys, the files and errors
   api.js            bb.h read into the cheat sheet
-  sprite-editor.js  tile-editor.js  map-editor.js  music-editor.js
+  picker.js         Projects: every project as its card
+  sprite-editor.js  tile-editor.js  map-editor.js  music-editor.js  card-editor.js
   pixels.js         paint canvas, tools, colours, undo, PNG in and out (shared by the pixel editors)
   variables.js      the Variables panel: globals from the linker's labels, sizes from cc65's assembly
   help.js           the cheat sheet
@@ -517,9 +578,9 @@ docs/play/studio/
   sfx.js            made-up sound effects (🎲 in MUSIC)
   examples.js       the examples (and the ACME intros, fetched); resource.js: the Studio's own files
   tar.js            .tar.gz reading: the cc65 sysroot travels as one
-  assets/           the formats: sprites.js tiles.js map.js music.js font.js palette.js, image.js (PNG import)
-  runtime/          bb.h bb.c bbfast.s bbirq.s bbsound.s: what every game links; bbpixel.c bbdraw.s: the pixels
-  examples/         the example projects (written by tools/studio/make-examples.mjs)
+  assets/           the formats: sprites.js tiles.js map.js music.js font.js palette.js card.js, image.js (PNG import), png.js
+  runtime/          bb.h bb.c bbfast.s bbirq.s bbsound.s: what every game links; bbpixel.c bbdraw.s: the pixels; bbmath.c: square root, angle, long numbers; bbpop.h: points that rise; bbbest.h: the best score at the end
+  examples/         the example projects (their gen/ and lists: tools/studio/make-examples.mjs)
   cc65/             cc65.wasm, ca65.wasm, ld65.wasm and the sysroot (built by tools/studio/cc65.sh)
 ```
 
@@ -549,7 +610,7 @@ what it last read or wrote, which is how edits from outside come in.
 make studio              # cc65 to WebAssembly (needs gcc, make, emcc) and the test tools (Node)
 make web acme            # breadbin's engine and ACME, which the Studio uses too
 make serve-web           # all of it, served on :8064
-make examples            # rewrite docs/play/studio/examples from tools/studio/examples
+make examples            # after a change in docs/play/studio/examples/*/assets or src: gen/ and the file lists
 ```
 
 `tools/studio/cc65.sh` pins the cc65 commit, builds the native tools and the
@@ -557,10 +618,11 @@ C64 library (without debug info), compiles cc65, ca65 and ld65 with emcc, and
 packs the sysroot. The outputs, like breadbin's other WebAssembly, are not in
 git: the Pages workflow builds them.
 
-The examples are written by `tools/studio/make-examples.mjs` from the C in
-`docs/play/studio/examples/<id>/src` and assets made in code (`assets.mjs`, the sprites drawn as
-rows of pixels, Bubbler's rounds converted from blip's levels, its theme from
-blip's tune).
+An example is its C in `docs/play/studio/examples/<id>/src` and its assets in
+`assets/`, which are the editors' own files and have no other source: open
+the folder in the Studio (Projects → Open folder), change what you like, save,
+and run `make examples`, which writes what follows from them (`gen/`, the file
+lists).
 
 Tests (`node --test`, in `tools/studio`):
 

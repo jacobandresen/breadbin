@@ -1,19 +1,21 @@
 # Breadbin
 
-**A Commodore 64 in a browser tab.** Play the classics, hear the SID greats,
-or make your own game. Nothing to install, no Commodore ROMs needed.
+**A Commodore 64 in a browser tab.** Play its games, hack them, hear the SID
+greats, or make your own. Nothing to install, no Commodore ROMs needed.
 
 ### [▶ Play now](https://jacobandresen.github.io/breadbin/play/)
 
-[![The Games shelf: box art redrawn in the C64's 16 colours, on its blue screen](docs/images/shots/shelf.png)](https://jacobandresen.github.io/breadbin/play/)
+[![The Games shelf: fourteen games, each with its card and a Hack button](docs/images/shots/shelf.png)](https://jacobandresen.github.io/breadbin/play/)
 
 Named after the case that sat on a million bedroom desks, Breadbin looks the
 way a C64 draws: the light blue border round the blue screen, its 8x8 type,
-box art redrawn in its 16 colours. Type anywhere and it searches.
+every picture in its 16 colours. Type anywhere and it searches.
 
 ## Play
 
-**16 games**, Bruce Lee to Out Run. **46 demos**, 1980s intros to trackmos like
+**14 games** of breadbin's own, Bubbler to Coast. Click a card to
+play; **Hack** opens the game's source in the Studio, and your changes stay yours.
+**46 demos**, 1980s intros to trackmos like
 Edge of Disgrace, running on a free 1541 DOS. Click a card and it starts, or
 click a picture below.
 
@@ -31,7 +33,7 @@ did it:
 - a **monitor**: memory as hex or code, Pause, one-instruction Step,
   breakpoints at addresses, and the CPU's registers.
 
-[![Bubbler, made in the Studio, in landscape on a phone between the stick and the fire button](docs/images/shots/phone.png)](https://jacobandresen.github.io/breadbin/play/#hack)
+[![Bubbler, made in the Studio, in landscape on a phone between the stick and the fire button](docs/images/shots/phone.png)](https://jacobandresen.github.io/breadbin/play/#studio)
 
 ## Listen
 
@@ -59,17 +61,17 @@ as [#tunes/demo](https://jacobandresen.github.io/breadbin/play/#tunes/demo).
 
 ## Make
 
-The **Hack** tab is a game studio for the C64. Write C, paint sprites and
+The **Studio** tab is Breadbin Studio, a game studio for the C64. Write C, paint sprites and
 tiles, lay out rooms, compose for the SID, and press **▶ Run**: the game
 starts on the C64 beside the code, built in a third of a second.
 
-[![The Studio: Bubbler's C in the code editor, the game running beside it](docs/images/shots/studio.png)](https://jacobandresen.github.io/breadbin/play/#hack)
+[![The Studio: Bubbler's C in the code editor, the game running beside it](docs/images/shots/studio.png)](https://jacobandresen.github.io/breadbin/play/#studio)
 
 | | |
 |:---:|:---:|
-| [![Painting a multicolour sprite](docs/images/shots/studio-sprites.png)](https://jacobandresen.github.io/breadbin/play/#hack) | [![The tile set, with flags for the code](docs/images/shots/studio-tiles.png)](https://jacobandresen.github.io/breadbin/play/#hack) |
+| [![Painting a multicolour sprite](docs/images/shots/studio-sprites.png)](https://jacobandresen.github.io/breadbin/play/#studio) | [![The tile set, with flags for the code](docs/images/shots/studio-tiles.png)](https://jacobandresen.github.io/breadbin/play/#studio) |
 | *Sprites* | *Tiles* |
-| [![A round of Bubbler in the map editor](docs/images/shots/studio-map.png)](https://jacobandresen.github.io/breadbin/play/#hack) | [![The SID tracker](docs/images/shots/studio-music.png)](https://jacobandresen.github.io/breadbin/play/#hack) |
+| [![A round of Bubbler in the map editor](docs/images/shots/studio-map.png)](https://jacobandresen.github.io/breadbin/play/#studio) | [![The SID tracker](docs/images/shots/studio-music.png)](https://jacobandresen.github.io/breadbin/play/#studio) |
 | *Rooms* | *Music* |
 
 - **Real tools**: the cc65 C compiler, compiled to WebAssembly.
@@ -104,9 +106,8 @@ opens it: the phone's share sheet, or copied on a computer.
 ## Playtested, honestly
 
 A robot plays everything before you do. `tools/playtest` runs each title in
-headless Chromium, gets past the menus, then checks that the stick moves the
-player, demos move and make sound, and tunes stay audible. Anything not yet
-passing stays on the shelf with a **WIP** badge and the reason. The Studio has
+headless Chromium and checks that demos move and make sound, and tunes stay
+audible. Anything not yet passing stays on the shelf with a **WIP** badge and the reason. The Studio has
 its own tests, from the SID player's registers to robots playing its games,
 and browser tests for the whole site (`make test-studio`,
 `make test-studio-browser`).
@@ -114,7 +115,7 @@ and browser tests for the whole site (`make test-studio`,
 ```sh
 make serve-web &               # build everything, serve docs/ on :8064
 cd tools/playtest && npm install
-node playtest.mjs games        # also: demos, tunes; --ids <substring> to filter
+node playtest.mjs demos        # also: tunes; --ids <substring> to filter
 node playtest.mjs write        # results.json -> docs/play/verified.json
 node links.mjs                 # every Share link starts what it names
 ```
@@ -139,9 +140,9 @@ Node. See [`tools/playtest`](tools/playtest/README.md) for how a pass is decided
   (`docs/play/studio/runtime`).
 - **Look**: `docs/play/themes/classic.css`; its type is built from a free C64
   font by `tools/pxlfont.py`.
-- **Data**: nothing is bundled. Shelves load as they scroll into view, from
-  GameBase64 and the Internet Archive, the Archive's copy of HVSC 79, and
-  libretro-thumbnails. The only ROM breadbin ships is its own build of the free
+- **Data**: the games are built from their source here at every deploy
+  (`make games`). Demos and tunes are not bundled: they load from the Internet
+  Archive and its copy of HVSC 79. The only ROM breadbin ships is its own build of the free
   1541 DOS.
 - **CSDb**: tune details go through a relay
   ([r.jina.ai](https://jina.ai/reader/) by default, or your own:
@@ -180,11 +181,9 @@ Breadbin runs on free software, each under its own licence:
 - [Noto Emoji](https://fonts.google.com/noto/specimen/Noto+Emoji) from Google
   Fonts: the emoji (SIL Open Font License).
 
-The games, demos and music are the work of their coders, musicians,
-graphicians and crackers, credited on every card from the scene's own records:
-[GameBase64](https://www.gb64.com/), the
+The demos and music are the work of their coders, musicians and graphicians,
+credited on every card from the scene's own records: the
 [Internet Archive](https://archive.org/details/softwarelibrary_c64),
-[CSDb](https://csdb.dk/), the
-[High Voltage SID Collection](https://www.hvsc.de/) and
-[libretro-thumbnails](https://github.com/libretro-thumbnails/Commodore_-_64).
+[CSDb](https://csdb.dk/) and the
+[High Voltage SID Collection](https://www.hvsc.de/).
 Thanks to everyone who keeps the C64 preserved.

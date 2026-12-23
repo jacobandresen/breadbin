@@ -7,7 +7,7 @@ static int street_map = 1;
 
 static void set_off(void) {
   state = ST_PLAY;
-  haz_n = 0;
+  haz_n = awake_n = 0;
   cycle_next[0] = 60000U;
   cycle_next[1] = 60000U;
 }
@@ -20,15 +20,12 @@ void spec_start(void) {
 
 static void pass_everyone(unsigned char done) {
   unsigned char s, r;
+  judged = ROWS;
   for (s = 0; s < 2; ++s) {
     for (r = 0; r < ROWS; ++r) {
-      if (house_st[s][r] & HF_SUB) {
-        if (done)
-          house_st[s][r] |= (HF_DONE | HF_JUDGED);
-        else
-          house_st[s][r] =
-            (unsigned char)((house_st[s][r] & ~HF_DONE) | HF_JUDGED);
-      }
+      if (!(house_st[s][r] & HF_SUB)) continue;
+      house_st[s][r] &= (unsigned char)~HF_DONE;
+      if (done) house_st[s][r] |= HF_DONE;
     }
   }
 }
@@ -37,7 +34,7 @@ static int find_right_house(unsigned char sub, unsigned char want_done) {
   int r;
   for (r = 0; r < ROWS; ++r) {
     unsigned char st = house_st[SIDE_R][r];
-    if (!is_house_char(route_str[SIDE_R][r])) continue;
+    if (!is_house(street[SIDE_R][r])) continue;
     if (((st & HF_SUB) != 0) == (sub != 0) &&
         ((st & HF_DONE) != 0) == (want_done != 0)) {
       return r;
@@ -66,6 +63,9 @@ static Hazard *put_hz(unsigned char kind, unsigned char side, int ahead_q2) {
   hazards[0].d = (short)(bike_d + ahead_q2);
   hazards[0].seg = turned;
   haz_n = 1;
+  awake_n = 0;
+  wake(&hazards[0]);
+  third = 1; /* the first of awake[] moves in the next frame */
   return &hazards[0];
 }
 
@@ -74,7 +74,7 @@ static int ride_into(const char *what) {
   Hazard *h;
   if (!strcmp(what, "bridge railing")) {
     int r;
-    for (r = 0; r < ROWS && route_str[0][r] != '='; ++r);
+    for (r = 0; r < ROWS && street[0][r] != TILE_MAP_BRIDGE; ++r);
     if (r == ROWS) broken("no bridge");
     bike_d = door_d_q2((unsigned char)r);
     bike_x = RAIL_R;
@@ -171,6 +171,7 @@ int spec_given(const char *words, double v) {
           (unsigned char)((house_st[s][r] & ~HF_HEARTS) | (h & HF_HEARTS));
   } else if (IS("subscribers")) {
     keep = (int)v;
+    lost_one = 1;
     i = 0;
     for (s = 0; s < 2; ++s) {
       for (r = 0; r < ROWS; ++r) {
@@ -228,7 +229,9 @@ int spec_when(const char *words, double v) {
   } else if (IS("miss a subscriber")) {
     for (r = 0; r < ROWS && !(house_st[SIDE_L][r] & HF_SUB); ++r);
     if (r == ROWS) broken("no subscriber");
-    house_st[SIDE_L][r] &= (unsigned char)~(HF_JUDGED | HF_DONE);
+    house_st[SIDE_L][r] &= (unsigned char)~HF_DONE;
+    judged = (unsigned char)r;
+    judge_d = door_d_q2(judged);
     bike_d = (short)(door_d_q2((unsigned char)r) + 201 * 4);
     judge_houses();
   } else if (IS("car wakes")) {
@@ -292,7 +295,7 @@ static double sample_win_rate(void) {
   for (trial = 0; trial < 40; ++trial) {
     for (s = 0; s < 2; ++s) {
       for (r = 0; r < ROWS; ++r) {
-        if (is_house_char(route_str[s][r]) && !(house_st[s][r] & HF_SUB)) {
+        if (is_house(street[s][r]) && !(house_st[s][r] & HF_SUB)) {
           ++tried;
           if (bb_rnd() < 154) ++won;
         }
@@ -377,58 +380,59 @@ const char *spec_place(int row, int column) {
   int i;
   if (at < 0 || at >= ROWS) return "nothing";
   if (street_map) {
-    char c;
+    unsigned char c;
     if (row != 1 && row != 2) return "nothing";
-    c = route_str[row - 1][at];
+    c = street[row - 1][at];
     switch (c) {
-    case 'H':
+    case TILE_MAP_SUBSCRIBER:
       return "subscriber";
-    case 'h':
+    case TILE_MAP_NEIGHBOUR:
       return "neighbour";
-    case 'D':
+    case TILE_MAP_SUBSCRIBER_DRIVE:
       return "subscriber with driveway";
-    case 'd':
+    case TILE_MAP_NEIGHBOUR_DRIVE:
       return "neighbour with driveway";
-    case 'P':
+    case TILE_MAP_PARK:
       return "park";
-    case 'B':
+    case TILE_MAP_BAKERY:
       return "bakery";
-    case 'C':
+    case TILE_MAP_SIDE_STREET:
       return "side street";
-    case '=':
+    case TILE_MAP_BRIDGE:
       return "bridge";
-    case 'R':
+    case TILE_MAP_ROUND_TOWER:
       return "round tower";
-    case 'J':
+    case TILE_MAP_CORNER:
       return "corner to turn into";
-    case 'X':
+    case TILE_MAP_CORNER_HOUSE:
       return "corner house";
-    case 'M':
+    case TILE_MAP_CHURCH:
       return "church";
-    case 'A':
+    case TILE_MAP_SQUARE:
       return "palace square";
     default:
       return "nothing";
     }
   }
   if (row == 3) {
-    const unsigned char *tr = day_tr_ptr[day];
-    for (i = 0; i < day_tr_len[day]; ++i) {
-      if (tr[i] == at) return "oncoming car";
+    bb_room_get(TODAY, BB_SPARE);
+    for (i = 0; i < 20; ++i) {
+      unsigned char t = HOUSE_AT(at)[i];
+      if (t == TILE_MAP_ONCOMING_CAR || t == TILE_MAP_ONCOMING_BUS)
+        return "oncoming car";
     }
     return "nothing";
   }
   if (row == 1 || row == 2 || row == 4 || row == 5) {
     unsigned char side = (row <= 2) ? SIDE_L : SIDE_R;
     unsigned char riding = (row == 2 || row == 4) ? 1 : 0;
-    const DayHz *dh = day_hz_ptr[day];
-    for (i = 0; i < day_hz_len[day]; ++i) {
-      if (dh[i].row == at && dh[i].side == side &&
-          hz_is_rider(dh[i].kind) == riding) {
-        switch (dh[i].kind) {
+    bb_room_get(TODAY, BB_SPARE);
+    for (i = side ? 10 : 0; i < (side ? 20 : 10); ++i) {
+      unsigned char k = (unsigned char)(HOUSE_AT(at)[i] - TILE_MAP_CAR);
+      if (k <= HZ_TOURIST && k != HZ_CROSSCAR && k != HZ_BUS &&
+          hz_is_rider(k) == riding) {
+        switch (k) {
         case HZ_CAR:
-        case HZ_CROSSCAR:
-        case HZ_BUS:
           return "car in a driveway";
         case HZ_DOG:
           return "dog";

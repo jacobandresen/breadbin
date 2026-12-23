@@ -1,5 +1,5 @@
 /* Pixels - a tour of the runtime's bitmap mode, blits and peek/poke.
- * Made with the breadbin Studio. Fire goes on to the next part.
+ * Made with the Breadbin Studio. Fire goes on to the next part.
  *
  *   1  shapes: lines, rectangles, circles, discs, fills, colours, text
  *   2  plot against blit: the same ball, drawn a pixel at a time, then

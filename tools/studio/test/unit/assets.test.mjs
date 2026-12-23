@@ -1,10 +1,13 @@
 // The asset formats and their C64 encodings: sprites, tiles, the font, rooms.
 import test from 'node:test';
+import fs from 'node:fs';
 import assert from 'node:assert/strict';
-import { encodeSprite, decodeSprite, mirror, convert, images, blankSprite } from '../../../../docs/play/studio/assets/sprites.js';
-import { encodeTile, decodeTile, encodeCharset, tileColors, tileFlags, newTileset, FONT } from '../../../../docs/play/studio/assets/tiles.js';
+import { encodeSprite, decodeSprite, mirror, convert, images, pictures, parts, resize, withOutline, blankSprite } from '../../../../docs/play/studio/assets/sprites.js';
+import { encodeTile, decodeTile, encodeCharset, tileColors, tileFlags, newTileset, blankTile, FONT } from '../../../../docs/play/studio/assets/tiles.js';
 import { glyph, screenChar, fontTiles } from '../../../../docs/play/studio/assets/font.js';
-import { rle, unrle, roomTiles, setCell, charFor, blankRoom } from '../../../../docs/play/studio/assets/map.js';
+import { newMusic } from '../../../../docs/play/studio/assets/music.js';
+import { generateAssets } from '../../../../docs/play/studio/codegen.js';
+import { rle, unrle, roomTiles, setCell, charFor, blankRoom, propValues } from '../../../../docs/play/studio/assets/map.js';
 
 const rows = (first, w, fill = '.') => [first, ...Array(20).fill(fill.repeat(w))];
 
@@ -115,4 +118,67 @@ test('the legend has a character for every one of the 256 tiles', async () => {
   for (let t = 0; t < 256; t++) setCell(map, room, t % 40, Math.floor(t / 40), t);
   const tiles = roomTiles(JSON.parse(JSON.stringify(map)), JSON.parse(JSON.stringify(room)));
   for (let t = 0; t < 256; t++) assert.equal(tiles[Math.floor(t / 40) * 40 + (t % 40)], t);
+});
+
+test('a figure of several images with an outline: the outline\'s images, then the drawing\'s, left to right and down; one name', () => {
+  let s = withOutline(resize({ ...blankSprite('hero'), flip: true }, 2, 2), true);
+  assert.deepEqual([s.rows.length, s.rows[0].length, s.outline.length, s.outline[0].length], [42, 24, 42, 48]);
+  const put = (rows, x, y) => rows.map((r, i) => (i === y ? r.slice(0, x) + '1' + r.slice(x + 1) : r));
+  s = { ...s, rows: put(s.rows, 12, 21), outline: put(s.outline, 24, 0) }; // the drawing's 4th image, the outline's 2nd
+  const p = parts(s);
+  assert.deepEqual(p.map((i) => encodeSprite(i)[0]), [0, 0x80, 0, 0, 0, 0, 0, 0x80]);
+  assert.deepEqual(p.map((i) => i.multi), [false, false, false, false, true, true, true, true]);
+  assert.deepEqual(images({ sprites: [s] }).map((i) => i.constName).filter(Boolean), ['hero', 'hero_flip']);
+  assert.equal(mirror(s).outline[0][23], '1');
+  assert.deepEqual(resize(s, 1, 1).rows.length, 21);
+});
+
+test('loaded sprites and tiles after the 256th are kept in the program, by name, out of the 64 images and the tile set', () => {
+  const tiles = newTileset();
+  tiles.tiles.push(...Array(16).fill(null));
+  tiles.tiles[257] = { ...blankTile('face', true), color: 2 };
+  const sheet = { mc1: 0, mc2: 1, sprites: [blankSprite('one'), { ...blankSprite('kick'), load: true }] };
+  assert.equal(images(sheet).length, 1);
+  assert.equal(pictures(sheet).length, 1);
+  const g = generateAssets({ sprites: sheet, tiles, map: { legend: {}, rooms: [] }, music: newMusic() });
+  const [c, hdr] = ['gen/assets.c', 'gen/assets.h'].map((f) => g[f]);
+  assert.match(hdr, /PIC_KICK +0\b/);
+  assert.match(hdr, /MORE_FACE +1\b/);
+  assert.match(hdr, /bb_pictures\[1\]\[63\]/);
+  assert.match(hdr, /bb_more_tiles\[16\]\[8\]/);
+  assert.doesNotMatch(hdr, /TILE_FACE/);
+  assert.match(c, /bb_more_color\[16\] = \{\s*1, ?10|bb_more_color\[16\] = \{\s*0x01, ?0x0A/i);
+});
+
+test('the rooms\' own values: a table by room; a song by its name; 0 where a room has none', () => {
+  const props = [{ name: 'Wall colour', kind: 'color' }, { name: 'tune', kind: 'song' }, { name: 'says', kind: 'text' }];
+  const map = { legend: { ' ': 32 }, props, rooms: [{ name: 'a', rows: [], props: { 'Wall colour': 4, tune: 'two', says: 'GO "ON"' } }, { name: 'b', rows: [] }] };
+  const music = { ...newMusic(), songs: ['one', 'two'].map((name) => ({ ...newMusic().songs[0], name })) };
+  assert.deepEqual(props.map((p) => propValues(map, p, music.songs)), [[4, 0], [1, 0], ['GO "ON"', '']]);
+  const g = generateAssets({ sprites: { mc1: 0, mc2: 1, sprites: [] }, tiles: newTileset(), map, music });
+  assert.match(g['gen/assets.h'], /extern const unsigned char room_wall_colour\[2\];\nextern const unsigned char room_tune\[2\];/);
+  assert.match(g['gen/assets.c'], /room_tune\[2\] = \{1, 0\};/);
+  assert.match(g['gen/assets.c'], /char \*const room_says\[2\] = \{"GO \\"ON\\"",\s*""\};/);
+});
+
+test('assets.c says which file every table is made from', () => {
+  const read = (p) => JSON.parse(fs.readFileSync(new URL(`../../../../docs/play/studio/examples/brawler/assets/${p}.json`, import.meta.url), 'utf8'));
+  const lines = generateAssets({ sprites: read('sprites'), tiles: read('tiles'), map: read('map'), music: read('music') })['gen/assets.c'].split('\n');
+  const from = Object.fromEntries(lines.flatMap((l, i) => {
+    const name = l.match(/^(?:static )?const .*?(\w+)(?:\[.*?\])* = /)?.[1];
+    if (!name) return [];
+    const said = lines.slice(0, i).findLast((x) => x.includes('/* assets/')); // (the nearest comment above)
+    return [[name, said?.match(/assets\/(\w+)\.json/)?.[1]]];
+  }));
+  for (const [name, file] of Object.entries(from)) assert.equal(file, /^bb_(sprite|pictures)/.test(name) ? 'sprites' : /^(bb_)?room/.test(name) ? 'map' : 'tiles', name);
+  assert.ok(Object.keys(from).length > 12);
+});
+
+test('a number over 255 makes its value a table of ints, and only its own', () => {
+  const props = [{ name: 'kills', kind: 'number' }, { name: 'burst', kind: 'number' }];
+  const map = { legend: { ' ': 32 }, props, rooms: [{ name: 'a', rows: [], props: { kills: 350, burst: 255 } }] };
+  const gen = generateAssets({ sprites: { shared: [0, 1], sprites: [] }, tiles: newTileset(), map, music: newMusic() });
+  assert.match(gen['gen/assets.h'], /extern const unsigned int room_kills\[1\];/);
+  assert.match(gen['gen/assets.c'], /unsigned int room_kills\[1\] = \{\s*350\s*\}/);
+  assert.match(gen['gen/assets.h'], /extern const unsigned char room_burst\[1\];/);
 });

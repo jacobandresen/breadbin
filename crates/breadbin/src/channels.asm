@@ -1,5 +1,5 @@
 ; Device 8 file channels for the Open ROMs KERNAL (bytes in rom.rs; assemble
-; with ACME, the Hack tab's assembler: acme -f plain -o channels.bin channels.asm), which has no drive to talk
+; with ACME, the Studio tab's assembler: acme -f plain -o channels.bin channels.asm), which has no drive to talk
 ; to: OPEN and CLOSE keep the KERNAL's file tables, CHKIN/CHKOUT select the
 ; channel, CHRIN gives a CR with end-of-file, CHROUT drops bytes. Enough for
 ; programs that open the drive's command channel. Everything else goes on to

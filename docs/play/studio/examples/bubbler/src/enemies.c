@@ -11,7 +11,8 @@ static signed char edy[MAX_ENEMIES];
 static unsigned char eground[MAX_ENEMIES], emood[MAX_ENEMIES];
 static unsigned char eact[MAX_ENEMIES], eteases[MAX_ENEMIES];
 static unsigned int etime[MAX_ENEMIES], ethrow_cd[MAX_ENEMIES];
-static unsigned char erest[MAX_ENEMIES]; /* until it is in the mood again */
+static unsigned char erest[MAX_ENEMIES];  /* until it is in the mood again */
+static unsigned char eledge[MAX_ENEMIES]; /* until it minds a ledge again */
 
 unsigned char sw_on[MAX_SWEETS], sw_tier[MAX_SWEETS];
 int sw_x[MAX_SWEETS], sw_y[MAX_SWEETS];
@@ -57,7 +58,7 @@ unsigned char enemy_add(unsigned char kind, int x, int y) {
     edir[i] = bb_rnd() & 1 ? 1 : -1;
     edy[i] = bb_rnd() & 1 ? 1 : -1;
     eground[i] = 1;
-    eangry[i] = eteases[i] = 0;
+    eangry[i] = eteases[i] = eledge[i] = 0;
     emood[i] = bb_rnd() % 5 < 2 ? MOOD_CHEEKY : MOOD_NONE;
     eact[i] = ACT_NORMAL;
     etime[i] = 0;
@@ -146,8 +147,20 @@ static unsigned char nearest_player(void) {
   return !pactive[0] || away(1) < away(0);
 }
 
-static unsigned char aim(unsigned char p) {
-  return bb_atan2(py[p] - by_, px[p] - bx_);
+/* The way to dragon p at speed v, to a few percent */
+static int aim_x, aim_y;
+static void aim(unsigned char p, unsigned char v) {
+  unsigned int w, h;
+  aim_x = px[p] - bx_;
+  aim_y = py[p] - by_;
+  while ((w = bb_abs(aim_x)) + (h = bb_abs(aim_y)) > 160) {
+    aim_x /= 2;
+    aim_y /= 2;
+  }
+  w = w > h ? w + h * 3 / 8 : h + w * 3 / 8; /* how far, near enough */
+  if (!w) return;
+  aim_x = aim_x * v / (int)w;
+  aim_y = aim_y * v / (int)w;
 }
 
 static unsigned char mi; /* the monster at hand */
@@ -177,8 +190,11 @@ static void act_now(void) {
   eact[mi] = ACT_NORMAL;
   etime[mi] = 0;
   if (act == ACT_CROUCH) {
-    face(1);
-    evy[mi] = -240;
+    evy[mi] = jump;
+    if (ekind[mi] == E_HOP) { /* mostly to the dragon, high if that is above */
+      face(bb_rnd() < 192);
+      if (by_ - py[p] < TILE && bb_rnd() > 76) evy[mi] = -190;
+    }
     eground[mi] = 0;
   } else if (act == ACT_WINDUP) {
     if (round_no >= 4) shot_add(SH_ROCK, edir[mi] > 0 ? 55 : -55, 0);
@@ -210,12 +226,46 @@ static unsigned char in_mood(void) {
   return 1;
 }
 
+/* Now and then a walker jumps up to the dragon above it, or turns to it; the
+ * clever one jumps only where there is something to land on, or up a slope. */
+static unsigned char leaps(unsigned char clever) {
+  static unsigned char col, row, n;
+  if (++etime[mi] < (eangry[mi] ? 75 : 100)) return 0;
+  etime[mi] = bb_rnd() & 63;
+  if (by_ - py[p] < TILE * 5 / 4) {
+    if (!clever && bb_rnd() < 38) face(1);
+    return 0;
+  }
+  if (!clever) {
+    if (bb_abs(px[p] - bx_) > 6 * TILE || bb_rnd() > 180) return 0;
+  } else {
+    col = CELL(bx_ + TILE / 2);
+    row = CELL(by_) + 1; /* what it stands on */
+    if (room_grid[row][col] == C_PLAT) {
+      for (n = 4; n; --n)
+        if (--row < ROOM_H &&
+            (SOLID(room_grid[row][col - 1]) || SOLID(room_grid[row][col]) ||
+             SOLID(room_grid[row][col + 1])))
+          break;
+      if (!n) return 0;
+    }
+  }
+  do_act(mi, ACT_CROUCH, CROUCH_FRAMES);
+  return 1;
+}
+
 static void walk(void) {
   static signed char dir;
   dir = edir[mi];
-  if ((!(turn & 3) && eground[mi] && body_edge(dir) && bb_rnd() & 3) ||
-      body_push(dir > 0 ? spd : -spd))
-    edir[mi] = -dir;
+  if (!(turn & 3) && eground[mi] && ekind[mi] != E_CLEVER) {
+    if (eledge[mi]) {
+      --eledge[mi];
+    } else if (body_edge(dir)) { /* it turns back, or walks on and off it */
+      eledge[mi] = 8;
+      if (bb_rnd() < 140) edir[mi] = dir = -dir;
+    }
+  }
+  if (body_push(dir > 0 ? spd : -spd)) edir[mi] = -dir;
 }
 
 static void ghost(void) {
@@ -230,8 +280,8 @@ static void ghost(void) {
     edy[mi] = -1;
   }
   if (round_no >= 5 && eangry[mi] && !ethrow_cd[mi]) {
-    d = aim(p);
-    shot_add(SH_SPARK, bb_cos(d) * 42 / 127, bb_sin(d) * 42 / 127);
+    aim(p, 42);
+    shot_add(SH_SPARK, aim_x, aim_y);
     ethrow_cd[mi] = 180;
   }
 }
@@ -281,7 +331,9 @@ static void update_monster(void) {
       hop();
       break;
     }
-    if (kind == E_CLEVER) {
+    if (eground[mi] && leaps(kind == E_CLEVER)) return;
+    if (kind == E_CLEVER) { /* it goes after the dragon, off ledges too */
+      if (!(turn & 7) && eground[mi] && bb_abs(px[p] - bx_) > TILE / 2) face(1);
       dodge();
     } else if (round_no >= 4 && eground[mi] && !ethrow_cd[mi] &&
                bb_abs(py[p] - by_) < TILE * 3 / 2) {
@@ -372,6 +424,7 @@ static void update_sweets(void) {
     if (p != NOBODY) {
       phat[p] = 1;
       add_score(p, 25 << sw_tier[i]);
+      show_points(sw_x[i], sw_y[i], 25 << sw_tier[i], BB_WHITE);
       bb_sfx(SFX_YUM);
     } else if (++sw_time[i] < SWEET_LIFE) {
       continue;
@@ -418,8 +471,9 @@ static void update_skull(void) {
   by_ = skull_y;
   p = nearest_player();
   if (away(p) > (unsigned int)v) {
-    skull_x += bb_cos(aim(p)) * v / 127;
-    skull_y += bb_sin(aim(p)) * v / 127;
+    aim(p, v);
+    skull_x += aim_x;
+    skull_y += aim_y;
   }
   p = body_dragon();
   if (p != NOBODY) player_hit(p);
@@ -433,4 +487,8 @@ void enemies_update(void) {
     update_skull();
   else if (room_timer >= skull_frames)
     skull_spawn();
+  else if (room_timer == hurry_frames) {
+    call_out("HURRY UP!");
+    bb_music(SONG_HURRY);
+  }
 }

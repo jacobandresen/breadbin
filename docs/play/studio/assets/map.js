@@ -7,6 +7,14 @@
 // The game gets each room run-length coded (bb_room in bb.c): a byte is a
 // tile, except $FF, which is followed by a count and the tile to repeat.
 
+// Each room can carry values of its own, for the game to look up: its wall's
+// colour, its song, how many monsters...
+//
+//   "props": [ { "name": "wall", "kind": "color" }, { "name": "tune", "kind": "song" } ],
+//   "rooms": [ { "name": "round 1", "props": { "wall": 4, "tune": "theme" }, "rows": ... } ]
+//
+// The game has them as tables by room number: room_wall[ROOM_ROUND_1].
+
 export const COLS = 40;
 export const ROWS = 25;
 
@@ -46,6 +54,19 @@ export function setCell(map, room, x, y, t) {
 }
 
 export const blankRoom = (map, name = 'room') => ({ name, rows: Array(ROWS).fill(charFor(map, 32).repeat(COLS)) });
+
+/** What a room's value can be: a colour, a number up to 65535, a song (kept by its name), a line of text. */
+export const PROP_KINDS = { color: 'colour', number: 'number', song: 'song', text: 'text' };
+
+/** The table a value is in, in the code. */
+export const propTable = (name) => `room_${name.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '')}`;
+
+/** The value of `prop` in each room, as the game gets them; 0 (or no text) where a room has none. */
+export const propValues = (map, prop, songs) => map.rooms.map((r) => {
+  const v = r.props?.[prop.name];
+  if (prop.kind === 'text') return String(v ?? '');
+  return prop.kind === 'song' ? Math.max(0, songs.findIndex((s) => s.name === v)) : (v ?? 0) & 65535;
+});
 
 /** Run-length code 1000 tiles (runs of 4 or more, and any $FF, become $FF, count, tile). */
 export function rle(tiles) {

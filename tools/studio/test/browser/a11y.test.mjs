@@ -56,7 +56,7 @@ test('the keyboard: Tab walks the tabs, the search, Settings and into the shelf,
     seen.push(f.what);
     assert.ok(f.ring, `a visible focus on ${f.what} (after ${seen.join(' ')})`);
   }
-  for (const want of ['games', 'tunes', 'demos', 'hack', 'search', 'open-settings', 'card']) assert.ok(seen.includes(want), `Tab reaches ${want}: ${seen.join(' ')}`);
+  for (const want of ['games', 'tunes', 'demos', 'studio', 'search', 'open-settings', 'card']) assert.ok(seen.includes(want), `Tab reaches ${want}: ${seen.join(' ')}`);
   assert.ok(seen.indexOf('games') < seen.indexOf('card'), 'the tabs before the shelf');
 });
 

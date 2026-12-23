@@ -1,10 +1,10 @@
 {
   "name": "breadbin",
-  "displayName": "breadbin Studio",
+  "displayName": "Breadbin Studio",
   "publisher": "breadbin",
   "version": "0.1.0",
   "license": "MIT",
-  "description": "breadbin's Studio inside VS Code for the Web: the Hack tab's project as files, Run on breadbin's C64, the Classic look.",
+  "description": "breadbin's Studio inside VS Code for the Web: the Studio tab's project as files, Run on breadbin's C64, the Classic look.",
   "engines": {
     "vscode": "^1.90.0"
   },

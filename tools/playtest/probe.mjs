@@ -1,8 +1,8 @@
 // probe - look inside one title from the command line, built on c64.mjs. Steps
 // run in order once the emulator is up; see README.md.
 //
-//   node probe.mjs gb64:l1/LNINJA2A_04285_02.zip wait:30 pcs dis:4590 shot:ln2.png
-//   node probe.mjs gb64:l1/LNINJA2A_04285_02.zip rom:dos.bin wait:15 'type:load"$",8\n' wait:10 drive text
+//   node probe.mjs Rutig_Banan_1989-11-05_Fairlight wait:30 pcs dis:4590 shot:demo.png
+//   node probe.mjs Rutig_Banan_1989-11-05_Fairlight rom:dos.bin wait:15 'type:load"$",8\n' wait:10 drive text
 //
 // Steps:
 //   wait:<s>            let it run
@@ -25,8 +25,7 @@
 // Options (anywhere): rom:<file> installs a 1541 ROM (signed with signDriveRom)
 // so the disk goes to vc64web's emulated drive; kernal:, basic:, charset:<file>
 // install C64 ROMs (all three together); boot:<file> picks the disk file to start;
-// parts:<id>,<id> names the Internet Archive items of a release (games.txt's "a + b");
-// patches:<addr:old=new>,... live patches for the game's loader (games.txt's "{...}").
+// parts:<id>,<id> names the Internet Archive items of a release.
 // profile:<name> runs in a browser profile kept in the temp folder, with the
 // downloads it cached (the playtest's: breadbin-playtest-games-0), for when the Archive is slow.
 
@@ -43,7 +42,7 @@ const read = (k) => opt(k) && fs.readFileSync(opt(k));
 const roms = Object.fromEntries(Object.entries({ kernal: read('kernal'), basic: read('basic'), charset: read('charset'), floppy: read('rom') && signDriveRom(read('rom')) }).filter(([, v]) => v));
 const browser = await launch({ profile: opt('profile') });
 try {
-  const c64 = await open(browser, id, { boot: opt('boot'), parts: opt('parts')?.split(','), patches: opt('patches')?.split(','), roms });
+  const c64 = await open(browser, id, { boot: opt('boot'), parts: opt('parts')?.split(','), roms });
   if (c64.error) throw new Error(c64.error);
   for (const step of steps) {
     const [cmd, ...a] = step.split(':');
@@ -68,7 +67,7 @@ try {
       js: () => c64.frame.evaluate(arg),
       page: () => c64.page.evaluate(arg),
       insert: () => c64.page.evaluate((name, bytes) => document.querySelector('.emu-frame').contentWindow.postMessage({ cmd: 'load', file_name: name, file: new Uint8Array(bytes) }, '*'), arg.split('/').pop(), [...fs.readFileSync(arg)]),
-      ...Object.fromEntries(['rom', 'kernal', 'basic', 'charset', 'boot', 'parts', 'patches'].map((k) => [k, () => {}])),
+      ...Object.fromEntries(['rom', 'kernal', 'basic', 'charset', 'boot', 'parts'].map((k) => [k, () => {}])),
     }[cmd]?.();
     if (out !== undefined) console.log(`── ${step}\n${typeof out === 'string' ? out : JSON.stringify(out)}`);
   }

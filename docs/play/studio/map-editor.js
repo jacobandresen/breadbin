@@ -3,12 +3,15 @@
 // on the C64's screen. Saves to assets/map.json (map.js).
 //
 // Left button paints the chosen tile, right button paints a space. Keys:
-// P pen, R box, F fill, I pick, G grid, [ ] the previous / next room.
+// P pen, R box, F fill, I pick, T type, G grid, [ ] the previous / next room.
+// Type: click a cell and type in the font's tiles; the arrows, Enter (the next
+// line, where this one began) and Backspace work, Esc is done.
 
 import { h, toast } from '../ui.js';
-import { History, drawRows, flood, line, rect } from './pixels.js';
-import { roomTiles, charFor, blankRoom, COLS, ROWS } from './assets/map.js';
+import { History, colorPicker, drawRows, flood, line, rect } from './pixels.js';
+import { roomTiles, charFor, blankRoom, propTable, PROP_KINDS, COLS, ROWS } from './assets/map.js';
 import { FONT, COUNT } from './assets/tiles.js';
+import { screenChar } from './assets/font.js';
 import { PALETTE } from './assets/palette.js';
 import { nextName } from './sprite-editor.js';
 import { constName } from './codegen.js';
@@ -19,6 +22,7 @@ const TOOLS = [
   { id: 'rect', icon: '▬', label: 'Box', key: 'r' },
   { id: 'fill', icon: '◧', label: 'Fill', key: 'f' },
   { id: 'pick', icon: '◉', label: 'Pick', key: 'i' },
+  { id: 'type', icon: 'A', label: 'Type', key: 't' },
   // a finger's: it has no right button to paint a space with, and covers four cells at once
   { id: 'erase', icon: '×', label: 'Erase', phone: true },
   { id: 'move', icon: '✥', label: 'Move', phone: true },
@@ -40,6 +44,7 @@ export class MapEditor {
     this.showFont = false;
     this.history = new History(60);
     this.cells = null; // the room being edited, as 1000 tile numbers
+    this.caret = null; // where the Type tool writes: { x, y, from: the line's first column, fresh: nothing typed yet }
     this.cache = new Map(); // tile -> its 8x8 image
 
     const u = (this.ui = {});
@@ -69,6 +74,8 @@ export class MapEditor {
       h('button.studio-tool', { onclick: () => this.redo(), title: 'Redo (Ctrl+Y)' }, '↷ redo'),
       h('button.studio-tool', { onclick: () => this.clearRoom(), title: 'Fill the room with spaces' }, 'clear')));
     u.legend = h('div.studio-legendkey');
+    u.values = h('div.studio-values');
+    u.valuesBox = h('details.studio-valuesbox', {}, h('summary'), u.values);
 
     this.el = h('div.studio-map.studio-editor', { tabIndex: -1 },
       h('aside.studio-assetlist', {}, h('div.studio-listhead', {}, 'Rooms', h('span.studio-count')), u.list, u.listTools),
@@ -76,7 +83,7 @@ export class MapEditor {
         h('div.studio-canvasbar', {}, u.tools, h('label.studio-field.inline', {}, h('span', {}, 'Name'), u.name), u.const),
         h('div.studio-canvasbox.studio-roombox', {}, u.canvas, u.where),
         h('div.studio-canvasfoot', {}, u.foot)),
-      h('aside.studio-props', {}, h('div.studio-field', {}, h('span', {}, 'Paint with'), u.picked), u.fontToggle, u.palette, u.legend));
+      h('aside.studio-props', {}, u.valuesBox, h('div.studio-field', {}, h('span', {}, 'Paint with'), u.picked), u.fontToggle, u.palette, u.legend));
 
     u.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
     u.canvas.addEventListener('pointerdown', (e) => this.down(e));
@@ -147,12 +154,75 @@ export class MapEditor {
     this.room = Math.max(0, Math.min(this.map.rooms.length - 1, i));
     const r = this.map.rooms[this.room];
     this.cells = roomTiles(this.map, r);
+    this.caret = null;
     for (const [k, el] of [...this.ui.list.children].entries()) el.setAttribute('aria-selected', String(k === this.room));
     this.ui.name.value = r.name;
     this.ui.const.textContent = `${constName('ROOM', r.name, new Set())} = ${this.room}`;
     this.history.clear();
+    this.renderValues();
     this.draw();
     this.studio.showPages();
+  }
+
+  // ── the room's own values (map.js props) ──────────────────────────────────
+
+  renderValues() {
+    const room = this.map.rooms[this.room];
+    const songs = (this.studio.asset('music')?.songs || []).map((s) => s.name);
+    const field = ({ name, kind }) => {
+      const v = room.props?.[name];
+      const put = (value) => this.setValue(name, value);
+      if (kind === 'text') return h('input.studio-input', { type: 'text', value: v ?? '', 'aria-label': name, spellcheck: false, onchange: (e) => put(e.target.value) });
+      if (kind === 'color') { // a swatch; its palette opens under it
+        const now = h('summary', { style: { background: PALETTE[v ?? 0] }, 'aria-label': `${name}: colour ${v ?? 0}` });
+        const box = h('details.studio-swatch', {}, now, colorPicker(v ?? 0, (c) => {
+          put(c);
+          now.style.background = PALETTE[c];
+          now.setAttribute('aria-label', `${name}: colour ${c}`);
+          box.open = false;
+          now.focus();
+        }));
+        return box;
+      }
+      if (kind === 'song') return h('select.studio-select', { 'aria-label': name, onchange: (e) => put(e.target.value) }, ...songs.map((s) => h('option', { value: s, selected: s === v }, s)));
+      return h('input.studio-num', { type: 'number', min: 0, max: 65535, value: v ?? 0, 'aria-label': name, onchange: (e) => put(Math.max(0, Math.min(65535, Math.round(Number(e.target.value)) || 0))) });
+    };
+    const names = (this.map.props || []).map((p) => p.name);
+    this.ui.valuesBox.firstChild.textContent = names.length ? `This room's values (${names.length})` : 'Values for each room';
+    this.ui.valuesBox.firstChild.title = names.join(', ');
+    this.ui.values.replaceChildren(
+      ...(this.map.props || []).map((p) => h(`div.studio-field${p.kind === 'text' || p.kind === 'song' ? '' : '.inline'}`, {},
+        h('span', { title: `In the code: ${propTable(p.name)}[ROOM_...]` }, p.name, ' ', h('button.studio-tool.danger', { onclick: () => this.removeValue(p.name), title: `Take ${p.name} from every room`, 'aria-label': `Remove ${p.name}` }, '×')), field(p))),
+      h('select.studio-select', { 'aria-label': 'Give the rooms a value', title: 'A value each room has its own of: its colour, its song, a number', onchange: (e) => this.addValue(e.target.value) },
+        h('option', { value: '' }, '+ a value for each room…'), ...Object.entries(PROP_KINDS).map(([k, word]) => h('option', { value: k }, k === 'text' ? word : `a ${word}`))));
+  }
+
+  setValue(name, value) {
+    const room = this.map.rooms[this.room];
+    room.props = { ...room.props, [name]: value };
+    this.save();
+  }
+
+  addValue(kind) {
+    const name = (prompt(`What is the ${PROP_KINDS[kind]} for? (a name: wall, tune, monsters, says…)`) || '').trim();
+    const taken = (this.map.props || []).some((p) => propTable(p.name) === propTable(name));
+    if (taken) toast(`The rooms have a ${name} already.`);
+    if (/[a-z]/i.test(name) && !taken) {
+      (this.map.props ??= []).push({ name, kind });
+      if (kind === 'song') for (const r of this.map.rooms) r.props = { ...r.props, [name]: this.studio.asset('music')?.songs?.[0]?.name || '' };
+      this.save();
+      toast(`${propTable(name)}[ROOM_...] in the code, from the next ▶ Run.`);
+    }
+    this.renderValues();
+  }
+
+  removeValue(name) {
+    if (!confirm(`Take ${name} from every room? The code can't use ${propTable(name)} any more.`)) return;
+    this.map.props = this.map.props.filter((p) => p.name !== name);
+    if (!this.map.props.length) delete this.map.props;
+    for (const r of this.map.rooms) if (r.props) delete r.props[name];
+    this.save();
+    this.renderValues();
   }
 
   /** A change to the list of rooms, saved: `change(rooms)` returns the room to show. */
@@ -166,7 +236,12 @@ export class MapEditor {
   }
 
   addRoom() {
-    this.rooms((rs) => (rs.splice(this.room + 1, 0, blankRoom(this.map, nextName('room 1', rs.map((r) => r.name)))), this.room + 1));
+    this.rooms((rs) => {
+      const { name, props } = rs[this.room]; // the next in its line, with its values: after "round 3", "round 4"
+      const room = blankRoom(this.map, nextName(/\d$/.test(name) ? name : 'room 1', rs.map((r) => r.name)));
+      rs.splice(this.room + 1, 0, props ? { ...room, props: { ...props } } : room);
+      return this.room + 1;
+    });
   }
 
   copyRoom() {
@@ -250,9 +325,16 @@ export class MapEditor {
     this.renderPicked();
   }
 
+  pickTool(id) {
+    this.tool = id;
+    this.caret = null;
+    this.renderTools();
+    this.draw();
+  }
+
   renderTools() {
     this.ui.tools.replaceChildren(...TOOLS.map((t) => h(`button.studio-toolbtn${t.phone ? '.studio-phoneonly' : ''}`, {
-      'aria-pressed': String(this.tool === t.id), title: t.key ? `${t.label} (${t.key.toUpperCase()})` : t.label, onclick: () => ((this.tool = t.id), this.renderTools()),
+      'aria-pressed': String(this.tool === t.id), title: t.key ? `${t.label} (${t.key.toUpperCase()})` : t.label, onclick: () => this.pickTool(t.id),
     }, h('span', {}, t.icon), h('small', {}, t.label))),
     h('button.studio-toolbtn.studio-phoneonly', { onclick: () => this.zoomIn(), title: `Zoom (now ${this.zoom}×)`, 'aria-pressed': String(this.zoom > 1) }, h('small', {}, 'Zoom')));
     this.ui.canvas.classList.toggle('moving', this.tool === 'move'); // (the browser scrolls the room then)
@@ -336,6 +418,10 @@ export class MapEditor {
       for (let y = 0; y <= ROWS; y++) (ctx.moveTo(0, Math.round(y * 8 * k) + 0.5), ctx.lineTo(c.width, Math.round(y * 8 * k) + 0.5));
       ctx.stroke();
     }
+    if (this.caret) {
+      ctx.fillStyle = '#ffd36b99';
+      ctx.fillRect(this.caret.x * 8 * k, this.caret.y * 8 * k, 8 * k, 8 * k);
+    }
     if (this.hover) {
       const [x, y] = this.hover;
       ctx.strokeStyle = '#ffd36b';
@@ -359,6 +445,7 @@ export class MapEditor {
     this.ui.canvas.setPointerCapture(e.pointerId);
     const t = e.button === 2 || this.tool === 'erase' ? SPACE : this.tile;
     if (this.tool === 'pick') return this.pickTile(this.cells[at[1] * COLS + at[0]]);
+    if (this.tool === 'type') return this.typeAt(at, e.pointerType === 'touch');
     this.history.push([...this.cells]);
     this.stroke = { from: at, last: at, t };
     this.paint(at);
@@ -402,6 +489,48 @@ export class MapEditor {
     this.draw();
   }
 
+  // ── typing (the Type tool) ────────────────────────────────────────────────
+
+  typeAt([x, y], touch) {
+    this.caret = { x, y, from: x, fresh: true };
+    this.ui.canvas.focus({ preventScroll: true });
+    this.draw();
+    if (!touch) return;
+    for (const ch of prompt('Write here:') || '') this.type(ch); // (a finger has no keys)
+    this.typed();
+  }
+
+  /** Done typing. */
+  typed() {
+    this.caret = null;
+    this.draw();
+    this.renderList();
+  }
+
+  /** One key at the caret; false if it does nothing there. */
+  type(key) {
+    const c = this.caret;
+    const put = (t) => {
+      if (c.fresh) this.history.push([...this.cells]); // (one undo takes back all of it)
+      c.fresh = false;
+      this.cells[c.y * COLS + c.x] = t;
+      this.save();
+    };
+    const go = (x, y) => ((c.x = Math.max(0, Math.min(COLS - 1, x))), (c.y = Math.max(0, Math.min(ROWS - 1, y))));
+    const t = key.length === 1 ? [...Array(FONT).keys()].find((n) => screenChar(n) === key.toUpperCase()) : undefined;
+    if (t !== undefined) (put(t), go(c.x + 1, c.y));
+    else if (key === 'Backspace') (go(c.x - 1, c.y), put(SPACE));
+    else if (key === 'Delete') put(SPACE);
+    else if (key === 'Enter') go(c.from, c.y + 1);
+    else if (key === 'ArrowLeft') go(c.x - 1, c.y);
+    else if (key === 'ArrowRight') go(c.x + 1, c.y);
+    else if (key === 'ArrowUp') go(c.x, c.y - 1);
+    else if (key === 'ArrowDown') go(c.x, c.y + 1);
+    else return false;
+    this.draw();
+    return true;
+  }
+
   undo() {
     const s = this.history.undo([...this.cells]);
     if (s) (this.cells = Uint8Array.from(s), this.draw(), this.save());
@@ -418,8 +547,14 @@ export class MapEditor {
     if ((e.ctrlKey || e.metaKey) && k === 'z') return (e.preventDefault(), e.shiftKey ? this.redo() : this.undo());
     if ((e.ctrlKey || e.metaKey) && k === 'y') return (e.preventDefault(), this.redo());
     if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (this.caret) {
+      if (e.key === 'Escape') this.typed();
+      else if (!this.type(e.key)) return;
+      e.stopPropagation();
+      return e.preventDefault();
+    }
     const tool = TOOLS.find((t) => t.key === k);
-    if (tool) (this.tool = tool.id), this.renderTools();
+    if (tool) this.pickTool(tool.id);
     else if (k === 'g') (this.grid = !this.grid), this.draw();
     else if (k === '[') this.selectRoom(this.room - 1);
     else if (k === ']') this.selectRoom(this.room + 1);

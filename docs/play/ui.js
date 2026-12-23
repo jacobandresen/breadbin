@@ -80,8 +80,8 @@ async function copyLink(url, said) {
 export const closeButton = (dlg) => h('button.key.icon.small.close', { onclick: () => dlg.close(), 'aria-label': 'Close' }, '✕');
 
 /** Cover art that fades in, falls back down a list of URLs, then to text. */
-export function art(urls, label, { boxart = false, badge, tag, wip } = {}) {
-  const wrap = h(`div.art${boxart ? '.boxart' : ''}`);
+export function art(urls, label, { badge, tag, wip } = {}) {
+  const wrap = h('div.art');
   const img = h('img', { alt: '', loading: 'lazy', decoding: 'async', referrerPolicy: 'no-referrer' });
   const list = urls.filter(Boolean);
   let i = 0;

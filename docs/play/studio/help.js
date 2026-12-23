@@ -45,7 +45,7 @@ export function helpSheet(api, onPick) {
     h('p.studio-help-intro', {}, 'Include ', h('code', {}, 'bb.h'), ' & ', h('code', {}, 'assets.h'), '. Call ', h('code', {}, 'bb_init()'), ', then ', h('code', {}, 'bb_frame()'), ' each frame. Asset constants (', h('code', {}, 'SPR_'), ', ', h('code', {}, 'TILE_'), ', ', h('code', {}, 'ROOM_'), ', ', h('code', {}, 'SONG_'), ', ', h('code', {}, 'SFX_'), ') live in ', h('code', {}, 'gen/assets.h'), '.'),
     h('div.studio-help-grid', {}, ...sections),
     h('div.studio-help-notes', {},
-      h('p.studio-small', {}, h('b', {}, 'Keys: '), 'Ctrl+Enter run · Ctrl+S save · Alt+1…5 modes · F1 commands'),
+      h('p.studio-small', {}, h('b', {}, 'Keys: '), 'Ctrl+Enter run · Ctrl+S save · Alt+1…6 modes · F1 commands'),
       h('p.studio-small', {}, h('b', {}, 'Debug: '), 'F9 breakpoint · F6 pause/run · F10 over · F11 into · Shift+F11 out · Shift+F6 slow-mo'),
       h('p.studio-small', {}, h('b', {}, 'Replay: '), 'Shift+F8 mark (◉) · F8 retry (↺) · Alt+F8 replay (▷) · ▢ hitboxes · 🔧 monitor'),
       h('p.studio-small', {}, h('b', {}, 'Tuning: '), 'Globals initialised to a number get live sliders; click any variable to graph it.'),

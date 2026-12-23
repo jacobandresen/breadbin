@@ -1,4 +1,4 @@
-; bbfast.s - the breadbin Studio runtime's calls that a game makes many
+; bbfast.s - the Breadbin Studio runtime's calls that a game makes many
 ; times a frame, in assembly (see bb.h for what each does). In C, cc65 spends
 ; hundreds of cycles on a call's arguments alone; Bubbler, with six monsters,
 ; ran at a third of the frame rate until these moved here.
@@ -15,15 +15,16 @@
         .export _bb_spr, _bb_spr_hide, _bb_spr_all_hide, _bb_spr_color, _bb_spr_size, _bb_spr_load
         .export _bb_overlap, _bb_hits, _bb_hits_n
         .export _bb_flags_at, _bb_tile, _bb_set_tile, _bb_set_tile_col, _bb_tile_color_at
+        .export _bb_unpack, _bb_room_colors
         .export _bb_scroll_down, _bb_char_scroll_down, _bb_char_scroll_left, _bb_sin, _bb_cos, _bb_sinr
         .import _bb_sprite_color, _bb_sprite_multi, _bb_tile_flags, _bb_tile_color
-        .import addysp, popa
+        .import addysp, popa, popax
         .import _bb_frames
-        .importzp c_sp, tmp1, tmp2, tmp3, tmp4, ptr1, ptr2
+        .import done_on, spr_xy, spr_msb, spr_on, spr_dh, spr_mc, spr_dw, spr_col, spr_ptr
+        .importzp c_sp, tmp1, tmp2, tmp3, tmp4, ptr1, ptr2, ptr3
 
 SCREEN  = $c000
 COLOR   = $d800
-PTRS    = SCREEN + $3f8         ; the sprite pointers
 VIC     = $d000
 
         .segment "RODATA"
@@ -61,6 +62,9 @@ mlook:  lda $ffff,x             ; bb_spr_load puts its mirror table here
 
         .segment "CODE"
 
+; The sprites are set in memory (spr_xy and on, in bbirq.s); the frame interrupt gives them to the VIC below the
+; picture, so none is ever cut in two, however late the game draws.
+;
 ; void __fastcall__ bb_spr(unsigned char n, unsigned char img, int x, int y)
 ; Stack: x at (c_sp)+0/1, img at +2, n at +3; y in A/X.
 _bb_spr:
@@ -103,59 +107,62 @@ _bb_spr:
         sta tmp4
         clc
         adc #$40                ; images from $D000: pointer ($D000 - $C000) / 64 + img
-        sta PTRS,x
+        sta spr_ptr,x
         ldy tmp4
         lda _bb_sprite_color,y
-        sta VIC+$27,x
+        sta spr_col,x
         lda _bb_sprite_multi,y
-        beq @hires
-        lda VIC+$1c
-        ora bitof,x
-        bne @mc
-@hires: lda VIC+$1c
-        and notbit,x
-@mc:    sta VIC+$1c
+        ldy #<(spr_mc-spr_msb)
+        jsr sprbit
         txa
         asl
         tay
         lda tmp1
-        sta VIC,y               ; x, low 8 bits
+        sta spr_xy,y            ; x, low 8 bits
         lda tmp3
-        sta VIC+1,y             ; y
-        lda tmp2
-        beq @lo
-        lda VIC+$10             ; x bit 8
+        sta spr_xy+1,y          ; y
+        lda tmp2                ; x bit 8
+        ldy #0
+        jsr sprbit
+        lda spr_on
         ora bitof,x
-        bne @msb
-@lo:    lda VIC+$10
-        and notbit,x
-@msb:   sta VIC+$10
-        lda VIC+$15
-        ora bitof,x
-        sta VIC+$15             ; on
+        sta spr_on             ; on
         ldy #4
         jmp addysp
 @off:   ldy #3
         lda (c_sp),y
         tax
-        lda VIC+$15
+        lda spr_on
         and notbit,x
-        sta VIC+$15
+        sta spr_on
         ldy #4
         jmp addysp
+
+; Sprite X's bit in the register Y after spr_msb: 1 if A is not 0.
+sprbit: cmp #1                  ; carry: set it
+        lda bitof,x
+        bcc @clear
+        ora spr_msb,y
+        bne @store              ; (always)
+@clear: eor #$ff
+        and spr_msb,y
+@store: sta spr_msb,y
+        rts
 
 ; void __fastcall__ bb_spr_hide(unsigned char n)
 _bb_spr_hide:
         tax
-        lda VIC+$15
+        lda spr_on
         and notbit,x
-        sta VIC+$15
+        sta spr_on
         rts
 
 ; void bb_spr_all_hide(void)
 _bb_spr_all_hide:
         lda #0
-        sta VIC+$15
+        sta spr_on
+        sta done_on
+        sta VIC+$15             ; at once: what comes next may take a while (a new room)
         rts
 
 ; void __fastcall__ bb_spr_color(unsigned char n, unsigned char color)
@@ -164,7 +171,7 @@ _bb_spr_color:
         jsr popa                ; n
         tax
         pla
-        sta VIC+$27,x
+        sta spr_col,x
         rts
 
 ; void __fastcall__ bb_spr_load(unsigned char img, const unsigned char *rows, const unsigned char *mirror,
@@ -259,21 +266,11 @@ _bb_spr_size:
         tax
         dey
         lda (c_sp),y            ; dw
-        beq @dw0
-        lda VIC+$1d
-        ora bitof,x
-        bne @dw_s
-@dw0:   lda VIC+$1d
-        and notbit,x
-@dw_s:  sta VIC+$1d
+        ldy #<(spr_dw-spr_msb)
+        jsr sprbit
         lda tmp1                ; dh
-        beq @dh0
-        lda VIC+$17
-        ora bitof,x
-        bne @dh_s
-@dh0:   lda VIC+$17
-        and notbit,x
-@dh_s:  sta VIC+$17
+        ldy #<(spr_dh-spr_msb)
+        jsr sprbit
         ldy #2
         jmp addysp
 
@@ -565,6 +562,82 @@ _bb_tile_color_at:
         sta (ptr1),y
 @done:  ldy #2
         jmp addysp
+
+; void __fastcall__ bb_unpack(unsigned char *to, const unsigned char *from,
+;                              unsigned int size)
+; Unpacks $FF <count> <byte> runs (a count is 1..255) and plain bytes until
+; `size` bytes are written. A game starts with this: its characters and its
+; sprites, 6 KB in some, took up to a second in C.
+; ptr1: to, ptr2: from, ptr3: where to stop.
+_bb_unpack:
+        sta ptr3
+        stx ptr3+1
+        jsr popax
+        sta ptr2
+        stx ptr2+1
+        jsr popax
+        sta ptr1
+        stx ptr1+1
+        clc                     ; the end: to + size
+        adc ptr3
+        sta ptr3
+        txa
+        adc ptr3+1
+        sta ptr3+1
+@next:  lda ptr1                ; there yet?
+        cmp ptr3
+        lda ptr1+1
+        sbc ptr3+1
+        bcs @done
+        jsr @byte
+        cmp #$ff
+        beq @run
+        sta (ptr1),y            ; a plain byte (Y = 0)
+        inc ptr1
+        bne @next
+        inc ptr1+1
+        bne @next               ; (always)
+@run:   jsr @byte
+        sta tmp1                ; how many
+        jsr @byte
+        ldy tmp1                ; from the last to the first
+@fill:  dey
+        sta (ptr1),y
+        bne @fill
+        lda ptr1
+        clc
+        adc tmp1
+        sta ptr1
+        bcc @next
+        inc ptr1+1
+        bne @next               ; (always)
+@byte:  ldy #0                  ; the next byte of `from` in A, and Y = 0
+        lda (ptr2),y
+        inc ptr2
+        bne @done
+        inc ptr2+1
+@done:  rts
+
+; void bb_room_colors(void)
+; Gives every cell of the screen its tile's own colour: 1000 cells, in four
+; parts at once (the last one overlaps the third).
+_bb_room_colors:
+        ldx #0
+@cell:  ldy SCREEN,x
+        lda _bb_tile_color,y
+        sta COLOR,x
+        ldy SCREEN+$100,x
+        lda _bb_tile_color,y
+        sta COLOR+$100,x
+        ldy SCREEN+$200,x
+        lda _bb_tile_color,y
+        sta COLOR+$200,x
+        ldy SCREEN+$2e8,x
+        lda _bb_tile_color,y
+        sta COLOR+$2e8,x
+        inx
+        bne @cell
+        rts
 
 ; void __fastcall__ bb_scroll_down(unsigned char top, unsigned char bot)
 ; Copies tile and colour rows r -> r+1 for r = bot-1 down to top (0..24).

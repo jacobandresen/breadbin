@@ -365,7 +365,7 @@ int spec_given(const char *words, double v) {
   } else if (IS("rounds lost")) {
     rounds_lost = (unsigned char)n;
   } else if (IS("points")) {
-    points = (unsigned long)lround(v);
+    points = (unsigned int)lround(v / 10);
   } else if (IS("training")) {
     mode = MODE_TRAIN;
     train_done = 0;
@@ -483,8 +483,11 @@ int spec_when(const char *words, double v) {
     }
   } else if (IS("walk toward")) {
     if (v > 0) {
-      int x0 = fx[0];
-      hold(1, facing[0] ? BB_LEFT : BB_RIGHT);
+      int x0 = fx[0] = STAGE_LEFT + 160; /* with room to walk */
+      fx[1] = STAGE_RIGHT;
+      facing[0] = 0;
+      facing[1] = 1;
+      hold(1, BB_RIGHT);
       step_n((int)lround(v * 50.0));
       hold(1, 0);
       last_crossed = (double)bb_abs(fx[0] - x0) / STAGE_W;
@@ -536,7 +539,7 @@ int spec_when(const char *words, double v) {
       frames(1);
     }
   } else if (IS("eat the fruit")) {
-    fx[0] = fruit_x;
+    fx[0] = FRUIT_X;
     fy[0] = FLOOR_SUB;
     step_n(2);
   } else if (IS("lose the fight")) {
@@ -544,12 +547,13 @@ int spec_when(const char *words, double v) {
       gstate = GS_FIGHT;
       gtimer = 0;
     }
-    ease_before_think = ai_think_frames((unsigned char)(bout + 1));
-    ease_before_guard = ai_guard_pct((unsigned char)(bout + 1));
+    ease_before_think = ai_think_frames(bout);
+    ease_before_guard = ai_guard_pct(bout);
     rounds_lost = 1;
     fhp[0] = 0;
-    step_n(80); /* finish round + 1.5s banner -> GS_CONTINUE */
+    step_n(115); /* finish round + 2.2s banner -> GS_CONTINUE */
   } else if (IS("go on")) {
+    step_n(45); /* a press counts once the offer has been up for 0.8 s */
     tap(1, BB_FIRE);
   } else if (IS("win the fight")) {
     if (gstate == GS_BOW) {
@@ -559,7 +563,7 @@ int spec_when(const char *words, double v) {
     rounds_won = 1;
     fhp[1] = 0;
     step_n(
-      80); /* finish round + 1.5s banner -> next fight / bonus / champion / gameover */
+      115); /* finish round + 2.2s banner -> next fight, bonus, champion or game over */
   } else if (IS("hit a barrel lightly")) {
     int k;
     fx[0] = bar_x[0] - 256;
@@ -611,17 +615,17 @@ int spec_when(const char *words, double v) {
 }
 
 static int stage_match(const char *s, unsigned char stg) {
-  if (!strcmp(s, "island")) return stg == STG_ISLAND;
-  if (!strcmp(s, "docks")) return stg == STG_DOCKS;
-  if (!strcmp(s, "air base")) return stg == STG_AIRBASE;
-  if (!strcmp(s, "bath house")) return stg == STG_BATHHOUSE;
-  if (!strcmp(s, "rooftop")) return stg == STG_ROOFTOP;
-  if (!strcmp(s, "river village")) return stg == STG_VILLAGE;
-  if (!strcmp(s, "crystal fortress")) return stg == STG_FORTRESS;
-  if (!strcmp(s, "moonlit temple")) return stg == STG_TEMPLE;
-  if (!strcmp(s, "street")) return stg == STG_STREET;
-  if (!strcmp(s, "pagoda")) return stg == STG_PAGODA;
-  if (!strcmp(s, "colosseum")) return stg == STG_COLOSSEUM;
+  if (!strcmp(s, "island")) return stg == ROOM_THE_ISLAND;
+  if (!strcmp(s, "docks")) return stg == ROOM_THE_DOCKS;
+  if (!strcmp(s, "air base")) return stg == ROOM_AIR_BASE;
+  if (!strcmp(s, "bath house")) return stg == ROOM_BATH_HOUSE;
+  if (!strcmp(s, "rooftop")) return stg == ROOM_ROOFTOP;
+  if (!strcmp(s, "river village")) return stg == ROOM_RIVER_VLG;
+  if (!strcmp(s, "crystal fortress")) return stg == ROOM_FORTRESS;
+  if (!strcmp(s, "moonlit temple")) return stg == ROOM_TEMPLE;
+  if (!strcmp(s, "street")) return stg == ROOM_THE_STREET;
+  if (!strcmp(s, "pagoda")) return stg == ROOM_PAGODA;
+  if (!strcmp(s, "colosseum")) return stg == ROOM_COLOSSEUM;
   return -1;
 }
 
@@ -692,7 +696,7 @@ int spec_fact(const char *words, double *v) {
   else if (IS("strength of the blow"))
     *v = fbase_dmg[0];
   else if (IS("points"))
-    *v = (double)points;
+    *v = points * 10.0;
   else if (IS("other staggers"))
     *v = (stagger_t[1] > 0);
   else if (IS("other is dizzy"))
@@ -740,16 +744,16 @@ int spec_fact(const char *words, double *v) {
     }
     *v = same;
   } else if (IS("other thinks again after")) {
-    *v = ai_think_frames((unsigned char)(bout + 1)) / 50.0;
+    *v = ai_think_frames(bout) / 50.0;
   } else if (IS("heavy blows guarded in a hundred")) {
-    *v = ai_guard_pct((unsigned char)(bout + 1));
+    *v = ai_guard_pct(bout);
   } else if (IS("fight"))
     *v = bout + 1;
   else if (IS("asks to go on"))
     *v = (gstate == GS_CONTINUE);
   else if (IS("opponent is easier")) {
-    *v = (ai_think_frames((unsigned char)(bout + 1)) > ease_before_think &&
-          ai_guard_pct((unsigned char)(bout + 1)) < ease_before_guard);
+    *v = (ai_think_frames(bout) > ease_before_think &&
+          ai_guard_pct(bout) < ease_before_guard);
   } else if (IS("game is over"))
     *v = (gstate == GS_GAMEOVER);
   else if (IS("is champion"))

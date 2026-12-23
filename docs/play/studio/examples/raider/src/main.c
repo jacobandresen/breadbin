@@ -1,5 +1,5 @@
 /* Raider - carrier-launched vertical fighter sweep (1P or 2P wingman).
- * Made with the breadbin Studio.
+ * Made with the Breadbin Studio.
  *
  *   left/right  steer (double-tap to break)    up/down  throttle (don't stall!)
  *   fire        guns                           2P port 1: wingman (join any time!)
@@ -8,6 +8,7 @@
  * then bring down the giant bomber at the end of each of the seven levels. */
 
 #include "bb.h"
+#include "bbbest.h"
 #include "assets.h"
 
 #include <string.h>
@@ -51,7 +52,7 @@ enum { TK_GUN = 1, TK_LASER };
 #define MAX_ESHOTS  20
 #define MAX_PLANES  10
 #define MAX_DROPS   8
-#define MAX_ISLANDS 3
+#define MAX_ISLANDS 8 /* (at sea there are never more than 3) */
 #define MAX_FLAK    8
 #define MAX_TURRETS 12
 
@@ -62,59 +63,35 @@ enum { TK_GUN = 1, TK_LASER };
 static const unsigned char GUN_ROUNDS[5] = {2, 3, 5, 6, 8};
 static const unsigned char GUN_CD[5] = {9, 9, 8, 7, 6};
 
-/* Per-level tables (levels 1..7) */
-static const unsigned int LVL_QUOTA[7] = {100, 125, 150, 175, 200, 225, 350};
-static const unsigned int BOSS_HP[7] = {80, 130, 190, 260, 340, 430, 560};
-static const unsigned char BOSS_BURST[7] = {2, 2, 3, 3, 4, 4, 5};
-static const unsigned char BOSS_MODES[7] = {BM_FAN,
-                                            BM_FAN,
-                                            BM_FAN | BM_AIM,
-                                            BM_FAN | BM_AIM | BM_SWEEP,
-                                            BM_AIM | BM_SWEEP,
-                                            BM_AIM | BM_SWEEP | BM_CURTAIN,
-                                            BM_FAN | BM_AIM | BM_SWEEP |
-                                              BM_CURTAIN};
+/* The islands: a small, a middle and a large one; and a flak gun on the last level's land, which is one too */
+#define ON_LAND 3
+static const unsigned char ISL_GUNS[4] = {1, 2, 3, 1};
+static const unsigned char ISL_HP[4] = {26, 46, 74, 4};
+static const unsigned int ISL_PTS[4] = {150, 260, 420, 560};
 
-/* Island size tables (0=small, 1=middle, 2=large) */
-#ifdef BB_TEST
-static const unsigned char ISL_GUNS[3] = {1, 2, 3};
-#endif
-static const unsigned char ISL_HP[3] = {26, 46, 74};
-static const unsigned int ISL_PTS[3] = {150, 260, 420};
-
-/* Giant turret layouts: packed (row, col, kind), 1-indexed (1..10, 1..21). */
-static const unsigned char TURRET_OFF[8] = {0, 3, 8, 15, 23, 32, 43, 49};
-static const unsigned char TURRET_DATA[49 * 3] = {
-  /* Level 1: Donryu (3) */
-  1, 11, TK_GUN, 6, 11, TK_GUN, 9, 11, TK_GUN,
-  /* Level 2: Hiryu (5) */
-  1, 11, TK_GUN, 5, 11, TK_GUN, 6, 5, TK_GUN, 6, 17, TK_GUN, 9, 11, TK_GUN,
-  /* Level 3: Betty (7) */
-  1, 11, TK_GUN, 4, 10, TK_GUN, 4, 12, TK_GUN, 6, 5, TK_GUN, 6, 17, TK_GUN, 7,
-  11, TK_GUN, 9, 11, TK_GUN,
-  /* Level 4: Renzan (8) */
-  1, 11, TK_GUN, 5, 11, TK_GUN, 6, 4, TK_GUN, 6, 7, TK_GUN, 6, 15, TK_GUN, 6,
-  18, TK_GUN, 7, 11, TK_GUN, 9, 11, TK_GUN,
-  /* Level 5: Emily (9) */
-  1, 11, TK_GUN, 5, 10, TK_GUN, 5, 12, TK_GUN, 7, 5, TK_GUN, 7, 8, TK_GUN, 7,
-  11, TK_GUN, 7, 14, TK_GUN, 7, 17, TK_GUN, 9, 11, TK_GUN,
-  /* Level 6: Shinzan (11) */
-  1, 11, TK_GUN, 5, 11, TK_GUN, 6, 3, TK_GUN, 6, 5, TK_GUN, 6, 8, TK_GUN, 6, 11,
-  TK_LASER, 6, 14, TK_GUN, 6, 17, TK_GUN, 6, 19, TK_GUN, 7, 11, TK_GUN, 9, 11,
-  TK_GUN,
-  /* Level 7: Fugaku (6) */
-  1, 11, TK_GUN, 7, 5, TK_GUN, 7, 7, TK_LASER, 7, 15, TK_LASER, 7, 17, TK_GUN,
-  10, 11, TK_GUN};
+/* The levels are the rooms from "level 1" on, each with its giant: the guns and
+ * lasers it has are painted on it. Its values are the giant's name, the planes to
+ * shoot down before it comes, the hits it takes, the rounds in a burst, and the
+ * ways it fires in. A level more is a room more. */
+#define LEVELS       (ROOM_COUNT - ROOM_LEVEL_1)
+#define LEVEL_ROOM   (ROOM_LEVEL_1 - 1 + level)
+#define LEVEL_QUOTA  room_kills[LEVEL_ROOM]
+#define GIANT_LEFT   10 /* where the giant is in the room */
+#define GIANT_TOP    5
+#define GIANT_WIDTH  21
+#define GIANT_HEIGHT 10
 
 /* ---- game state ---- */
 static unsigned char state;
 static unsigned char level;
 static unsigned char lives, health, guns;
 static unsigned int ammo;
-static unsigned long score, best;
+static unsigned long score, best, best_was;
 static unsigned int streak;
 static unsigned int level_kills;
 static unsigned char won;
+static const char *called;   /* what the bar calls out */
+static unsigned char call_t; /* and how long yet */
 
 /* Player 1 & Wingman (index 0 = P1, index 1 = P2) */
 static int px[2], py[2];
@@ -122,6 +99,8 @@ static unsigned char two_player;
 static unsigned char w_lives, w_health, w_guns;
 static unsigned int w_respawn_t, w_hurt_t;
 static unsigned int w_form_t, w_pay_t;
+static unsigned char
+  w_slip_t; /* out of its place for so long: 0.6 s are let go */
 static unsigned char invuln_cheat; /* for testing / god mode */
 
 /* Flight physics */
@@ -135,6 +114,7 @@ static unsigned int hurt_t, respawn_t;
 static unsigned int takeoff_t; /* 0..1100; +2 normal, +5 holding fire */
 static unsigned int cont_t;    /* 9s continue timer */
 static unsigned char scroll_t;
+static const char *said; /* what the top bar's free place shows */
 
 /* Break maneuver */
 static unsigned char break_t[2];
@@ -151,17 +131,28 @@ static unsigned char live[MAX_PSHOTS + MAX_ESHOTS + MAX_FLAK];
 
 /* Player fire */
 static unsigned char fire_cd;
-static int psx[MAX_PSHOTS], psy[MAX_PSHOTS];
+static short psx[MAX_PSHOTS], psy[MAX_PSHOTS];
 static signed char psvx[MAX_PSHOTS];
 
 /* Enemy shots */
-static int esx[MAX_ESHOTS], esy[MAX_ESHOTS];
+static short esx[MAX_ESHOTS], esy[MAX_ESHOTS];
 static signed char esvx[MAX_ESHOTS], esvy[MAX_ESHOTS];
 
 /* Enemy planes */
 static unsigned char pkind[MAX_PLANES]; /* 0=off, 1=fighter, 2=raider, 3=ace */
-static int epx[MAX_PLANES], epy[MAX_PLANES];
+static unsigned char plane_cap, drop_cap; /* none from here on */
+static short epx[MAX_PLANES], epy[MAX_PLANES];
 static signed char epvx[MAX_PLANES], epvy[MAX_PLANES];
+/* where to: 65536 is all the way round, 0 is down and 16384 is right */
+static unsigned short ephead[MAX_PLANES];
+static unsigned char epleg[MAX_PLANES], epleg_t[MAX_PLANES]; /* its plan */
+static unsigned char epmir[MAX_PLANES];  /* it turns the other way */
+static signed char epturn[MAX_PLANES];   /* how much it turns in this leg */
+static unsigned char epage[MAX_PLANES];  /* in steps of two frames, up to 255 */
+static signed char eproll[MAX_PLANES];   /* an ace on its way aside */
+static unsigned char eprest[MAX_PLANES]; /* until it can do so again */
+#define NO_TARGET 99
+static unsigned char epband[MAX_PLANES]; /* its y / 256 + 1, for the rounds */
 static unsigned char ephp[MAX_PLANES];
 static unsigned char epform[MAX_PLANES]; /* formation slot id (1..4), 0=none */
 static unsigned char
@@ -170,8 +161,9 @@ static unsigned char epburn[MAX_PLANES]; /* burn frames elapsed (0..BURN_DUR) */
 static unsigned char epchain[MAX_PLANES];  /* chain count */
 static unsigned char epburst[MAX_PLANES];  /* rounds left in current burst */
 static unsigned char epfire_t[MAX_PLANES]; /* frames until next shot */
-static unsigned char form_orig[5];
-static unsigned char form_alive[5];
+#define FORMS 6
+static unsigned char form_orig[FORMS + 1];
+static unsigned char form_alive[FORMS + 1];
 static unsigned char next_form_id;
 
 /* Pickups & sea targets */
@@ -179,7 +171,7 @@ static unsigned char drkind[MAX_DROPS];
 static int drx[MAX_DROPS], dry[MAX_DROPS];
 
 /* Islands */
-static unsigned char islon[MAX_ISLANDS];
+static unsigned char islon[MAX_ISLANDS], isl_cap; /* none from isl_cap on */
 static unsigned char islsize[MAX_ISLANDS];
 static int islx[MAX_ISLANDS], isly[MAX_ISLANDS];
 static unsigned char islhp[MAX_ISLANDS];
@@ -199,7 +191,9 @@ static int beam_mx;              /* motor x */
 /* Ace duel & Giant */
 static unsigned char duel_on;
 static unsigned int duel_t;
-static unsigned int behind_ace_t;
+static unsigned int behind_ace_t; /* until a bandit comes up from behind, */
+static int bandit_x;              /* here; and until the next may */
+static unsigned int bandit_rest;  /* in steps of two frames */
 static unsigned char giant_on;
 static unsigned int giant_hp, giant_max_hp;
 static unsigned int giant_enter_t;
@@ -212,13 +206,16 @@ static unsigned char giant_turrets;
 static unsigned char t_row[MAX_TURRETS], t_col[MAX_TURRETS];
 static unsigned char t_kind[MAX_TURRETS], t_hp[MAX_TURRETS];
 static unsigned char t_lstate[MAX_TURRETS]; /* 0=idle, 1=charging, 2=burning */
+static unsigned char ray_col;               /* where a laser shows, or 0 */
 static unsigned int t_ltimer[MAX_TURRETS];
 
 /* Level 7 over land */
 static unsigned int land_t;
 static unsigned char over_land;
-static unsigned char coast_guns;
-static unsigned char coast_hp[16];
+static unsigned char inked; /* rows until all of the sea is white again */
+static unsigned char
+  coast_guns; /* of the sixteen behind the shore, those not shot */
+static unsigned char land_rows;
 
 #define STAMPS 3 /* the last is for the islands that fight */
 static unsigned char on_kind[STAMPS], on_x[STAMPS], on_rows[STAMPS];
@@ -257,6 +254,8 @@ static int sky_to_sy(int y) {
 static unsigned char due(unsigned int *t) {
   return *t && --*t == 0;
 }
+/* The same for one that is looked at every second frame. */
+#define DUE_2(t) (t && (t > 2 ? (t -= 2, 0) : !(t = 0)))
 
 static unsigned char streak_mult(void) {
   return streak >= 45 ? 10 : 1 + streak / 5;
@@ -289,7 +288,7 @@ static void draw_gauges(void) {
     k[0] = k[1] = BB_WHITE;
     for (i = 0; i < 8; ++i) {
       s[2 + i] = i < n ? TILE_BAR : TILE_BAR_EMPTY;
-      k[2 + i] = i < n ? color : BB_BLACK;
+      k[2 + i] = 8 | color; /* 8: in many colours */
     }
     s += 40;
     k += 40;
@@ -299,8 +298,16 @@ static void draw_gauges(void) {
   }
 }
 
+static unsigned char hud_due; /* the top bar is to be drawn again */
+
+/* Several things may call for it in a step, and it takes a frame: drawn once, with the picture. */
 static void hud(void) {
+  hud_due = 1;
+}
+
+static void draw_hud(void) {
   unsigned char i, m = streak_mult();
+  hud_due = 0;
   bb_set_tile_col(1, 0, TILE_COIN, BB_YELLOW);
   bb_score(3, 0, score / 10, 1, BB_WHITE);
   bb_text(9, 0, m > 1 ? "X  " : "   ", BB_YELLOW);
@@ -361,12 +368,72 @@ static void clear_entities(void) {
   memset(drkind, DR_NONE, sizeof drkind);
   memset(islon, 0, sizeof islon);
   memset(form_alive, 0, sizeof form_alive);
-  beam_on = duel_on = giant_on = giant_turrets = 0;
+  beam_on = duel_on = giant_on = giant_turrets = ray_col = 0;
+  bandit_rest = 0;
   duel_t = behind_ace_t = giant_hp = giant_die_t = 0;
 }
 
-static signed char spawn_plane(unsigned char kind, int x, int y, signed char vx,
-                               signed char vy, unsigned char hp,
+/* The plans of the flights, leg by leg: how long, in steps of two frames, and how much it turns in each, 4096 all the
+ * way round. The last leg goes on for ever. */
+#define PURSUES 127  /* it turns after the player */
+#define AGAIN   -128 /* the plan starts over */
+static const signed char legs[][2] = {
+#define L_DIVE 0 /* down, and away to a side */
+  {35, 0},       {33, 41},  {0, 0},
+#define L_AWAY  2 /* straight on */
+#define L_CROSS 3 /* in from a side and more and more down */
+  {52, 0},       {28, -16}, {0, 0},
+#define L_BACK 6 /* down and back up */
+  {36, 0},       {45, 46},  {0, 0},
+#define L_WEAVE 9
+  {22, 0},       {15, 30},  {15, -30},     {0, 0},
+#define L_PINCER 13 /* in from both sides */
+  {30, 0},       {22, -18}, {0, 0},
+#define L_BEHIND 16 /* up from behind */
+  {60, 0},       {20, 16},  {0, 0},
+#define L_CIRCLE 19
+  {27, 0},       {110, 37}, {0, 0},
+#define L_ACE 22
+  {85, PURSUES}, {24, 60},  {0, 0},
+#define L_BANDIT 25 /* the ace from behind */
+  {75, 0},       {29, 60},  {60, PURSUES}, {0, 0},
+#define L_DUEL 29
+  {55, PURSUES}, {34, 60},  {25, 0},       {34, -60}, {1, AGAIN}};
+
+/* The places in a formation: so far to the right of the leader and so far behind, in 30ths of the plane's own way of
+ * counting, the sky's 4000 being 480. */
+static const signed char slots[][2] = {
+#define VIC 0 /* three, or five */
+  {0, 0}, {-62, 50}, {62, 50},  {-124, 100}, {124, 100},
+#define ECHELON 5 /* three, or two: a pair */
+  {0, 0}, {62, 48},  {124, 95},
+#define ABREAST 8
+  {0, 0}, {-74, 0},  {74, 0},
+#define FINGERS 11 /* four */
+  {0, 0}, {-62, 48}, {67, 41},  {127, 86},
+#define DIAMOND 15 /* four */
+  {0, 0}, {-62, 48}, {62, 48},  {0, 96},
+#define TRAIL 19
+  {0, 0}, {0, 58},   {0, 116}};
+
+static void fly_leg(unsigned char i, unsigned char leg) {
+  signed char turn = legs[leg][1];
+  epleg[i] = leg;
+  epleg_t[i] = legs[leg][0];
+  epturn[i] = epmir[i] && turn != PURSUES ? -turn : turn;
+}
+
+/* As fast as its kind flies, the way it is heading. */
+static void head_on(unsigned char i) {
+  static const unsigned char speed[4] = {0, 19, 21, 18};
+  unsigned char a = ephead[i] >> 8, v = speed[pkind[i]];
+  epvx[i] = bb_sinr(a, v);
+  epvy[i] = bb_cosr(a, v);
+}
+
+/* One plane, straight on that way (256 is all the way round, 0 is down). */
+static signed char spawn_plane(unsigned char kind, int x, int y,
+                               unsigned char head, unsigned char hp,
                                unsigned char fid, unsigned char flags) {
   unsigned char i;
   for (i = 0; i < MAX_PLANES; ++i) {
@@ -374,17 +441,47 @@ static signed char spawn_plane(unsigned char kind, int x, int y, signed char vx,
     pkind[i] = kind;
     epx[i] = x;
     epy[i] = y;
-    epvx[i] = vx;
-    epvy[i] = vy;
+    ephead[i] = head << 8;
+    head_on(i);
+    epmir[i] = epage[i] = eprest[i] = eproll[i] = 0;
+    fly_leg(i, L_AWAY);
     ephp[i] = hp;
     epform[i] = fid;
     epflags[i] = flags;
+    epband[i] = flags & F_BURNS ? NO_TARGET : (y >> 8) + 1;
     epburn[i] = epburst[i] = 0;
     epchain[i] = 1;
-    epfire_t[i] = 25 + (bb_rnd() & 31);
+    epfire_t[i] = 40 + (bb_rnd() & 63);
+    if (i >= plane_cap) plane_cap = i + 1;
     return i;
   }
   return -1;
+}
+
+/* n planes in formation fly a plan from here, if there is room for them; the leader's number or -1. */
+static signed char spawn_flight(unsigned char kind, unsigned char form,
+                                unsigned char n, int x, int y,
+                                unsigned char head, unsigned char plan,
+                                unsigned char mirror) {
+  unsigned char i, extra = plan == L_DUEL ? 0 : bb_rnd() & 15;
+  int s = bb_sin(head), c = bb_sin(head + 64), dx, dy;
+  signed char at, first = -1;
+  for (i = dx = 0; i < MAX_PLANES; ++i) dx += !pkind[i];
+  if (dx < n) return -1;
+  next_form_id = next_form_id % FORMS + 1;
+  form_alive[next_form_id] = form_orig[next_form_id] = n;
+  for (i = 0; i < n; ++i) {
+    dx = slots[form + i][0];
+    dy = slots[form + i][1];
+    at =
+      spawn_plane(kind, x - (dx * c >> 4) - (dy * s >> 4),
+                  y + (dx * s >> 4) - (dy * c >> 4), head, 1, next_form_id, 0);
+    epmir[at] = mirror;
+    fly_leg(at, plan);
+    epleg_t[at] += extra;
+    if (!i) first = at;
+  }
+  return first;
 }
 
 static void spawn_drop(unsigned char kind, int x, int y) {
@@ -392,6 +489,7 @@ static void spawn_drop(unsigned char kind, int x, int y) {
   for (i = 0; i < MAX_DROPS; ++i) {
     if (drkind[i]) continue;
     drkind[i] = kind;
+    if (i >= drop_cap) drop_cap = i + 1;
     drx[i] = x;
     dry[i] = y;
     return;
@@ -410,12 +508,13 @@ static void spawn_island(unsigned char sz, int x, int y) {
   for (i = 0; i < MAX_ISLANDS; ++i) {
     if (islon[i]) continue;
     islon[i] = 1;
+    if (i >= isl_cap) isl_cap = i + 1;
     islsize[i] = sz;
     islx[i] = x;
     isly[i] = y;
     islhp[i] = ISL_HP[sz];
     islfire[i] = 40;
-    bring_island(sz, x);
+    if (sz != ON_LAND) bring_island(sz, x);
     return;
   }
 }
@@ -425,44 +524,132 @@ static void spawn_beam(void) {
   beam_on = 1;
   beam_y8 = 0;
   beam_delay = 75;
+  bb_sfx(SFX_LASER);
   beam_hp = 3 + (bb_rnd() & 7);
   beam_mx = 800 + bb_rnd16() % 2400;
 }
 
-static void spawn_formation(unsigned char n, unsigned char kind) {
-  unsigned char i;
-  int x = 600 + bb_rnd16() % 2000;
-  next_form_id = next_form_id % 4 + 1;
-  form_alive[next_form_id] = 0;
-  for (i = 0; i < n; ++i, x += 220)
-    if (spawn_plane(kind, x, i & 1 ? 290 : 150, 0, 20, 1, next_form_id, 0) >= 0)
-      ++form_alive[next_form_id];
-  form_orig[next_form_id] = form_alive[next_form_id];
+/* Down past where the player is now. */
+static void spawn_dive(unsigned char kind, unsigned char form,
+                       unsigned char n) {
+  int x = 750 + bb_rnd() * 10;
+  spawn_flight(kind, form, n, x, -580, bb_clamp((px[0] - x) / 86, -14, 14),
+               L_DIVE, x > SKY / 2);
+}
+
+/* Eight letters in the bar for a second. */
+static void call_out(const char *s) {
+  called = s;
+  call_t = 50;
+}
+
+/* In from a side, flat and high or turning down. */
+static void spawn_crossing(unsigned char kind, unsigned char form,
+                           unsigned char n, unsigned char high) {
+  unsigned char left = bb_rnd() & 1, a = high ? 55 : 39 + bb_rnd() % 10;
+  spawn_flight(kind, form, n, left ? -580 : SKY + 580, 100 + bb_rnd() * 3,
+               left ? a : -a, high ? L_AWAY : L_CROSS, !left);
+}
+
+/* Down from somewhere at the top, and then what the plan says. */
+static signed char spawn_above(unsigned char kind, unsigned char form,
+                               unsigned char n, unsigned char plan) {
+  int x = 900 + bb_rnd() * 9;
+  return spawn_flight(kind, form, n, x, -580, 0, plan, x > SKY / 2);
+}
+
+/* The planes the fight opens with. */
+static void spawn_opening(void) {
+  spawn_dive(PK_FIGHTER, VIC, 3);
+  spawn_crossing(PK_RAIDER, ECHELON, 2, 1);
+  if (level > 1) spawn_dive(PK_FIGHTER, ECHELON, 2);
 }
 
 static void spawn_attack(void) {
-  unsigned char r = bb_rnd();
-  last_atk_size = 2;
-  if (level >= 3 && r < 40) { /* pincers */
-    last_atk_type = 2;
-    spawn_plane(PK_FIGHTER, 200, 400, 18, 16, 1, 0, 0);
-    spawn_plane(PK_FIGHTER, SKY - 200, 400, -18, 16, 1, 0, 0);
-  } else if (level >= 3 && r < 80) { /* a pair from behind */
+  static const unsigned char most[4] = {179, 204, 230, 255};
+  unsigned char r =
+    (unsigned int)bb_rnd() * most[level > 3 ? 3 : level - 1] >> 8;
+  unsigned char coin = bb_rnd() & 1, left;
+  last_atk_type = 0;
+  last_atk_size = 3;
+  if (r < 51) {
+    if (level > 1 && coin) {
+      last_atk_size = 4;
+      spawn_dive(PK_FIGHTER, bb_rnd() & 1 ? FINGERS : DIAMOND, 4);
+    } else {
+      spawn_dive(PK_FIGHTER, VIC, 3);
+    }
+  } else if (r < 77) {
+    last_atk_size = 2;
+    spawn_dive(PK_FIGHTER, ECHELON, 2);
+  } else if (r < 102) {
+    spawn_crossing(PK_RAIDER, coin ? ECHELON : ABREAST, 3, 0);
+  } else if (r < 128) {
+    spawn_above(PK_RAIDER, VIC, 3, L_BACK);
+  } else if (r < 158) {
+    last_atk_size = 1;
+    if (level > 1 && coin && !bandit_rest) { /* one is called from behind */
+      last_atk_type = 1;
+      behind_ace_t = 75;
+      bandit_rest = 660;
+      bandit_x = px[0] + (px[0] < SKY / 2 ? 580 : -580);
+      call_out("BEHIND! ");
+    } else {
+      spawn_above(PK_ACE, VIC, 1, L_ACE);
+    }
+  } else if (r < 179) {
+    last_atk_size = 2;
+    spawn_crossing(PK_FIGHTER, ECHELON, 2, 1);
+  } else if (r < 204) {
+    left = bb_rnd() & 1;
+    r = bb_rnd() % 3;
+    if (!r) last_atk_size = 2;
+    spawn_flight(coin ? PK_FIGHTER : PK_RAIDER,
+                 !r       ? ECHELON
+                 : r == 1 ? TRAIL
+                          : VIC,
+                 last_atk_size, 1200 + bb_rnd() * 6, -580, left ? -14 : 14,
+                 L_WEAVE, !left);
+  } else if (r < 217) {
+    last_atk_type = last_atk_size = 2;
+    spawn_flight(PK_RAIDER, ECHELON, 2, -500, 100, 41, L_PINCER, 0);
+    spawn_flight(PK_RAIDER, ECHELON, 2, SKY + 500, 100, -41, L_PINCER, 1);
+  } else if (r < 225) {
+    spawn_above(PK_RAIDER, coin ? TRAIL : VIC, 3, L_CIRCLE);
+  } else if (coin) {
+    last_atk_size = 2;
     last_atk_type = 3;
-    spawn_plane(PK_RAIDER, 1200, SKY - 100, 0, -24, 1, 0, 0);
-    spawn_plane(PK_RAIDER, 2800, SKY - 100, 0, -24, 1, 0, 0);
-  } else if (level >= 2 && r < 115) { /* an ace from behind */
-    last_atk_type = last_atk_size = 1;
-    behind_ace_t = 75;
+    left = px[0] < SKY / 2;
+    spawn_flight(PK_FIGHTER, ECHELON, 2, left ? 2880 : 1120, SKY + 580, 128,
+                 L_BEHIND, !left);
   } else {
-    last_atk_type = 0;
-    last_atk_size += bb_rnd() % (level < 3 ? level + 1 : 4);
-    spawn_formation(last_atk_size, bb_rnd() < 80 ? PK_RAIDER : PK_FIGHTER);
+    last_atk_size = 5;
+    spawn_dive(PK_FIGHTER, VIC, 5);
   }
 }
 
+/* The ace from behind, beside the player: it passes, turns and comes back. */
+static void spawn_bandit(void) {
+  signed char i = spawn_flight(PK_ACE, VIC, 1, bandit_x, SKY + 500, 128,
+                               L_BANDIT, bandit_x < SKY / 2);
+  if (i >= 0) epflags[i] = F_BEHIND;
+}
+
+/* The lone ace of the level. */
+static void spawn_duel(void) {
+  unsigned char left = px[0] < SKY / 2;
+  signed char i;
+  duel_on = 1;
+  duel_t = 1250;
+  while ((i = spawn_flight(PK_ACE, VIC, 1, left ? 2800 : 1200, -300, 0, L_DUEL,
+                           left)) < 0)
+    pkind[bb_rnd() % MAX_PLANES] = PK_NONE; /* one makes room */
+  epflags[i] = F_DUEL;
+  ephp[i] = 8 + 8 * guns;
+}
+
 static unsigned char giant_burst_interval(void) {
-  return level < 7 ? 28 : giant_hp * 2 <= giant_max_hp ? 12 : 24;
+  return level < LEVELS ? 28 : giant_hp * 2 <= giant_max_hp ? 12 : 24;
 }
 
 static void size_giant(unsigned char big) {
@@ -470,28 +657,48 @@ static void size_giant(unsigned char big) {
   bb_spr_size(SLOT_GIANT + 1, big, big);
 }
 
+static char giant_name[9]; /* in the middle of its 8 columns */
+static unsigned char giant_ways, giant_guns;
 static void spawn_giant(void) {
   unsigned char i;
-  const unsigned char *t = TURRET_DATA + TURRET_OFF[level - 1] * 3;
+  unsigned char x, y;
+  const unsigned char *t = BB_SPARE + 40 * GIANT_TOP + GIANT_LEFT;
+  const char *name = room_giant[LEVEL_ROOM];
   duel_on = 0;
   giant_on = 1;
-  bb_music(SONG_BOSS);
-  giant_max_hp = giant_hp = BOSS_HP[level - 1];
+  giant_max_hp = giant_hp = room_hits[LEVEL_ROOM];
+  giant_ways = 0;
+  if (room_fans[LEVEL_ROOM]) giant_ways = BM_FAN;
+  if (room_aims[LEVEL_ROOM]) giant_ways |= BM_AIM;
+  if (room_sweeps[LEVEL_ROOM]) giant_ways |= BM_SWEEP;
+  if (room_curtains[LEVEL_ROOM]) giant_ways |= BM_CURTAIN;
+  memset(giant_name, ' ', 8);
+  i = strlen(name);
+  if (i <= 8) memcpy(giant_name + (8 - i) / 2, name, i);
   giant_enter_t = 200;
   giant_x = SKY / 2;
   giant_y = 200;
   giant_vx = 12;
   giant_bursts_done = 0;
   giant_fire_t = giant_burst_interval();
-  giant_turrets = TURRET_OFF[level] - TURRET_OFF[level - 1];
-  for (i = 0; i < giant_turrets; ++i) {
-    t_row[i] = *t++;
-    t_col[i] = *t++;
-    t_kind[i] = *t++;
-    t_hp[i] = t_kind[i] == TK_LASER ? 30 : 16;
-    t_lstate[i] = 0;
-    t_ltimer[i] = 150;
-  }
+  i = giant_guns = 0;
+  for (y = 1; y <= GIANT_HEIGHT; ++y, t += 40 - GIANT_WIDTH)
+    for (x = 1; x <= GIANT_WIDTH; ++x, ++t) {
+      if ((*t != TILE_MAP_GUN && *t != TILE_MAP_LASER) || i >= MAX_TURRETS)
+        continue;
+      t_row[i] = y;
+      t_col[i] = x;
+      t_kind[i] = TK_LASER;
+      if (*t == TILE_MAP_GUN) {
+        t_kind[i] = TK_GUN;
+        ++giant_guns;
+      }
+      t_hp[i] = t_kind[i] == TK_LASER ? 30 : 16;
+      t_lstate[i] = 0;
+      t_ltimer[i] = i & 1 ? 150 : 277; /* two of them take turns */
+      ++i;
+    }
+  giant_turrets = i;
   size_giant(1);
 }
 
@@ -526,7 +733,9 @@ static void try_fire_flak(int gx, int gy) {
 /* ---- player damage, wingman, pickups ---- */
 
 /* The sea; its dark parts turn red when a plane is hit. */
+static unsigned char sea_ink;
 static void sea(unsigned char ink) {
+  sea_ink = ink;
   bb_split_mc(1, 1, BB_BLUE, ink, BB_BLACK, BB_LIGHTBLUE);
 }
 
@@ -547,15 +756,17 @@ static void refit_wingman(void) {
 }
 
 static void start_level(unsigned char lv) {
-  unsigned char i, n;
   level = lv;
   bb_spr_all_hide();
   size_giant(0);
   bb_room(ROOM_SEA);
+  bb_room_get(LEVEL_ROOM, BB_SPARE); /* for spawn_giant() */
+  inked = 25;
   bb_colors(BB_BLACK, BB_BLUE, BB_BLACK, BB_LIGHTBLUE);
   bb_split_text(0, 0, BB_BLACK, BB_BLACK);
   sea(BB_BLACK);
   bb_splits_on(2);
+  said = 0;
   bb_music(SONG_RAID);
 
   clear_entities();
@@ -575,7 +786,7 @@ static void start_level(unsigned char lv) {
   memset(on_rows, 0, sizeof on_rows);
 
   cough_t = 25 * 50;
-  land_t = level == 7 ? 25 * 50 + 25 : 0;
+  land_t = level == LEVELS ? 25 * 50 + 25 : 0;
   attack_t = next_attack_wait();
   crate_t = next_crate_wait();
   boat_t = next_boat_wait();
@@ -583,9 +794,6 @@ static void start_level(unsigned char lv) {
   raft_t = next_raft_wait();
   beam_t = next_beam_wait();
 
-  n = level > 2 ? 9 : 3 + 2 * level; /* planes wait there already */
-  for (i = 0; i < n; ++i)
-    spawn_plane(PK_FIGHTER, 400 + i * 380, i & 1 ? 640 : 400, 0, 0, 1, 0, 0);
   hud();
 }
 
@@ -595,6 +803,21 @@ static void join_wingman(void) {
   w_lives = 3;
   w_guns = guns;
   refit_wingman();
+}
+
+/* The words of the end stand on three rows of clear sea; what was there comes back when it goes on. */
+#define END_ROWS (11 * 40)
+static unsigned char under_words[120], under_inks[120];
+
+static void game_ends(unsigned char how) {
+  static unsigned char y;
+  state = how;
+  for (y = SLOT_SHOT; y < 8; ++y) bb_spr_hide(y); /* clear of the words */
+  memcpy(under_words, BB_SCREEN + END_ROWS, 120);
+  memcpy(under_inks, BB_COLOR + END_ROWS, 120);
+  for (y = 11; y < 14; ++y) bb_text(9, y, "                     ", BB_WHITE);
+  best_was = best;
+  if (score > best) best = score;
 }
 
 static void lose_life(void) {
@@ -607,7 +830,7 @@ static void lose_life(void) {
   if (lives) {
     respawn_t = 80;
   } else {
-    state = ST_CONTINUE;
+    game_ends(ST_CONTINUE);
     cont_t = 9 * 50;
   }
   hud();
@@ -619,7 +842,8 @@ static unsigned char both_break(void) {
 }
 
 static void hit_player(unsigned char lethal) {
-  if (invuln_cheat || respawn_t || hurt_t || state != ST_PLAY || both_break())
+  if (won || invuln_cheat || respawn_t || hurt_t || state != ST_PLAY ||
+      both_break())
     return;
   streak = 0;
   if (lethal || health <= 1) {
@@ -651,6 +875,7 @@ static void collect_pickup(unsigned char kind) {
   unsigned char m = streak_mult();
   if (kind == DR_CRATE) {
     ammo = ammo > 250 ? 400 : ammo + 150;
+    call_out("AMMO UP ");
   } else if (kind == DR_GUN) {
     if (guns < 5) ++guns;
     if (w_guns < 5) ++w_guns;
@@ -676,16 +901,22 @@ static void destroyed(unsigned int pts) {
 static void kill_plane(unsigned char i, unsigned char chain) {
   static const unsigned char worth[4] = {0, 20, 30, 50};
   unsigned char kind = pkind[i], fid = epform[i], was = epflags[i];
-  unsigned int pts = worth[kind] * level * streak_mult() * wingman_mult();
+  unsigned int m = level * streak_mult(),
+               pts = worth[kind] * m * wingman_mult();
 
-  if (was & F_BEHIND) pts += 400;
-  if (was & F_DUEL) pts += 600 * level;
+  if (was & F_BEHIND) {
+    pts += m * 400;
+    call_out("SPLASH 1");
+  }
+  if (was & F_DUEL) pts += m * 600;
   epchain[i] = ++chain;
   if (chain > 1) pts += chain * chain * 100;
   ++streak;
   ++level_kills;
-  if (fid && form_alive[fid] && --form_alive[fid] == 0 && form_orig[fid] > 1)
-    pts += form_orig[fid] * 50; /* the whole formation */
+  if (fid && form_alive[fid] && --form_alive[fid] == 0 && form_orig[fid] > 1) {
+    pts += m * form_orig[fid] * 50; /* the whole formation */
+    call_out("FLIGHT! ");
+  }
 
   if (kind == PK_ACE)
     spawn_drop(DR_GUN, epx[i], epy[i]);
@@ -693,6 +924,7 @@ static void kill_plane(unsigned char i, unsigned char chain) {
     spawn_drop(DR_REPAIR, epx[i], epy[i]);
 
   epflags[i] = F_BURNS;
+  epband[i] = NO_TARGET;
   epburn[i] = 0;
   epvx[i] = 0;
   epvy[i] = 28;
@@ -733,7 +965,9 @@ static void fire_volley(void) {
     epflags[i] &= ~F_DODGES;
     if (bb_rnd() >= 141) continue;
     epflags[i] |= F_DODGES;
-    epvx[i] = epx[i] < SKY / 2 ? 35 : -35;
+    if (eprest[i] || !NEAR(px[0], epx[i], 300)) continue;
+    eprest[i] = 38;
+    eproll[i] = px[0] > epx[i] ? -10 : 10;
   }
 
   spread = (n - 1) * -30;
@@ -752,14 +986,9 @@ static void fire_volley(void) {
 
 static void hit_giant_body(void) {
   if (giant_die_t || --giant_hp) return;
-  if (level == 7) {
-    won = 1;
-    state = ST_WON;
-    destroyed(5500);
-  } else {
-    giant_die_t = 100;
-    destroyed(500 * level);
-  }
+  giant_die_t = 100;
+  won = level == LEVELS;
+  destroyed(won ? 5500 : 500 * level);
 }
 
 static void hit_turret(unsigned char i) {
@@ -771,14 +1000,6 @@ static void hit_turret(unsigned char i) {
 static int turret_x(unsigned char i) {
   return giant_x + (t_col[i] - 11) * 60;
 }
-
-#ifdef BB_TEST
-static void hit_coast_gun(unsigned char gi) {
-  if (--coast_hp[gi]) return;
-  --coast_guns;
-  destroyed(80 * level);
-}
-#endif
 
 static void hit_beam_motor(void) {
   if (--beam_hp) return;
@@ -815,16 +1036,39 @@ static void sea_tile(unsigned char x, unsigned char t) {
   top_inks[x] = bb_tile_color[t];
 }
 
+#define ROW_1                                                                  \
+  -213 /* the middle of the screen's row 1 in the sky; a row is 170 */
 static void make_top_row(void) {
   static unsigned char at[2] = {4, 24}; /* the dark swells drift about */
+  static unsigned char field[5], lot;   /* the land's, and rows to its end */
   static unsigned char i, x, n, t, r;
   top_made = 1;
   if (over_land) {
-    for (x = 0; x < 40; ++x)
-      sea_tile(x, bb_rnd() < 40 ? TILE_SAND : TILE_JUNGLE);
+    inked = 25;
+    n = !lot; /* a hedge from left to right, or a street */
+    if (n) {
+      lot = giant_on ? 4 : 5 + (bb_rnd() & 3);
+      for (i = 0; i < 5; ++i) field[i] = TILE_FIELD + (bb_rnd() & 3);
+    }
+    --lot;
+    for (x = 0; x < 40; ++x) {
+      if (giant_on) /* it is fought over the city */
+        t = n || !(x & 3) ? TILE_STREET : TILE_ROOF + (field[x >> 3] & 1);
+      else
+        t = n || (x & 7) == 7 ? TILE_HEDGE : field[x >> 3];
+      sea_tile(x, t);
+    }
+    /* Flak guns: a belt of them behind the shore, and one here and there farther on */
+    if (++land_rows < 50 ? land_rows % 3 == 0 : bb_rnd() < 21) {
+      if (land_rows >= 50) land_rows = 50;
+      x = 2 + bb_rnd() % 36;
+      sea_tile(x, TILE_FLAK_GUN);
+      spawn_island(ON_LAND, (x * 8 - 43) * 16, ROW_1 - 170);
+    }
     return;
   }
   memset(top_tiles, 32, 40);
+  memset(top_inks, BB_WHITE | 8, 40);
   for (i = 0; i < 2; ++i) {
     r = bb_rnd();
     x = at[i] + (r & 3) - (r >> 2 & 3); /* past the left is past the right */
@@ -835,18 +1079,17 @@ static void make_top_row(void) {
     sea_tile(++x, TILE_SWELL_RIGHT);
   }
   sea_tile(bb_rnd() & 63, TILE_SPRAY);
-  if (state == ST_TAKEOFF && takeoff_t < 240) { /* still over the carrier */
-    sea_tile(14, TILE_DECK_LEFT);
-    for (x = 15; x < 25; ++x) sea_tile(x, x == 20 ? TILE_DECK_LINE : TILE_DECK);
-    sea_tile(25, TILE_DECK_RIGHT);
-    return;
-  }
   for (i = STAMPS; i--;) { /* clouds over islands */
     if (!on_rows[i]) {
       if (i == 2 || on_rows[2] || (r = bb_rnd()) & 7) continue;
-      bring(i, r & 8 ? ST_CLOUD : ST_SMALL_CLOUD, bb_rnd() % 44 - 6);
+      x = bb_rnd() % 44 - 6;
+      /* not over a cloud still coming in: it would cut it off */
+      if (on_rows[i ^ 1] && (unsigned char)(x - on_x[i ^ 1] + 12) < 25)
+        continue;
+      bring(i, r & 8 ? ST_CLOUD : ST_SMALL_CLOUD, x);
     }
     r = on_kind[i];
+    if (r >= ST_ISLAND) inked = 25;
     x = on_x[i];
     n = st_wide[r];
     t = st_tile[r] + --on_rows[i] * n;
@@ -859,7 +1102,7 @@ static void make_top_row(void) {
 static unsigned char joy, fresh; /* player 1's stick, and what is new on it */
 
 static void read_stick(void) {
-  if (!two_player && bb_btnp2(BB_FIRE)) join_wingman();
+  if (!two_player && bb_join2()) join_wingman();
   joy = two_player ? bb_joy1_now : bb_joy_now;
   fresh = two_player ? bb_joy1_now & ~bb_joy1_was : bb_joy_now & ~bb_joy_was;
 }
@@ -915,13 +1158,16 @@ static void update_wingman(void) {
   }
   steer(1, bb_joy2_now);
   if (!wingman_in_place()) {
+    if (++w_slip_t < 30) return;
+    w_slip_t = 30;
     w_form_t = w_pay_t = 0;
     return;
   }
+  w_slip_t = 0;
   if (w_form_t < 600) ++w_form_t;
   if (++w_pay_t < 100) return;
   w_pay_t = 0;
-  score += 40;
+  score += level * 40;
   hud();
 }
 
@@ -957,30 +1203,52 @@ static void update_controls(void) {
   if (two_player) update_wingman();
 }
 
-static int x, y; /* where the round being moved is */
+static short x, y; /* where the round being moved is */
+
+/* v = a[k / 2], and back: a byte at a time, for cc65 is slow at arrays of more than bytes. */
+#define BYTE(p, n) ((unsigned char *)(p) + (n))
+#define GET(v, a, k)                                                           \
+  (BYTE(&v, 0)[0] = BYTE(a, 0)[k], BYTE(&v, 1)[0] = BYTE(a, 1)[k])
+#define PUT(v, a, k)                                                           \
+  (BYTE(a, 0)[k] = BYTE(&v, 0)[0], BYTE(a, 1)[k] = BYTE(&v, 1)[0])
 
 /* It hits something. */
 static unsigned char round_hits(void) {
-  static unsigned char j;
-  for (j = 0; j < MAX_PLANES; ++j) {
-    if (!pkind[j] || epflags[j] & F_BURNS || !NEAR(y, epy[j], 160) ||
+  static unsigned char j, band;
+  static int off;
+  band = (y >> 8) + 2;
+  for (j = 0; j < plane_cap; ++j) {
+    if ((unsigned char)(band - epband[j]) > 2 || !pkind[j]) continue;
+    off = y - epy[j] + 160;
+    if ((unsigned int)off >= 320 || epflags[j] & F_BURNS ||
         !NEAR(x, epx[j], 160))
       continue;
     hit_plane_by_shot(j);
     return 1;
   }
-  for (j = 0; j < MAX_DROPS; ++j) {
+  for (j = 0; j < drop_cap; ++j) {
     if (drkind[j] != DR_BOAT || !NEAR(y, dry[j], 160) || !NEAR(x, drx[j], 160))
       continue;
     drkind[j] = DR_NONE;
     destroyed(40 * level);
     return 1;
   }
-  for (j = 0; j < MAX_ISLANDS; ++j) {
-    if (!islon[j] || !NEAR(y, isly[j], 240) || !NEAR(x, islx[j], 240)) continue;
+  --band;
+  for (j = 0; j < isl_cap; ++j) {
+    if (!islon[j] ||
+        (unsigned char)(band - BYTE(isly, 1)[(unsigned char)(j << 1)]) > 2)
+      continue;
+    if (!NEAR(y, isly[j], 200) ||
+        !NEAR(x, islx[j], islsize[j] == ON_LAND ? 130U : 240U))
+      continue;
     if (--islhp[j] == 0) {
       islon[j] = 0;
       destroyed(ISL_PTS[islsize[j]]);
+      if (islsize[j] == ON_LAND) {
+        if (coast_guns) --coast_guns;
+        bb_set_tile((islx[j] / 16 + 47) >> 3, (isly[j] - ROW_1) / 170 + 1,
+                    TILE_CRATER);
+      }
     }
     return 1;
   }
@@ -1000,28 +1268,52 @@ static unsigned char round_hits(void) {
   return 1;
 }
 
+/* Rounds go every second frame, twice as far. */
 static void update_pshots(void) {
-  static unsigned char i;
+  static unsigned char i, k;
+  static signed char v;
   for (i = 0; i < MAX_PSHOTS; ++i) {
     if (!pson[i]) continue;
-    psx[i] = x = psx[i] + psvx[i];
-    psy[i] = y = psy[i] - 100;
-    if (y < 0 || x < 0 || x > SKY || round_hits()) pson[i] = 0;
+    k = i << 1;
+    GET(x, psx, k);
+    v = psvx[i];
+    if (v) {
+      x += v;
+      x += v;
+      PUT(x, psx, k);
+    }
+    GET(y, psy, k);
+    y -= 200;
+    PUT(y, psy, k);
+    if (y < 0 || (unsigned int)x > SKY || round_hits()) pson[i] = 0;
   }
 }
 
 static void update_eshots(void) {
-  static unsigned char i;
+  static unsigned char i, k, near_player;
+  static signed char v;
+  near_player = (py[0] >> 8) + 1;
   for (i = 0; i < MAX_ESHOTS; ++i) {
     if (!eson[i]) continue;
-    esx[i] = x = esx[i] + esvx[i];
-    esy[i] = y = esy[i] + esvy[i];
-    if (y < 0 || y > SKY || x < 0 || x > SKY) {
+    k = i << 1;
+    v = esvx[i];
+    GET(x, esx, k);
+    x += v;
+    x += v;
+    PUT(x, esx, k);
+    v = esvy[i];
+    GET(y, esy, k);
+    y += v;
+    y += v;
+    PUT(y, esy, k);
+    if ((unsigned int)y > SKY || (unsigned int)x > SKY) {
       eson[i] = 0;
-    } else if (!respawn_t && NEAR(y, py[0], 120) && NEAR(x, px[0], 120)) {
+    } else if ((unsigned char)(near_player - (unsigned char)(y >> 8)) <= 2 &&
+               !respawn_t && NEAR(y, py[0], 120) && NEAR(x, px[0], 120)) {
       eson[i] = 0;
       hit_player(0);
-    } else if (NEAR(y, py[1], 120) && NEAR(x, px[1], 120) && wingman_flies()) {
+    } else if (two_player && NEAR(y, py[1], 120) && NEAR(x, px[1], 120) &&
+               wingman_flies()) {
       eson[i] = 0;
       hit_wingman(0);
     }
@@ -1030,47 +1322,104 @@ static void update_eshots(void) {
 
 /* A burning plane falls, and for the first part of it sets others on fire. */
 static void fall(unsigned char i) {
-  unsigned char j;
-  epy[i] += epvy[i];
+  static unsigned char j, band;
+  epy[i] += epvy[i] + epvy[i];
   if (epburn[i] < BURN_CHAIN) {
-    for (j = 0; j < MAX_PLANES; ++j) {
-      if (pkind[j] && !(epflags[j] & F_BURNS) && NEAR(epx[i], epx[j], 200) &&
-          NEAR(epy[i], epy[j], 200))
+    band = BYTE(epy, 1)[(unsigned char)(i << 1)] + 2;
+    for (j = 0; j < plane_cap; ++j) {
+      if ((unsigned char)(band - epband[j]) > 2) continue; /* or it burns */
+      if (pkind[j] && NEAR(epy[i], epy[j], 200) && NEAR(epx[i], epx[j], 200))
         kill_plane(j, epchain[i]);
     }
   }
-  if (++epburn[i] >= BURN_DUR) pkind[i] = PK_NONE;
+  if ((epburn[i] += 2) >= BURN_DUR) pkind[i] = PK_NONE;
 }
 
-/* A plane fires bursts while the player is in front of it. */
+/* The way from plane i to a player, turned like a heading. */
+static unsigned char way_to(unsigned char i, unsigned char p) {
+  return 64 - bb_atan2(py[p] - epy[i], px[p] - epx[i]);
+}
+
+/* A plane fires bursts from both its guns, straight on, when the player is in front of it and it flies down. */
 static void fire_plane(unsigned char i) {
-  if (epfire_t[i] && --epfire_t[i]) return;
+  static unsigned char a;
+  static int s, c, vx, vy;
+  a = ephead[i] >> 8;
   if (epburst[i]) {
-    spawn_enemy_shot(epx[i], epy[i], 0, 55);
-    epfire_t[i] = --epburst[i] ? 2 : 45;
-  } else if (((px[0] - epx[i]) >> 4) * epvx[i] +
-               ((py[0] - epy[i]) >> 4) * epvy[i] >
-             0) {
-    epburst[i] = 5 + level;
-  } else {
-    epfire_t[i] = 30;
+    s = bb_sin(a);
+    c = bb_sin(a + 64);
+    vx = bb_sinr(a, 34);
+    vy = bb_cosr(a, 34);
+    spawn_enemy_shot(epx[i] + s + c, epy[i] + c - s, vx, vy);
+    spawn_enemy_shot(epx[i] + s - c, epy[i] + c + s, vx, vy);
+    epfire_t[i] = 4;
+    if (--epburst[i]) return;
+  } else if ((unsigned char)(a + 52) < 104 &&
+             (unsigned char)(way_to(i, wingman_flies() && i & 1) - a + 18) <
+               37) {
+    epburst[i] = 3 + ((level - 1) >> 1);
+    return;
   }
+  epfire_t[i] =
+    ((pkind[i] == PK_ACE ? 40 : 60) + (bb_rnd() & 63)) * 8 / (7 + level);
+}
+
+/* The next leg of its plan. */
+static void next_leg(unsigned char i) {
+  unsigned char leg = epleg[i] + 1;
+  fly_leg(i, legs[leg][1] == AGAIN ? L_DUEL : leg);
+}
+
+/* How much it turns to come at the player. */
+static signed char pursue(unsigned char i) {
+  static int by, dx, dy;
+  dx = (px[0] - epx[i]) >> 6;
+  dy = (py[0] - epy[i]) >> 6;
+  if (dy < 5) dy = 5;
+  by = ephead[i] >> 8;
+  dx = dx * bb_sin(by + 64) - dy * bb_sin(by);
+  return dx > 300 ? 60 : dx < -300 ? -60 : 0;
 }
 
 static void update_planes(void) {
-  unsigned char i, fid;
-  for (i = 0; i < MAX_PLANES; ++i) {
+  static unsigned char i, k, fid, near_player;
+  static signed char by;
+  near_player = (py[0] >> 8) + 2;
+  while (plane_cap && !pkind[plane_cap - 1]) --plane_cap;
+  for (i = 0; i < plane_cap; ++i) {
     if (!pkind[i]) continue;
     if (epflags[i] & F_BURNS) {
       fall(i);
       continue;
     }
-    epx[i] += epvx[i];
-    epy[i] += epvy[i];
-    if (epflags[i] & F_DUEL) {
-      if (epx[i] < 300 || epx[i] > SKY - 300) epvx[i] = -epvx[i];
-    } else if (epy[i] < -200 || epy[i] > SKY + 200 || epx[i] < -200 ||
-               epx[i] > SKY + 200) {
+    if (epage[i] < 255) ++epage[i];
+    if (eprest[i]) --eprest[i];
+    if (epleg_t[i] && !--epleg_t[i]) next_leg(i);
+    by = epturn[i];
+    if (by) {
+      if (by == PURSUES) by = pursue(i);
+      ephead[i] += by << 4;
+      head_on(i);
+    }
+    if (eproll[i]) {
+      epx[i] += eproll[i] > 0 ? 56 : -56;
+      eproll[i] += eproll[i] > 0 ? -1 : 1;
+    }
+    k = i << 1;
+    by = epvx[i];
+    GET(x, epx, k);
+    x += by;
+    x += by;
+    PUT(x, epx, k);
+    by = epvy[i];
+    GET(y, epy, k);
+    y += by;
+    y += by;
+    PUT(y, epy, k);
+    epband[i] = fid = (y >> 8) + 1;
+    if (epage[i] > 50 && (epage[i] & 3) == 3 && !(epflags[i] & F_DUEL) &&
+        ((unsigned int)(y + 600) > SKY + 1200 ||
+         (unsigned int)(x + 1000) > SKY + 2000)) {
       fid = epform[i];
       if (fid && form_alive[fid]) {
         form_orig[fid] = 0; /* one got away: no bonus */
@@ -1079,8 +1428,12 @@ static void update_planes(void) {
       pkind[i] = PK_NONE;
       continue;
     }
-    fire_plane(i);
-    if (!respawn_t && NEAR(epy[i], py[0], 150) && NEAR(epx[i], px[0], 150)) {
+    if (epfire_t[i] > 2)
+      epfire_t[i] -= 2;
+    else
+      fire_plane(i);
+    if ((unsigned char)(near_player - fid) <= 2 && !respawn_t &&
+        NEAR(y, py[0], 150) && NEAR(x, px[0], 150)) {
       pkind[i] = PK_NONE;
       hit_player(0);
     }
@@ -1095,33 +1448,95 @@ static void update_laser(unsigned char i) {
     hit_player(1);
   if (t_ltimer[i] && --t_ltimer[i]) return;
   t_lstate[i] = (t_lstate[i] + 1) % 3;
+  if (t_lstate[i]) bb_sfx(t_lstate[i] == 1 ? SFX_LASER : SFX_BOOM);
   t_ltimer[i] = lasts[t_lstate[i]];
 }
 
-/* The giant fires in each of its ways in turn. */
-static void fire_giant(void) {
-  static unsigned char mode = BM_FAN;
-  unsigned char i, shots = BOSS_BURST[level - 1];
-  signed char spread = 1 - shots;
-  int x = giant_x, vx;
-  do {
-    mode = mode == BM_CURTAIN ? BM_FAN : mode << 1;
-  } while (!(BOSS_MODES[level - 1] & mode));
-  for (i = 0; i < shots; ++i, spread += 2) {
-    vx = 0;
-    if (mode == BM_FAN) vx = spread * 10;
-    if (mode == BM_AIM) vx = (px[0] - x) / 50 + spread;
-    if (mode == BM_SWEEP) vx = (giant_bursts_done - 2) * 20 + spread;
-    if (mode == BM_CURTAIN) x = SKY / 2 + spread * 400;
-    spawn_enemy_shot(x, giant_y + 200, vx, 55);
+/* Where a laser is going to burn, or burns: a column of the sea, from the giant down. What it covers is kept. */
+#define RAY_TOP  9
+#define RAY_ROWS 14
+static unsigned char under[RAY_ROWS], under_ink[RAY_ROWS];
+
+static void hide_ray(void) {
+  static unsigned char *s, *k;
+  unsigned char i;
+  if (!ray_col) return;
+  s = BB_SCREEN + RAY_TOP * 40 + ray_col;
+  k = BB_COLOR + RAY_TOP * 40 + ray_col;
+  for (i = 0; i < RAY_ROWS; ++i) {
+    *s = under[i];
+    *k = under_ink[i];
+    s += 40;
+    k += 40;
+  }
+  ray_col = 0;
+}
+
+static void show_ray(unsigned char col, unsigned char look) {
+  static unsigned char *s, *k;
+  static unsigned char looked;
+  unsigned char i;
+  if (ray_col == col && looked == look) return;
+  hide_ray();
+  ray_col = col;
+  looked = look;
+  s = BB_SCREEN + RAY_TOP * 40 + col;
+  k = BB_COLOR + RAY_TOP * 40 + col;
+  for (i = 0; i < RAY_ROWS; ++i) {
+    under[i] = *s;
+    under_ink[i] = *k;
+    *s = look ? TILE_RAY : TILE_AIM;
+    *k = !look ? 8 | BB_RED : (i + look) & 3 ? BB_WHITE : BB_RED;
+    s += 40;
+    k += 40;
   }
 }
 
+/* The giant fires in each of its ways in turn, and its guns take turns too: one that is shot off misses its. */
+static void fire_giant(void) {
+  static unsigned char mode = BM_FAN, gun;
+  unsigned char i, shots = room_burst[LEVEL_ROOM];
+  signed char spread = 1 - shots;
+  int x, vx;
+  if (!giant_guns || !giant_ways) return;
+  do {
+    mode = mode == BM_CURTAIN ? BM_FAN : mode << 1;
+  } while (!(giant_ways & mode));
+  for (i = 0; i < shots; ++i, spread += 2) {
+    do {
+      if (++gun >= giant_turrets) gun = 0;
+    } while (t_kind[gun] == TK_LASER);
+    if (!t_hp[gun]) continue;
+    x = turret_x(gun);
+    vx = (x - giant_x) / 24 + spread * 8; /* a fan */
+    if (mode == BM_AIM) vx = (px[0] - x) / 50 + spread;
+    if (mode == BM_SWEEP) vx = (giant_bursts_done - 2) * 20 + spread;
+    if (mode == BM_CURTAIN) vx = (x - giant_x) / 10 + spread * 6;
+    spawn_enemy_shot(x, giant_y - 400 + t_row[gun] * 64, vx, 55);
+  }
+}
+
+/* A gun or a laser that is shot off smokes. */
+static void smoke(unsigned char i) {
+  flakon[0] = 1;
+  flakx[0] = turret_x(i);
+  flaky[0] = giant_y - 400 + t_row[i] * 64;
+  flakt[0] = 12;
+}
+
 static void update_giant(void) {
-  unsigned char i;
+  unsigned char i, ray = 0;
   if (!giant_on) return;
   if (giant_die_t) {
-    if (--giant_die_t == 0) start_level(level + 1);
+    hide_ray();
+    if ((--giant_die_t & 15) == 15) bb_sfx(SFX_BOOM);
+    if (giant_die_t) return;
+    if (won) {
+      game_ends(ST_WON);
+      cont_t = 100; /* until fire counts */
+    } else {
+      start_level(level + 1);
+    }
     return;
   }
   if (giant_enter_t) {
@@ -1131,8 +1546,20 @@ static void update_giant(void) {
   }
   giant_x += giant_vx;
   if (giant_x < 800 || giant_x > SKY - 800) giant_vx = -giant_vx;
-  for (i = 0; i < giant_turrets; ++i)
-    if (t_hp[i] && t_kind[i] == TK_LASER) update_laser(i);
+  for (i = 0; i < giant_turrets; ++i) {
+    if (!t_hp[i]) {
+      if (!flakon[0] && !(bb_rnd() & 15)) smoke(i);
+    } else if (t_kind[i] == TK_LASER) {
+      update_laser(i);
+      if (t_lstate[i]) ray = i + 1;
+    }
+  }
+  if (ray--)
+    show_ray((sky_to_sx(turret_x(ray)) + 12) >> 3, t_lstate[ray] == 2
+                                                     ? 4 - (bb_frames >> 2 & 3)
+                                                     : 0); /* it runs down */
+  else
+    hide_ray();
 
   if (giant_fire_t) {
     --giant_fire_t;
@@ -1147,63 +1574,63 @@ static void update_giant(void) {
 }
 
 static void update_world(void) {
-  unsigned char i, kind;
+  static unsigned char i, kind;
   int y;
 
-  if (due(&cough_t)) {
+  if (DUE_2(cough_t)) {
     cough_dur = 125;
     cough_t = next_cough_wait();
   }
-  if (due(&land_t)) {
+  if (DUE_2(land_t)) {
     over_land = 1;
     coast_guns = 16;
-    memset(coast_hp, 4, sizeof coast_hp);
+    land_rows = 0;
   }
-  if (due(&behind_ace_t))
-    spawn_plane(PK_ACE, SKY / 2, SKY - 100, 0, -24, 1, 0, F_BEHIND);
+  if (bandit_rest) --bandit_rest;
+  if (DUE_2(behind_ace_t)) spawn_bandit();
 
-  if (!duel_on && !giant_on && level_kills >= LVL_QUOTA[level - 1]) {
-    duel_on = 1;
-    duel_t = 1250;
-    spawn_plane(PK_ACE, SKY / 2, 500, 16, 0, 8 + 8 * guns, 0, F_DUEL);
+  if (!duel_on && !giant_on && level_kills >= LEVEL_QUOTA) {
+    spawn_duel();
   }
-  if (duel_on && due(&duel_t)) {
+  if (duel_on && DUE_2(duel_t)) {
     for (i = 0; i < MAX_PLANES; ++i)
       if (epflags[i] & F_DUEL) pkind[i] = PK_NONE;
     spawn_giant();
   }
 
-  if (!duel_on && (!giant_on || level >= 5) && due(&attack_t)) {
-    spawn_attack();
+  if (!duel_on && (!giant_on || level >= 5) && DUE_2(attack_t)) {
+    spawn_attack(); /* later on two at once, now and then */
+    if (bb_rnd() < 38 * (level > 4 ? 4 : level - 1)) spawn_attack();
     attack_t = next_attack_wait();
   }
-  if (due(&crate_t)) {
+  if (DUE_2(crate_t)) {
     bring_drop(DR_CRATE);
     crate_t = next_crate_wait();
   }
   if (!over_land) {
-    if (due(&boat_t)) {
+    if (DUE_2(boat_t)) {
       bring_drop(DR_BOAT);
       boat_t = next_boat_wait();
     }
-    if (due(&island_t)) {
+    if (DUE_2(island_t)) {
       spawn_island(bb_rnd() % 3, 600 + bb_rnd16() % 2800, 100);
       island_t = next_island_wait();
     }
-    if (due(&raft_t)) {
+    if (DUE_2(raft_t)) {
       bring_drop(DR_RAFT);
       raft_t = next_raft_wait();
     }
   }
-  if (due(&beam_t)) {
+  if (DUE_2(beam_t)) {
     spawn_beam();
     beam_t = next_beam_wait();
   }
 
-  for (i = 0; i < MAX_DROPS; ++i) {
+  while (drop_cap && !drkind[drop_cap - 1]) --drop_cap;
+  for (i = 0; i < drop_cap; ++i) {
     kind = drkind[i];
     if (!kind) continue;
-    dry[i] += 18;
+    dry[i] += 36;
     if (dry[i] > SKY + 100) {
       drkind[i] = DR_NONE;
     } else if (kind != DR_BOAT && !respawn_t && NEAR(dry[i], py[0], 200) &&
@@ -1212,26 +1639,29 @@ static void update_world(void) {
       collect_pickup(kind);
     }
   }
-  for (i = 0; i < MAX_ISLANDS; ++i) {
+  while (isl_cap && !islon[isl_cap - 1]) --isl_cap;
+  for (i = 0; i < isl_cap; ++i) {
     if (!islon[i]) continue;
     if (isly[i] > SKY + 200) {
       islon[i] = 0;
-    } else if (due(&islfire[i])) {
-      try_fire_flak(islx[i], isly[i]);
-      islfire[i] = 90;
+    } else if (DUE_2(islfire[i])) {
+      if (islsize[i] != ON_LAND || isly[i] < py[0] - 500)
+        try_fire_flak(islx[i], isly[i]);
+      islfire[i] = islsize[i] == ON_LAND ? 170 + (bb_rnd() & 63)
+                                         : 135 / ISL_GUNS[islsize[i]];
     }
   }
   for (i = 0; i < MAX_FLAK; ++i) {
-    if (!flakon[i] || --flakt[i]) continue;
+    if (!flakon[i] || (flakt[i] -= 2)) continue;
     flakon[i] = 0;
     if (NEAR(px[0], flakx[i], 250) && NEAR(py[0], flaky[i], 250)) hit_player(0);
   }
   if (!beam_on) return;
   if (beam_delay) {
-    --beam_delay;
+    beam_delay = beam_delay > 2 ? beam_delay - 2 : 0;
     return;
   }
-  beam_y8 += 21; /* a sixth of the sky in 5 s */
+  beam_y8 += 42; /* a sixth of the sky in 5 s */
   if (beam_y8 >= 32000) beam_on = 0;
   y = beam_y8 >> 3;
   if (NEAR(py[0], y, 100)) hit_player(0);
@@ -1271,14 +1701,40 @@ static void show_shots(unsigned char slot, unsigned char last) {
   while (at < last) bb_spr_hide(at++);
 }
 
+/* The beam right across the sky is a band of colours; it blinks until it starts to come down. */
+extern unsigned char bb_split_line[]; /* the runtime's */
+#define BEAM_SPLIT 2
+static void show_beam(void) {
+  static unsigned char shown = BEAM_SPLIT, i, y, at;
+  if (!beam_on && shown == BEAM_SPLIT) return;
+  y = beam_on ? sky_to_sy(beam_y8 >> 3) + 57 : 0;
+  if (y > 236 || (beam_delay && bb_frames & 4)) y = 0;
+  if (y) {
+    at = (y - 50) >> 3;
+    bb_split_mc(BEAM_SPLIT, at, BB_RED, sea_ink, BB_RED, BB_RED);
+    bb_split_mc(BEAM_SPLIT + 1, at, BB_WHITE, sea_ink, BB_WHITE, BB_WHITE);
+    bb_split_mc(BEAM_SPLIT + 2, at, BB_RED, sea_ink, BB_RED, BB_RED);
+    bb_split_mc(BEAM_SPLIT + 3, at + 1, BB_BLUE, sea_ink, BB_BLACK,
+                BB_LIGHTBLUE);
+    for (i = 0; i < 4; ++i, y += 3) bb_split_line[BEAM_SPLIT + i] = y;
+  }
+  i = y ? BEAM_SPLIT + 4 : BEAM_SPLIT;
+  if (i == shown) return;
+  shown = i;
+  bb_splits_on(i);
+}
+
 static unsigned char shots_next;
 
 /* The ships move each frame; the rest and the shots take a frame each. */
 static void render_sprites(void) {
-  static unsigned char i, slot, last;
+  static unsigned char i, slot, last, next, left;
   static int x, y;
-  if (!respawn_t && (!hurt_t || bb_frames & 2))
-    put(SLOT_P1, SPR_P38, px[0], py[0]);
+  if (!respawn_t &&
+      (!hurt_t ||
+       bb_frames & 2)) /* near a stall it shakes, and then it smokes */
+    put(SLOT_P1, stalling && bb_frames & 4 ? SPR_SMOKE : SPR_FIGHTER,
+        stall_hold > 15 ? px[0] + (bb_frames & 2 ? 16 : -16) : px[0], py[0]);
   else
     bb_spr_hide(SLOT_P1);
   if (wingman_flies() && (!w_hurt_t || bb_frames & 2))
@@ -1298,7 +1754,25 @@ static void render_sprites(void) {
     y = sky_to_sy(giant_y) - 16;
     bb_spr(SLOT_GIANT, SPR_GIANT_LEFT, x, y);
     bb_spr(SLOT_GIANT + 1, SPR_GIANT_RIGHT, x + 48, y);
+    if (giant_die_t) { /* it burns all over, and then it is gone */
+      if (giant_die_t < 40) {
+        bb_spr_hide(SLOT_GIANT);
+        bb_spr_hide(SLOT_GIANT + 1);
+      } else if (giant_die_t & 4) {
+        bb_spr_color(SLOT_GIANT, BB_WHITE);
+        bb_spr_color(SLOT_GIANT + 1, BB_WHITE);
+      }
+      for (; slot < last && giant_die_t > 15; ++slot) {
+        bb_spr(slot, SPR_SMOKE, x + 6 + (bb_rnd() & 63),
+               y - 8 + (bb_rnd() & 31));
+        bb_spr_color(slot, slot & 1 ? BB_YELLOW : BB_RED);
+      }
+    }
   }
+  if (behind_ace_t && bb_frames & 8) /* where the bandit will come up */
+    bb_spr(slot++, SPR_ARROW, sky_to_sx(bandit_x), 160);
+  if (beam_on) /* its motor */
+    put(slot++, SPR_MOTOR, beam_mx, beam_y8 >> 3);
   for (i = 0; i < MAX_DROPS; ++i) {
     if (!drkind[i]) continue;
     put(slot, SPR_CRATE, drx[i], dry[i]);
@@ -1309,15 +1783,62 @@ static void render_sprites(void) {
     ++slot;
     break;
   }
-  for (i = 0; i < MAX_PLANES && slot < last; ++i) {
-    if (!pkind[i]) continue;
-    put(slot, SPR_FOE, epx[i], epy[i]);
-    bb_spr_color(slot, epflags[i] & F_BURNS    ? i & 1 ? BB_YELLOW : BB_RED
-                       : pkind[i] == PK_ACE    ? BB_YELLOW
-                       : pkind[i] == PK_RAIDER ? BB_ORANGE
-                                               : BB_GREEN);
+  /* The planes: where there are too many, they take turns. */
+  for (left = plane_cap; left && slot < last; --left) {
+    if (++next >= plane_cap) next = 0;
+    if (!pkind[next]) continue;
+    x = epx[next];
+    y = epy[next];
+    if ((unsigned int)(x + 800) > SKY + 1200 || y < -100 || y > 3754) continue;
+    bb_spr(slot, SPR_FOE_0 + ((unsigned char)((ephead[next] >> 8) + 8) >> 4),
+           (x >> 4) + 35, sky_to_sy(y));
+    bb_spr_color(slot, epflags[next] & F_BURNS ? next & 1 ? BB_YELLOW : BB_RED
+                       : pkind[next] == PK_ACE ? BB_YELLOW
+                       : pkind[next] == PK_RAIDER ? BB_ORANGE
+                                                  : BB_GREEN);
     ++slot;
   }
+}
+
+/* The top bar's free place: what is about to happen, blinking, or else the wingman's health. */
+static void show_alert(void) {
+  static unsigned char shown_health;
+  const char *t = 0;
+  unsigned char i;
+  if (state == ST_PLAY) {
+    if (stalling || stall_hold > 15)
+      t = " STALL! ";
+    else if (beam_on && beam_delay)
+      t = " LASER! ";
+    else if (giant_on && giant_enter_t)
+      t = bb_frames & 32 ? "WARNING!" : giant_name;
+    else if (giant_die_t)
+      t = " CLEAR! ";
+    else if (duel_on && duel_t > 1100)
+      t = "AN ACE! ";
+    else if (call_t)
+      t = called;
+    else if (ammo <= 50)
+      t = ammo ? "LOW AMMO" : "NO AMMO ";
+  }
+  if (call_t) --call_t;
+  if (!t) {
+    t = "P2 ";
+    if (!two_player || !w_lives)
+      t = "        ";
+    else if (w_form_t > 50 && bb_frames & 128) /* in turn with P2's health */
+      t = w_form_t >= 500 ? "SLOT  X3" : "SLOT  X2";
+  } else if (bb_frames & 8) {
+    t = "        ";
+  }
+  if (t == said && shown_health == w_health) return;
+  said = t;
+  shown_health = w_health;
+  bb_text(26, 0, t, BB_YELLOW);
+  if (two_player && t[2] == ' ' && t[0] != ' ')
+    for (i = 0; i < 5; ++i)
+      bb_set_tile_col(29 + i, 0, TILE_HEART,
+                      i < w_health ? BB_CYAN : BB_DARKGREY);
 }
 
 /* ---- title & main loop ---- */
@@ -1329,25 +1850,20 @@ static void title(void) {
   bb_spr_all_hide();
   size_giant(0);
   bb_room(ROOM_TITLE);
-  bb_music(SONG_RAID);
+  bb_music(SONG_ANTHEM);
   if (best) {
     bb_text(14, 1, "BEST", BB_YELLOW);
     bb_num(19, 1, (unsigned int)(best / 10), 5, BB_WHITE);
   }
+  bb_text(6, 13, BB_JOIN_TEXT, BB_CYAN);
+  two_player = 0; /* (one may have joined the last game) */
   for (;;) {
     bb_frame();
-    if (bb_btnp(BB_UP) || bb_btnp(BB_DOWN)) {
-      two_player ^= 1;
-      bb_sfx(SFX_GUN);
-    }
-    bb_text(12, 11, two_player ? "  1P SOLO    " : "> 1P SOLO    ",
-            two_player ? BB_CYAN : BB_YELLOW);
-    bb_text(12, 13, two_player ? "> 2P WINGMAN " : "  2P WINGMAN ",
-            two_player ? BB_YELLOW : BB_CYAN);
     bb_text(14, 17, (bb_frames & 32) ? "PRESS  FIRE" : "           ", BB_WHITE);
-    bb_spr(SLOT_P1, SPR_P38, 236, 88);
+    bb_spr(SLOT_P1, SPR_FIGHTER, 236, 76);
     if (bb_btnp(BB_FIRE)) break;
   }
+  bb_player_one();
 }
 
 /* A game, or the rest of one that is continued. */
@@ -1359,23 +1875,45 @@ static void enlist(void) {
   refit();
 }
 
+static void beside_gauges(unsigned char *map) {
+  static unsigned char *m;
+  m = map + 22 * 40;
+  memcpy(m + 80, m + 40, 28);
+  memcpy(m + 40, m, 28);
+  m[118] = m[78];
+  m[119] = m[79];
+  m[78] = m[38];
+  m[79] = m[39];
+}
+
 /* The sea moves a quarter a frame. */
 static void move_sea(void) {
   unsigned char i;
   --scroll_t;
   if (scroll_t <= 4 && !top_made) make_top_row();
-  if (scroll_t > 3) return;
-  bb_scroll_down(scroll_t * 6 + 1, scroll_t == 3 ? 24 : scroll_t * 6 + 7);
-  if (scroll_t == 3) draw_gauges();
   if (scroll_t) return;
+  hide_ray();
+  /* The gauges stay: only what is beside them moves. */
+  beside_gauges(BB_SCREEN);
+  if (inked) {
+    --inked;
+    beside_gauges(BB_COLOR);
+    bb_scroll_down(1, 22);
+  } else { /* the colours are all the same: half the work */
+    memmove(BB_SCREEN + 2 * 40, BB_SCREEN + 40, 21 * 40);
+  }
   memcpy(BB_SCREEN + 40, top_tiles, 40);
   memcpy(BB_COLOR + 40, top_inks, 40);
   top_made = 0;
-  for (i = 0; i < MAX_ISLANDS; ++i) isly[i] += 170; /* with the sea */
-  scroll_t = airspeed >= 1200 ? 4 : airspeed <= 800 ? 7 : 5;
+  for (i = 0; i < isl_cap; ++i) isly[i] += 170; /* with the sea */
+  /* as fast as the boats and the drops: 18 a frame at cruise */
+  scroll_t = airspeed >= 1200 ? 8 : airspeed <= 800 ? 13 : 9;
+  if (state == ST_TAKEOFF && takeoff_t < 240) /* it rolls off slowly */
+    scroll_t = 24 - (unsigned char)takeoff_t / 16;
 }
 
 static void fly(void) {
+  static unsigned char turn;
   if (hurt_t == 47) sea(BB_BLACK);
   if (hurt_t) --hurt_t;
   if (due(&respawn_t)) {
@@ -1390,23 +1928,29 @@ static void fly(void) {
     takeoff_t += joy & BB_FIRE ? 5 : 2;
     if (takeoff_t >= 1100) {
       state = ST_PLAY;
-      memset(epvy, 20, sizeof epvy); /* those that waited come */
+      spawn_opening();
     }
   } else {
     update_controls();
-    update_pshots();
-    update_eshots();
-    update_planes();
     update_giant();
-    update_world();
+    if (turn ^= 1) { /* these go every second frame, by two frames */
+      update_pshots();
+      update_eshots();
+    } else {
+      update_planes();
+      update_world();
+    }
   }
-  render_sprites();
 }
 
 static void offer_continue(void) {
-  bb_text(14, 11, "CONTINUE?", BB_RED);
-  bb_num(24, 11, (cont_t + 49) / 50, 1, BB_WHITE);
-  if (bb_btn(BB_FIRE)) {
+  bb_text(14, 11, "CONTINUE?", BB_WHITE);
+  bb_num(24, 11, (cont_t + 49) / 50, 1, BB_YELLOW);
+  bb_best(13, score / 10, best_was / 10);
+  /* a press counts after 0.8 s: not one still meant for a shot */
+  if (cont_t < 410 && bb_btnp(BB_FIRE)) {
+    memcpy(BB_SCREEN + END_ROWS, under_words, 120);
+    memcpy(BB_COLOR + END_ROWS, under_inks, 120);
     enlist();
     hurt_t = 75;
     state = ST_PLAY;
@@ -1431,15 +1975,23 @@ int main(void) {
     while (state != ST_TITLE) {
       bb_frame();
       if (state == ST_WON) {
-        bb_text(14, 11, "MISSION  WON", BB_YELLOW);
-        if (bb_btnp(BB_FIRE)) state = ST_TITLE;
+        bb_text(15, 11, "YOU  WON!!", BB_YELLOW);
+        bb_text(10, 12, "ALL 7 WAVES CLEARED", BB_WHITE);
+        bb_best(13, score / 10, best_was / 10);
+        if (cont_t)
+          --cont_t;
+        else if (bb_btnp(BB_FIRE))
+          state = ST_TITLE;
       } else if (state == ST_CONTINUE) {
         offer_continue();
       } else {
-        fly();
+        do fly();
+        while (state < ST_CONTINUE && bb_again());
+        if (state < ST_CONTINUE) render_sprites();
+        show_beam();
+        show_alert();
       }
-      if (score > best) best = score;
+      if (hud_due) draw_hud();
     }
-    bb_music(BB_STOP);
   }
 }

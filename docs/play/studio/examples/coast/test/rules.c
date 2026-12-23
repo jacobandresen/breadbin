@@ -12,7 +12,7 @@ void spec_start(void) {
   tap(1, BB_FIRE);
   for (n = 0; state != STATE_DRIVE && n < 200; ++n) frames(1);
   if (state != STATE_DRIVE) broken("trip does not start");
-  clock_f = stage_frames[0];
+  clock_f = stage_time;
   qm_frames = 0;
   free_road = 1;
   bend_override_on = 0;
@@ -80,7 +80,7 @@ static void drive_clean_trip(int right_turns) {
     }
 
     /* Pick target lane: fork choice in last 100 m, else clearest lane */
-    if (stage_left[stage] != 0 && stage_m >= stage_len_m[stage] - 100) {
+    if (stage_left != 0 && stage_m >= stage_len - 100) {
       desired_x = (forks_taken < right_turns) ? 450 : -450;
     } else {
       if (cur_lane == -760) {
@@ -152,8 +152,7 @@ static void drive_clean_trip(int right_turns) {
   if (!arrived_flag) {
     snprintf(msg, sizeof msg,
              "did not arrive: stg=%d m=%u/%u dmg=%d bb=%d bt=%d off=%d",
-             stage + 1, stage_m, stage_len_m[stage], damage, b_bend, b_traf,
-             off_f);
+             stage + 1, stage_m, stage_len, damage, b_bend, b_traf, off_f);
     broken(msg);
   }
 }
@@ -162,7 +161,7 @@ int spec_given(const char *words, double v) {
   if (IS("at the lights")) {
     state = STATE_LIGHTS;
     lights_t = LIGHTS_FRAMES;
-    clock_f = stage_frames[0];
+    clock_f = stage_time;
     speed = 0;
     qm_frames = 0;
   } else if (IS("speed")) {
@@ -198,7 +197,7 @@ int spec_given(const char *words, double v) {
     close_streak = (unsigned char)lround(v);
   } else if (IS("stage")) {
     setup_stage((unsigned char)lround(v) - 1);
-    clock_f = stage_frames[stage];
+    clock_f = stage_time;
     ref_clock = clock_f;
   } else if (IS("clock")) {
     clock_f = (unsigned short)lround(v * 50.0);
@@ -230,8 +229,10 @@ int spec_when(const char *words, double v) {
     ref_speed = speed;
     hold_secs(BB_RIGHT | BB_UP, v);
   } else if (IS("hit a tree")) {
-    car_x = TREE_X - 40;
-    hold(1, BB_RIGHT | BB_UP);
+    car_x = GRASS_X - 100;
+    side_x = GRASS_X;
+    side_z = 24;
+    hold(1, BB_UP);
     for (n = 0; n < 30 && spin_t == 0 && state != STATE_WRECK; ++n) frames(1);
     hold(1, 0);
     if (spin_t == 0 && state != STATE_WRECK) broken("did not hit tree");
@@ -322,7 +323,7 @@ int spec_when(const char *words, double v) {
   } else if (IS("take the left fork") || IS("take the right fork")) {
     unsigned char prev_st = stage;
     ref_clock = clock_f;
-    stage_m = stage_len_m[stage] - 20;
+    stage_m = stage_len - 20;
     car_x = IS("take the left fork") ? -LANE_UNIT : LANE_UNIT;
     speed = TOP_SPEED;
     hold(1, BB_UP);
@@ -330,14 +331,14 @@ int spec_when(const char *words, double v) {
     hold(1, 0);
     if (stage == prev_st) broken("did not cross fork");
   } else if (IS("drive at the sign")) {
-    stage_m = stage_len_m[stage] - 10;
+    stage_m = stage_len - 10;
     car_x = 0;
     hold(1, BB_UP);
     for (n = 0; n < 60 && spin_t == 0; ++n) frames(1);
     hold(1, 0);
     if (spin_t == 0) broken("did not hit fork sign");
   } else if (IS("reach the goal")) {
-    stage_m = stage_len_m[stage] - 15;
+    stage_m = stage_len - 15;
     speed = TOP_SPEED;
     hold(1, BB_UP);
     for (n = 0; n < 60 && !arrived_flag; ++n) frames(1);
@@ -352,13 +353,13 @@ int spec_when(const char *words, double v) {
 }
 
 const char *spec_place(int row, int column) {
-  unsigned char cell, slope;
-  if (row < 1 || row > 7 || column < 1 || column > stage_map_len[stage])
-    return "nothing";
-  cell = stage_maps[stage_map_off[stage] + (column - 1)];
-  if ((cell & 0x0F) != (unsigned char)row) return "nothing";
-  slope = cell >> 4;
-  return slope == 0 ? "level" : slope == 1 ? "uphill" : "downhill";
+  unsigned char tile;
+  if (row < 1 || row > 7 || column < 1 || column > STRETCHES) return "nothing";
+  tile = chart[row * 40 + column - 1];
+  return tile == ' '   ? "nothing"
+         : tile == '-' ? "level"
+         : tile == '/' ? "uphill"
+                       : "downhill";
 }
 
 int spec_fact(const char *words, double *v) {
@@ -428,25 +429,25 @@ int spec_fact(const char *words, double *v) {
   else if (IS("the queen of the road passed"))
     *v = queen_passed != 0;
   else if (IS("kilometres"))
-    *v = stage_len_m[stage] / 1000.0;
+    *v = stage_len / 1000.0;
   else if (IS("seconds for the clock"))
-    *v = stage_frames[stage] / 50.0;
+    *v = stage_time / 50.0;
   else if (IS("cars in a kilometre"))
-    *v = stage_cars10[stage] / 10.0;
+    *v = stage_cars / 10.0;
   else if (IS("slowest car"))
-    *v = stage_slow[stage];
+    *v = stage_slow;
   else if (IS("fastest car"))
-    *v = stage_fast[stage];
+    *v = stage_fast;
   else if (IS("postcards"))
-    *v = stage_postcards[stage];
+    *v = stage_postcards;
   else if (IS("left leads to"))
-    *v = stage_left[stage];
+    *v = stage_left;
   else if (IS("right leads to"))
-    *v = stage_right[stage];
+    *v = stage_right;
   else if (IS("water on the left"))
-    *v = (stage_water[stage] & WATER_LEFT) != 0;
+    *v = (stage_water & WATER_LEFT) != 0;
   else if (IS("water on the right"))
-    *v = (stage_water[stage] & WATER_RIGHT) != 0;
+    *v = (stage_water & WATER_RIGHT) != 0;
   else
     return 0;
   return 1;

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Breadbin</title>
-<meta name="description" content="Breadbin in your browser: C64 games, demos and SID music from the Internet Archive, CSDb and HVSC, running on free Open ROMs.">
+<meta name="description" content="Breadbin in your browser: its own C64 games to play and hack, and demos and SID music from the Internet Archive, CSDb and HVSC, running on free Open ROMs.">
 <link rel="icon" type="image/svg+xml" href="../images/breadbin.svg">
 <link rel="apple-touch-icon" href="../images/apple-touch-icon.png">
 <meta name="apple-mobile-web-app-title" content="breadbin">
@@ -41,7 +41,7 @@
     <a class="key tab" role="tab" href="#games" data-tab="games"><span class="tab-icon">🕹</span>Games</a>
     <a class="key tab" role="tab" href="#tunes" data-tab="tunes"><span class="tab-icon">♫</span>Tunes</a>
     <a class="key tab" role="tab" href="#demos" data-tab="demos"><span class="tab-icon">▣</span>Demos</a>
-    <a class="key tab" role="tab" href="#hack" data-tab="hack"><span class="tab-icon">⌨</span>Hack</a>
+    <a class="key tab" role="tab" href="#studio" data-tab="studio"><span class="tab-icon">⌨</span>Studio</a>
   </nav>
   <div class="case-tools">
     <label class="search key-well">
@@ -55,7 +55,7 @@
 <main>
   <section id="games" class="view" hidden></section>
   <section id="demos" class="view" hidden></section>
-  <section id="hack" class="view hack" hidden></section>
+  <section id="studio" class="view studio" hidden></section>
   <section id="tunes" class="view tunes" hidden>
     <div class="tune-list" id="tune-list"></div>
     <aside class="tune-player">
@@ -82,16 +82,15 @@
 
 <div id="emu" class="emu" hidden>
   <div class="emu-bar">
+    <button class="key pill" id="emu-close">← Games</button>
     <span class="emu-title" id="emu-title"></span>
     <span class="emu-status" id="emu-status"></span>
-    <a class="emu-online" id="emu-online" target="_blank" rel="noopener" hidden>🌐 Also online at archive.org ↗</a>
     <button class="key pill" id="emu-disk" title="Put the next disk in the drive" hidden>💾 Disk 1/2</button>
     <button class="key pill" id="emu-port" title="Joystick port the controls drive">Port 2</button>
     <button class="key pill" id="emu-pad" aria-pressed="false" title="On-screen joystick">🕹 Pad</button>
     <button class="key pill" id="emu-tools" aria-pressed="false" title="Tools: a cheat finder, a trainer, a monitor">🔧<span class="label"> Tools</span></button>
     <button class="key pill" id="emu-share" title="Share a link that starts this" aria-label="Share">🔗<span class="label"> Share</span></button>
-    <button class="key pill" id="emu-full" title="Fullscreen" aria-label="Fullscreen">⛶<span class="label"> Fullscreen</span></button>
-    <button class="key pill" id="emu-close" title="Close" aria-label="Close">✕<span class="label"> Close</span></button>
+    <button class="key pill" id="emu-full" title="Fullscreen (Alt+Enter)" aria-label="Fullscreen">⛶<span class="label"> Fullscreen</span></button>
   </div>
   <div class="emu-stage" id="emu-stage"></div>
   <p class="emu-sound" id="emu-sound" hidden>🔇 Tap the screen for sound</p>

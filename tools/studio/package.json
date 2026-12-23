@@ -2,7 +2,7 @@
   "name": "breadbin-studio-tools",
   "private": true,
   "type": "module",
-  "description": "Builds and tests the Studio (the Hack tab): cc65 in WebAssembly, unit and browser tests.",
+  "description": "Builds and tests the Studio (the Studio tab): cc65 in WebAssembly, unit and browser tests.",
   "scripts": {
     "examples": "node make-examples.mjs",
     "test": "node --test 'test/unit/*.test.mjs' 'test/build/*.test.mjs'",

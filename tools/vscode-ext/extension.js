@@ -1,7 +1,7 @@
 // breadbin - the Studio's side of VS Code for the Web, as a web extension
 // (it runs in VS Code's extension host, a worker on breadbin's own origin).
 //
-// VS Code sits inside breadbin's Hack tab; the Studio there (docs/play/studio)
+// VS Code sits inside breadbin's Studio tab; the Studio there (docs/play/studio)
 // keeps the project, builds it and runs it on the C64. This extension is the
 // wire between them, over a BroadcastChannel both ends open by name:
 //
@@ -54,7 +54,7 @@ class Studio {
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         this.waiting.delete(id);
-        reject(new Error("breadbin's Studio didn't answer: is the Hack tab open?"));
+        reject(new Error("breadbin's Studio didn't answer: is the Studio tab open?"));
       }, TIMEOUT);
       this.waiting.set(id, { resolve, reject, timer });
       this.bc.postMessage({ id, type, ...fields });

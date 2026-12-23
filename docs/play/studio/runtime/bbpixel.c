@@ -1,4 +1,4 @@
-/* bbpixel.c - the breadbin Studio runtime's pixels (see bb.h): the bitmap
+/* bbpixel.c - the Breadbin Studio runtime's pixels (see bb.h): the bitmap
  * mode, lines, rectangles, circles, blits and text in the bitmap. The inner
  * loops are in assembly, in bbdraw.s. The Studio adds these two files to a
  * project only when its code calls one of the pixel functions, so a game of

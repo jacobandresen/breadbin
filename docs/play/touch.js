@@ -47,17 +47,17 @@ const KEYS = [
 const LANDSCAPE = matchMedia('(orientation: landscape) and (max-height: 600px)');
 
 /**
- * Build the pad inside `root`: the keys, and a <blip-deck> for the stick and FIRE.
+ * Build the pad inside `root`: the keys (unless `keys` is false), and a <blip-deck> for the stick and FIRE.
  * `send(message)` posts to the emulator frame. Returns { el, setPort(n), destroy() }.
  */
-export function createPad(root, send, { port = 2 } = {}) {
+export function createPad(root, send, { port = 2, keys: some = true } = {}) {
   const el = document.createElement('div');
   el.className = 'pad';
   el.innerHTML = '<div class="pad-keys"></div><blip-deck buttons=\'["FIRE"]\'></blip-deck>';
   root.append(el);
 
   const keys = el.querySelector('.pad-keys');
-  for (const [label, [row, col]] of KEYS) {
+  for (const [label, [row, col]] of some ? KEYS : []) {
     const b = document.createElement('button');
     b.className = 'key pill pad-key';
     b.textContent = label;

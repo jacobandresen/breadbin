@@ -2,7 +2,7 @@
 // by rating, by decade and by group.
 
 import * as ia from './ia.js';
-import { verified, recent } from './catalogue.js';
+import { verified, recentDemos } from './catalogue.js';
 import { launch } from './emulator.js';
 import { $, h, art, shelf, footer } from './ui.js';
 
@@ -25,7 +25,7 @@ export async function initDemos() {
   const demos = all.filter((d) => !d.wip);
   if (!demos.length) return shelves.append(h('p.banner', {}, 'No playtested demos yet: run tools/playtest to build verified.json.'));
   const opts = { wide: true };
-  shelf(shelves, 'Latest watched', await recent('demo'), demoCard, opts);
+  shelf(shelves, 'Latest watched', await recentDemos(), demoCard, opts);
   shelf(shelves, 'Handpicked greats', demos.filter((d) => !d.rom1541), demoCard, opts); // demos.txt, oldest first
   shelf(shelves, 'Trackmos on the free 1541', demos.filter((d) => d.rom1541), demoCard, opts);
   shelf(shelves, 'One-file demos', demos.filter((d) => d.onefile), demoCard, opts);

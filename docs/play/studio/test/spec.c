@@ -42,6 +42,8 @@ typedef struct {
 static Step steps[MAX_STEPS];
 static int step_n, rule_line, rules, bad_rules;
 static char rule[256];
+/* A rule the C64 game goes its own way with (its test/rules.c names it and says why): said, not played. */
+extern const char *const own_way __attribute__((weak));
 static char
   map[MAX_ROWS]
      [MAX_WIDE]; /* the scene's map, and what each character of a map means */
@@ -171,6 +173,10 @@ static void finish_rule(void) {
   int i, c, seed, cases = 1, checks = map_n > 0, fd[2], st, n;
   char why[512];
   if (!rule_line) return;
+  if (&own_way && !strcmp(rule, own_way)) {
+    printf("  own way: %s\n", rule);
+    return;
+  }
   ++rules;
   for (i = 0; i < step_n; ++i) {
     if (steps[i].n > cases) cases = steps[i].n;

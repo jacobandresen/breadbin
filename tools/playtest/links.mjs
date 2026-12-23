@@ -2,7 +2,7 @@
 // its Share button copies a link, and that link, opened by someone who has
 // never been to the site, starts it.
 //
-//   node links.mjs                        # all of docs/play/verified.json
+//   node links.mjs                        # all of them
 //   node links.mjs games demos            # some shelves
 //   node links.mjs tunes --ids Hubbard    # titles whose id or name holds a substring
 //   node links.mjs --workers 4            # parallel visitors (default 3)
@@ -25,6 +25,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import puppeteer from 'puppeteer-core';
+import { EXAMPLES } from '../../docs/play/studio/examples.js';
 import { BASE, sleep, audioTap, loudness } from './c64.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -35,9 +36,9 @@ const WORKERS = Number(flag('workers', 3));
 const IDS = flag('ids', '');
 const shelves = ['games', 'demos', 'tunes'].filter((s) => args.includes(s));
 const v = JSON.parse(fs.readFileSync(VERIFIED, 'utf8'));
-// the page's ids (catalogue.js): a GameBase64 path or an Internet Archive id for games
+// the page's ids: breadbin's own games (games.js), and verified.json's demos and tunes
 const ids = {
-  games: v.games.map((g) => ({ id: g.gb ? `gb64:${g.gb}` : g.ia, title: g.title })),
+  games: EXAMPLES.filter((e) => e.group === 'blip').map(({ id, title }) => ({ id, title })),
   demos: v.demos.map((d) => ({ id: d.id, title: d.title, wip: d.wip })),
   tunes: v.tunes.map((t) => ({ id: String(t.id), title: t.name })),
 };

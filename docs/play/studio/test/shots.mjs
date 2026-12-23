@@ -31,6 +31,7 @@ run(60, 0);
 run(4, FIRE);
 run(40, 0);
 if (id === 'brawler') {
+  run(4, FIRE); // the first fighter, as in Blip
   run(85, 0);
 } else if (id === 'raider') {
   run(230, FIRE);

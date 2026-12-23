@@ -1,4 +1,4 @@
-/* bb.c - the breadbin Studio runtime (see bb.h). The assets it shows come
+/* bb.c - the Breadbin Studio runtime (see bb.h). The assets it shows come
  * from gen/assets.c, which the Studio writes from the SPRITES, TILES and MAP
  * editors. The calls a game makes many times a frame (sprites, tiles,
  * overlaps) are in assembly, in bbfast.s; the music player and the frame
@@ -16,7 +16,7 @@
 #define VIC        ((volatile unsigned char *)0xd000)
 
 /* From gen/assets.c. */
-extern const unsigned char bb_sprite_data[];
+extern const unsigned char bb_sprite_rle[];
 extern const unsigned char bb_sprite_count;
 extern const unsigned char bb_sprite_mc[2];
 extern const unsigned char bb_charset_rle[];
@@ -94,28 +94,10 @@ static const unsigned int row[25] = {
   0,   40,  80,  120, 160, 200, 240, 280, 320, 360, 400, 440, 480,
   520, 560, 600, 640, 680, 720, 760, 800, 840, 880, 920, 960,
 };
-static void copy(unsigned char *to, const unsigned char *from, unsigned int n) {
-  while (n--) *to++ = *from++;
-}
-
 /* C64 Trick: RLE Compression (classic C64 RAM/disk packing, C64-Wiki).
  * Unpacks $FF <count> <byte> runs into RAM (used for the 2 KB charset,
- * saving ~1.2 KB of C64 RAM per game, as well as 40x25 rooms). */
-static void unpack_rle(unsigned char *to, const unsigned char *from,
-                       unsigned int left) {
-  unsigned char v, k;
-  while (left) {
-    v = *from++;
-    k = 1;
-    if (v == 0xff) {
-      k = *from++;
-      v = *from++;
-    }
-    if (k > left) k = (unsigned char)left;
-    left -= k;
-    while (k--) *to++ = v;
-  }
-}
+ * saving ~1.2 KB of C64 RAM per game, the sprites and the 40x25 rooms); in bbfast.s. */
+void bb_room_colors(void);
 
 void bb_colors(unsigned char border, unsigned char bg, unsigned char mc1,
                unsigned char mc2) {
@@ -184,10 +166,8 @@ void bb_init(void) {
   VIC[0x18] = 0x02;
   /* the KERNAL's screen editor writes to $C000 too, should anything print */
   POKE(0x0288, 0xc0);
-  /* the keyboard matrix lines high, so $DC00 reads joystick 2 alone */
-  POKE(0xdc00, 0xff);
 
-  unpack_rle(CHARSET, bb_charset_rle, 2048);
+  bb_unpack(CHARSET, bb_charset_rle, 2048);
   /* The sprite images go to $D000, in the RAM under the I/O chips (the VIC
    * reads that RAM; the bitmap has $E000). The CPU only reaches it with the
    * I/O switched out ($01 = $34): interrupts off meanwhile, as the KERNAL is
@@ -196,7 +176,7 @@ void bb_init(void) {
     unsigned char port = PEEK(1);
     __asm__("sei");
     POKE(1, (port & 0xf8) | 0x04);
-    copy(SPRITES, bb_sprite_data, (unsigned int)bb_sprite_count * 64);
+    bb_unpack(SPRITES, bb_sprite_rle, (unsigned int)bb_sprite_count * 64);
     POKE(1, port);
     __asm__("cli");
   }
@@ -226,20 +206,32 @@ void bb_init(void) {
   while (VIC[0x12] != 0 || (VIC[0x11] & 0x80)) {
   }
   bb_irq_on();
+  /* The keyboard's lines high, so that no key reads as a joystick. Only now: the KERNAL's interrupt, until here, scans
+   * the keyboard and leaves the row of SPACE selected, where SPACE is fire in port 1 (a lone player's let player 2 in). */
+  POKE(0xdc00, 0xff);
   bb_frames = 0;
   bb_joy_now = bb_joy_was = 0;
   bb_joy1_now = bb_joy1_was = 0;
   bb_joy2_now = bb_joy2_was = 0;
 }
 
+static unsigned char swapped; /* 1: player 1 has port 1 */
+
 unsigned char bb_joy1(void) {
   /* port 2 ($DC00), active low: bits 0-4 up, down, left, right, fire */
-  return ~PEEK(0xdc00) & 0x1f;
+  return ~PEEK(0xdc00 + swapped) & 0x1f;
 }
 
 unsigned char bb_joy2(void) {
   /* port 1 ($DC01), active low: bits 0-4 up, down, left, right, fire */
-  return ~PEEK(0xdc01) & 0x1f;
+  return ~PEEK(0xdc01 - swapped) & 0x1f;
+}
+
+void bb_player_one(void) {
+  if (bb_joy1_now & BB_FIRE || !(bb_joy2_now & BB_FIRE)) return;
+  swapped ^= 1;
+  bb_joy1_now = bb_joy2_now;
+  bb_joy2_now = 0;
 }
 
 unsigned char bb_joy(void) {
@@ -249,20 +241,26 @@ unsigned char bb_joy(void) {
 
 /* The Studio's frame meter: the raster line the game called bb_frame() at
  * (its frame's work done; the frame began at line 250, with the interrupt),
- * and how many times it was late (the work took more than a frame, so the
- * game ran at half speed for a frame). */
+ * and how many frames it lost: passed while it worked, and not made up for by
+ * bb_again(). */
 extern unsigned int bb_busy_line;
 extern unsigned char bb_busy_late;
-static unsigned char last_frame;
+void bb_spr_done(void);
+static unsigned char last_frame, owed; /* frames since, not stepped yet */
 
 void bb_frame(void) {
   unsigned char f = (unsigned char)bb_frames;
   bb_busy_line = VIC[0x12] | ((unsigned int)(VIC[0x11] & 0x80) << 1);
-  if (f != last_frame)
-    ++bb_busy_late; /* the interrupt came while the game worked: a frame missed */
-  while ((unsigned char)bb_frames == f) {
+  bb_spr_done(); /* the sprites, below the picture (bbirq.s) */
+  while (f == last_frame)
+    f = (unsigned char)bb_frames; /* (late: straight on) */
+  bb_busy_late += owed;
+  owed = f - last_frame - 1;
+  if (owed > 3) {
+    bb_busy_late += owed - 3;
+    owed = 3;
   }
-  last_frame = (unsigned char)bb_frames;
+  last_frame = f;
   bb_joy1_was = bb_joy1_now;
   bb_joy2_was = bb_joy2_now;
   bb_joy_was = bb_joy_now;
@@ -275,32 +273,23 @@ void bb_frame(void) {
   }
 }
 
+unsigned char bb_again(void) {
+  if (!owed) return 0;
+  --owed;
+  bb_joy1_was = bb_joy1_now;
+  bb_joy2_was = bb_joy2_now;
+  bb_joy_was = bb_joy_now;
+  return 1;
+}
+
 /* ── rooms ───────────────────────────────────────────────────────────────── */
 
 /* A room is run-length coded, row by row (40x25 cells): a byte is a tile,
  * except $FF, which is followed by a count and the tile to repeat. */
 void __fastcall__ bb_room(unsigned char n) {
-  const unsigned char *p;
-  unsigned char *s = SCREEN;
-  unsigned char *c = COLOR;
-  unsigned int left = 1000;
-  unsigned char t, k;
   if (n >= bb_room_count) return;
-  p = bb_rooms[n];
-  while (left) {
-    t = *p++;
-    k = 1;
-    if (t == 0xff) {
-      k = *p++;
-      t = *p++;
-    }
-    if (k > left) k = (unsigned char)left;
-    left -= k;
-    while (k--) {
-      *s++ = t;
-      *c++ = bb_tile_color[t];
-    }
-  }
+  bb_unpack(SCREEN, bb_rooms[n], 1000);
+  bb_room_colors();
 }
 
 /* ── text ──────────────────────────────────────────────────────────────── */
@@ -355,18 +344,6 @@ void __fastcall__ bb_score(unsigned char cx, unsigned char cy, unsigned int n,
   bb_text(cx, cy, buf, color);
 }
 
-void __fastcall__ bb_num32(unsigned char cx, unsigned char cy, unsigned long n,
-                           unsigned char digits, unsigned char color) {
-  char buf[11];
-  unsigned char i = digits > 10 ? 10 : digits;
-  buf[i] = 0;
-  while (i) {
-    buf[--i] = '0' + (unsigned char)(n % 10UL);
-    n /= 10UL;
-  }
-  bb_text(cx, cy, buf, color);
-}
-
 void __fastcall__ bb_cls(unsigned char t, unsigned char color) {
   unsigned char *s = SCREEN;
   unsigned char *c = COLOR;
@@ -414,44 +391,4 @@ int __fastcall__ bb_clamp(int v, int lo, int hi) {
   if (v < lo) return lo;
   if (v > hi) return hi;
   return v;
-}
-
-unsigned int __fastcall__ bb_isqrt(unsigned long n) {
-  unsigned long bit = 0x40000000UL;
-  unsigned long res = 0;
-  while (bit > n) bit >>= 2;
-  while (bit) {
-    if (n >= res + bit) {
-      n -= res + bit;
-      res = (res >> 1) + bit;
-    } else {
-      res >>= 1;
-    }
-    bit >>= 2;
-  }
-  return (unsigned int)res;
-}
-
-static const unsigned char atan_lut[33] = {
-  0,  1,  3,  4,  5,  6,  8,  9,  10, 11, 12, 14, 15, 16, 17, 18, 19,
-  20, 21, 22, 23, 24, 25, 26, 27, 28, 28, 29, 30, 30, 31, 32, 32};
-
-unsigned char __fastcall__ bb_atan2(int dy, int dx) {
-  unsigned int ax, ay, idx;
-  unsigned char a;
-  ax = dx < 0 ? (unsigned int)(-dx) : (unsigned int)dx;
-  ay = dy < 0 ? (unsigned int)(-dy) : (unsigned int)dy;
-  if (ax == 0 && ay == 0) return 0;
-  if (ax >= ay) {
-    idx = (unsigned int)(((unsigned long)ay * 32 + (ax >> 1)) / ax);
-    if (idx > 32) idx = 32;
-    a = atan_lut[idx];
-  } else {
-    idx = (unsigned int)(((unsigned long)ax * 32 + (ay >> 1)) / ay);
-    if (idx > 32) idx = 32;
-    a = (unsigned char)(64 - atan_lut[idx]);
-  }
-  if (dx < 0) a = (unsigned char)(128 - a);
-  if (dy < 0) a = (unsigned char)(0 - a);
-  return a;
 }

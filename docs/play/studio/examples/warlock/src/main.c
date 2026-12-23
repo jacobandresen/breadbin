@@ -11,6 +11,7 @@
 
 #include "bb.h"
 #include "assets.h"
+#include "bbpop.h"
 
 #define MAP_W     15
 #define MAP_H     13
@@ -30,41 +31,20 @@ enum { ST_TITLE, ST_PLAY, ST_SPELL, ST_CONT };
 enum { MK_NONE, MK_IMP, MK_WRAITH, MK_HOUND, MK_GARGOYLE };
 enum { PK_NONE, PK_GOLD, PK_HASTE, PK_LIFE };
 
-static const char *const chamber_maps[6][MAP_H] = {
-  {/* Chamber 1: The Undercroft */
-   "===============", "=A            =", "=  ==    ==   =", "=          i  =",
-   "=    ==       =", "=         ==  =", "= ==   o   == =", "=         =   =",
-   "=   ==        =", "=           i =", "=      ==  == =", "=            >=",
-   "==============="},
-  {/* Chamber 2: The Bone Crypt */
-   "===============", "=A     o      =", "= ==== ====   =", "=    =   w=   =",
-   "=    =    =   =", "=             =", "= ==== ====   =", "=   w  o      =",
-   "=   === ===   =", "=             =", "=             =", "=            >=",
-   "==============="},
-  {/* Chamber 3: The Kennels */
-   "===============", "=A  ===h  === =", "=   =     =   =", "=   =  =  =   =",
-   "=      o      =", "= ==  ==  === =", "=          i  =", "= ===    ===  =",
-   "=      o      =", "=   ==  ==    =", "=             =", "=            >=",
-   "==============="},
-  {/* Chamber 4: The Hall of Gates */
-   "===============", "=A   i   i   *=", "=   ===   === =", "=   =     =   =",
-   "=   =     =   =", "=      o   w  =", "=   ===   === =", "=      o      =",
-   "=   =     =   =", "=   =     =   =", "=   ===   === =", "=*           >=",
-   "==============="},
-  {/* Chamber 5: The Gargoyle Gallery */
-   "===============", "=A   = o =    =", "= == = = = == =", "= =      = =  =",
-   "= = === = ==  =", "=  i=  g=  =  =", "=    ===      =", "=  = = = =    =",
-   "= ==   g  =   =", "= =  = =  =   =", "=    = = =    =", "=      o     >=",
-   "==============="},
-  {/* Chamber 6: The Warlock's Sanctum */
-   "===============", "=A     O     o=", "= ====  ====  =", "= =        =  =",
-   "= =  ====  =  =", "= =  =  =  =  =", "= = O=  = O=  =", "=  ==    ==   =",
-   "=   =  ==     =", "=  w =  =  w  =", "=             =", "=      >     o=",
-   "==============="}};
+/* The chambers are rooms in MAP, all those after the title: 15 by 13 squares at the top left, a tile for each. Bricks
+ * are wall, the "map ..." tiles stones, gates, the way down and the warlock's circles; a letter is who starts there: A
+ * the apprentices, I an imp, W a wraith, H a hound, G a gargoyle. The last chamber is the warlock's. The room has its
+ * name and what he says there, too, and both again for when it is met further below, mirrored. */
+#define CHAMBERS  (ROOM_COUNT - 1)
+#define LETTER(c) ((c) & 63)
 
-static const char *const chamber_names[6] = {
-  "THE UNDERCROFT",    "THE BONE CRYPT",   "THE KENNELS",
-  "THE HALL OF GATES", "GARGOYLE GALLERY", "WARLOCK'S SANCTUM"};
+/* What the warlock says in a fight. */
+static const char *const taunts[7] = {
+  "YOU WILL NOT LEAVE.",      "BURN, LITTLE WIZARD.", "MY TOWER, MY RULES.",
+  "IS THAT YOUR BEST SPELL?", "MIND YOUR ROBES.",     "AGAIN!",
+  "I AM NOT A VAMPIRE."};
+static const char *spoken;    /* his last words */
+static unsigned char taunt_t; /* and for how long yet */
 
 static const unsigned char sc_sx[5] = {7, 11, 9, 5, 3};
 static const unsigned char sc_sy[5] = {3, 5, 9, 9, 5};
@@ -72,7 +52,7 @@ static const unsigned char sc_sy[5] = {3, 5, 9, 9, 5};
 static unsigned char grid[MAP_H][MAP_W];
 static unsigned char state;
 static unsigned char chamber, two_player, stones_left, fell_in_chamber;
-static unsigned char double_active, double_next;
+static unsigned char double_active, double_next, way_said;
 static unsigned char chamber_wait;
 static unsigned int cont_t;
 static unsigned long score, best;
@@ -123,12 +103,13 @@ static unsigned char bfs_q[MAP_W * MAP_H];
 static unsigned char bfs_dist[MAP_W * MAP_H];
 
 static unsigned char is_mirrored(unsigned char ch) {
-  return (ch - 1) / 6 & 1;
+  return (ch - 1) / CHAMBERS & 1;
 }
 
 static unsigned char extra_imp_count(unsigned char ch) {
-  if (ch <= 6) return 0;
-  return (ch - 6 > 5) ? 5 : (unsigned char)(ch - 6);
+  if (ch <= CHAMBERS) return 0;
+  ch -= CHAMBERS;
+  return ch > 5 ? 5 : ch;
 }
 
 static unsigned char way_down_open(void) {
@@ -139,13 +120,21 @@ static void add_score(unsigned int pts) {
   score += double_active ? pts * 2 : pts;
 }
 
+/* Points that rise from a square. */
+static void pay_at(unsigned int pts, unsigned char tx, unsigned char ty,
+                   unsigned char color) {
+  add_score(pts);
+  bb_pop(SPR_POINTS, (tx << 4) + 8, (ty << 4) + 4,
+         double_active ? pts * 2 : pts, 1, color);
+}
+
 /* ---- the cellar ----
  * light[] says for every tile of the screen how much light falls there: 0 the dark, 1..3 a candle's or a torch's, 4 at a
  * cleansed stone. The same tiles are drawn in warmer colours the more light there is. */
 static unsigned char light[24 * 40];
 static const unsigned char floor_ink[5] = {BB_DARKGREY, BB_BROWN, BB_BROWN,
                                            BB_ORANGE, BB_YELLOW};
-static const unsigned char wall_ink[5] = {BB_DARKGREY, BB_GREY, BB_GREY,
+static const unsigned char wall_ink[5] = {BB_DARKGREY, BB_BROWN, BB_RED,
                                           BB_PINK, BB_YELLOW};
 static const unsigned int cell_at[MAP_H] = {0,   80,  160, 240, 320, 400, 480,
                                             560, 640, 720, 800, 880, 960};
@@ -159,12 +148,12 @@ static unsigned char lamp_n, lamp_x[MAX_LAMPS], lamp_y[MAX_LAMPS];
 static unsigned char relight_y, relight_end,
   relight_x; /* the rows still to draw where a stone was lit */
 
-/* Light at tile x, y, up to 6 tiles away, brightest in the middle: a level brighter for a cleansed stone. */
+/* Light at tile x, y, up to 4 tiles away, brightest in the middle: a level brighter for a cleansed stone. */
 static void add_light(unsigned char x, unsigned char y, unsigned char more) {
   /* how wide each level is, by rows from the middle */
-  static const unsigned char half[3][7] = {
-    {6, 5, 5, 5, 4, 3, 0}, {4, 4, 3, 3, 1, 0, 0}, {2, 2, 1, 0, 0, 0, 0}};
-  static const unsigned char high[3] = {6, 4, 2};
+  static const unsigned char half[3][4] = {
+    {4, 4, 3, 2}, {3, 2, 1, 0}, {1, 1, 0, 0}};
+  static const unsigned char high[3] = {3, 2, 1};
   static unsigned char level, v, w, cx, cy, end, d;
   static unsigned char *l;
   for (level = 0; level < 3; ++level) {
@@ -278,6 +267,12 @@ static void dress_cellar(void) {
   decor[wstart_ty[0] + 1][wstart_tx[0]] = D_NONE;
 }
 
+/* Old brick in the dark: a brick shows here and there, in courses. */
+static unsigned char dark_brick(unsigned char x, unsigned char y) {
+  x += y & 1;
+  return ((x >> 1) * 5 + y * 3) % 7 < 2 ? TILE_DARK_BRICKS + (x & 1) : ' ';
+}
+
 static void draw_cell(unsigned char tx, unsigned char ty) {
   static const unsigned char part[4] = {0, 1, 4, 5}; /* of a wide picture */
   static unsigned char c, d, k, t, ink, open_below;
@@ -323,8 +318,9 @@ static void draw_cell(unsigned char tx, unsigned char ty) {
     }
     if (tx == 0 || tx == MAP_W - 1) { /* past the walls it is all old brick */
       k = tx == 0 ? 0 : 1;
-      tile[k] = tile[k + 2] = TILE_DARK_BRICKS + k;
-      color[k] = color[k + 2] = BB_BLUE;
+      tile[k] = dark_brick((tx << 1) + k, ty << 1);
+      tile[k + 2] = dark_brick((tx << 1) + k, (ty << 1) + 1);
+      color[k] = color[k + 2] = BB_DARKGREY;
     }
   } else {
     for (k = 0; k < MAX_POT; ++k) {
@@ -417,11 +413,15 @@ static void draw_row(unsigned char ty) {
   for (x = 0; x < MAP_W; ++x) draw_cell(x, ty);
 }
 
-/* A stone was cleansed: its light spreads down the cells around it, a row a frame. */
+/* A stone was cleansed: a shaft of light falls on it from above, and spreads over the cells around it, a row a frame. */
 static void light_stone(unsigned char tx, unsigned char ty) {
+  static unsigned char *l;
+  static unsigned char y;
   add_light((unsigned char)((tx << 1) + 1), (unsigned char)((ty << 1) + 1), 1);
-  relight_y = ty > 3 ? (unsigned char)(ty - 3) : 0;
-  relight_end = ty + 4;
+  l = light + (tx << 1);
+  for (y = ty << 1; y; --y, l += 40) l[0] = l[1] = 4;
+  relight_y = 0;
+  relight_end = ty + 3;
   relight_x = tx > 3 ? (unsigned char)(tx - 3) : 0;
   draw_cell(tx, ty);
 }
@@ -517,7 +517,7 @@ static void draw_panel(void) {
   static unsigned char x, y;
   for (y = 1; y < 25; ++y) {
     for (x = PANEL + 1; x < 40; ++x)
-      bb_set_tile_col(x, y, TILE_DARK_BRICKS + (x & 1), BB_BLUE);
+      bb_set_tile_col(x, y, dark_brick(x, y), BB_DARKGREY);
     bb_set_tile_col(PANEL, y, TILE_EDGE, BB_ORANGE);
   }
   box(31, 9, 39, 16, BB_ORANGE);
@@ -567,6 +567,15 @@ static void hats(unsigned char y, unsigned char p, unsigned char ink) {
   }
 }
 
+/* This chamber's room in MAP. */
+static unsigned char room_of(void) {
+  return (chamber - 1) % CHAMBERS + 1;
+}
+
+static const char *chamber_name(void) {
+  return (chamber > CHAMBERS ? room_name_below : room_name)[room_of()];
+}
+
 static void hud(void) {
   static unsigned char i, open;
   bb_set_tile_col(1, 0, TILE_COIN, BB_YELLOW);
@@ -576,9 +585,13 @@ static void hud(void) {
                     BB_RED);
   }
   memset(BB_SCREEN + 24 * 40, 32, PANEL);
-  middle(24,
-         state == ST_SPELL ? "SPELL CIRCLE" : chamber_names[(chamber - 1) % 6],
-         BB_ORANGE);
+  if (state == ST_SPELL)
+    middle(24, sc_showing ? "WATCH THE STONES" : "STEP ON THEM IN ORDER",
+           BB_YELLOW);
+  else if (taunt_t)
+    middle(24, spoken, BB_PURPLE);
+  else
+    middle(24, chamber_name(), BB_ORANGE);
 
   hats(2, 0, BB_LIGHTBLUE);
   if (two_player) hats(4, 1, BB_RED);
@@ -592,21 +605,27 @@ static void hud(void) {
                       : BB_LIGHTBLUE);
 
   bb_set_tile_col(31, 18, TILE_IMP, BB_RED);
-  bb_num(33, 18, mon_left, 2, BB_WHITE);
+  bb_text(33, 18, "  ", BB_WHITE);
+  bb_num(33, 18, mon_left, mon_left > 9 ? 2 : 1, BB_WHITE);
   bb_set_tile_col(36, 18, TILE_SLAB, BB_PURPLE);
   bb_num(38, 18, stones_left, 1, BB_WHITE);
   open = way_down_open();
   bb_text(31, 20,
-          whelp_on        ? " WHELP!  "
-          : open          ? " WAY DOWN"
-          : warlock_wards ? " WARDS   "
-          : stones_left   ? " CLEANSE "
-                          : " HUNT    ",
+          whelp_on            ? " WHELP!  "
+          : state == ST_SPELL ? " SPELL   "
+          : open              ? " WAY DOWN"
+          : warlock_wards     ? " WARDS   "
+          : stones_left       ? " CLEANSE "
+                              : " HUNT    ",
           whelp_on              ? BB_ORANGE
           : open || stones_left ? BB_YELLOW
                                 : BB_PINK);
   if (warlock_wards && !open) bb_num(38, 20, warlock_wards, 1, BB_WHITE);
   if (double_active) bb_text(31, 22, " DOUBLE  ", BB_YELLOW);
+  if (open && !way_said && state == ST_PLAY && !chamber_wait) {
+    way_said = 1;
+    say("THE WAY DOWN IS OPEN", BB_YELLOW);
+  }
 }
 
 /* The chamber's name in the dark, before its lights come up. */
@@ -614,7 +633,7 @@ static void title_card(void) {
   static unsigned char x;
   memset(BB_SCREEN + 40, 32, 24 * 40);
   draw_panel();
-  middle(10, chamber_names[(chamber - 1) % 6], BB_YELLOW);
+  middle(10, chamber_name(), BB_YELLOW);
   for (x = 5; x < 25; ++x) {
     bb_set_tile_col(x, 8, TILE_FRAME_TOP, BB_BROWN);
     bb_set_tile_col(x, 12, TILE_FRAME_LOW, BB_BROWN);
@@ -655,13 +674,12 @@ static unsigned char look(unsigned char tx, unsigned char ty,
   return !cell_blocked_walk(nx, ny);
 }
 
+/* Frames to a step: up to a quarter fewer, the fewer monsters are left. */
 static unsigned char mon_step_interval(unsigned char i) {
-  unsigned char fast =
-    (unsigned char)(mon_init > 1 && mon_left <= (mon_init >> 1));
-  if (mkind[i] == MK_IMP) return fast ? 21 : 25;
-  if (mkind[i] == MK_WRAITH) return fast ? 18 : 22;
-  if (mkind[i] == MK_HOUND) return malert[i] ? 13 : 27;
-  return 0;
+  static const unsigned char frames[4] = {0, 25, 22, 27};
+  unsigned char base = malert[i] ? 13 : frames[mkind[i] & 3], part = base >> 2;
+  if (mon_left >= mon_init) return base;
+  return base - part + part * mon_left / mon_init;
 }
 
 static unsigned char spawn_monster(unsigned char kind, unsigned char tx,
@@ -724,18 +742,28 @@ static unsigned char try_drop_potion(unsigned char tx, unsigned char ty) {
   return kind;
 }
 
+static unsigned char gap(unsigned char a, unsigned char b) {
+  return a > b ? a - b : b - a;
+}
+
 static void spawn_whelp(void) {
-  if (whelp_done || chamber < 2 || chamber % 6 == 0) return;
+  unsigned char i, x, y, d, most;
+  if (whelp_done || chamber < 2 || chamber % CHAMBERS == 0) return;
   whelp_done = whelp_on = 1;
   say("A DRAGON WHELP!", BB_YELLOW);
   whelp_t = 350;
   whelp_step_t = 18;
   whelp_steps = 0;
   whelp_dir = D_RIGHT;
-  whelp_tx = 7;
-  whelp_ty = 5;
-  while (grid[whelp_ty][whelp_tx] == C_WALL) ++whelp_tx;
-  bb_music(SONG_WHELP);
+  for (i = most = 0; i < 40; ++i) { /* it comes far from the wizard */
+    x = 1 + bb_rnd() % (MAP_W - 2);
+    y = 1 + bb_rnd() % (MAP_H - 2);
+    d = gap(x, wtx[0]) + gap(y, wty[0]);
+    if (d <= most || is_wall(x, y)) continue;
+    most = d;
+    whelp_tx = x;
+    whelp_ty = y;
+  }
   bb_sfx(SFX_REVEAL);
 }
 
@@ -748,7 +776,7 @@ static void show_progress(void) {
 static void kill_monster(unsigned char i) {
   static const unsigned int worth[5] = {0, 100, 200, 250, 300};
   if (!mkind[i]) return;
-  add_score(worth[mkind[i]]);
+  pay_at(worth[mkind[i]], mtx[i], mty[i], BB_WHITE);
   mkind[i] = MK_NONE;
   burst_x = mtx[i];
   burst_y = mty[i];
@@ -799,69 +827,78 @@ static void add_circle(unsigned char n, unsigned char tx, unsigned char ty) {
   circle_y[n] = ty;
 }
 
+static void chamber_music(void) {
+  bb_music(warlock_wards        ? SONG_TOWER
+           : chamber > CHAMBERS ? SONG_DEPTHS
+                                : SONG_DUNGEON);
+}
+
 static void start_chamber(void) {
-  unsigned char idx = (chamber - 1) % 6, mir = is_mirrored(chamber);
+  unsigned char idx = room_of(), mir = is_mirrored(chamber);
   unsigned char way = mir ? D_RIGHT : D_LEFT;
   unsigned char x, y, tx, c, cell, i;
 
   bb_spr_all_hide();
-  ring_r = said_t = burst_t = relight_y = relight_end = 0;
+  way_said = ring_r = said_t = burst_t = relight_y = relight_end = 0;
   double_active = double_next;
   double_next = fell_in_chamber = stones_left = mon_left = gate_n = gate_cd = 0;
   reveal_t = reveal_cd = lance_win = whelp_on = whelp_done = 0;
   warlock_circle = warlock_phase = 0;
-  warlock_wards = idx == 5 ? 4 : 0;
+  warlock_wards = idx == CHAMBERS ? 4 : 0;
   warlock_t = 90;
   chamber_wait = 50;
+  spoken = (chamber > CHAMBERS ? room_says_below : room_says)[idx];
+  taunt_t = 200;
   memset(circle_sealed, 0, sizeof circle_sealed);
   memset(bon, 0, sizeof bon);
   memset(fbon, 0, sizeof fbon);
   memset(mkind, MK_NONE, sizeof mkind);
   memset(pot_kind, PK_NONE, sizeof pot_kind);
 
+  bb_room_get(idx, BB_SPARE);
   i = 0; /* the warlock's circles so far */
   for (y = 0; y < MAP_H; ++y) {
     for (x = 0; x < MAP_W; ++x) {
       tx = mir ? MAP_W - 1 - x : x;
-      c = chamber_maps[idx][y][x];
+      c = BB_SPARE[40 * y + x];
       cell = C_FLOOR;
       switch (c) {
-      case '=':
+      case TILE_MAP_WALL:
         cell = C_WALL;
         break;
-      case 'A':
+      case LETTER('A'):
         wstart_tx[0] = wstart_tx[1] = tx;
         wstart_ty[0] = y;
         break;
-      case 'o':
+      case TILE_MAP_STONE:
         cell = C_STONE;
         ++stones_left;
         break;
-      case '>':
+      case TILE_MAP_WAY_DOWN:
         cell = C_EXIT;
         exit_x = tx;
         exit_y = y;
-        if (idx == 5) add_circle(i++, tx, y);
+        if (idx == CHAMBERS) add_circle(i++, tx, y);
         break;
-      case 'O':
+      case TILE_MAP_CIRCLE:
         cell = C_CIRCLE;
         add_circle(i++, tx, y);
         break;
-      case '*':
+      case TILE_MAP_GATE:
         cell = C_GATE;
         gate_x[gate_n] = tx;
         gate_y[gate_n++] = y;
         break;
-      case 'i':
+      case LETTER('I'):
         spawn_monster(MK_IMP, tx, y, way, 1);
         break;
-      case 'w':
+      case LETTER('W'):
         spawn_monster(MK_WRAITH, tx, y, way, 1);
         break;
-      case 'h':
+      case LETTER('H'):
         spawn_monster(MK_HOUND, tx, y, D_DOWN, 1);
         break;
-      case 'g':
+      case LETTER('G'):
         spawn_monster(MK_GARGOYLE, tx, y, D_UP, 1);
       }
       grid[y][tx] = cell;
@@ -871,14 +908,14 @@ static void start_chamber(void) {
 
   /* Extra imps past chamber 6 */
   c = extra_imp_count(chamber);
-  for (y = MAP_H - 2; y && c; --y) {
-    for (x = MAP_W - 2; x && c; --x) {
-      if (grid[y][x] == C_FLOOR && !mon_at(x, y, MAX_MON) &&
-          (x != wstart_tx[0] || y != wstart_ty[0]) && (x > 3 || y > 3)) {
-        spawn_monster(MK_IMP, x, y, D_LEFT, 1);
-        --c;
-      }
-    }
+  while (c) { /* anywhere but beside the start */
+    x = 1 + bb_rnd() % (MAP_W - 2);
+    y = 1 + bb_rnd() % (MAP_H - 2);
+    if (grid[y][x] != C_FLOOR || mon_at(x, y, MAX_MON) ||
+        gap(x, wstart_tx[0]) + gap(y, wstart_ty[0]) < 5)
+      continue;
+    spawn_monster(MK_IMP, x, y, bb_rnd() & 3, 1);
+    --c;
   }
   mon_init = mon_left;
 
@@ -889,6 +926,7 @@ static void start_chamber(void) {
   }
 
   state = ST_PLAY;
+  chamber_music();
   title_card();
   hud();
   dress_cellar();
@@ -945,7 +983,7 @@ static void touch_spell_stone(unsigned char k) {
   }
   sc_done[k] = 1;
   ++sc_idx;
-  score += sc_idx * 100;
+  pay_at(sc_idx * 100, sc_sx[k], sc_sy[k], BB_CYAN);
   set_cell(sc_sx[k], sc_sy[k], C_CLEAN);
   bb_sfx(SFX_RUNE);
   hud();
@@ -978,7 +1016,7 @@ static void cleanse(unsigned char tx, unsigned char ty) {
   if (is_wall(tx, ty) || grid[ty][tx] != C_STONE) return;
   grid[ty][tx] = C_CLEAN;
   --stones_left;
-  add_score(150);
+  pay_at(150, tx, ty, BB_CYAN);
   light_stone(tx, ty);
   bb_sfx(SFX_RUNE);
 }
@@ -1024,7 +1062,15 @@ static void hurt_wizard(unsigned char p) {
       state = ST_CONT;
       cont_t = 450;
       bb_spr_all_hide();
-      say("CONTINUE?   ", BB_PINK);
+      box(7, 11, 21, 14, BB_LIGHTGREY);
+      middle(12, "CONTINUE?   ", BB_PINK);
+      if (score > best) {
+        if (best) middle(13, "NEW BEST!", BB_YELLOW);
+        best = score;
+      } else {
+        bb_text(9, 13, "BEST", BB_YELLOW);
+        bb_score(14, 13, best / 10, 1, BB_WHITE);
+      }
     }
   }
   hud();
@@ -1063,11 +1109,14 @@ static void check_potions(unsigned char p) {
   for (k = 0; k < MAX_POT; ++k) {
     if (!pot_kind[k] || pot_tx[k] != wtx[p] || pot_ty[k] != wty[p]) continue;
     if (pot_kind[k] == PK_GOLD)
-      add_score(500);
-    else if (pot_kind[k] == PK_HASTE)
+      pay_at(500, wtx[p], wty[p], BB_YELLOW);
+    else if (pot_kind[k] == PK_HASTE) {
       whaste[p] = 300;
-    else if (wlives[p] < 6)
-      ++wlives[p];
+      say("HASTE!", BB_CYAN);
+    } else {
+      if (wlives[p] < 6) ++wlives[p];
+      say("A SPARE HAT!", BB_LIGHTGREEN);
+    }
     pot_kind[k] = PK_NONE;
     draw_cell(wtx[p], wty[p]);
     bb_sfx(SFX_RUNE);
@@ -1078,7 +1127,7 @@ static void check_potions(unsigned char p) {
 static void descend(void) {
   if (!fell_in_chamber) add_score(1000);
   bb_sfx(SFX_REVEAL);
-  if (chamber % 6)
+  if (chamber % CHAMBERS)
     next_chamber();
   else
     start_spell_circle();
@@ -1091,19 +1140,23 @@ static void next_warlock_circle(void) {
   } while (circle_sealed[warlock_circle]);
   warlock_phase = 0;
   warlock_t = 90;
+  spoken = taunts[bb_frames % 7];
+  taunt_t = 90;
+  hud();
 }
 
 static void break_warlock_ward(void) {
-  add_score(500);
+  pay_at(500, circle_x[warlock_circle], circle_y[warlock_circle], BB_PURPLE);
   circle_sealed[warlock_circle] = 1;
   bb_sfx(SFX_BOOM);
   if (--warlock_wards) next_warlock_circle();
+  chamber_music();
   show_progress();
 }
 
-/* The way a called hound goes: distances from where it was called spread over
- * the cellar until they reach it. 4: nowhere. */
-static unsigned char hound_step_dir(unsigned char i) {
+/* The way a monster goes to its goal: distances from there spread over the
+ * cellar until they reach it. 4: nowhere. */
+static unsigned char way_to(unsigned char i) {
   unsigned char head = 0, tail = 1, idx, x, y, d, next;
   unsigned char best_d = 4, best_dist = 255, tx = mtx[i], ty = mty[i];
 
@@ -1163,37 +1216,35 @@ static void update_gargoyle(unsigned char i) {
   mfire_t[i] = 200;
 }
 
-static unsigned char gap(unsigned char a, unsigned char b) {
-  return a > b ? a - b : b - a;
-}
-
-/* A wraith near a wizard shakes for 25 frames, then rushes at one (0xFF) until
- * something stops it. 0: it only wanders. */
+/* A wraith near a wizard stands in sight for 18 frames and then goes for the
+ * nearest one, as long as one is near. 0: it only wanders. */
 static unsigned char pounces(unsigned char i) {
-  unsigned char p;
-  if (!mpounce[i]) {
-    for (p = 0; p < 2; ++p)
-      if (walive[p] && !wdown[p] &&
-          gap(wtx[p], mtx[i]) + gap(wty[p], mty[i]) <= 2)
-        mpounce[i] = 25;
-    if (!mpounce[i]) return 0;
+  unsigned char p, x, y, best = 4;
+  for (p = 0; p < 2; ++p) {
+    if (!walive[p] || wdown[p]) continue;
+    x = gap(wtx[p], mtx[i]);
+    y = gap(wty[p], mty[i]);
+    if (x > 2 || y > 2 || x + y >= best) continue;
+    best = x + y;
+    mdestx[i] = wtx[p];
+    mdesty[i] = wty[p];
   }
-  if (mpounce[i] != 0xFF) {
+  if (best == 4) {
+    mpounce[i] = 0;
+    return 0;
+  }
+  if (!mpounce[i]) {
+    mpounce[i] = 18;
+  } else if (mpounce[i] != 0xFF) {
     if (--mpounce[i] == 0) {
       mpounce[i] = 0xFF;
-      mstep[i] = 5;
+      mstep[i] = 1;
     }
-    return 1;
+  } else if (!--mstep[i]) {
+    mstep[i] = 10;
+    p = way_to(i);
+    if (p < 4) mon_step(i, p);
   }
-  if (mstep[i] && --mstep[i]) return 1;
-  mstep[i] = 5;
-  p = !walive[0] || wdown[0];
-  if (!walive[p] || wdown[p] ||
-      !mon_step(i, wtx[p] > mtx[i]   ? D_RIGHT
-                   : wtx[p] < mtx[i] ? D_LEFT
-                   : wty[p] > mty[i] ? D_DOWN
-                                     : D_UP))
-    mpounce[i] = 0;
   return 1;
 }
 
@@ -1213,12 +1264,13 @@ static void update_monsters(void) {
     mstep[i] = mon_step_interval(i);
     if (malert[i]) { /* a called hound runs there, and stays */
       if (mtx[i] == mdestx[i] && mty[i] == mdesty[i]) continue;
-      dir = hound_step_dir(i);
+      dir = way_to(i);
       if (dir < 4) mon_step(i, dir);
       continue;
     }
-    for (dir = mdir[i], tries = 0; tries < 4 && !mon_step(i, dir & 3); ++tries)
-      ++dir; /* straight on if it can, else it turns */
+    if (mon_step(i, mdir[i])) continue; /* straight on if it can, or any way */
+    for (dir = bb_rnd(), tries = 0; tries < 4 && !mon_step(i, dir & 3); ++tries)
+      ++dir;
   }
 }
 
@@ -1227,6 +1279,7 @@ static void update_whelp(void) {
   if (!whelp_on) return;
   if (--whelp_t == 0) {
     whelp_on = 0;
+    say("IT FLEW AWAY", BB_PINK);
     show_progress();
     return;
   }
@@ -1292,9 +1345,10 @@ static void update_bolts(void) {
     if (whelp_on && whelp_tx == nx && whelp_ty == ny) {
       whelp_on = 0;
       double_next = 1;
-      add_score(1000);
+      pay_at(1000, nx, ny, BB_CYAN);
       bb_sfx(SFX_BOOM);
       show_progress();
+      say("NEXT CHAMBER PAYS DOUBLE", BB_CYAN);
       hit = 1;
     }
     if (warlock_wards && warlock_phase && circle_x[warlock_circle] == nx &&
@@ -1355,13 +1409,12 @@ static void arrive(unsigned char p) {
   }
   check_potions(p);
   if (grid[ny][nx] == C_GATE) use_gate(p);
-  if (grid[ny][nx] == C_EXIT && way_down_open()) descend();
 }
 
 static void update_wizards(void) {
   unsigned char p, joy, now = state, here = chamber;
 
-  if (!two_player && bb_btnp2(BB_FIRE)) {
+  if (!two_player && bb_join2()) {
     two_player = walive[1] = 1;
     wlives[1] = 3;
     fresh_wizard(1, 100);
@@ -1380,7 +1433,11 @@ static void update_wizards(void) {
     if (whurt[p]) --whurt[p];
     if (whaste[p]) --whaste[p];
     if (wbolt_cd[p]) --wbolt_cd[p];
-    if (wstep[p]) --wstep[p];
+    if (wstep[p] && !--wstep[p] && state == ST_PLAY &&
+        grid[wty[p]][wtx[p]] == C_EXIT && way_down_open()) {
+      descend(); /* the end of the step, as in Blip */
+      return;
+    }
 
     joy = p ? bb_joy2_now : two_player ? bb_joy1_now : bb_joy_now;
     if (joy & BB_FIRE) { /* a tap casts a bolt; held, bolts and a Reveal */
@@ -1525,6 +1582,9 @@ static void show_wizard(unsigned char p) {
   }
   show(img, under, x, y);
   if (p) bb_spr_color((unsigned char)(slot - 1), BB_RED);
+  /* blue light about whoever hurries; it flickers out in the last second */
+  if (whaste[p] > 50 ? bb_frames & 8 : whaste[p] & 4)
+    bb_spr_color((unsigned char)(slot - 1), BB_CYAN);
 }
 
 static void show_monster(unsigned char i) {
@@ -1561,7 +1621,7 @@ static void render_sprites(void) {
 
   slot = 0;
   n = mon_left + whelp_on + (warlock_wards != 0) + (burst_t != 0) + two_player +
-      1;
+      bb_pop_on + 1;
   for (i = 0; i < MAX_BOLTS; ++i) n += bon[i];
   for (i = 0; i < MAX_FB; ++i) n += fbon[i];
   spare = n < 8 ? (unsigned char)(8 - n) : 0;
@@ -1607,6 +1667,7 @@ static void render_sprites(void) {
     if (++i >= MAX_MON) i = 0;
     if (mkind[i] && wraith_visible(i)) show_monster(i);
   }
+  if (slot < 8 && bb_pop_show(slot, SPR_POINTS)) ++slot;
   while (slot < 8) bb_spr_hide(slot++);
 }
 
@@ -1616,7 +1677,7 @@ static void title_screen(void) {
   bb_colors(BB_BLACK, BB_BLACK, BB_DARKGREY, BB_GREY);
   bb_spr_all_hide();
   bb_room(ROOM_TITLE);
-  bb_music(SONG_CRYPT);
+  bb_music(SONG_THEME);
   /* The cellar below the word is lit like the game's. */
   memset(light, 0, sizeof light);
   for (t = 4; t < 40; t += 10) add_light(t, 17, 0);
@@ -1637,19 +1698,13 @@ static void title_screen(void) {
   }
   if (best) {
     bb_text(14, 0, "BEST", BB_YELLOW);
-    bb_num32(19, 0, best, 5, BB_WHITE);
+    bb_score(19, 0, best / 10, 1, BB_WHITE);
   }
   state = ST_TITLE;
+  bb_text(6, 11, BB_JOIN_TEXT, BB_GREY);
+  two_player = 0; /* (one may have joined the last game) */
   for (;;) {
     bb_frame();
-    if (bb_btnp(BB_UP) || bb_btnp(BB_DOWN)) {
-      two_player ^= 1;
-      bb_sfx(SFX_BOLT);
-    }
-    bb_text(14, 10, two_player ? "  1P SOLO  " : "> 1P SOLO  ",
-            two_player ? BB_GREY : BB_LIGHTGREEN);
-    bb_text(14, 12, two_player ? "> 2P CO-OP " : "  2P CO-OP ",
-            two_player ? BB_LIGHTGREEN : BB_GREY);
     bb_text(14, 14, (bb_frames & 32) ? "PRESS  FIRE" : "           ", BB_WHITE);
     flicker();
     t = bb_frames << 1; /* the bolt's way from the staff to the imp */
@@ -1666,6 +1721,7 @@ static void title_screen(void) {
     while (slot < 8) bb_spr_hide(slot++);
     if (bb_btnp(BB_FIRE)) break;
   }
+  bb_player_one();
 }
 
 /* Three lives each, and no points: a new game or one that is continued. */
@@ -1683,6 +1739,7 @@ static void update_spell_circle(void) {
     if (--sc_t == 0) {
       sc_showing = 0;
       sc_t = 1000;
+      hud();
       show_spell_stones(5);
     }
   } else {
@@ -1690,6 +1747,7 @@ static void update_spell_circle(void) {
     if (state != ST_SPELL) return;
     if (--sc_t == 0) {
       next_chamber();
+      middle(16, "THE CIRCLE FADES", BB_LIGHTBLUE); /* on its card */
       return;
     }
   }
@@ -1706,6 +1764,7 @@ static void update_play(void) {
   move_ring();
   spread_light();
   if (said_t && --said_t < 3) draw_row(5 + said_t);
+  if (taunt_t && !--taunt_t) hud();
   if (bb_frames & 1) draw_map_tile();
   if (reveal_cd && --reveal_cd == 0) hud();
   if (lance_win && --lance_win == 0) hud();
@@ -1739,10 +1798,9 @@ int main(void) {
         update_spell_circle();
       } else {
         bb_num(19, 12, cont_t / 50 + 1, 1, BB_WHITE);
-        if (bb_btnp(BB_FIRE)) {
+        if (cont_t < 410 && bb_btnp(BB_FIRE)) { /* 0.8 s on, not in mid-fight */
           begin();
         } else if (--cont_t == 0) {
-          if (score > best) best = score;
           state = ST_TITLE;
         }
       }

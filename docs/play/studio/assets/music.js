@@ -69,13 +69,6 @@ export function formatStep({ note = null, release = false, ins = null, fx = 0, p
   return `${n} ${i} ${f}`;
 }
 
-/** The three bytes of a step in the player's format. */
-export function stepBytes(s) {
-  const st = typeof s === 'string' ? parseStep(s) : s;
-  const note = st.release ? 0xff : st.note == null ? 0 : st.note + 1;
-  return [note, ((st.fx & 15) << 4) | ((st.ins ?? 0) & 15), st.param & 255];
-}
-
 const waveByte = (w) => (typeof w === 'number' ? w & 0xf0 : WAVES[w] ?? 0x40);
 const nyb = (v) => Math.max(0, Math.min(15, v | 0));
 const signed = (v) => (Math.max(-128, Math.min(127, v | 0)) + 256) & 255;
@@ -96,13 +89,45 @@ export function instrumentTables(music) {
   };
 }
 
-/** The bytes of pattern `p`: speed, length, then 3 per step (a note without an instrument keeps the last). */
+/**
+ * The bytes of pattern `p`: speed, length, then its steps in the player's format (see bbsound.s). A note without an
+ * instrument keeps the one before it, as in a tracker.
+ */
 export function patternBytes(p) {
   const steps = (p.steps || []).slice(0, MAX_STEPS).map((s) => (typeof s === 'string' ? parseStep(s) : s));
-  // a note without an instrument keeps the one before it, as in a tracker
-  let ins = 0;
-  for (const st of steps) if (st.note != null) st.ins == null ? (st.ins = ins) : (ins = st.ins);
-  return [Math.max(1, Math.min(255, p.speed | 0 || 6)), steps.length, ...steps.flatMap(stepBytes)];
+  const out = []; // what each step (or stretch of quiet ones) comes to
+  let ins = null, quiet = 0; // steps with nothing new
+  const rest = () => { if (quiet) out.push([0x7f + quiet]); quiet = 0; };
+  for (const st of steps) {
+    const note = st.release ? null : st.note;
+    if (note == null && !st.release && !st.fx) { quiet++; continue; }
+    rest();
+    const b = [];
+    if (note != null && (st.ins ?? ins ?? 0) !== ins) b.push(0x60 | ((ins = st.ins ?? 0) & 15));
+    if (st.fx) b.push(0x70 | (st.fx & 15), st.param & 255);
+    out.push([...b, st.release ? 0xff : note ?? 0x80]);
+  }
+  rest();
+  return [Math.max(1, Math.min(255, p.speed | 0 || 6)), steps.length || 1, ...(out.length ? folded(out) : [0x80])];
+}
+
+/** The bytes of `list`'s items, a stretch that comes up to 12 times running written once: the shortest way there is. */
+function folded(list) {
+  const same = (a, b, n) => { for (let k = 0; k < n; k++) if (String(list[a + k]) !== String(list[b + k])) return false; return true; };
+  const best = [];
+  best[list.length] = [];
+  for (let i = list.length - 1; i >= 0; i--) {
+    best[i] = [...list[i], ...best[i + 1]];
+    for (let n = 1; i + 2 * n <= list.length; n++) {
+      const once = list.slice(i, i + n).flat();
+      if (once.length > 250) break;
+      for (let times = 1; times < 12 && i + (times + 1) * n <= list.length && same(i, i + times * n, n); times++) {
+        const way = [...once, 0x74 + times, once.length + 1, ...best[i + (times + 1) * n]];
+        if (way.length < best[i].length) best[i] = way;
+      }
+    }
+  }
+  return best[0];
 }
 
 /** The bytes of song `s`: rows, loop row ($FF none), then three patterns a row ($FF rests). */
@@ -125,7 +150,7 @@ export function musicSource(music) {
   const patterns = music.patterns?.length ? music.patterns : [{ name: 'silence', speed: 6, steps: [EMPTY] }];
   const songs = music.songs || [];
   const lines = [
-    '; gen/music.s - written by the breadbin Studio from assets/music.json.',
+    '; gen/music.s - written by the Breadbin Studio from assets/music.json.',
     '; Edit the music in the MUSIC editor: this file is made again on every build.',
     '',
     '        .export bbs_ins_wave, bbs_ins_ad, bbs_ins_sr, bbs_ins_pw, bbs_ins_pwm',

@@ -12,7 +12,8 @@
 #include <string.h>
 
 /* From gen/assets.c */
-extern const unsigned char bb_sprite_data[];
+extern const unsigned char bb_sprite_rle[];
+static unsigned char sprite_ram[64 * 64];
 extern const unsigned char bb_sprite_count;
 extern const unsigned char bb_sprite_color[];
 extern const unsigned char bb_sprite_multi[];
@@ -43,14 +44,16 @@ unsigned char bb_joy1_now, bb_joy1_was;
 unsigned char bb_joy2_now, bb_joy2_was;
 volatile unsigned int bb_frames;
 unsigned char bb_pen_mode;
+unsigned char bb_unseen_ink = 0xff;
 
+unsigned char bb_spare[1024], bb_spare_2[1024];
 unsigned char bb_screen_buf
   [1000]; /* the tiles; in bitmap mode each cell's colours (high nibble ink, low paper), as on the C64 */
 unsigned char bb_color_buf[1000];
 
 static unsigned char bmp_mode;
 static unsigned char bmp[8000];
-static unsigned char col_border, col_bg, col_mc1, col_mc2;
+static unsigned char col_border, col_bg, col_mc1, col_mc2, spr_mc[2];
 static unsigned char split_row[BB_SPLITS], split_bg[BB_SPLITS],
   split_bd[BB_SPLITS], split_mc1[BB_SPLITS], split_mc2[BB_SPLITS],
   split_hires[BB_SPLITS], split_x[BB_SPLITS], split_n;
@@ -61,6 +64,9 @@ typedef struct {
   int x, y;
 } Spr;
 static Spr sprs[8];
+
+/* the game's name and its card, 64 rows of 64 colours (gen/linux.c) */
+extern const char bb_game[], *const bb_card[64];
 
 static SDL_Window *win;
 static SDL_Renderer *ren;
@@ -421,6 +427,8 @@ void bb_poke(unsigned int addr, unsigned char v) {
     col_mc1 = v & 15;
   else if (addr == 0xd023u)
     col_mc2 = v & 15;
+  else if (addr == 0xd025u || addr == 0xd026u)
+    spr_mc[addr & 1 ? 0 : 1] = v & 15;
 }
 unsigned int bb_peekw(unsigned int addr) {
   return bb_peek(addr);
@@ -441,6 +449,7 @@ void bb_colors(unsigned char border, unsigned char bg, unsigned char mc1,
 void bb_splits_clear(void) {
   split_n = 0;
 }
+unsigned char bb_split_line[20]; /* (unused: Coast sets one) */
 void bb_split(unsigned char i, unsigned char cy, unsigned char bg,
               unsigned char border) {
   if (i >= BB_SPLITS || cy >= 25) return;
@@ -513,7 +522,7 @@ static unsigned char is_loaded[64], loaded_color[64];
 
 static const unsigned char *sprite_rows(unsigned char img) {
   return is_loaded[img] ? loaded_rows[img]
-                        : bb_sprite_data + (unsigned int)img * 64;
+                        : sprite_ram + (unsigned int)img * 64;
 }
 
 void bb_spr_load(unsigned char img, const unsigned char *rows,
@@ -526,18 +535,65 @@ void bb_spr_load(unsigned char img, const unsigned char *rows,
       mirror ? mirror[rows[i / 3 * 3 + 2 - i % 3]] : rows[i];
 }
 
+void bb_unpack(unsigned char *to, const unsigned char *from,
+               unsigned int left) {
+  while (left) {
+    unsigned char v = *from++, k = 1;
+    if (v == 0xff) {
+      k = *from++;
+      v = *from++;
+    }
+    if (k > left) k = (unsigned char)left;
+    left -= k;
+    while (k--) *to++ = v;
+  }
+}
+
+#ifndef BB_TEST
+/* The window's class: "breadbin-" and the game's name in small letters, as its
+ * entry among the desktop's applications has it (tools/studio/linux-app.mjs). */
+static void name_window(void) {
+  static char id[64] = "breadbin-";
+  char *to = id + strlen(id);
+  const char *from = bb_game;
+  while (*from && to < id + sizeof id - 1)
+    *to++ = (char)SDL_tolower((unsigned char)*from++);
+  SDL_setenv("SDL_VIDEO_X11_WMCLASS", id, 0);
+  SDL_setenv("SDL_VIDEO_WAYLAND_WMCLASS", id, 0);
+}
+
+/* The game's card as the window's icon. */
+static void card_icon(void) {
+  static uint32_t px[64 * 64];
+  SDL_Surface *s;
+  int i;
+  for (i = 0; i < 64 * 64; ++i) {
+    char c = bb_card[i / 64][i % 64];
+    px[i] = c == '.' ? 0 : PAL[c <= '9' ? c - '0' : c - 'a' + 10];
+  }
+  s = SDL_CreateRGBSurfaceWithFormatFrom(px, 64, 64, 32, 64 * 4,
+                                         SDL_PIXELFORMAT_ARGB8888);
+  if (!s) return;
+  SDL_SetWindowIcon(win, s);
+  SDL_FreeSurface(s);
+}
+#endif
+
 void bb_init(void) {
+  memcpy(spr_mc, bb_sprite_mc, sizeof spr_mc);
 #ifndef BB_TEST
   const char *hl = getenv("BB_HEADLESS_FRAMES");
   if (hl) headless_limit = atoi(hl);
 
+  name_window();
   if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO) != 0) {
     SDL_Init(SDL_INIT_VIDEO);
   }
   SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "0");
-  win = SDL_CreateWindow("Breadbin C64 (Native Linux)", SDL_WINDOWPOS_CENTERED,
-                         SDL_WINDOWPOS_CENTERED, FB_W * 3, FB_H * 3,
-                         SDL_WINDOW_RESIZABLE);
+  win =
+    SDL_CreateWindow(bb_game, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
+                     FB_W * 3, FB_H * 3, SDL_WINDOW_RESIZABLE);
+  card_icon();
   ren = SDL_CreateRenderer(
     win, -1, SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC);
   if (!ren) ren = SDL_CreateRenderer(win, -1, SDL_RENDERER_SOFTWARE);
@@ -568,21 +624,9 @@ void bb_init(void) {
   }
 #endif
 
-  /* Unpack RLE-compressed charset into mutable RAM (enables C64 charset animation!) */
-  {
-    const unsigned char *p = bb_charset_rle;
-    unsigned int left = 2048, o = 0;
-    while (left) {
-      unsigned char v = *p++, k = 1;
-      if (v == 0xff) {
-        k = *p++;
-        v = *p++;
-      }
-      if (k > left) k = (unsigned char)left;
-      left -= k;
-      while (k--) charset_ram[o++] = v;
-    }
-  }
+  bb_unpack(sprite_ram, bb_sprite_rle, (unsigned int)bb_sprite_count * 64);
+  bb_unpack(charset_ram, bb_charset_rle,
+            2048); /* in RAM, so that tiles can be animated */
   bb_colors(bb_screen_colors[0], bb_screen_colors[1], bb_screen_colors[2],
             bb_screen_colors[3]);
   bb_cls(32, BB_WHITE);
@@ -708,9 +752,9 @@ static void render_frame(void) {
             uint32_t c;
             int dx, dy;
             if (!pair) continue;
-            c = pair == 1   ? PAL[bb_sprite_mc[0] & 15]
+            c = pair == 1   ? PAL[spr_mc[0]]
                 : pair == 2 ? PAL[sprs[s].color & 15]
-                            : PAL[bb_sprite_mc[1] & 15];
+                            : PAL[spr_mc[1]];
             for (dy = 0; dy < mult_y; ++dy) {
               sy = sprs[s].y + row * mult_y + dy;
               if (sy < 0 || sy >= 200) continue;
@@ -755,7 +799,9 @@ static void render_frame(void) {
 }
 
 /* ── joysticks & frame loop ───────────────────────────────────────────── */
-unsigned char bb_joy1(void) {
+static unsigned char swapped; /* 1: player 1 has W A S D */
+
+static unsigned char arrows(void) {
   const Uint8 *k = SDL_GetKeyboardState(NULL);
   unsigned char j = 0;
   if (k[SDL_SCANCODE_UP]) j |= BB_UP;
@@ -767,7 +813,7 @@ unsigned char bb_joy1(void) {
   return j;
 }
 
-unsigned char bb_joy2(void) {
+static unsigned char letters(void) {
   const Uint8 *k = SDL_GetKeyboardState(NULL);
   unsigned char j = 0;
   if (k[SDL_SCANCODE_W]) j |= BB_UP;
@@ -779,8 +825,38 @@ unsigned char bb_joy2(void) {
   return j;
 }
 
+unsigned char bb_joy1(void) {
+  return swapped ? letters() : arrows();
+}
+
+unsigned char bb_joy2(void) {
+  return swapped ? arrows() : letters();
+}
+
+void bb_player_one(void) {
+  if (bb_joy1_now & BB_FIRE || !(bb_joy2_now & BB_FIRE)) return;
+  swapped ^= 1;
+  bb_joy1_now = bb_joy2_now;
+  bb_joy2_now = 0;
+}
+
 unsigned char bb_joy(void) {
   return bb_joy1() | bb_joy2();
+}
+
+/* The 2 key, not player 2's fire: one keyboard has both, and a lone player
+ * may use either (F or the space bar) without another one joining. */
+unsigned char bb_join2(void) {
+#ifdef BB_TEST
+  return bb_joy2_now & BB_FIRE && !bb_joy1_now;
+#else
+  return SDL_GetKeyboardState(NULL)[SDL_SCANCODE_2];
+#endif
+}
+
+/* A frame is never late here. */
+unsigned char bb_again(void) {
+  return 0;
 }
 
 #ifdef BB_TEST
@@ -789,8 +865,8 @@ void bb_frame(void) {
   bb_joy1_was = bb_joy1_now;
   bb_joy2_was = bb_joy2_now;
   bb_joy_was = bb_joy_now;
-  bb_joy1_now = bb_test_pad[0];
-  bb_joy2_now = bb_test_pad[1];
+  bb_joy1_now = bb_test_pad[swapped];
+  bb_joy2_now = bb_test_pad[!swapped];
   bb_joy_now = bb_joy1_now | bb_joy2_now;
   ++bb_frames;
 }
@@ -873,26 +949,10 @@ unsigned char bb_overlap(int ax, int ay, unsigned char aw, unsigned char ah,
 
 /* ── tiles, rooms & text ──────────────────────────────────────────────── */
 void bb_room(unsigned char n) {
-  const unsigned char *p;
-  unsigned int left = 1000, o = 0;
-  unsigned char t, k;
+  unsigned int i;
   if (n >= bb_room_count) return;
-  p = bb_rooms[n];
-  while (left) {
-    t = *p++;
-    k = 1;
-    if (t == 0xff) {
-      k = *p++;
-      t = *p++;
-    }
-    if (k > left) k = (unsigned char)left;
-    left -= k;
-    while (k--) {
-      bb_screen_buf[o] = t;
-      bb_color_buf[o] = bb_tile_color[t];
-      ++o;
-    }
-  }
+  bb_unpack(bb_screen_buf, bb_rooms[n], 1000);
+  for (i = 0; i < 1000; ++i) bb_color_buf[i] = bb_tile_color[bb_screen_buf[i]];
 }
 
 unsigned char bb_tile(unsigned char cx, unsigned char cy) {
@@ -1020,7 +1080,7 @@ void bb_music(unsigned char n) {
       voices[i].pat = 255;
       voices[i].env_st = 4;
     }
-  } else {
+  } else if (cur_song != (int)n) { /* one that is playing plays on */
     cur_song = (int)n;
     load_song_row(0);
   }
@@ -1063,8 +1123,9 @@ void bb_plot(int x, int y) {
 unsigned char bb_pget(int x, int y) {
   unsigned int idx;
   if (x < 0 || x >= 320 || y < 0 || y >= 200) return 0;
-  idx = (unsigned int)((y >> 3) * 40 + (x >> 3)) * 8 + (unsigned int)(y & 7);
-  return (bmp[idx] & (0x80 >> (x & 7))) ? 1 : 0;
+  idx = (unsigned int)((y >> 3) * 40 + (x >> 3));
+  if ((bb_screen_buf[idx] & 0xf0) == bb_unseen_ink) return 0;
+  return (bmp[idx * 8 + (y & 7)] & (0x80 >> (x & 7))) ? 1 : 0;
 }
 unsigned char bb_ray(int x, int y, unsigned char a, unsigned char max) {
   int fx = x * 256 + 128, fy = y * 256 + 128, n;

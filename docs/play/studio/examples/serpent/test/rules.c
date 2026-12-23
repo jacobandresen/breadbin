@@ -176,7 +176,7 @@ int spec_fact(const char *words, double *v) {
   else if (IS("level"))
     *v = level;
   else if (IS("score"))
-    *v = score;
+    *v = score * 10;
   else if (IS("length"))
     *v = slen;
   else if (IS("direction"))

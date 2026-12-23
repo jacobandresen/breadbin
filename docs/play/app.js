@@ -1,20 +1,20 @@
 // app - breadbin in the browser: the boot screen, tabs, deep links and search.
-// The tabs (games.js, demos.js, tunes.js) offer only what the playtests showed
-// working (catalogue.js); everything they show is fetched on demand and cached
-// by the browser (store.js).
+// The Games tab has breadbin's own games (games.js); the Demos and Tunes tabs
+// (demos.js, tunes.js) offer only what the playtests showed working
+// (catalogue.js), fetched on demand and cached by the browser (store.js).
 
 import * as ia from './ia.js';
 import { verified, search } from './catalogue.js';
-import { initGames, gameCard, coversReady } from './games.js';
+import { initGames, gameCard, GAMES } from './games.js';
 import { initDemos, demoCard } from './demos.js';
 import { initTunes, filterTunes, playTune } from './tunes.js';
 import { launch } from './emulator.js';
-import { initHack } from './hack.js';
+import { initStudioTab, hack } from './studio-tab.js';
 import { openSettings } from './settings.js';
 import { isCart, unpackCart } from './cart.js';
 import { $, h, toast, shelf } from './ui.js';
 
-const views = { games: initGames, demos: initDemos, tunes: initTunes, hack: initHack };
+const views = { games: initGames, demos: initDemos, tunes: initTunes, studio: initStudioTab };
 const started = new Map();
 const terms = {};
 let current = '';
@@ -32,21 +32,34 @@ function route() {
   if (rest.length > 1 && rest.at(-1) === 'play') rest.pop(); // (the old form of a link: an item's link starts it anyway)
   const item = rest.join('/');
   if (tab === 'games' && isCart(decodeURIComponent(item))) return openCart(decodeURIComponent(item)); // the old form, #games/prg:<data>/play
+  if (tab === 'hack') return location.replace(`#${['studio', ...rest].join('/')}`); // (the Studio tab's name until 2026-12)
   current = tab in views ? tab : 'games';
+  // the Studio goes by its own name
+  const name = current === 'studio' ? 'Breadbin Studio' : 'Breadbin';
+  document.title = name;
+  $('.brand-label').textContent = name.toLowerCase();
   for (const v of Object.keys(views)) $(`#${v}`).hidden = v !== current;
   for (const a of document.querySelectorAll('.tab')) a.setAttribute('aria-selected', String(a.dataset.tab === current));
   $('#search').placeholder = { games: 'Search games…', demos: 'Search demos…', tunes: 'Filter tunes…' }[current] || '';
-  // hidden but in place, so the tabs don't shift
-  $('#search').closest('label').style.visibility = current === 'hack' ? 'hidden' : '';
   $('#search').value = terms[current] || '';
   if (!started.has(current)) started.set(current, Promise.resolve(views[current]()).then(boot, boot));
   if (item && (current === 'games' || current === 'demos')) openItem(current, decodeURIComponent(item));
+  if (item && current === 'studio') openInStudio(decodeURIComponent(item));
   if (item && current === 'tunes') started.get('tunes').then(() => playTune(decodeURIComponent(item)));
 }
 
+/** #studio/<id>, a game's Hack button: the game in the Studio. */
+async function openInStudio(id) {
+  // the Studio's own address, so opening it again later leaves the project you were in
+  history.replaceState(null, '', '#studio');
+  if (!GAMES.some((g) => g.id === id)) return toast(`There is no game called ${id}`);
+  await started.get('studio');
+  return hack(id);
+}
+
 /** Deep link (#games/<id>, #demos/<id>, with or without the old /play): the game
- *  or demo starts. Ids not on the verified list open too, which is how the
- *  playtests reach new titles. */
+ *  or demo starts. A demo not on the verified list opens too, which is how the
+ *  playtests reach new ones. */
 async function openItem(tab, id) {
   const item = await findItem(tab, id);
   if (!item) return;
@@ -68,24 +81,17 @@ async function openCart(id) {
 }
 
 async function findItem(tab, id) {
+  if (tab === 'games') return GAMES.find((g) => g.id === id) || toast(`${id} isn't on the Games shelf`);
   try {
     const v = await verified();
     const query = new URLSearchParams(location.search);
     const boot = query.get('boot') || '';
-    // ?parts= lists the items of a game split across several (see emulator.js),
-    // ?patches= the live patches for its loader (drive.js), ?rom1541=1 a real
-    // drive (emulator.js): playtests of new titles
-    const extras = Object.fromEntries(['parts', 'patches'].filter((k) => query.get(k)).map((k) => [k, query.get(k).split(',')]));
-    if (query.get('rom1541')) extras.rom1541 = 1;
-    const listed = (tab === 'games' ? v.games : v.demos).find((x) => x.id === id);
-    // the query overrides a listed game's file, parts and patches, so playtests can try others
-    const known = listed && { ...listed, ...(boot && { boot }), ...extras };
-    if (known) return known;
-    if (id.startsWith('gb64:')) {
-      await coversReady;
-      const gb = id.slice(5);
-      return { id, gb, title: gb.split('/').pop().replace(/_\d+_\d+\.zip$/i, ''), run: query.get('run') || '', boot, ...extras };
-    }
+    // ?parts= lists the items of a demo split across several (see emulator.js),
+    // ?rom1541=1 asks for a real drive: playtests of new titles
+    const extras = { ...(query.get('parts') && { parts: query.get('parts').split(',') }), ...(query.get('rom1541') && { rom1541: 1 }) };
+    const listed = v.demos.find((x) => x.id === id);
+    // the query overrides a listed demo's file and parts, so playtests can try others
+    if (listed) return { ...listed, ...(boot && { boot }), ...extras };
     const m = (await ia.metadata(id)).metadata;
     if (!m) throw new Error('no such item');
     const first = (x) => (Array.isArray(x) ? x[0] : x);
@@ -105,7 +111,7 @@ $('#search').addEventListener('keydown', (e) => e.key === 'Enter' && e.target.bl
 // "/" goes to the search from anywhere it isn't a character (a field, the Studio, the player), as on most sites with one;
 // in a look that says --type-to-search: 1 (Classic: a C64 puts what you type straight on the screen), any letter does
 addEventListener('keydown', (e) => {
-  if (e.ctrlKey || e.metaKey || e.altKey || current === 'hack' || $('#emu').checkVisibility()) return;
+  if (e.ctrlKey || e.metaKey || e.altKey || current === 'studio' || $('#emu').checkVisibility()) return;
   if (e.target.closest?.('input, textarea, select, button, [contenteditable], dialog')) return;
   if (e.key === '/') {
     e.preventDefault();
@@ -126,11 +132,10 @@ async function runSearch(tab, term) {
   root.querySelector('.results')?.remove();
   root.querySelector('.shelves').hidden = !!term;
   if (!term) return;
-  const v = await verified();
-  const hits = search(tab === 'games' ? v.games : v.demos, term);
+  const hits = search(tab === 'games' ? GAMES : (await verified()).demos, term);
   const results = h(`div.results${tab === 'demos' ? '.wide' : ''}`);
   root.prepend(results);
-  if (!hits.length) return results.append(h('p.banner', {}, `Nothing playtested matches “${term}”.`));
+  if (!hits.length) return results.append(h('p.banner', {}, `Nothing here matches “${term}”.`));
   shelf(results, `Results for “${term}”`, hits, tab === 'games' ? gameCard : demoCard, { wide: tab === 'demos' })?.expand();
 }
 

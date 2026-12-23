@@ -66,3 +66,11 @@ test('multicolour pairs: the left pixel decides, or the right one when the left 
   const rgba = image(4, 1, (x) => [null, 5, 1, 0][x]);
   assert.deepEqual(toRows(rgba, 4, 1, { multi: true, colors: [null, 5, 1, 0] }), ['12']);
 });
+
+test('a figure as big as the selected sprite, its black the outline', () => {
+  const s = spriteFromCell(image(24, 42, (x, y) => (x === 5 ? 0 : x < 5 || y < 21 ? null : 5)), { mc1: 0, mc2: 1 }, 'tall', { size: [1, 2], outline: true });
+  assert.deepEqual([s.size, s.rows.length, s.outline.length], [[1, 2], 42, 42]);
+  assert.equal(s.outline[41], '.....1..................');
+  assert.equal(s.rows[41], '...111111111');
+  assert.equal(s.color, 5);
+});

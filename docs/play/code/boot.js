@@ -23,8 +23,8 @@ create(document.body, {
   },
   additionalBuiltinExtensions: [here('ext')],
   productConfiguration: {
-    nameShort: 'breadbin Studio',
-    nameLong: 'breadbin Studio',
+    nameShort: 'Breadbin Studio',
+    nameLong: 'Breadbin Studio',
     applicationName: 'breadbin-studio',
     dataFolderName: '.breadbin-studio',
     enableTelemetry: false,

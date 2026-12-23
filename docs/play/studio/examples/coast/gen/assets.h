@@ -1,9 +1,9 @@
-/* gen/assets.h - written by the breadbin Studio from the assets/ folder.
+/* gen/assets.h - written by the Breadbin Studio from the assets/ folder.
  * Change the assets in the Studio's editors: this file is made again on every build. */
 #ifndef ASSETS_H
 #define ASSETS_H
 
-/* sprite images, for bb_spr() */
+/* assets/sprites.json: sprite images, for bb_spr() */
 #define SPR_BODY      0
 #define SPR_BODY_R    1
 #define SPR_CABIN     2
@@ -39,13 +39,13 @@
 #define SPR_CARD_24   32
 #define SPR_COUNT     33
 
-/* tiles (0..63 are the font, in screen-code order), for bb_set_tile() */
+/* assets/tiles.json: tiles (0..63 are the font, in screen-code order), for bb_set_tile() */
 #define TILE_LAND   64
 #define TILE_COIN   65
 #define TILE_BOTTLE 66
 #define TILE_LOGO   82
 
-/* tile flags, for bb_fget() and bb_flags_at() */
+/* assets/tiles.json: tile flags, for bb_fget() and bb_flags_at() */
 #define FLAG_SOLID 0x01
 #define FLAG_FLAG1 0x02
 #define FLAG_FLAG2 0x04
@@ -55,28 +55,179 @@
 #define FLAG_FLAG6 0x40
 #define FLAG_FLAG7 0x80
 
-/* rooms, for bb_room() */
-#define ROOM_TITLE 0
-#define ROOM_DRIVE 1
-#define ROOM_COUNT 2
+/* assets/map.json: rooms, for bb_room() */
+#define ROOM_TITLE           0
+#define ROOM_DRIVE           1
+#define ROOM_STAGES_1_TO_6   2
+#define ROOM_STAGES_7_TO_12  3
+#define ROOM_STAGES_13_TO_15 4
+#define ROOM_COUNT           5
 
-/* songs, for bb_music() */
-#define SONG_CALYPSO 0
-#define SONG_SURF    1
-#define SONG_BOSSA   2
+/* assets/music.json: songs, for bb_music() */
+#define SONG_SEA_BREEZE 0
+#define SONG_SUNNY_SIDE 1
+#define SONG_COAST_LINE 2
+#define SONG_SMOOTH_FM  3
+#define SONG_HIGH_TIDE  4
+#define SONG_POSTCARD   5
 
-/* patterns, for bb_sfx() */
-#define SFX_CAL_LEAD    0
-#define SFX_CAL_BASS    1
-#define SFX_SURF_LEAD   2
-#define SFX_SURF_BASS   3
-#define SFX_BOS_LEAD    4
-#define SFX_BOS_BASS    5
-#define SFX_COAST_DRUMS 6
-#define SFX_BOOST       7
-#define SFX_BUMP        8
-#define SFX_CAL_LEAD_B  9
-#define SFX_SURF_LEAD_B 10
-#define SFX_BOS_LEAD_B  11
+/* assets/music.json: patterns, for bb_sfx() */
+#define SFX_BOOST                      0
+#define SFX_BUMP                       1
+#define SFX_HORN                       2
+#define SFX_SEA_BREEZE_LEAD_1          3
+#define SFX_SEA_BREEZE_BASS_1          4
+#define SFX_SEA_BREEZE_DRUMS_1         5
+#define SFX_SEA_BREEZE_LEAD_2          6
+#define SFX_SEA_BREEZE_BASS_2          7
+#define SFX_SEA_BREEZE_CHORUS_LEAD_1   8
+#define SFX_SEA_BREEZE_CHORUS_BASS_1   9
+#define SFX_SEA_BREEZE_CHORUS_DRUMS_1  10
+#define SFX_SEA_BREEZE_CHORUS_LEAD_2   11
+#define SFX_SEA_BREEZE_CHORUS_BASS_2   12
+#define SFX_ISLAND_TIME_LEAD_1         13
+#define SFX_ISLAND_TIME_BASS_1         14
+#define SFX_ISLAND_TIME_DRUMS_1        15
+#define SFX_ISLAND_TIME_LEAD_2         16
+#define SFX_ISLAND_TIME_BASS_2         17
+#define SFX_ISLAND_TIME_CHORUS_LEAD_1  18
+#define SFX_ISLAND_TIME_CHORUS_BASS_1  19
+#define SFX_ISLAND_TIME_CHORUS_DRUMS_1 20
+#define SFX_ISLAND_TIME_CHORUS_LEAD_2  21
+#define SFX_ISLAND_TIME_CHORUS_BASS_2  22
+#define SFX_MANGO_LEAD_1               23
+#define SFX_MANGO_BASS_1               24
+#define SFX_MANGO_DRUMS_1              25
+#define SFX_MANGO_LEAD_2               26
+#define SFX_MANGO_BASS_2               27
+#define SFX_MANGO_CHORUS_LEAD_1        28
+#define SFX_MANGO_CHORUS_BASS_1        29
+#define SFX_MANGO_CHORUS_DRUMS_1       30
+#define SFX_MANGO_CHORUS_LEAD_2        31
+#define SFX_MANGO_CHORUS_BASS_2        32
+#define SFX_SUNNY_SIDE_LEAD_1          33
+#define SFX_SUNNY_SIDE_BASS_1          34
+#define SFX_SUNNY_SIDE_DRUMS_1         35
+#define SFX_SUNNY_SIDE_LEAD_2          36
+#define SFX_SUNNY_SIDE_BASS_2          37
+#define SFX_SUNNY_SIDE_CHORUS_LEAD_1   38
+#define SFX_SUNNY_SIDE_CHORUS_BASS_1   39
+#define SFX_SUNNY_SIDE_CHORUS_DRUMS_1  40
+#define SFX_SUNNY_SIDE_CHORUS_LEAD_2   41
+#define SFX_SUNNY_SIDE_CHORUS_BASS_2   42
+#define SFX_SATURDAY_LEAD_1            43
+#define SFX_SATURDAY_BASS_1            44
+#define SFX_SATURDAY_DRUMS_1           45
+#define SFX_SATURDAY_LEAD_2            46
+#define SFX_SATURDAY_BASS_2            47
+#define SFX_SATURDAY_CHORUS_LEAD_1     48
+#define SFX_SATURDAY_CHORUS_BASS_1     49
+#define SFX_SATURDAY_CHORUS_DRUMS_1    50
+#define SFX_SATURDAY_CHORUS_LEAD_2     51
+#define SFX_SATURDAY_CHORUS_BASS_2     52
+#define SFX_LEMONADE_LEAD_1            53
+#define SFX_LEMONADE_BASS_1            54
+#define SFX_LEMONADE_DRUMS_1           55
+#define SFX_LEMONADE_LEAD_2            56
+#define SFX_LEMONADE_BASS_2            57
+#define SFX_LEMONADE_CHORUS_LEAD_1     58
+#define SFX_LEMONADE_CHORUS_BASS_1     59
+#define SFX_LEMONADE_CHORUS_LEAD_2     60
+#define SFX_LEMONADE_CHORUS_BASS_2     61
+#define SFX_COAST_LINE_LEAD_1          62
+#define SFX_COAST_LINE_BASS_1          63
+#define SFX_COAST_LINE_DRUMS_1         64
+#define SFX_COAST_LINE_LEAD_2          65
+#define SFX_COAST_LINE_BASS_2          66
+#define SFX_COAST_LINE_CHORUS_LEAD_1   67
+#define SFX_COAST_LINE_CHORUS_BASS_1   68
+#define SFX_COAST_LINE_CHORUS_DRUMS_1  69
+#define SFX_COAST_LINE_CHORUS_LEAD_2   70
+#define SFX_COAST_LINE_CHORUS_BASS_2   71
+#define SFX_NIGHT_DRIVE_LEAD_1         72
+#define SFX_NIGHT_DRIVE_BASS_1         73
+#define SFX_NIGHT_DRIVE_DRUMS_1        74
+#define SFX_NIGHT_DRIVE_LEAD_2         75
+#define SFX_NIGHT_DRIVE_BASS_2         76
+#define SFX_NIGHT_DRIVE_CHORUS_LEAD_1  77
+#define SFX_NIGHT_DRIVE_CHORUS_BASS_1  78
+#define SFX_NIGHT_DRIVE_CHORUS_DRUMS_1 79
+#define SFX_NIGHT_DRIVE_CHORUS_LEAD_2  80
+#define SFX_NIGHT_DRIVE_CHORUS_BASS_2  81
+#define SFX_OPEN_ROAD_LEAD_1           82
+#define SFX_OPEN_ROAD_BASS_1           83
+#define SFX_OPEN_ROAD_DRUMS_1          84
+#define SFX_OPEN_ROAD_LEAD_2           85
+#define SFX_OPEN_ROAD_BASS_2           86
+#define SFX_OPEN_ROAD_CHORUS_LEAD_1    87
+#define SFX_OPEN_ROAD_CHORUS_BASS_1    88
+#define SFX_OPEN_ROAD_CHORUS_DRUMS_1   89
+#define SFX_OPEN_ROAD_CHORUS_LEAD_2    90
+#define SFX_OPEN_ROAD_CHORUS_BASS_2    91
+#define SFX_SMOOTH_FM_LEAD_1           92
+#define SFX_SMOOTH_FM_BASS_1           93
+#define SFX_SMOOTH_FM_DRUMS_1          94
+#define SFX_SMOOTH_FM_LEAD_2           95
+#define SFX_SMOOTH_FM_BASS_2           96
+#define SFX_SMOOTH_FM_CHORUS_LEAD_1    97
+#define SFX_SMOOTH_FM_CHORUS_BASS_1    98
+#define SFX_SMOOTH_FM_CHORUS_DRUMS_1   99
+#define SFX_SMOOTH_FM_CHORUS_LEAD_2    100
+#define SFX_SMOOTH_FM_CHORUS_BASS_2    101
+#define SFX_SANDBAR_LEAD_1             102
+#define SFX_SANDBAR_BASS_1             103
+#define SFX_SANDBAR_DRUMS_1            104
+#define SFX_SANDBAR_LEAD_2             105
+#define SFX_SANDBAR_BASS_2             106
+#define SFX_SANDBAR_CHORUS_LEAD_1      107
+#define SFX_SANDBAR_CHORUS_BASS_1      108
+#define SFX_SANDBAR_CHORUS_LEAD_2      109
+#define SFX_SANDBAR_CHORUS_BASS_2      110
+#define SFX_AFTER_HOURS_LEAD_1         111
+#define SFX_AFTER_HOURS_BASS_1         112
+#define SFX_AFTER_HOURS_DRUMS_1        113
+#define SFX_AFTER_HOURS_LEAD_2         114
+#define SFX_AFTER_HOURS_BASS_2         115
+#define SFX_AFTER_HOURS_CHORUS_LEAD_1  116
+#define SFX_AFTER_HOURS_CHORUS_BASS_1  117
+#define SFX_AFTER_HOURS_CHORUS_LEAD_2  118
+#define SFX_AFTER_HOURS_CHORUS_BASS_2  119
+#define SFX_HIGH_TIDE_LEAD_1           120
+#define SFX_HIGH_TIDE_BASS_1           121
+#define SFX_HIGH_TIDE_DRUMS_1          122
+#define SFX_HIGH_TIDE_LEAD_2           123
+#define SFX_HIGH_TIDE_BASS_2           124
+#define SFX_HIGH_TIDE_CHORUS_LEAD_1    125
+#define SFX_HIGH_TIDE_CHORUS_BASS_1    126
+#define SFX_HIGH_TIDE_CHORUS_DRUMS_1   127
+#define SFX_HIGH_TIDE_CHORUS_LEAD_2    128
+#define SFX_HIGH_TIDE_CHORUS_BASS_2    129
+#define SFX_CURL_LEAD_1                130
+#define SFX_CURL_BASS_1                131
+#define SFX_CURL_LEAD_2                132
+#define SFX_CURL_BASS_2                133
+#define SFX_CURL_CHORUS_LEAD_1         134
+#define SFX_CURL_CHORUS_BASS_1         135
+#define SFX_CURL_CHORUS_DRUMS_1        136
+#define SFX_CURL_CHORUS_LEAD_2         137
+#define SFX_CURL_CHORUS_BASS_2         138
+#define SFX_TWIST_LEAD_1               139
+#define SFX_TWIST_BASS_1               140
+#define SFX_TWIST_DRUMS_1              141
+#define SFX_TWIST_LEAD_2               142
+#define SFX_TWIST_BASS_2               143
+#define SFX_TWIST_CHORUS_LEAD_1        144
+#define SFX_TWIST_CHORUS_BASS_1        145
+#define SFX_TWIST_CHORUS_LEAD_2        146
+#define SFX_POSTCARD_LEAD_1            147
+#define SFX_POSTCARD_BASS_1            148
+#define SFX_POSTCARD_DRUMS_1           149
+#define SFX_POSTCARD_LEAD_2            150
+#define SFX_POSTCARD_BASS_2            151
+#define SFX_POSTCARD_CHORUS_LEAD_1     152
+#define SFX_POSTCARD_CHORUS_BASS_1     153
+#define SFX_POSTCARD_CHORUS_DRUMS_1    154
+#define SFX_POSTCARD_CHORUS_LEAD_2     155
+#define SFX_POSTCARD_CHORUS_BASS_2     156
 
 #endif /* ASSETS_H */

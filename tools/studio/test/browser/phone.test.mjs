@@ -1,6 +1,6 @@
 // The Studio on a phone (its @layer phone, and phone-editor.js): every mode at
 // the sizes phones have, worked with a finger. The C64's keyboard is the menu:
-// F1 to F5 are the modes, F7 runs.
+// F1 to F6 are the modes, F7 runs.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { setup, openStudio, online, c64, sleep } from './harness.mjs';
@@ -47,7 +47,7 @@ for (const [width, height] of [[360, 640], [390, 844], [412, 915], [844, 390]]) 
   test(`a phone, ${width}x${height}: every page of every mode fits, and a finger can hit its keys`, { timeout: 120000 }, async () => {
     const page = await phone(width, height);
     const bad = [];
-    for (const id of ['code', 'sprites', 'tiles', 'map', 'music']) {
+    for (const id of ['code', 'sprites', 'tiles', 'map', 'music', 'card']) {
       await fkey(page, id);
       const pages = await page.$$eval('.studio-page', (p) => p.length);
       assert.ok(pages >= 2, `${id} has its pages`);
@@ -212,7 +212,7 @@ test('a narrow window with a mouse: the same pages, around the full editor, whic
     // the workbench takes the focus a few seconds in (that used to scroll the view to it)
     await page.waitForFunction(() => document.activeElement?.classList.contains('studio-vscode-frame'), { timeout: 60000 });
     await sleep(1500);
-    assert.equal(await page.$eval('#hack', (v) => v.scrollTop), 0);
+    assert.equal(await page.$eval('#studio', (v) => v.scrollTop), 0);
     assert.equal(await visible(page, '.studio-code'), false);
     const [bar, keys, editor] = await page.evaluate(() => ['.studio-bar', '.studio-fkeys', '.studio-vscode'].map((s) => document.querySelector(s).getBoundingClientRect().toJSON()));
     assert.ok(bar.top >= 0 && keys.bottom <= height && keys.right <= width, 'the bar and the keys in sight');

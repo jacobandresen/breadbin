@@ -9,12 +9,44 @@
 // multicolour sprite's are 12 double-wide pixels: '1' its colour, '2' and '3'
 // the shared multicolours ($D025, $D026). With "flip", the game also gets the
 // image mirrored, as SPR_<NAME>_FLIP (the C64 can't mirror a sprite itself).
+//
+// A figure can be more than one image, still drawn as one:
+//
+//   "size": [1, 2]      images across and down: 42 rows here
+//   "outline": [rows]   a second drawing over it, always hires and black, for
+//                       sharp lines over the double-wide pixels
+//   "load": true        not one of the 64 images: kept in the program, for the
+//                       game to put into an image while it runs (bb_spr_load)
+//
+// Its images follow each other, SPR_<NAME> (or PIC_<NAME>, loaded) being the
+// first: the outline's, then the drawing's, each left to right, top to bottom.
 
 export const W = 24;
 export const H = 21;
 
-/** Pixels per row: 24 hires, 12 multicolour. */
-export const width = (s) => (s.multi ? 12 : 24);
+/** Images across and down. */
+export const size = (s) => s.size || [1, 1];
+/** Pixels per row: 24 hires, 12 multicolour, for each image across. */
+export const width = (s) => (s.multi ? 12 : 24) * size(s)[0];
+export const height = (s) => H * size(s)[1];
+
+/** `rows` cut or filled up to w x h pixels. */
+const fitRows = (rows, w, h) => Array.from({ length: h }, (_, y) => (rows?.[y] || '').slice(0, w).padEnd(w, '.'));
+
+/** `s`, `across` by `down` images big. */
+export function resize(s, across, down) {
+  const { size: _, ...out } = s;
+  if (across > 1 || down > 1) out.size = [across, down];
+  out.rows = fitRows(s.rows, width(out), height(out));
+  if (s.outline) out.outline = fitRows(s.outline, W * across, height(out));
+  return out;
+}
+
+/** `s` with an outline layer, or without. */
+export function withOutline(s, on) {
+  const { outline, ...out } = s;
+  return on ? { ...out, outline: outline || fitRows([], W * size(s)[0], height(s)) } : out;
+}
 
 /** A new, empty sprite. */
 export const blankSprite = (name = 'sprite', multi = true) => ({ name, multi, color: 1, flip: false, rows: Array(H).fill('.'.repeat(multi ? 12 : 24)) });
@@ -54,7 +86,24 @@ export function decodeSprite(bytes, multi, name = 'sprite') {
 }
 
 /** `s` mirrored left to right. */
-export const mirror = (s) => ({ ...s, rows: s.rows.map((r) => [...r].reverse().join('')) });
+export const mirror = (s) => {
+  const turn = (rows) => rows.map((r) => [...r].reverse().join(''));
+  return { ...s, rows: turn(s.rows), ...(s.outline && { outline: turn(s.outline) }) };
+};
+
+/** The single images `s` is made of. */
+export function parts(s) {
+  const [across, down] = size(s);
+  const out = [];
+  const cut = (rows, w, look) => {
+    for (let y = 0; y < down; y++) {
+      for (let x = 0; x < across; x++) out.push({ ...look, rows: fitRows(rows.slice(y * H).map((r) => r.slice(x * w)), w, H) });
+    }
+  };
+  if (s.outline) cut(s.outline, W, { name: `${s.name} outline`, multi: false, color: 0 });
+  cut(s.rows, s.multi ? 12 : 24, { name: s.name, multi: !!s.multi, color: s.color });
+  return out;
+}
 
 /** `s` in the other mode: hires pairs become one multicolour pixel and back. */
 export function convert(s, multi) {
@@ -65,12 +114,11 @@ export function convert(s, multi) {
   return { ...s, multi, rows };
 }
 
-/** The images the game sees, in order: each sprite, then its mirror if flipped. */
-export function images(sheet) {
-  const out = [];
-  for (const s of sheet.sprites) {
-    out.push({ ...s, constName: s.name });
-    if (s.flip) out.push({ ...mirror(s), constName: `${s.name}_flip` });
-  }
-  return out;
-}
+/** The images of `sprites`, in order: each sprite's, then its mirror's if flipped. The first of each has its name. */
+const imagesOf = (sprites) => sprites.flatMap((s) => (s.flip ? [s, { ...mirror(s), name: `${s.name}_flip` }] : [s])
+  .flatMap((f) => parts(f).map((p, i) => ({ ...p, constName: i ? null : f.name }))));
+
+/** The images in the C64's sprite memory, for bb_spr(). */
+export const images = (sheet) => imagesOf(sheet.sprites.filter((s) => !s.load));
+/** Those kept in the program, for bb_spr_load(). */
+export const pictures = (sheet) => imagesOf(sheet.sprites.filter((s) => s.load));

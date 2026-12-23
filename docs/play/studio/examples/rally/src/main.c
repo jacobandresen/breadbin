@@ -1,5 +1,5 @@
 /* Rally - table tennis for the C64 (1P vs CPU or 2P local).
- * Made with the breadbin Studio.
+ * Made with the Breadbin Studio.
  *
  *   1P vs CPU: either joystick up/down moves the left bat, fire serves
  *   2P local:  port 2 (P1) left bat, port 1 (P2) right bat
@@ -7,8 +7,9 @@
  * The rules are blip's (blip-spec's rally.spec). First to 7 points wins. Every return speeds the ball up; hit near a
  * bat's ends for a sharper angle, or with a moving bat to bend the ball its way.
  *
- * The game is worked out on a court of 480 x 512 units, in 32nds of a unit, and drawn at 2/3 and 1/3 of that. */
+ * The game is worked out on a court of 480 x 512 units, in 32nds of a unit, and drawn at 2/3 across and 3/8 down. */
 
+#include <string.h>
 #include "bb.h"
 #include "assets.h"
 
@@ -31,7 +32,8 @@
 #define PAD_BOT      U(COURT_H - PAD_H - 2)
 #define PAD_MID      U((COURT_H - PAD_H) / 2)
 #define WIN_SCORE    7
-#define COURT_Y      22 /* the court's top on the screen */
+#define COURT_Y      10 /* the court's top on the screen */
+#define SCREEN_Y(y)  (COURT_Y + (y) / 86)
 
 #define POINT_FRAMES 60
 #define OVER_FRAMES  100
@@ -63,8 +65,8 @@ static unsigned char hit_t; /* frames the light of a hit has left */
 static void hud(void) {
   bb_num(14, 0, lscore, 1, BB_YELLOW);
   bb_text(15, 0, ":7", BB_YELLOW);
-  bb_num(23, 0, rscore, 1, BB_YELLOW);
-  bb_text(24, 0, ":7", BB_YELLOW);
+  bb_num(22, 0, rscore, 1, BB_YELLOW);
+  bb_text(23, 0, ":7", BB_YELLOW);
 }
 
 /* The ball's way: `angle` in 256ths of a turn below straight across, at the speed of its returns. */
@@ -93,7 +95,7 @@ static void start_match(void) {
   bb_room(ROOM_COURT);
   /* Two raster splits: the score line stays black while the court below it flashes. */
   bb_split_text(0, 0, BB_BLACK, BB_BLACK);
-  bb_split(1, 2, BB_BLACK, BB_BLACK);
+  bb_split(1, 1, BB_BLACK, BB_BLACK);
   bb_splits_on(2);
   bb_spr_size(SLOT_LPAD, 0, 1);
   bb_spr_size(SLOT_RPAD, 0, 1);
@@ -113,7 +115,7 @@ static void title(void) {
   bb_spr_size(SLOT_LPAD, 0, 0);
   bb_spr_size(SLOT_RPAD, 0, 0);
   bb_room(ROOM_TITLE);
-  bb_music(SONG_THEME);
+  bb_music(SONG_LOOPS);
   for (;;) {
     bb_frame();
     if (bb_btnp(BB_UP) || bb_btnp(BB_DOWN)) {
@@ -127,6 +129,7 @@ static void title(void) {
     bb_text(14, 21, (bb_frames & 32) ? "PRESS  FIRE" : "           ", BB_WHITE);
     if (bb_btnp(BB_FIRE)) break;
   }
+  bb_player_one();
 }
 
 static int keep_in(int y) {
@@ -179,10 +182,10 @@ static void bounce_pad(int py, int pv, unsigned char left) {
 }
 
 static void draw(void) {
-  int x = bx / 48, y = COURT_Y + by / 96;
+  int x = bx / 48, y = SCREEN_Y(by) - 2;
   static int tx, ty;
-  bb_spr(SLOT_LPAD, SPR_PAD_L, LPAD_X * 2 / 3, COURT_Y + ly / 96);
-  bb_spr(SLOT_RPAD, SPR_PAD_R, RPAD_X * 2 / 3, COURT_Y + ry / 96);
+  bb_spr(SLOT_LPAD, SPR_PAD_L, LPAD_X * 2 / 3, SCREEN_Y(ly));
+  bb_spr(SLOT_RPAD, SPR_PAD_R, RPAD_X * 2 / 3, SCREEN_Y(ry));
   /* Hardware sprite comet trail on fast volleys */
   if (state == PLAY && returns >= 4) {
     bb_spr(SLOT_TRAIL, SPR_BALL, tx, ty);
@@ -190,7 +193,7 @@ static void draw(void) {
   } else {
     bb_spr_hide(SLOT_TRAIL);
   }
-  if (state == OVER) {
+  if (state == OVER || state == POINT) {
     bb_spr_hide(SLOT_BALL);
     bb_spr_hide(SLOT_HALO);
   } else {
@@ -209,9 +212,24 @@ static void flash(unsigned char color, unsigned char t) {
 
 /* The ball lights up the bat it meets. */
 static void light(int x, unsigned char color) {
-  bb_spr(SLOT_HIT, SPR_HIT, x, COURT_Y + by / 96 - 17);
+  bb_spr(SLOT_HIT, SPR_HIT, x, SCREEN_Y(by) - 19);
   bb_spr_color(SLOT_HIT, color);
   hit_t = 12;
+}
+
+/* POINT! on the net, or the net again. */
+static void say_point(unsigned char on) {
+  static unsigned char net[6], net_ink[6], said;
+  unsigned char i;
+  if (on && !said) {
+    memcpy(net, BB_SCREEN + 12 * 40 + 17, 6);
+    memcpy(net_ink, BB_COLOR + 12 * 40 + 17, 6);
+    bb_text(17, 12, "POINT!", BB_YELLOW);
+    said = 1;
+  } else if (!on && said) {
+    for (i = 0; i < 6; ++i) bb_set_tile_col(17 + i, 12, net[i], net_ink[i]);
+    said = 0;
+  }
 }
 
 static void point(unsigned char left) {
@@ -223,7 +241,6 @@ static void point(unsigned char left) {
   flash(left ? BB_LIGHTGREEN : BB_RED, 10);
   hud();
   if (lscore < WIN_SCORE && rscore < WIN_SCORE) {
-    if (lscore == 5 || rscore == 5) bb_music(SONG_MATCH);
     bb_sfx(SFX_POINT);
     ready();
     state = POINT;
@@ -284,7 +301,7 @@ int main(void) {
     bb_frame();
     if (flash_t) {
       --flash_t;
-      bb_split(1, 2, BB_BLACK, flash_t ? flash_col : BB_BLACK);
+      bb_split(1, 1, BB_BLACK, flash_t ? flash_col : BB_BLACK);
     }
     if (pause_t) --pause_t;
     if (state == PLAY)
@@ -293,6 +310,7 @@ int main(void) {
       move_pads();
       if (bb_btnp(0xff)) serve();
     } else if (state == POINT) {
+      say_point(pause_t & 8);
       if (!pause_t) state = SERVE;
     } else if (!pause_t) {
       if (bb_btnp(BB_FIRE))

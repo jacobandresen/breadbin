@@ -57,7 +57,11 @@ jobs:
       - name: Build the Studio (cc65 in WebAssembly, the code editor)
         run: make studio
 
-      # the Hack tab's code editor: breadbin's build of VS Code for the Web, downloaded from
+      # the Games tab plays the games as they are in this commit
+      - name: Build the games
+        run: make games
+
+      # the Studio tab's code editor: breadbin's build of VS Code for the Web, downloaded from
       # its release (pinned, SHA-256 checked) and unpacked into docs/play/code; not built here
       - name: Get the code editor (VS Code for the Web, breadbin's branch)
         run: tools/vscode.sh

@@ -5,8 +5,11 @@
 
 extern unsigned char bb_screen_buf[1000];
 extern unsigned char bb_color_buf[1000];
-#define BB_SCREEN bb_screen_buf
-#define BB_COLOR  bb_color_buf
+extern unsigned char bb_spare[1024], bb_spare_2[1024];
+#define BB_SPARE   bb_spare
+#define BB_SPARE_2 bb_spare_2
+#define BB_SCREEN  bb_screen_buf
+#define BB_COLOR   bb_color_buf
 
 const unsigned char *bb_tile_picture(unsigned char t);
 unsigned char bb_peek(unsigned int addr);
