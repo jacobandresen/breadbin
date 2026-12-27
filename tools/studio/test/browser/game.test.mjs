@@ -13,6 +13,24 @@ test.after(async () => {
   server.close();
 });
 
+/** The Studio with the example `id` built and running: its page, its C64, and the addresses of the game's variables. */
+async function openBuilt(id = 'bubbler', opts = {}) {
+  const page = await openStudio(browser, server.url, opts);
+  if (id !== 'bubbler') await page.evaluate((e) => window.breadbinStudio.openExample(e), id); // (Bubbler is what it opens with)
+  assert.match(await run(page), /^Built in/);
+  return { page, c: await c64(page), L: await page.evaluate(() => window.breadbinStudio.lastBuild.labels) };
+}
+
+/** The game's title is there (PRESS FIRE is in its row 18, in Bubbler). */
+const title = (c, row = 18) => c.until(async () => /PRESS {2}FIRE/.test(await c.row(row)), 40000);
+
+/** Bubbler from its title into the first round. */
+async function firstRound(c) {
+  await title(c);
+  await c.press('FIRE');
+  await c.until(async () => /ROUND 1/.test(await c.row(0)));
+}
+
 /** Bubbler: where the first dragon is, in pixels, by the game's variables (its sprite blinks once a monster has met it). */
 async function dragon(page, c) {
   const L = await page.evaluate(() => window.breadbinStudio.lastBuild.labels);
@@ -21,10 +39,8 @@ async function dragon(page, c) {
 }
 
 test('Bubbler: title, a round, running, jumping and blowing a bubble', { skip, timeout: 120000 }, async () => {
-  const page = await openStudio(browser, server.url);
-  assert.match(await run(page), /^Built in/);
-  const c = await c64(page);
-  await c.until(async () => /PRESS {2}FIRE/.test(await c.row(18)), 30000);
+  const { page, c } = await openBuilt();
+  await title(c);
   assert.ok(await c.sprite(0), 'the dragons dance on it');
   await c.press('FIRE');
   await c.until(async () => /^.{3}0 .+ROUND 1 /.test(await c.row(0)));
@@ -71,15 +87,10 @@ test('Bubbler: title, a round, running, jumping and blowing a bubble', { skip, t
 });
 
 test('Bubbler\'s rules: a caught monster pops into a sweet, the sweet scores, a clear room is a heart and the next round', { skip, timeout: 120000 }, async () => {
-  const page = await openStudio(browser, server.url);
-  assert.match(await run(page), /^Built in/);
-  const L = await page.evaluate(() => window.breadbinStudio.lastBuild.labels);
-  const c = await c64(page);
+  const { c, L } = await openBuilt();
   const word = async (addr) => { const [lo, hi] = await c.peek(addr, 2); return lo | (hi << 8); };
   const CAUGHT = 3;
-  await c.until(async () => /PRESS {2}FIRE/.test(await c.row(18)), 30000);
-  await c.press('FIRE');
-  await c.until(async () => /ROUND 1/.test(await c.row(0)));
+  await firstRound(c);
   await sleep(2200); // READY!
   // the room's only monster is in a bubble, and that is where the dragon is
   // (all in one go: a room without any is clear)
@@ -93,7 +104,7 @@ test('Bubbler\'s rules: a caught monster pops into a sweet, the sweet scores, a 
   await c.until(async () => (await word(L._pscore)) > 100, 8000);
   assert.match(await c.row(0), /^.{3}1\d{3} /);
   // no monsters left: a heart more, and after a moment round 2
-  assert.equal((await c.peek(L._phearts))[0], 6);
+  await c.until(async () => (await c.peek(L._phearts))[0] === 6, 3000);
   await c.until(async () => /ROUND 2/.test(await c.row(0)), 10000);
   assert.equal((await c.peek(L._round_no))[0], 2);
 });
@@ -106,17 +117,14 @@ test('a shared link plays the game for whoever opens it', { skip, timeout: 12000
   const friend = await (await browser.createBrowserContext()).newPage();
   await friend.goto(link, { waitUntil: 'domcontentloaded' });
   const c = await c64(friend, '#emu-stage');
-  await c.until(async () => /PRESS {2}FIRE/.test(await c.row(14)), 40000);
+  await title(c, 14);
   await c.press('FIRE');
   await c.until(async () => /^.{3}0 /.test(await c.row(0)));
   await friend.close();
 });
 
 test('while the C64 has the keyboard, Ctrl+Enter still runs and Escape goes back to the code (the full editor)', { skip, timeout: 120000 }, async () => {
-  const page = await openStudio(browser, server.url);
-  await page.evaluate(() => window.breadbinStudio.openExample('blank'));
-  assert.match(await run(page), /^Built in/);
-  const c = await c64(page);
+  const { page, c } = await openBuilt('blank');
   await c.until(async () => /HELLO FROM THE STUDIO!/.test(await c.row(1)), 30000);
   await page.$eval('.studio-buildinfo', (e) => (e.textContent = ''));
   const key = (init) => c.frame.evaluate((i) => dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...i })), init);
@@ -127,10 +135,8 @@ test('while the C64 has the keyboard, Ctrl+Enter still runs and Escape goes back
 });
 
 test('the control deck under the C64 plays: its FIRE starts Bubbler', { skip, timeout: 120000 }, async () => {
-  const page = await openStudio(browser, server.url);
-  assert.match(await run(page), /^Built in/);
-  const c = await c64(page);
-  await c.until(async () => /PRESS {2}FIRE/.test(await c.row(18)), 30000);
+  const { page, c } = await openBuilt();
+  await title(c);
   await page.click('.studio-padbtn');
   // the FIRE button, inside the <blip-deck>'s shadow root
   const cap = await page.waitForSelector('.studio-deck:not([hidden]) blip-deck >>> [part~="button"]');
@@ -149,7 +155,7 @@ test('the debugger: a breakpoint stops Bubbler on its line; step over, into, out
   // main()'s loop: bb_frame(), and on the title the line that blinks PRESS FIRE, then the dance
   const [loop, blink, dance] = await st(() => {
     const t = window.breadbinStudio.files['src/main.c'].split('\n');
-    return [/^ +bb_frame\(\);/, /^ +bb_text\(14, 18, bb_frames/, /^ +title_dance\(\);/].map((re) => t.findIndex((l) => re.test(l)) + 1);
+    return [/^ +bb_frame\(\);/, /^ +bb_press_fire\(18/, /^ +title_dance\(\);/].map((re) => t.findIndex((l) => re.test(l)) + 1);
   });
   await st((l) => window.breadbinStudio.toggleBreakpoint('src/main.c', l), blink);
   assert.match(await run(page), /^Built in/);
@@ -164,9 +170,7 @@ test('the debugger: a breakpoint stops Bubbler on its line; step over, into, out
   assert.equal(s.where, `main() src/main.c:${blink}`);
   assert.equal(s.exec, blink);
   assert.match(await page.$eval('.studio-dbg-regs', (e) => e.textContent), /^PC [0-9A-F]{4} {2}A [0-9A-F]{2} {2}X [0-9A-F]{2} {2}Y [0-9A-F]{2} {2}SP [0-9A-F]{2}$/);
-  // over: its second line, then the dance
-  s = await stop('over');
-  assert.equal(s.where, `main() src/main.c:${blink + 1}`);
+  // over: the dance
   s = await stop('over');
   assert.equal(s.where, `main() src/main.c:${dance}`);
   // round the loop to bb_frame(); and into it: the runtime's C, in gen/bb.c
@@ -190,7 +194,7 @@ test('the debugger: a breakpoint stops Bubbler on its line; step over, into, out
   await st(() => window.breadbinStudio.clearBreakpoints());
   await st(() => window.breadbinStudio.dbg.cont());
   const c = await c64(page);
-  await c.until(async () => /PRESS {2}FIRE/.test(await c.row(18)), 10000);
+  await title(c);
   await c.until(async () => !/PRESS/.test(await c.row(18)), 10000);
   await st(() => window.breadbinStudio.debugToggle());
   s = await stop();
@@ -200,16 +204,13 @@ test('the debugger: a breakpoint stops Bubbler on its line; step over, into, out
   assert.deepEqual(await st(() => window.breadbinStudio.session.peek([[window.breadbinStudio.lastBuild.labels._bb_frames, 1]])), a, 'stopped: no frames go by');
   // Run starts the program afresh, running
   assert.match(await run(page), /^Built in/);
-  await c.until(async () => /PRESS {2}FIRE/.test(await c.row(18)), 30000);
+  await title(c);
   assert.ok(!(await page.$('.studio-debug.stopped')));
   assert.deepEqual(page.errors, []);
 });
 
 test('Run again after an edit starts the new program in the running C64', { skip, timeout: 120000 }, async () => {
-  const page = await openStudio(browser, server.url);
-  await page.evaluate(() => window.breadbinStudio.openExample('blank'));
-  assert.match(await run(page), /^Built in/);
-  const c = await c64(page);
+  const { page, c } = await openBuilt('blank');
   await c.until(async () => /HELLO FROM THE STUDIO!/.test(await c.row(1)), 30000);
   // the hero walks right
   const start = await c.until(() => c.sprite(0));
@@ -229,13 +230,8 @@ test('Run again after an edit starts the new program in the running C64', { skip
 });
 
 test('Bubbler: a monster on the last heart is game over; fire plays on', { skip, timeout: 120000 }, async () => {
-  const page = await openStudio(browser, server.url);
-  assert.match(await run(page), /^Built in/);
-  const L = await page.evaluate(() => window.breadbinStudio.lastBuild.labels);
-  const c = await c64(page);
-  await c.until(async () => /PRESS {2}FIRE/.test(await c.row(18)), 30000);
-  await c.press('FIRE');
-  await c.until(async () => /ROUND 1/.test(await c.row(0)));
+  const { c, L } = await openBuilt();
+  await firstRound(c);
   await sleep(2200); // READY!
   // the last heart and no hat, and a ghost (it flies, whatever is in the way) on the dragon
   await c.pokeHeld([[L._phearts, [1]], [L._phat, [0]]]);
@@ -253,11 +249,7 @@ test('Bubbler: a monster on the last heart is game over; fire plays on', { skip,
 });
 
 test('Pixels: shapes in the bitmap, blits beat plots, balls move, peek and poke', { skip, timeout: 150000 }, async () => {
-  const page = await openStudio(browser, server.url);
-  await page.evaluate(() => window.breadbinStudio.openExample('pixels'));
-  assert.match(await run(page), /^Built in/);
-  const L = await page.evaluate(() => window.breadbinStudio.lastBuild.labels);
-  const c = await c64(page);
+  const { c, L } = await openBuilt('pixels');
   const word = async (addr) => { const [lo, hi] = await c.peek(addr, 2); return lo | (hi << 8); };
   /** Is pixel x, y of the bitmap ($E000, the VIC's layout) set? */
   const pixel = async (x, y) => ((await c.ram(0xe000 + (y >> 3) * 320 + (x & ~7) + (y & 7)))[0] >> (7 - (x & 7))) & 1;
@@ -312,13 +304,9 @@ async function serveBall(page, c) {
 }
 
 test('Bouncer\'s rules: the W pickup widens the bat; no bricks left is the next level', { skip, timeout: 120000 }, async () => {
-  const page = await openStudio(browser, server.url);
-  await page.evaluate(() => window.breadbinStudio.openExample('bouncer'));
-  assert.match(await run(page), /^Built in/);
-  const L = await page.evaluate(() => window.breadbinStudio.lastBuild.labels);
+  const { page, c, L } = await openBuilt('bouncer');
   const W = Number(/#define SPR_PICKUP_W\s+(\d+)/.exec(await page.evaluate(() => window.breadbinStudio.files['gen/assets.h']))[1]);
-  const c = await c64(page);
-  await c.until(async () => /PRESS {2}FIRE/.test(await c.row(14)), 30000);
+  await title(c, 14);
   await c.press('FIRE');
   await c.until(async () => !/PRESS {2}FIRE/.test(await c.row(14)));
   assert.equal((await c.peek(L._batw))[0], 53, 'the bat as it starts');
@@ -340,11 +328,8 @@ test('Bouncer\'s rules: the W pickup widens the bat; no bricks left is the next 
 });
 
 test('Bouncer: serve the ball, move the bat', { skip, timeout: 120000 }, async () => {
-  const page = await openStudio(browser, server.url);
-  await page.evaluate(() => window.breadbinStudio.openExample('bouncer'));
-  assert.match(await run(page), /^Built in/);
-  const c = await c64(page);
-  await c.until(async () => /PRESS {2}FIRE/.test(await c.row(14)), 30000);
+  const { page, c } = await openBuilt('bouncer');
+  await title(c, 14);
   await c.press('FIRE');
   await c.until(async () => !/PRESS {2}FIRE/.test(await c.row(14)) && /^.{3}0 /.test(await c.row(0)));
   const bat = await c.until(() => c.sprite(0));
@@ -361,10 +346,8 @@ test('Bouncer: serve the ball, move the bat', { skip, timeout: 120000 }, async (
 });
 
 test('slow motion: the speed button runs the C64 at half and a quarter of its speed, and back', { skip, timeout: 120000 }, async (t) => {
-  const page = await openStudio(browser, server.url);
-  assert.match(await run(page), /^Built in/);
-  const c = await c64(page);
-  await c.until(async () => /PRESS {2}FIRE/.test(await c.row(18)), 30000);
+  const { page, c } = await openBuilt();
+  await title(c);
   // the CPU's cycles in a second and a half
   const rate = async () => {
     const a = await c.frame.evaluate(() => Number(wasm_get_cpu_cycles()));
@@ -399,10 +382,8 @@ test('slow motion: the speed button runs the C64 at half and a quarter of its sp
 });
 
 test('a marked moment: ◉ marks it, ⟲ goes back to it with the Tuning settings as the code has them now', { skip, timeout: 120000 }, async () => {
-  const page = await openStudio(browser, server.url, { keepPlace: true });
-  assert.match(await run(page), /^Built in/);
-  const c = await c64(page);
-  await c.until(async () => /PRESS {2}FIRE/.test(await c.row(18)), 30000);
+  const { page, c } = await openBuilt('bubbler', { keepPlace: true });
+  await title(c);
   assert.ok(await page.$eval('.studio-dbtn.again', (b) => b.disabled), 'nothing to go back to yet');
   await c.press('FIRE');
   await c.until(async () => /ROUND 1/.test(await c.row(0)));
@@ -503,9 +484,7 @@ test('the player\'s Tools: the cheat finder finds the lives, freezes them, finds
   friend.on('pageerror', (e) => friend.errors.push(e.message));
   await friend.goto(link, { waitUntil: 'domcontentloaded' });
   const c = await c64(friend, '#emu-stage');
-  await c.until(async () => /PRESS {2}FIRE/.test(await c.row(18)), 40000);
-  await c.press('FIRE');
-  await c.until(async () => /ROUND 1/.test(await c.row(0)));
+  await firstRound(c);
   await friend.click('#emu-tools');
   await friend.waitForSelector('.emu-tools:not([hidden])');
   const button = (text) => friend.evaluateHandle((t) => [...document.querySelectorAll('.emu-tools button')].find((b) => b.textContent === t), text);
@@ -563,12 +542,8 @@ test('the player\'s Tools: the cheat finder finds the lives, freezes them, finds
 });
 
 test('Keep my place: Run plays what you did again with the new build; ▷ replays it from the mark', { skip, timeout: 150000 }, async () => {
-  const page = await openStudio(browser, server.url, { keepPlace: true });
-  assert.match(await run(page), /^Built in/);
-  const c = await c64(page);
-  await c.until(async () => /PRESS {2}FIRE/.test(await c.row(18)), 30000);
-  await c.press('FIRE');
-  await c.until(async () => /ROUND 1/.test(await c.row(0)));
+  const { page, c } = await openBuilt('bubbler', { keepPlace: true });
+  await firstRound(c);
   await sleep(2200);
   await c.joy('PULL_RIGHT');
   await sleep(700);
@@ -601,10 +576,8 @@ test('Keep my place: Run plays what you did again with the new build; ▷ replay
 });
 
 test('the hitbox overlay: ▢ draws the sprites\' boxes over the C64; the frame meter', { skip, timeout: 120000 }, async () => {
-  const page = await openStudio(browser, server.url);
-  assert.match(await run(page), /^Built in/);
-  const c = await c64(page);
-  await c.until(async () => /PRESS {2}FIRE/.test(await c.row(18)), 30000);
+  const { page, c } = await openBuilt();
+  await title(c);
   await page.click('.studio-boxbtn');
   assert.equal(await page.$eval('.studio-boxbtn', (b) => b.getAttribute('aria-pressed')), 'true');
   // the title's sprite: a box drawn (some pixels of the canvas painted), the canvas over the frame
@@ -633,9 +606,7 @@ test('the hitbox overlay: ▢ draws the sprites\' boxes over the C64; the frame 
 const playing = (page) => page.waitForFunction(() => window.breadbinStudio.session?.started, { timeout: 60000 });
 
 test('live editing: a sprite\'s colour and a tile\'s pixels go into the running game, no Run', { skip, timeout: 120000 }, async () => {
-  const page = await openStudio(browser, server.url);
-  assert.match(await run(page), /^Built in/);
-  const c = await c64(page);
+  const { page, c } = await openBuilt();
   await playing(page);
   await sleep(1500); // (its start unpacks the sprites and tiles)
   const labels = await page.evaluate(() => window.breadbinStudio.lastBuild.labels);
@@ -686,10 +657,8 @@ test('live editing: a figure and a face that Brawler loads while it plays, repai
 });
 
 test('the Studio\'s 🔧 Tools: the monitor shows the program\'s memory; a search starts', { skip, timeout: 120000 }, async () => {
-  const page = await openStudio(browser, server.url);
-  assert.match(await run(page), /^Built in/);
-  const c = await c64(page);
-  await c.until(async () => /PRESS {2}FIRE/.test(await c.row(18)), 30000);
+  const { page, c } = await openBuilt();
+  await title(c);
   await page.click('.studio-toolsbtn');
   await page.waitForSelector('.studio-side .emu-tools:not([hidden])');
   // the monitor at $0801: the BASIC line that starts the program (SYS 2061)
@@ -715,7 +684,7 @@ test('the emulator: a browser still on an older vc64web gets breadbin\'s, and th
   assert.match(await run(page), /^Built in/);
   c = await c64(page);
   assert.ok(await c.frame.evaluate(() => !!navigator.serviceWorker.controller), 'the service worker runs the page');
-  await c.until(async () => /PRESS {2}FIRE/.test(await c.row(18)), 60000);
+  await title(c);
   const active = await c.frame.evaluate(async () => (await (await caches.open('settings')).match('active_version')).text());
   assert.notEqual(active, '0.0.1@old');
   // (the old page, let go while it still starts, may call into an emulator that is not there yet)

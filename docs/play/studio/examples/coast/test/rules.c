@@ -246,17 +246,10 @@ int spec_when(const char *words, double v) {
     gas_in_lane(v);
   } else if (IS("nitrous")) {
     tap(1, BB_FIRE);
-  } else if (IS("drive over bottle")) {
+  } else if (IS("drive over bottle") || IS("drive over postcard")) {
     clear_traffic();
     if (speed < (100 << 4)) speed = 150 << 4;
-    spawn_pickup(PK_BOTTLE, 30, car_x);
-    hold(1, BB_UP);
-    for (n = 0; n < 60 && pk_on[0] != PK_NONE; ++n) frames(1);
-    hold(1, 0);
-  } else if (IS("drive over postcard")) {
-    clear_traffic();
-    if (speed < (100 << 4)) speed = 150 << 4;
-    spawn_pickup(PK_POSTCARD, 30, car_x);
+    spawn_pickup(IS("drive over bottle") ? PK_BOTTLE : PK_POSTCARD, 30, car_x);
     hold(1, BB_UP);
     for (n = 0; n < 60 && pk_on[0] != PK_NONE; ++n) frames(1);
     hold(1, 0);

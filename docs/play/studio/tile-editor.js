@@ -5,7 +5,7 @@
 // shared colours are here too. Saves to assets/tiles.json (tiles.js).
 
 import { h, toast } from '../ui.js';
-import { PaintCanvas, History, colorPicker, toolbar, shift, flipH, flipV, drawRows, readImage, pickImage, sheetPng, saveBlob, pixelKey } from './pixels.js';
+import { Editor, PaintCanvas, colorPicker, toolbar, button, group, flips, shifts, undos, pickNumber, either, drawRows, readImage, pickImage, sheetPng, saveBlob, pixelKey } from './pixels.js';
 import { cells, tileFromCell } from './assets/image.js';
 import { blankTile, FONT, COUNT } from './assets/tiles.js';
 import { PALETTE, COLOR_NAMES } from './assets/palette.js';
@@ -14,15 +14,14 @@ import { constName } from './codegen.js';
 
 const SHEET = 3; // screen pixels per C64 pixel in the tile sheet
 
-export class TileEditor {
+export class TileEditor extends Editor {
   constructor(studio) {
-    this.studio = studio;
+    super(studio);
     this.set = null;
     this.index = FONT;
     this.across = 16; // tiles to a row in the tile set (a phone held upright: 8, each a finger wide)
     this.span = [1, 1]; // how many tiles are painted together, across and down
     this.slot = '1';
-    this.history = new History();
     this.canvas = new PaintCanvas({
       onBegin: () => {
         this.history.push(this.set);
@@ -40,35 +39,24 @@ export class TileEditor {
     u.sheet.addEventListener('click', (e) => this.sheetClick(e));
     u.sheetInfo = h('div.studio-sheetinfo');
     u.sheetTools = h('div.studio-listtools', {},
-      h('button.studio-tool', { onclick: () => this.importPng(), title: 'Tiles from a picture, cut into 8x8: into the empty slots from the selected tile on' }, '⇧ PNG'),
-      h('button.studio-tool', { onclick: () => this.exportPng(), title: 'The whole tile set as one picture, 16 to a row' }, '⇩ PNG'),
-      h('button.studio-tool', { onclick: () => this.addRow(), title: 'More tiles than the 256 the C64 has at once: kept in the program, and put into one of the 256 by bb_tile_load()' }, '+ 16 more'));
-    const spans = (axis, word) => h('select.studio-select', { 'aria-label': `tiles ${word}`, onchange: (e) => this.setSpan(axis, Number(e.target.value)) }, ...[1, 2, 3, 4, 5, 6, 7, 8].map((n) => h('option', { value: n }, `${n}`)));
-    u.across = spans(0, 'across');
-    u.down = spans(1, 'down');
+      button('⇧ PNG', 'Tiles from a picture, cut into 8x8: into the empty slots from the selected tile on', () => this.importPng()),
+      button('⇩ PNG', 'The whole tile set as one picture, 16 to a row', () => this.exportPng()),
+      button('+ 16 more', 'More tiles than the 256 the C64 has at once: kept in the program, and put into one of the 256 by bb_tile_load()', () => this.addRow()));
+    u.across = pickNumber('tiles across', 8, (n) => this.setSpan(0, n));
+    u.down = pickNumber('tiles down', 8, (n) => this.setSpan(1, n));
     u.tools = toolbar(this.canvas);
     u.slots = h('div.studio-slots');
     u.ops = h('div.studio-ops', {},
-      h('span.studio-group', {},
-      h('button.studio-tool', { onclick: () => this.edit(flipH), title: 'Mirror (H)' }, '⇋ flip'),
-      h('button.studio-tool', { onclick: () => this.edit(flipV), title: 'Upside down (V)' }, '⇅ flip')),
-      h('span.studio-group', {},
-      h('button.studio-tool', { onclick: () => this.edit((r) => shift(r, -1, 0)), title: 'Shift left' }, '←'),
-      h('button.studio-tool', { onclick: () => this.edit((r) => shift(r, 1, 0)), title: 'Shift right' }, '→'),
-      h('button.studio-tool', { onclick: () => this.edit((r) => shift(r, 0, -1)), title: 'Shift up' }, '↑'),
-      h('button.studio-tool', { onclick: () => this.edit((r) => shift(r, 0, 1)), title: 'Shift down' }, '↓')),
-      h('span.studio-group', {},
-      h('button.studio-tool', { onclick: () => this.copyTile(), title: 'Copy this tile (Ctrl+C)' }, 'copy'),
-      h('button.studio-tool', { onclick: () => this.pasteTile(), title: 'Paste onto this tile (Ctrl+V)' }, 'paste'),
-      h('button.studio-tool', { onclick: () => this.clearTile(), title: 'Empty this slot' }, 'clear')),
-      h('span.studio-group', {},
-      h('button.studio-tool', { onclick: () => this.undo(), title: 'Undo (Ctrl+Z)' }, '↶ undo'),
-      h('button.studio-tool', { onclick: () => this.redo(), title: 'Redo (Ctrl+Y)' }, '↷ redo')));
+      flips(this),
+      shifts(this),
+      group(
+        button('copy', 'Copy this tile (Ctrl+C)', () => this.copyTile()),
+        button('paste', 'Paste onto this tile (Ctrl+V)', () => this.pasteTile()),
+        button('clear', 'Empty this slot', () => this.clearTile())),
+      undos(this));
     u.name = h('input.studio-input', { type: 'text', spellcheck: false, placeholder: 'name it to get a TILE_ constant', onchange: (e) => this.change((t) => (t.name = e.target.value.trim())) });
     u.const = h('code.studio-constname');
-    u.mode = h('div.studio-seg', {},
-      h('button', { onclick: () => this.setMulti(false) }, 'Hires 8×8'),
-      h('button', { onclick: () => this.setMulti(true) }, 'Multicolour 4×8'));
+    u.mode = either('Hires 8×8', 'Multicolour 4×8', (i) => this.setMulti(!!i));
     u.own = colorPicker(1, (c) => this.change((t) => (t.color = t.multi ? c & 7 : c)));
     u.flags = h('div.studio-flags');
     u.bg = colorPicker(0, (c) => this.setShared('bg', c));
@@ -94,6 +82,14 @@ export class TileEditor {
           h('div.studio-field', {}, h('span', {}, 'Multicolour 3'), u.mc2),
           h('div.studio-field', {}, h('span', {}, 'Border'), u.border))));
     this.el.addEventListener('keydown', (e) => this.key(e));
+  }
+
+  get state() {
+    return this.set;
+  }
+
+  get multi() {
+    return !!this.tile?.multi;
   }
 
   get tile() {
@@ -237,7 +233,7 @@ export class TileEditor {
     const n = t?.name ? constName(more ? 'MORE' : 'TILE', t.name, new Set()) : '';
     const no = more ? this.index - COUNT : this.index;
     this.ui.const.textContent = this.index < FONT ? 'bb_text() draws it' : n ? `${n} = ${no}` : more ? `bb_more_tiles[${no}]` : `tile ${no}`;
-    for (const [k, b] of [...this.ui.mode.children].entries()) b.setAttribute('aria-pressed', String(k === (multi ? 1 : 0)));
+    this.ui.mode.setValue(multi);
     this.ui.own.replaceWith((this.ui.own = colorPicker(t?.color ?? 1, (c) => this.change((x) => (x.color = x.multi ? c & 7 : c)), { only8: multi })));
     this.el.classList.toggle('multi', multi);
     this.renderFlags();
@@ -258,27 +254,9 @@ export class TileEditor {
   }
 
   renderSlots() {
-    const t = this.tile;
-    const multi = !!t?.multi;
-    const c = this.colors(t);
-    const slots = multi ? ['.', '1', '2', '3'] : ['.', '1'];
+    const c = this.colors();
     const names = { '.': `background (${COLOR_NAMES[c.bg]})`, 1: `its colour (${COLOR_NAMES[c.own]})`, 2: `multicolour 2 (${COLOR_NAMES[c.mc1]})`, 3: `multicolour 3 (${COLOR_NAMES[c.mc2]})` };
-    const col = { '.': c.bg, 1: c.own, 2: c.mc1, 3: c.mc2 };
-    this.ui.slots.replaceChildren(...slots.map((v, i) => h('button.studio-slot', {
-      'aria-pressed': String(v === this.slot), title: `${names[v]} (${i + 1})`, style: { background: PALETTE[col[v]] },
-      onclick: () => this.pickSlot(v),
-    }, h('span', {}, String(i + 1)))));
-  }
-
-  pickSlot(v) {
-    if (!this.tile?.multi && /[23]/.test(v)) return;
-    this.slot = v;
-    this.canvas.value = v;
-    if (this.canvas.tool === 'pick') {
-      this.canvas.tool = 'pen';
-      this.ui.tools.render();
-    }
-    this.renderSlots();
+    this.showSlots(names, { '.': c.bg, 1: c.own, 2: c.mc1, 3: c.mc2 });
   }
 
   renderPreview() {
@@ -387,16 +365,6 @@ export class TileEditor {
   async exportPng() {
     const items = this.set.tiles.map((t) => (t ? { rows: t.rows, multi: t.multi, colors: this.colors(t) } : { rows: Array(8).fill('........'), multi: false, colors: { bg: this.set.colors.bg } }));
     saveBlob(await sheetPng(items, { w: 8, h: 8, perRow: 16 }), 'tiles.png');
-  }
-
-  undo() {
-    const s = this.history.undo(this.set);
-    if (s) this.restore(s);
-  }
-
-  redo() {
-    const s = this.history.redo(this.set);
-    if (s) this.restore(s);
   }
 
   restore(s) {

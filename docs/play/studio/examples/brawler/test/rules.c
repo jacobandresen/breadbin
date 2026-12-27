@@ -402,7 +402,7 @@ int spec_when(const char *words, double v) {
     do_attack_bits(BB_UP | (facing[0] ? BB_LEFT : BB_RIGHT) | BTN_PUNCH);
   } else if (IS("throw")) {
     /* Move into throw range if currently at default melee distance */
-    if (bb_abs(fx[0] - fx[1]) > THROW_DIST) {
+    if (bb_abs(fx[0] - fx[1]) > throw_reach) {
       fx[1] = fx[0] + 240;
     }
     do_attack_bits(BTN_PUNCH);

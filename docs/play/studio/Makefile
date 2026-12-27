@@ -50,7 +50,7 @@ $(GAMES):
 linux: $(addprefix linux-,$(GAMES))
 
 $(addprefix linux-,$(GAMES)): linux-%:
-	@$(CC) -O2 -Wall -Wextra -Wno-unused-parameter -I examples/$*/src -I examples/$*/gen -I runtime \
+	@$(CC) -O2 -Wall -Wextra -Wno-unused-parameter -Wno-unused-function -I examples/$*/src -I examples/$*/gen -I runtime \
 	  $(SDL_CF) -o examples/$*/game-linux examples/$*/src/*.c examples/$*/gen/assets.c examples/$*/gen/linux.c runtime/bb_linux.c $(SDL_LD) -lm
 	@echo "Linux examples/$*/game-linux"
 

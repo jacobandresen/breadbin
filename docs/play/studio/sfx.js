@@ -43,9 +43,8 @@ export const KINDS = {
     ins: (r) => ({ wave: pick(r, ['tri', 'pulse']), a: 0, d: 4, s: 8, r: 3, pw: 6 }),
     pattern: (r, i) => {
       const root = pick(r, ['C', 'D', 'F', 'G']);
-      const up = [`${root}-4`, `${root}-5`].map((n) => n);
       const third = { C: ['E', 'G'], D: ['F#', 'A'], F: ['A', 'C'], G: ['B', 'D'] }[root];
-      const run = [up[0], `${third[0]}-4`, `${third[1]}-4`, up[1], `${third[0]}-5`];
+      const run = [`${root}-4`, `${third[0]}-4`, `${third[1]}-4`, `${root}-5`, `${third[0]}-5`];
       return { speed: 2, steps: run.map((n, k) => [k, note(n.replace('#-', '#'), i)]), release: 6 };
     },
   },

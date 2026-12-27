@@ -258,12 +258,12 @@ int spec_when(const char *words, double v) {
     frames(1);
   } else if (IS("finish the day with nobody missed")) {
     pass_everyone(1);
-    tally_lbox = 1;
+    tally[T_LBOX] = 1;
     bike_d = END_D_Q2;
     frames(1);
   } else if (IS("finish the week")) {
     pass_everyone(0);
-    tally_misses = 1;
+    tally[T_MISSES] = 1;
     bike_d = END_D_Q2;
     frames(1);
     for (i = 0; i < 2000 && state != ST_WEEK; ++i) frames(1);
@@ -333,7 +333,7 @@ int spec_fact(const char *words, double *v) {
   } else if (IS("papers"))
     *v = papers;
   else if (IS("letterboxes"))
-    *v = tally_lbox;
+    *v = tally[T_LBOX];
   else if (IS("run"))
     *v = run_multiple();
   else if (IS("speed"))

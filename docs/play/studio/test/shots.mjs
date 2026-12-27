@@ -6,21 +6,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { loadC64 } from './machine.mjs';
 import { SCRIPTS, UP, FIRE } from './sticks.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const [, , id, count, every] = process.argv;
-const { instance } = await WebAssembly.instantiate(
-  fs.readFileSync(path.join(here, '../../breadbin.wasm')),
-  { env: { host_peek: () => 0, host_poke() {}, host_event() {} } },
-);
-const w = instance.exports;
-const put = (b) => {
-  const p = w.bb_alloc(b.length);
-  new Uint8Array(w.memory.buffer, p, b.length).set(b);
-  return [p, b.length];
-};
-const m = w.bb_machine_new(...put(fs.readFileSync(path.join(here, '../examples', id, 'game.prg'))), ...put(new Uint8Array(4096)), 44100);
+const { w, boot } = await loadC64();
+const m = boot(fs.readFileSync(path.join(here, '../examples', id, 'game.prg')));
 const run = (frames, bits) => {
   let p;
   w.bb_machine_joy(m, 2, bits);

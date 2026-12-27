@@ -9,7 +9,6 @@
 import { PALETTE } from './assets/palette.js';
 import { h } from '../ui.js';
 
-
 /** The CSS colour of value `v` for `colors` = { bg, own, mc1, mc2 } (C64 colour numbers), or { all }: the value is the colour. */
 function colorOf(v, colors) {
   if (colors.all) return v === '.' ? null : PALETTE[parseInt(v, 16)]; // (a game card: card.js)
@@ -355,6 +354,74 @@ export function toolbar(canvas, onTool) {
   return el;
 }
 
+/** The editors' small buttons, and a group of them. */
+export const button = (label, title, onclick, kind = '') => h(`button.studio-tool${kind}`, { title, onclick }, label);
+export const group = (...buttons) => h('span.studio-group', {}, ...buttons);
+
+/** Groups that editor `ed` shares with the others; `more` buttons go at the end. */
+export const flips = (ed) => group(button('⇋ flip', 'Mirror (H)', () => ed.edit(flipH)), button('⇅ flip', 'Upside down (V)', () => ed.edit(flipV)));
+export const undos = (ed, ...more) => group(button('↶ undo', 'Undo (Ctrl+Z)', () => ed.undo()), button('↷ redo', 'Redo (Ctrl+Y)', () => ed.redo()), ...more);
+const WAYS = [['←', 'left', -1, 0], ['→', 'right', 1, 0], ['↑', 'up', 0, -1], ['↓', 'down', 0, 1]];
+/** (`keys`: the arrow keys do it too) */
+export const shifts = (ed, keys = false, ...more) =>
+  group(...WAYS.map(([sign, way, dx, dy]) => button(sign, `Shift ${way}${keys ? ` (${sign})` : ''}`, () => ed.edit((r) => shift(r, dx, dy)))), ...more);
+/** For a list of things: a new one, a copy, up, down, delete. */
+export const listTools = (what, { add, copy, move, remove }, copyFor = '') => [
+  group(button('+ new', `A new ${what}`, add), button('copy', `A copy of this ${what}${copyFor}`, copy)),
+  group(button('↑', 'Move up', () => move(-1)), button('↓', 'Move down', () => move(1)), button('×', `Delete this ${what}`, remove, '.danger')),
+];
+
+/** One of 1..`most`, as a menu. */
+export const pickNumber = (label, most, onpick) =>
+  h('select.studio-select', { 'aria-label': label, onchange: (e) => onpick(Number(e.target.value)) }, ...Array.from({ length: most }, (_, i) => h('option', { value: i + 1 }, `${i + 1}`)));
+
+/** One of two, side by side: `onpick(0 or 1)`; setValue() shows which it is. */
+export function either(a, b, onpick) {
+  const el = h('div.studio-seg', {}, ...[a, b].map((label, i) => h('button', { onclick: () => onpick(i) }, label)));
+  el.setValue = (v) => [...el.children].forEach((x, i) => x.setAttribute('aria-pressed', String(i === Number(v))));
+  return el;
+}
+
+/**
+ * What the picture editors have in common. Each has a `state` (all that undo brings back) and restore(state).
+ * Those with colour slots have `slot`, `multi` (all four of them, or the first two) and renderSlots().
+ */
+export class Editor {
+  constructor(studio, steps) {
+    this.studio = studio;
+    this.history = new History(steps);
+  }
+
+  undo() {
+    const s = this.history.undo(this.state);
+    if (s) this.restore(s);
+  }
+
+  redo() {
+    const s = this.history.redo(this.state);
+    if (s) this.restore(s);
+  }
+
+  pickSlot(v) {
+    if (!this.multi && /[23]/.test(v)) return;
+    this.slot = v;
+    this.canvas.value = v;
+    if (this.canvas.tool === 'pick') {
+      this.canvas.tool = 'pen';
+      this.ui.tools.render();
+    }
+    this.renderSlots();
+  }
+
+  /** The slots to paint with: `names` and `colors` by slot (no colour: see-through); `hint` after a slot's key. */
+  showSlots(names, colors, hint = '') {
+    this.ui.slots.replaceChildren(...(this.multi ? '.123' : '.1').split('').map((v, i) => h(`button.studio-slot${colors[v] == null ? '.clear' : ''}`, {
+      'aria-pressed': String(v === this.slot), title: `${names[v]} (${i + 1}${hint})`, style: { background: PALETTE[colors[v]] },
+      onclick: () => this.pickSlot(v),
+    }, h('span', {}, String(i + 1)))));
+  }
+}
+
 /** The pixels of an image file (PNG, GIF...) as { rgba, width, height }. */
 export async function readImage(file) {
   const bmp = await createImageBitmap(file);
@@ -416,7 +483,7 @@ export function pixelKey(ed, e, { keys = {}, ctrl = {} } = {}) {
   if (e.ctrlKey || e.metaKey) act = { z: () => (e.shiftKey ? ed.redo() : ed.undo()), y: () => ed.redo(), ...ctrl }[k];
   else if (e.altKey) return;
   else if (tool) act = () => ((ed.canvas.tool = tool.id), ed.ui.tools.render());
-  else if (ed.pickSlot && /^[1-4]$/.test(k)) act = () => ed.pickSlot('.123'[k - 1]);
+  else if (ed.slot && /^[1-4]$/.test(k)) act = () => ed.pickSlot('.123'[k - 1]);
   else act = { h: () => ed.edit(flipH), v: () => ed.edit(flipV), ...keys }[k];
   if (!act) return;
   e.preventDefault();

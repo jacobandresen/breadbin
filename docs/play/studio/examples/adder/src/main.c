@@ -12,6 +12,7 @@
 #include "bb.h"
 #include "assets.h"
 #include "bbpop.h"
+#include "bbgame.h"
 
 #define VIPERS      6
 #define SLOT_YOU    6 /* the sprite after theirs */
@@ -38,8 +39,8 @@
 enum { TITLE, PLAY, OVER };
 
 /* the game's feel: tune it while it plays (the Studio's Tuning sliders, or drag the value) */
-unsigned int turn_speed =
-  668; /* 65536ths of a turn a frame: half a turn a second */
+/* 65536ths of a turn a frame: half a turn a second */
+unsigned int turn_speed = 668;
 
 static const unsigned char colours[VIPERS] = {
   BB_LIGHTGREEN, BB_CYAN, BB_LIGHTBLUE, BB_ORANGE, BB_YELLOW, BB_PINK};
@@ -66,21 +67,15 @@ static unsigned char target[VIPERS], candidate; /* the gap a rival is after */
 /* ── what is shown ────────────────────────────────────────────────────── */
 
 static void hud(void) {
-  unsigned char k;
   bb_pen(BB_COPY);
   bb_blit(8, 0, bb_tile_picture(TILE_COIN), 1, 8);
   bb_bscore(3, 0, score[0], 6);
-  for (k = 0; k < 3; ++k)
-    bb_blit((int)(35 + k) * 8, 0,
-            bb_tile_picture(k < lives[0] ? TILE_HEART : ' '), 1, 8);
+  bb_bhearts(35, lives[0]);
   if (person[1]) {
     bb_btext(15, 0, "P2");
     bb_bscore(18, 0, score[1], 5);
-    for (k = 0; k < 3; ++k)
-      bb_blit((int)(24 + k) * 8, 0,
-              bb_tile_picture(k < lives[1] ? TILE_HEART : ' '), 1, 8);
-  }
-  if (!person[1]) {
+    bb_bhearts(24, lives[1]);
+  } else {
     bb_ink(16, 0, 8, 1, BB_YELLOW, BB_BLACK);
     bb_btext(16, 0, "ROUND");
     bb_bscore(22, 0, round_no, 2);
@@ -91,9 +86,7 @@ static void hud(void) {
 /* A line of text over the pit, in its own colour. */
 static void say(unsigned char cx, unsigned char cy, const char *s,
                 unsigned char colour) {
-  unsigned char n = 0;
-  while (s[n]) ++n;
-  bb_ink(cx, cy, n, 1, colour, BB_BLACK);
+  bb_ink(cx, cy, strlen(s), 1, colour, BB_BLACK);
   bb_pen(BB_COPY);
   bb_btext(cx, cy, s);
   bb_pen(BB_DRAW);
@@ -127,13 +120,11 @@ static void body(unsigned char i, int x, int y) {
     claim(i, x, y);
   }
   bb_plot(x, y);
-  if (((way[i] >> 8) + 32) & 64) {
-    ++x;
-    if (!((unsigned char)x & 7)) claim(i, x, y);
-  } else {
-    ++y;
-    if (!((unsigned char)y & 7)) claim(i, x, y);
-  }
+  if (((way[i] >> 8) + 32) & 64)
+    cx = ++x;
+  else
+    cx = ++y;
+  if (!(cx & 7)) claim(i, x, y); /* into the next cell */
   bb_plot(x, y);
 }
 
@@ -218,6 +209,13 @@ static void draw_pit(void) {
   bb_spr_all_hide();
 }
 
+/* The person who has asked to join takes a rival's place. */
+static void let_in(void) {
+  joining = 0;
+  person[1] = 1;
+  lives[1] = 3;
+}
+
 /* Everyone starts somewhere apart: the pit in six, each going after the next one round, or all the other way. */
 static void start_round(void) {
   static const unsigned char middle_x[3] = {64, 160, 0}; /* and 256 */
@@ -225,11 +223,7 @@ static void start_round(void) {
   static unsigned char places[6];
   unsigned char i, j, p, a, back = bb_rnd() & 1;
   int x;
-  if (joining) {
-    joining = 0;
-    person[1] = 1;
-    lives[1] = 3;
-  }
+  if (joining) let_in();
   draw_pit();
   bb_music(round_no < 4 ? SONG_COIL : SONG_HUNT);
   for (i = 0; i < 6; ++i) places[i] = i;
@@ -262,6 +256,10 @@ static unsigned char still_in(void) {
   unsigned char i, n = 0;
   for (i = 0; i < VIPERS; ++i) n += alive[i];
   return n;
+}
+
+static unsigned char person_in(void) {
+  return alive[0] || (person[1] && alive[1]);
 }
 
 static void pay(unsigned char i, unsigned int points) {
@@ -314,8 +312,7 @@ static unsigned char crosses(unsigned char g, int ox, int oy, int nx, int ny) {
   ny -= gap_y[g];
   if ((ox * dy - oy * dx < 0) == (nx * dy - ny * dx < 0)) return 0;
   along = (nx * dx + ny * dy) * 2;
-  if (along < 0) along = -along;
-  return along <= dx * dx + dy * dy;
+  return bb_abs(along) <= dx * dx + dy * dy;
 }
 
 static void through_gap(unsigned char i, int ox, int oy, int nx, int ny) {
@@ -330,30 +327,31 @@ static void through_gap(unsigned char i, int ox, int oy, int nx, int ny) {
 
 /* ── the rivals ───────────────────────────────────────────────────────── */
 
+/* How far gap g's middle is from x, y: across and down together. */
+static int gap_far(unsigned char g, int x, int y) {
+  static int dx, dy;
+  dx = gap_x[g] - x;
+  dy = gap_y[g] - y;
+  return (dx < 0 ? -dx : dx) + (dy < 0 ? -dy : dy);
+}
+
 /* Which side the gap rival i is after lies on: -1 left, 1 right, 0 ahead or none. It takes the nearest it hears of,
  * one more of them each time. */
 static signed char gap_side(unsigned char i, int x, int y) {
   unsigned char g = candidate, t = target[i], a = way[i] >> 8;
-  int dx, dy, was;
+  int across;
   if (gaps) {
     if (++candidate >= gaps) candidate = 0;
     if (!gap_paid[g] && gap_of[g] != i) {
-      if (t == NONE || gap_paid[t])
+      if (t == NONE || gap_paid[t] || gap_far(g, x, y) < gap_far(t, x, y))
         t = g;
-      else {
-        dx = gap_x[t] - x;
-        dy = gap_y[t] - y;
-        was = (dx < 0 ? -dx : dx) + (dy < 0 ? -dy : dy);
-        dx = gap_x[g] - x;
-        dy = gap_y[g] - y;
-        if ((dx < 0 ? -dx : dx) + (dy < 0 ? -dy : dy) < was) t = g;
-      }
       target[i] = t;
     }
   }
   if (t == NONE || gap_paid[t]) return 0;
-  was = (bb_cos(a) >> 2) * (gap_y[t] - y) - (bb_sin(a) >> 2) * (gap_x[t] - x);
-  return was > 400 ? 1 : was < -400 ? -1 : 0;
+  across =
+    (bb_cos(a) >> 2) * (gap_y[t] - y) - (bb_sin(a) >> 2) * (gap_x[t] - x);
+  return across > 400 ? 1 : across < -400 ? -1 : 0;
 }
 
 /* Rival i decides how to turn: to the freer side when something is in the way, else toward a gap. */
@@ -482,7 +480,7 @@ static unsigned char digits(unsigned int n) {
 /* The round ends when one viper is left, or no person. */
 static void end_round(void) {
   static char name[3];
-  unsigned char i, n, cy = 9, won = alive[0] || (person[1] && alive[1]);
+  unsigned char i, n, cy = 9, won = person_in();
   if (still_in() == 1) {
     for (i = 0; !alive[i]; ++i);
     pay(i, 250);
@@ -524,11 +522,8 @@ static void play(void) {
     start_round();
     return;
   }
-  if (
-    joining) { /* a rival's place: at once, or if it is out from the next round */
-    joining = 0;
-    person[1] = 1;
-    lives[1] = 3;
+  if (joining) { /* at once, or if that rival is out from the next round */
+    let_in();
     hud();
   }
   turning[0] = stick(bb_joy1_now);
@@ -556,16 +551,16 @@ static void play(void) {
     plate(9, 18);
     say(15, 10, "GAME  OVER", BB_RED);
     say(16, 12, "ROUND   ", BB_LIGHTGREY);
-    bb_bnum(22, 12, round_no, round_no > 9 ? 2 : 1);
+    bb_bscore(22, 12, round_no, 2);
     top = person[1] && score[1] > score[0] ? score[1] : score[0];
     if (best) {
       say(15, 14, top > best ? "NEW BEST!" : "BEST      ", BB_YELLOW);
-      if (top <= best) bb_bnum(20, 14, best, digits(best));
+      if (top <= best) bb_bscore(20, 14, best, 5);
     }
     if (top > best) best = top;
     state = OVER;
     wait = OVER_FRAMES;
-  } else if (still_in() < 2 || !(alive[0] || (person[1] && alive[1])))
+  } else if (still_in() < 2 || !person_in())
     end_round();
 }
 
@@ -573,7 +568,7 @@ static void title(void) {
   bb_room(ROOM_TITLE);
   for (;;) {
     bb_frame();
-    bb_text(14, 21, (bb_frames & 32) ? "PRESS  FIRE" : "           ", BB_WHITE);
+    bb_press_fire(21, BB_WHITE);
     if (bb_btnp(BB_FIRE)) break;
   }
   bb_player_one();

@@ -8,7 +8,7 @@
 // line, where this one began) and Backspace work, Esc is done.
 
 import { h, toast } from '../ui.js';
-import { History, colorPicker, drawRows, flood, line, rect } from './pixels.js';
+import { Editor, button, group, undos, listTools, colorPicker, drawRows, flood, line, rect } from './pixels.js';
 import { roomTiles, charFor, blankRoom, propTable, PROP_KINDS, COLS, ROWS } from './assets/map.js';
 import { FONT, COUNT } from './assets/tiles.js';
 import { screenChar } from './assets/font.js';
@@ -31,9 +31,9 @@ const ZOOMS = [1, 2, 3, 4];
 // a tint per flag bit, for the flags overlay
 const FLAG_TINT = ['#ff5d73', '#7ab8ff', '#ffd36b', '#5fd3a6', '#d3869b', '#fe8019', '#8ec07c', '#ebdbb2'];
 
-export class MapEditor {
+export class MapEditor extends Editor {
   constructor(studio) {
-    this.studio = studio;
+    super(studio, 60);
     this.map = null;
     this.room = 0;
     this.tile = 64;
@@ -42,7 +42,6 @@ export class MapEditor {
     this.grid = false;
     this.overlay = false;
     this.showFont = false;
-    this.history = new History(60);
     this.cells = null; // the room being edited, as 1000 tile numbers
     this.caret = null; // where the Type tool writes: { x, y, from: the line's first column, fresh: nothing typed yet }
     this.cache = new Map(); // tile -> its 8x8 image
@@ -50,13 +49,7 @@ export class MapEditor {
     const u = (this.ui = {});
     u.list = h('div.studio-assetitems');
     u.listTools = h('div.studio-listtools', {},
-      h('span.studio-group', {},
-      h('button.studio-tool', { onclick: () => this.addRoom(), title: 'A new, empty room' }, '+ new'),
-      h('button.studio-tool', { onclick: () => this.copyRoom(), title: 'A copy of this room' }, 'copy')),
-      h('span.studio-group', {},
-      h('button.studio-tool', { onclick: () => this.moveRoom(-1), title: 'Move up' }, '↑'),
-      h('button.studio-tool', { onclick: () => this.moveRoom(1), title: 'Move down' }, '↓'),
-      h('button.studio-tool.danger', { onclick: () => this.removeRoom(), title: 'Delete this room' }, '×')));
+      ...listTools('room', { add: () => this.addRoom(), copy: () => this.copyRoom(), move: (d) => this.moveRoom(d), remove: () => this.removeRoom() }));
     u.name = h('input.studio-input', { type: 'text', spellcheck: false, onchange: (e) => this.rename(e.target.value) });
     u.const = h('code.studio-constname');
     u.tools = h('div.studio-tools');
@@ -66,13 +59,10 @@ export class MapEditor {
     u.picked = h('div.studio-picked');
     u.fontToggle = h('label.studio-check', {}, h('input', { type: 'checkbox', onchange: (e) => ((this.showFont = e.target.checked), this.renderPalette()) }), ' the font too');
     u.foot = h('div.studio-ops', {},
-      h('span.studio-group', {},
-      h('label.studio-check', {}, h('input', { type: 'checkbox', onchange: (e) => ((this.grid = e.target.checked), this.draw()) }), ' grid (G)'),
-      h('label.studio-check', { title: 'Tint tiles by their flags: solid, ladder...' }, h('input', { type: 'checkbox', onchange: (e) => ((this.overlay = e.target.checked), this.draw()) }), ' flags')),
-      h('span.studio-group', {},
-      h('button.studio-tool', { onclick: () => this.undo(), title: 'Undo (Ctrl+Z)' }, '↶ undo'),
-      h('button.studio-tool', { onclick: () => this.redo(), title: 'Redo (Ctrl+Y)' }, '↷ redo'),
-      h('button.studio-tool', { onclick: () => this.clearRoom(), title: 'Fill the room with spaces' }, 'clear')));
+      group(
+        h('label.studio-check', {}, h('input', { type: 'checkbox', onchange: (e) => ((this.grid = e.target.checked), this.draw()) }), ' grid (G)'),
+        h('label.studio-check', { title: 'Tint tiles by their flags: solid, ladder...' }, h('input', { type: 'checkbox', onchange: (e) => ((this.overlay = e.target.checked), this.draw()) }), ' flags')),
+      undos(this, button('clear', 'Fill the room with spaces', () => this.clearRoom())));
     u.legend = h('div.studio-legendkey');
     u.values = h('div.studio-values');
     u.valuesBox = h('details.studio-valuesbox', {}, h('summary'), u.values);
@@ -531,14 +521,14 @@ export class MapEditor {
     return true;
   }
 
-  undo() {
-    const s = this.history.undo([...this.cells]);
-    if (s) (this.cells = Uint8Array.from(s), this.draw(), this.save());
+  get state() {
+    return [...this.cells];
   }
 
-  redo() {
-    const s = this.history.redo([...this.cells]);
-    if (s) (this.cells = Uint8Array.from(s), this.draw(), this.save());
+  restore(cells) {
+    this.cells = Uint8Array.from(cells);
+    this.draw();
+    this.save();
   }
 
   key(e) {

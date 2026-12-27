@@ -6,24 +6,17 @@
 
 #include "bb.h"
 
-#define POKE(a, v) (*(volatile unsigned char *)(a) = (v))
-#define PEEK(a)    (*(volatile unsigned char *)(a))
-
-#define SCREEN     ((unsigned char *)0xc000)
-#define CHARSET    ((unsigned char *)0xc800)
-#define SPRITES    ((unsigned char *)0xd000)
-#define COLOR      ((unsigned char *)0xd800)
-#define VIC        ((volatile unsigned char *)0xd000)
+#define CHARSET ((unsigned char *)0xc800)
+#define SPRITES ((unsigned char *)0xd000)
+#define VIC     ((volatile unsigned char *)0xd000)
 
 /* From gen/assets.c. */
 extern const unsigned char bb_sprite_rle[];
 extern const unsigned char bb_sprite_count;
 extern const unsigned char bb_sprite_mc[2];
 extern const unsigned char bb_charset_rle[];
-extern const unsigned char bb_tile_color[256];
 extern const unsigned char bb_screen_colors[4];
 extern const unsigned char bb_multicolor_tiles;
-extern const unsigned char *const bb_rooms[];
 extern const unsigned char bb_room_count;
 
 /* From bbirq.s. */
@@ -37,9 +30,7 @@ extern unsigned char bb_split_n, bb_split_i;
 /* $D016: multicolour characters when any tile uses them, 40 columns. */
 #define TILE_MODE (bb_multicolor_tiles ? 0x18 : 0x08)
 
-unsigned char bb_joy_now, bb_joy_was;
-unsigned char bb_joy1_now, bb_joy1_was;
-unsigned char bb_joy2_now, bb_joy2_was;
+#include "bbshared.h"
 
 /* ── the tape: the joystick, frame by frame, for the Studio ────────────────
  * Every bb_frame()'s joystick bits are kept here, run-length coded (pairs of
@@ -90,7 +81,7 @@ static unsigned char tape(unsigned char live) {
 }
 
 /* The screen address of each row: cy * 40, without a multiply. */
-static const unsigned int row[25] = {
+const unsigned int bb_row[25] = {
   0,   40,  80,  120, 160, 200, 240, 280, 320, 360, 400, 440, 480,
   520, 560, 600, 640, 680, 720, 760, 800, 840, 880, 920, 960,
 };
@@ -108,12 +99,8 @@ void bb_colors(unsigned char border, unsigned char bg, unsigned char mc1,
 }
 
 void bb_splits_clear(void) {
-  __asm__("sei");
-  bb_split_n = 0;
-  bb_split_i = 0;
-  VIC[0x12] = 250;
+  bb_splits_on(0);
   VIC[0x16] = TILE_MODE;
-  __asm__("cli");
 }
 
 void __fastcall__ bb_split(unsigned char i, unsigned char cy, unsigned char bg,
@@ -158,14 +145,14 @@ void __fastcall__ bb_splits_on(unsigned char n) {
 void bb_init(void) {
   /* Bank out BASIC ROM ($A000-$BFFF -> RAM, keeping I/O and KERNAL: $01 = $36)
    * so programs and cc65's stack can use the full $0801-$BFFF range. */
-  POKE(1, (PEEK(1) & 0xf8) | 0x06);
+  bb_poke(1, (bb_peek(1) & 0xf8) | 0x06);
   /* VIC bank 3 ($C000-$FFFF): CIA2 port A bits 0-1 = %00 */
-  POKE(0xdd02, PEEK(0xdd02) | 3);
-  POKE(0xdd00, PEEK(0xdd00) & 0xfc);
+  bb_poke(0xdd02, bb_peek(0xdd02) | 3);
+  bb_poke(0xdd00, bb_peek(0xdd00) & 0xfc);
   /* screen at $C000 (+$0000), character set at $C800 (+$0800) */
   VIC[0x18] = 0x02;
   /* the KERNAL's screen editor writes to $C000 too, should anything print */
-  POKE(0x0288, 0xc0);
+  bb_poke(0x0288, 0xc0);
 
   bb_unpack(CHARSET, bb_charset_rle, 2048);
   /* The sprite images go to $D000, in the RAM under the I/O chips (the VIC
@@ -173,11 +160,11 @@ void bb_init(void) {
    * I/O switched out ($01 = $34): interrupts off meanwhile, as the KERNAL is
    * out then too. */
   {
-    unsigned char port = PEEK(1);
+    unsigned char port = bb_peek(1);
     __asm__("sei");
-    POKE(1, (port & 0xf8) | 0x04);
+    bb_poke(1, (port & 0xf8) | 0x04);
     bb_unpack(SPRITES, bb_sprite_rle, (unsigned int)bb_sprite_count * 64);
-    POKE(1, port);
+    bb_poke(1, port);
     __asm__("cli");
   }
 
@@ -195,7 +182,7 @@ void bb_init(void) {
   if (bb_tape_mode == 2)
     bb_seed(bb_tape_seed);
   else {
-    bb_tape_seed = VIC[0x12] | ((unsigned int)PEEK(0xdc04) << 8);
+    bb_tape_seed = VIC[0x12] | ((unsigned int)bb_peek(0xdc04) << 8);
     bb_seed(bb_tape_seed);
   }
   bb_tape_frames = 0;
@@ -208,35 +195,26 @@ void bb_init(void) {
   bb_irq_on();
   /* The keyboard's lines high, so that no key reads as a joystick. Only now: the KERNAL's interrupt, until here, scans
    * the keyboard and leaves the row of SPACE selected, where SPACE is fire in port 1 (a lone player's let player 2 in). */
-  POKE(0xdc00, 0xff);
+  bb_poke(0xdc00, 0xff);
   bb_frames = 0;
   bb_joy_now = bb_joy_was = 0;
   bb_joy1_now = bb_joy1_was = 0;
   bb_joy2_now = bb_joy2_was = 0;
 }
 
-static unsigned char swapped; /* 1: player 1 has port 1 */
-
 unsigned char bb_joy1(void) {
   /* port 2 ($DC00), active low: bits 0-4 up, down, left, right, fire */
-  return ~PEEK(0xdc00 + swapped) & 0x1f;
+  return ~bb_peek(0xdc00 + swapped) & 0x1f;
 }
 
 unsigned char bb_joy2(void) {
   /* port 1 ($DC01), active low: bits 0-4 up, down, left, right, fire */
-  return ~PEEK(0xdc01 - swapped) & 0x1f;
-}
-
-void bb_player_one(void) {
-  if (bb_joy1_now & BB_FIRE || !(bb_joy2_now & BB_FIRE)) return;
-  swapped ^= 1;
-  bb_joy1_now = bb_joy2_now;
-  bb_joy2_now = 0;
+  return ~bb_peek(0xdc01 - swapped) & 0x1f;
 }
 
 unsigned char bb_joy(void) {
   /* both ports, active low: bits 0-4 up, down, left, right, fire */
-  return ~(PEEK(0xdc00) & PEEK(0xdc01)) & 0x1f;
+  return ~(bb_peek(0xdc00) & bb_peek(0xdc01)) & 0x1f;
 }
 
 /* The Studio's frame meter: the raster line the game called bb_frame() at
@@ -261,9 +239,7 @@ void bb_frame(void) {
     owed = 3;
   }
   last_frame = f;
-  bb_joy1_was = bb_joy1_now;
-  bb_joy2_was = bb_joy2_now;
-  bb_joy_was = bb_joy_now;
+  sticks_age();
   {
     unsigned char j1 = bb_joy1();
     unsigned char j2 = bb_joy2();
@@ -276,9 +252,7 @@ void bb_frame(void) {
 unsigned char bb_again(void) {
   if (!owed) return 0;
   --owed;
-  bb_joy1_was = bb_joy1_now;
-  bb_joy2_was = bb_joy2_now;
-  bb_joy_was = bb_joy_now;
+  sticks_age();
   return 1;
 }
 
@@ -288,7 +262,7 @@ unsigned char bb_again(void) {
  * except $FF, which is followed by a count and the tile to repeat. */
 void __fastcall__ bb_room(unsigned char n) {
   if (n >= bb_room_count) return;
-  bb_unpack(SCREEN, bb_rooms[n], 1000);
+  bb_unpack(BB_SCREEN, bb_rooms[n], 1000);
   bb_room_colors();
 }
 
@@ -297,7 +271,7 @@ void __fastcall__ bb_room(unsigned char n) {
 /* A string's character to the screen code of its font tile. cc65 stores
  * string literals in PETSCII: "a" is $41 and "A" is $C1, both the letter A,
  * screen code 1. @A-Z[\]^_ are screen codes 0..31, space to ? are 32..63. */
-static unsigned char code(unsigned char ch) {
+unsigned char __fastcall__ bb_code(unsigned char ch) {
   if (ch == 0xa4) return 31;        /* "_": cc65 writes it as PETSCII $A4 */
   if (ch >= 0xc0) return ch - 0xc0; /* PETSCII capitals ("A" in C) */
   if (ch >= 0x60) return ch & 0x1f; /* the graphics range: as letters */
@@ -307,88 +281,21 @@ static unsigned char code(unsigned char ch) {
 
 void __fastcall__ bb_text(unsigned char cx, unsigned char cy, const char *s,
                           unsigned char color) {
-  unsigned int o = row[cy] + cx;
+  unsigned int o = bb_row[cy] + cx;
   while (*s && cx < 40) {
-    SCREEN[o] = code(*s++);
-    COLOR[o] = color;
+    BB_SCREEN[o] = bb_code(*s++);
+    BB_COLOR[o] = color;
     ++o;
     ++cx;
   }
 }
 
-void __fastcall__ bb_num(unsigned char cx, unsigned char cy, unsigned int n,
-                         unsigned char digits, unsigned char color) {
-  char buf[6];
-  unsigned char i = digits > 5 ? 5 : digits;
-  buf[i] = 0;
-  while (i) {
-    buf[--i] = '0' + (unsigned char)(n % 10);
-    n /= 10;
-  }
-  bb_text(cx, cy, buf, color);
-}
-
-void __fastcall__ bb_score(unsigned char cx, unsigned char cy, unsigned int n,
-                           unsigned char tens, unsigned char color) {
-  char buf[7];
-  unsigned char i = 5, k = 0;
-  char digit[5];
-  do {
-    digit[--i] = '0' + (unsigned char)(n % 10);
-    n /= 10;
-  } while (n);
-  while (i < 5) buf[k++] = digit[i++];
-  if (tens && !(k == 1 && buf[0] == '0')) buf[k++] = '0';
-  while (k < 6) buf[k++] = ' ';
-  buf[6] = 0;
-  bb_text(cx, cy, buf, color);
-}
-
 void __fastcall__ bb_cls(unsigned char t, unsigned char color) {
-  unsigned char *s = SCREEN;
-  unsigned char *c = COLOR;
+  unsigned char *s = BB_SCREEN;
+  unsigned char *c = BB_COLOR;
   unsigned int n = 1000;
   while (n--) {
     *s++ = t;
     *c++ = color;
   }
-}
-
-/* ── random numbers: a 16-bit xorshift ─────────────────────────────────── */
-
-static unsigned int rnd = 0x2a5f;
-
-void __fastcall__ bb_seed(unsigned int s) {
-  rnd = s ? s : 0x2a5f;
-}
-
-unsigned char bb_rnd(void) {
-  rnd ^= rnd << 7;
-  rnd ^= rnd >> 9;
-  rnd ^= rnd << 8;
-  return (unsigned char)rnd;
-}
-
-unsigned int bb_rnd16(void) {
-  unsigned int hi = (unsigned int)bb_rnd();
-  return (hi << 8) | bb_rnd();
-}
-
-unsigned int __fastcall__ bb_rnd_range(unsigned int lo, unsigned int hi) {
-  unsigned int span;
-  if (hi <= lo) return lo;
-  span = hi - lo + 1;
-  return lo + (bb_rnd16() % span);
-}
-
-/* ── math helpers ──────────────────────────────────────────────────────── */
-
-int __fastcall__ bb_abs(int x) {
-  return x < 0 ? -x : x;
-}
-
-int __fastcall__ bb_clamp(int v, int lo, int hi) {
-  if (v < lo) return lo;
-  if (v > hi) return hi;
-  return v;
 }

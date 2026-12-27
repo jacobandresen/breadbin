@@ -17,12 +17,12 @@ static double burn_share;
 static int flak_gx, flak_gy;
 
 static void calm(void) {
-  attack_t = NEVER;
-  crate_t = NEVER;
-  boat_t = NEVER;
-  island_t = NEVER;
-  raft_t = NEVER;
-  beam_t = NEVER;
+  wait_t[W_ATTACK] = NEVER;
+  wait_t[W_CRATE] = NEVER;
+  wait_t[W_BOAT] = NEVER;
+  wait_t[W_ISLAND] = NEVER;
+  wait_t[W_RAFT] = NEVER;
+  wait_t[W_BEAM] = NEVER;
 }
 
 static void reset_to_air(unsigned char lv) {
@@ -31,7 +31,7 @@ static void reset_to_air(unsigned char lv) {
   state = ST_PLAY;
   takeoff_t = 1100;
   hurt_t = 0;
-  cough_t = 25 * 50;
+  wait_t[W_COUGH] = 25 * 50;
   calm();
   start_px = px[0];
 }
@@ -52,7 +52,7 @@ void spec_start(void) {
   state = ST_PLAY;
   takeoff_t = 1100;
   hurt_t = 0;
-  cough_t = 25 * 50;
+  wait_t[W_COUGH] = 25 * 50;
   calm();
   start_px = px[0];
 }
@@ -101,11 +101,11 @@ static int shoot_plane_slot(int idx) {
   return hits;
 }
 
-static void sample_waits(unsigned short (*fn)(void)) {
+static void sample_waits(unsigned char what) {
   int k;
   unsigned short w, lo = 65535u, hi = 0;
   for (k = 0; k < TRIES; ++k) {
-    w = fn();
+    w = next_wait(what);
     if (w < lo) lo = w;
     if (w > hi) hi = w;
   }
@@ -132,7 +132,7 @@ int spec_given(const char *words, double v) {
   } else if (IS("kills in a row")) {
     streak = (unsigned int)n;
   } else if (IS("engine about to cough")) {
-    cough_t = 1;
+    wait_t[W_COUGH] = 1;
   } else if (IS("planes in the chain")) {
     chain_given = n;
   } else if (IS("share of the fall gone")) {
@@ -151,7 +151,7 @@ int spec_given(const char *words, double v) {
     flak_gx = px[0];
     flak_gy = py[0] - (int)lround(v * SKY);
   } else if (IS("beam is due")) {
-    beam_t = 1;
+    wait_t[W_BEAM] = 1;
   } else if (IS("enough planes are down")) {
     level_kills = LEVEL_QUOTA;
   } else if (IS("plane cannot be hurt")) {
@@ -183,6 +183,22 @@ int spec_given(const char *words, double v) {
   return 1;
 }
 
+/* A round straight up from below y, in the middle of the sky. */
+static void shoot_at(int y) {
+  pson[0] = 1;
+  psx[0] = 2000;
+  psy[0] = y;
+  psvx[0] = 0;
+  frames(2);
+}
+
+/* An island alone in the sea, shot until it is gone. */
+static void shoot_island(unsigned char size) {
+  clear_entities();
+  spawn_island(size, 2000, 400);
+  for (stat_hits = 0; islon[0]; ++stat_hits) shoot_at(isly[0] + 200);
+}
+
 int spec_when(const char *words, double v) {
   int i, k, n = (int)v;
   if (IS("take off") || IS("take off holding fire")) {
@@ -206,7 +222,7 @@ int spec_when(const char *words, double v) {
   } else if (IS("stay")) {
     frames(75);
   } else if (IS("many coughs come")) {
-    sample_waits(next_cough_wait);
+    sample_waits(W_COUGH);
   } else if (IS("break")) {
     start_break(0, 1);
   } else if (IS("wingman breaks")) {
@@ -224,7 +240,7 @@ int spec_when(const char *words, double v) {
   } else if (IS("catch crate")) {
     collect_pickup(DR_CRATE);
   } else if (IS("many crates come")) {
-    sample_waits(next_crate_wait);
+    sample_waits(W_CRATE);
   } else if (IS("catch gun")) {
     collect_pickup(DR_GUN);
   } else if (IS("catch repair")) {
@@ -284,7 +300,7 @@ int spec_when(const char *words, double v) {
       if (pkind[i] && !(epflags[i] & 1)) epfire_t[i] = 1;
     }
   } else if (IS("many attacks come")) {
-    sample_waits(next_attack_wait);
+    sample_waits(W_ATTACK);
     stat_max_form = 0;
     stat_behind_ace = 0;
     stat_pincers = 0;
@@ -332,41 +348,27 @@ int spec_when(const char *words, double v) {
   } else if (IS("shoot boat")) {
     clear_entities();
     spawn_drop(DR_BOAT, 2000, 1500);
-    pson[0] = 1;
-    psx[0] = 2000;
-    psy[0] = 1600;
-    psvx[0] = 0;
-    frames(2);
+    shoot_at(1600);
   } else if (IS("shoot small island") || IS("shoot middle island") ||
              IS("shoot large island")) {
     unsigned char sz = IS("shoot small island")    ? 0
                        : IS("shoot middle island") ? 1
                                                    : 2;
-    clear_entities();
-    spawn_island(sz, 2000, 400);
     stat_flak_guns = ISL_GUNS[sz];
-    stat_hits = 0;
-    while (islon[0]) {
-      pson[0] = 1;
-      psx[0] = 2000;
-      psy[0] = isly[0] + 200;
-      psvx[0] = 0;
-      frames(2);
-      ++stat_hits;
-    }
+    shoot_island(sz);
   } else if (IS("it fires")) {
     try_fire_flak(flak_gx, flak_gy);
   } else if (IS("fly over raft")) {
     collect_pickup(DR_RAFT);
   } else if (IS("many boats come")) {
-    sample_waits(next_boat_wait);
+    sample_waits(W_BOAT);
   } else if (IS("many islands come")) {
-    sample_waits(next_island_wait);
+    sample_waits(W_ISLAND);
   } else if (IS("many rafts come")) {
-    sample_waits(next_raft_wait);
+    sample_waits(W_RAFT);
   } else if (IS("many beams come")) {
     int lo = 100, hi = 0;
-    sample_waits(next_beam_wait);
+    sample_waits(W_BEAM);
     for (k = 0; k < TRIES; ++k) {
       beam_on = 0;
       spawn_beam();
@@ -401,17 +403,7 @@ int spec_when(const char *words, double v) {
   } else if (IS("shoot gun on land")) {
     over_land = 1;
     coast_guns = 16;
-    clear_entities();
-    spawn_island(ON_LAND, 2000, 400);
-    stat_hits = 0;
-    while (islon[0]) {
-      pson[0] = 1;
-      psx[0] = 2000;
-      psy[0] = isly[0] + 200;
-      psvx[0] = 0;
-      frames(2);
-      ++stat_hits;
-    }
+    shoot_island(ON_LAND);
     if (coast_guns != 15) broken("the gun still counts");
   } else if (IS("wingman joins")) {
     join_wingman();
@@ -461,7 +453,7 @@ int spec_fact(const char *words, double *v) {
   else if (IS("stalls"))
     *v = stalling ? 1 : 0;
   else if (IS("first cough after"))
-    *v = cough_t / 50.0;
+    *v = wait_t[W_COUGH] / 50.0;
   else if (IS("shortest wait"))
     *v = stat_min_wait;
   else if (IS("longest wait"))

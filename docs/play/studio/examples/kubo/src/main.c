@@ -13,14 +13,12 @@
 #include "bb.h"
 #include "assets.h"
 #include "bbpop.h"
-#include "bbbest.h"
+#include "bbgame.h"
 
 #define SECS(hundredths)                                                       \
   ((hundredths) / 2) /* a frame is 2 hundredths of a second */
 
-#define HOP   SECS(30)
 #define THROW SECS(46)
-#define REST  3
 #define CHORD                                                                  \
   4 /* one way alone waits this long for a second, to make a corner */
 #define FALL        SECS(110)
@@ -85,6 +83,10 @@
 enum { UP_LEFT, UP_RIGHT, DOWN_LEFT, DOWN_RIGHT };
 static const unsigned char way[4] = {(unsigned char)-20, (unsigned char)-18, 18,
                                      20};
+
+/* the game's feel: tune it while it plays (the Studio's Tuning sliders, or drag the values) */
+unsigned char hop_time = 15; /* frames a hop takes */
+unsigned char rest_time = 3; /* and from one hop to the next */
 
 enum { EMPTY, PLAIN, LAMP, CRACKED, SWITCH, SPRING };
 enum { DIE, SHADOW, MOTH, GLITCH, COMET, KINDS };
@@ -243,6 +245,10 @@ static void draw_balloon(unsigned char i) {
                           : BB_RED);
 }
 
+static unsigned char balloon_at(unsigned char c) {
+  return balloon[0] == c || balloon[1] == c;
+}
+
 static void pop_balloon(unsigned char i) {
   wipe(AT_X(balloon[i]) + 1, AT_Y(balloon[i]), 2, 2);
   balloon[i] = NONE;
@@ -263,21 +269,10 @@ static void hud(void) {
     if (!(hud_old & (1 << p))) continue;
     hud_old &= ~(1 << p);
     if (p == 0) {
-      bb_set_tile_col(1, 0, TILE_COIN, BB_YELLOW);
-      bb_score(3, 0, score[0], 1, BB_WHITE);
-      if (times(0) > 1) {
-        bb_text(10, 0, "X", BB_YELLOW);
-        bb_num(11, 0, times(0), 1, BB_YELLOW);
-      } else {
-        bb_text(10, 0, "  ", BB_BLACK);
-      }
+      bb_purse(score[0]);
+      bb_times(10, times(0));
       bb_text(34, 1, "STOMP", stomp_left[0] ? BB_ORANGE : BB_DARKGREY);
-      if (!joined[1]) {
-        for (i = 0; i < 4; ++i)
-          bb_set_tile_col((unsigned char)(35 + i), 0,
-                          i < 3 || i < lives[0] ? TILE_HEART : 32,
-                          i < lives[0] ? BB_RED : BB_DARKGREY);
-      }
+      if (!joined[1]) bb_hearts(35, lives[0], 3, 4, BB_RED);
     } else if (joined[1]) {
       bb_text(21, 0, "P2", BB_LIGHTGREEN);
       bb_num(24, 0, score[1], 5, BB_WHITE);
@@ -300,9 +295,8 @@ static void hud(void) {
 }
 
 static void say(const char *s, unsigned char y, unsigned char col) {
-  unsigned char n = (unsigned char)strlen(s);
   bb_text(0, y, "                                        ", col);
-  bb_text((40 - n) / 2, y, s, col);
+  bb_middle(40, y, s, col);
 }
 
 static void say_no_more(void) {
@@ -331,10 +325,8 @@ static void pay_at(unsigned char p, unsigned int tens, unsigned char c,
 }
 
 static unsigned char hops_apart(unsigned char a, unsigned char b) {
-  unsigned char r =
-    row_of[a] > row_of[b] ? row_of[a] - row_of[b] : row_of[b] - row_of[a];
-  unsigned char c =
-    col_of[a] > col_of[b] ? col_of[a] - col_of[b] : col_of[b] - col_of[a];
+  unsigned char r = bb_abs(row_of[a] - row_of[b]),
+                c = bb_abs(col_of[a] - col_of[b]);
   return r > c ? r : c;
 }
 
@@ -467,7 +459,7 @@ static void remember(unsigned char p, unsigned char c) {
 static void place(unsigned char p, unsigned char c, unsigned int grace) {
   mode[p] = STAND;
   cell[p] = from[p] = c;
-  mt[p] = REST;
+  mt[p] = rest_time;
   dir[p] = DOWN_RIGHT;
   queued[p] = held[p] = single[p] = NONE;
   squash[p] = 0;
@@ -492,7 +484,9 @@ static void go(unsigned char p, unsigned char d, unsigned char far_) {
     dx += dx;
     dy += dy;
   }
-  dur[p] = s = far_ ? THROW : HOP;
+  s = far_ ? THROW : hop_time;
+  if (!s) s = 1; /* (it divides) */
+  dur[p] = s;
   vx[p] = dx / s;
   vy[p] = dy / s;
   bb_sfx(far_ ? SFX_CLEAR : SFX_HOP);
@@ -660,7 +654,7 @@ static void move_hero(unsigned char p) {
   if (safe[p]) --safe[p];
   switch (mode[p]) {
   case STAND:
-    if (mt[p] > REST) mt[p] = REST;
+    if (mt[p] > rest_time) mt[p] = rest_time;
     if (squash[p]) {
       if (!--squash[p]) stomp(p);
       return;
@@ -671,7 +665,7 @@ static void move_hero(unsigned char p) {
       hud_old |= 1 << p;
       return;
     }
-    if (mt[p] < REST) return;
+    if (mt[p] < rest_time) return;
     d = queued[p] != NONE ? queued[p] : held[p];
     queued[p] = NONE;
     if (d == NONE) return;
@@ -774,6 +768,8 @@ static void draw_line(unsigned char shown) {
 
 /* Send a danger in, if there is room for it. */
 static unsigned char spawn(unsigned char k) {
+  static const unsigned char shown[KINDS] = {DIE_DROP, SHADOW_RISE, MOTH_IN,
+                                             GLITCH_SHOW, COMET_SHOW};
   unsigned char i, c, p, top = NONE, some_lit = 0;
   pick_n = 0;
   if (k == SHADOW) {
@@ -782,7 +778,7 @@ static unsigned char spawn(unsigned char k) {
     if ((p = any_picked()) == NONE) return 0;
     c = trail[p][(trail_n[p] - 1 - BEHIND) & 7];
     if (!cube[c] || hero_at(c)) return 0;
-    enter(SHADOW, c, SHADOW_RISE);
+    enter(k, c, shown[k]);
     hunted = p;
     lost = 0;
     path_at = 0;
@@ -812,21 +808,13 @@ static unsigned char spawn(unsigned char k) {
     pick[pick_n++] = c;
   }
   if ((c = any_picked()) == NONE) return 0;
-  switch (k) {
-  case DIE:
-    enter(k, c, DIE_DROP);
+  enter(k, c, shown[k]);
+  if (k == DIE) {
     pips = DIE_HOPS;
-    break;
-  case MOTH:
-    enter(k, c, MOTH_IN);
-    break;
-  case GLITCH:
-    enter(k, c, GLITCH_SHOW);
+  } else if (k == GLITCH) {
     bites = GLITCH_LIFE;
     bb_sfx(SFX_HOP);
-    break;
-  case COMET:
-    enter(k, c, COMET_SHOW);
+  } else if (k == COMET) {
     comet_d = bb_rnd() & 1 ? 1 : -1;
     comet_r = (signed char)(row_of[c] - 2);
     comet_c = (signed char)(col_of[c] - 1 - comet_d);
@@ -835,7 +823,6 @@ static unsigned char spawn(unsigned char k) {
     fy[k] -= STEP * 512;
     f_cell[k] = f_from[k] = comet_cell();
     draw_line(1);
-    break;
   }
   return 1;
 }
@@ -1059,31 +1046,18 @@ static void load_stage(void) {
     for (c = 0; c < MOST_COL; ++c) {
       if (m[c] == ' ' || cells_n == sizeof cells) continue;
       n = (r + 1) * WIDE + c + 1;
-      switch (m[c]) {
-      case TILE_BALLOON:
+      if (m[c] == TILE_BALLOON) {
         if (balloons == 2) continue;
         balloon[balloons] = n;
         draw_balloon(balloons);
         ++balloons;
         continue;
-      case TILE_MAP_START:
-        start = n; /* fall through */
-      default:
-        cube[n] = PLAIN;
-        break;
-      case TILE_MAP_LAMP:
-        cube[n] = LAMP;
-        break;
-      case TILE_MAP_CRACKED:
-        cube[n] = CRACKED;
-        break;
-      case TILE_MAP_SWITCH:
-        cube[n] = SWITCH;
-        break;
-      case TILE_MAP_SPRING:
-        cube[n] = SPRING;
-        break;
       }
+      if (m[c] == TILE_MAP_START) start = n;
+      /* the special cubes' tiles are in the order of their kinds */
+      cube[n] = m[c] >= TILE_MAP_LAMP && m[c] <= TILE_MAP_SPRING
+                  ? m[c] - TILE_MAP_LAMP + LAMP
+                  : PLAIN;
       cells[cells_n++] = n;
       ++total;
       show_cube(n);
@@ -1112,6 +1086,7 @@ static void begin(unsigned char p) {
 }
 
 static void new_game(void) {
+  bb_player_one();
   begin(0);
   joined[1] = 0;
   mode[1] = OUT;
@@ -1231,8 +1206,7 @@ static void show_landing(unsigned char slot, unsigned char p) {
       bb_spr_size(slot, 0, 0);
       bb_spr(slot, SPR_WAY + d, px[p] / 64 + (d & 1 ? 20 : -20),
              py[p] / 64 + (d & 2 ? 18 : -14));
-      if (!cube[c] && balloon[0] != c && balloon[1] != c)
-        bb_spr_color(slot, BB_RED);
+      if (!cube[c] && !balloon_at(c)) bb_spr_color(slot, BB_RED);
       return;
     }
   }
@@ -1244,9 +1218,7 @@ static void show_landing(unsigned char slot, unsigned char p) {
   d = way[d];
   for (c += d; cube[c] == SPRING;) c += d + d;
   bb_spr_size(slot, 1, 0);
-  bb_spr(slot,
-         cube[c] || balloon[0] == c || balloon[1] == c ? SPR_LANDING
-                                                       : SPR_NOWHERE,
+  bb_spr(slot, cube[c] || balloon_at(c) ? SPR_LANDING : SPR_NOWHERE,
          CELL_X(c) / 64 - 12, CELL_Y(c) / 64 + 10);
   if (bb_frames & 8 && cube[c]) bb_spr_color(slot, BB_LIGHTGREY);
 }
@@ -1271,7 +1243,7 @@ static void show_sprites(void) {
     up = 0;
     if (mode[p] == HOPPING) {
       t = mt[p];
-      up = (unsigned char)(t * (dur[p] - t)) >> 2;
+      up = (t * (dur[p] - t)) >> 2;
     } else if (mode[p] == RIDING)
       up = (bb_frames >> 3) & 3;
     y = py[p] / 64 - up;
@@ -1326,10 +1298,7 @@ static void title(void) {
   bb_split_text(2, 18, BB_BLACK, BB_BLACK);
   bb_splits_on(3);
   bb_music(SONG_TWINKLE);
-  if (best) {
-    bb_text(15, 1, "BEST", BB_YELLOW);
-    bb_score(20, 1, best, 1, BB_WHITE);
-  }
+  bb_show_best(15, 1, best);
   memset(cube, 0, sizeof cube);
   memset(marks, 0, sizeof marks);
   stage = 1;
@@ -1377,13 +1346,9 @@ int main(void) {
     any = bb_btnp(BB_FIRE) != 0;
     switch (state) {
     case TITLE:
-      bb_text(14, 19, (bb_frames & 32) ? "PRESS  FIRE" : "           ",
-              BB_WHITE);
+      bb_press_fire(19, BB_WHITE);
       title_tour();
-      if (any) {
-        bb_player_one();
-        new_game();
-      }
+      if (any) new_game();
       break;
     case INTRO_ST:
       maybe_join();
@@ -1432,16 +1397,12 @@ int main(void) {
       } else if (state_t >= OFFER) {
         say("GAME OVER", 23, BB_RED);
         say("", 24, BB_WHITE);
-        bb_best(24, best, best_was);
+        bb_best(15, 24, best, best_was);
         into(OVER);
       }
       break;
     case OVER:
-      if (state_t < OVER_ON) break;
-      if (any) {
-        bb_player_one();
-        new_game();
-      }
+      if (any && state_t >= OVER_ON) new_game();
       break;
     }
     if (state != TITLE) {

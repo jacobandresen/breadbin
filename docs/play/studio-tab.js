@@ -10,13 +10,21 @@ import { $, h, toast } from './ui.js';
 
 let studio = null;
 
-/** Open game `id` in the Studio (its Hack button, #studio/<id>): your copy of it, if you have changed it before. */
+/** Open game `id` in the Studio (its Hack button, #studio/<id>): your copy of it, if you have changed it before. It
+ *  starts beside its code; on a phone, where the two take turns, the code comes first and F7 plays it. */
 export async function hack(id) {
+  if (!studio) return;
   try {
-    await studio?.openExample(id, { quiet: true });
+    await studio.openExample(id, { quiet: true });
   } catch (e) {
     toast(`Couldn't open ${id} in the Studio: ${e.message}`);
+    return;
   }
+  if (studio.root.hasAttribute('data-phone')) {
+    studio.stop(); // (the last project's game)
+    return studio.setView('work');
+  }
+  studio.run().catch((e) => toast(`Couldn't start ${id}: ${e.message}`));
 }
 
 export async function initStudioTab() {

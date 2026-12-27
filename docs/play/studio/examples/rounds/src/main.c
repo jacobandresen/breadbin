@@ -9,8 +9,8 @@
 
 #include <string.h>
 #include "bb.h"
-#include "bbbest.h"
 #include "assets.h"
+#include "bbgame.h"
 
 /* hardware sprite slots */
 #define SLOT_BIKE_HI 0
@@ -86,9 +86,12 @@
 /* speeds in 1/10 px/s */
 #define SPEED_MIN   820
 #define CRUISE      1320
-#define SPEED_MAX   2050
 #define MARKET_MAX  1480
 #define STEER_V_MAX 2150
+
+/* the game's feel: tune it while it plays (the Studio's Tuning sliders, or drag the values) */
+int race_speed = 2050;         /* pedalling hard, in 1/10 px/s */
+unsigned char steer_push = 30; /* how fast it leans over */
 
 /* timers in frames (50 Hz) */
 #define THROW_GAP_F 11  /* 0.22 s */
@@ -264,8 +267,9 @@ static unsigned int cycle_next[2], cross_next[2];
 static unsigned char light;    /* the lights' colour, 0 far from them */
 static unsigned char cross_go; /* the side street may drive */
 
-static unsigned char tally_lbox, tally_step, tally_misses, tally_samples,
-  tally_lost, tally_won;
+/* The day's sums, in the order they are shown */
+enum { T_LBOX, T_STEP, T_SAMPLES, T_MISSES, T_LOST, T_WON };
+static unsigned char tally[6];
 static unsigned char house_st[2][ROWS];
 
 static Hazard hazards[MAX_HAZARDS];
@@ -361,16 +365,9 @@ static unsigned char hz_is_rider(unsigned char k) {
 
 static void hud(void) {
   unsigned char i, here = bike_d > 0 ? (bike_d >> 5) * 14 / (END_D_Q2 >> 5) : 0;
-  bb_set_tile_col(1, 0, TILE_COIN, BB_YELLOW);
-  bb_score(3, 0, (unsigned int)(score / 10), 1, BB_WHITE);
-  if (run_multiple() > 1) {
-    bb_text(10, 0, "X", BB_YELLOW);
-    bb_num(11, 0, run_multiple(), 1, BB_YELLOW);
-  } else {
-    bb_text(10, 0, "  ", BB_BLACK);
-  }
-  for (i = 0; i < 3; ++i)
-    bb_set_tile_col(36 + i, 0, i < lives ? TILE_HEART : 32, BB_RED);
+  bb_purse((unsigned int)(score / 10));
+  bb_times(10, run_multiple());
+  bb_hearts(36, lives, 0, 3, BB_RED);
   for (i = 0; i < 3; ++i)
     bb_set_tile_col(1 + i, 24, room_name[TODAY][i] & 63, BB_WHITE);
   bb_set_tile_col(6, 24, TILE_PAPERS, BB_WHITE);
@@ -449,6 +446,13 @@ static unsigned char door_tile(unsigned char s, unsigned char r) {
                                    : TILE_DOOR;
 }
 
+/* Water from one of its tiles to before another */
+static void ripples(unsigned char from, unsigned char to) {
+  unsigned char x;
+  for (x = from; x < to; ++x)
+    line[x] = (x * 3 + next_row * 5) & 7 ? TILE_RIPPLE : TILE_WATER;
+}
+
 static void make_side(unsigned char s) {
   unsigned char k = lot_at >> 6, r = lot < ROWS ? lot : ROWS - 1, x, wall,
                 c = state == ST_CANAL ? 0 : street[s][r];
@@ -467,9 +471,7 @@ static void make_side(unsigned char s) {
     memset(line, k ? wall : wall + 2, 4);
     if (k == 3) line[3] = TILE_DOOR;
     memset(line + 4, TILE_PAVE, 16);
-    if (s == SIDE_R)
-      for (x = 5; x < 20; ++x)
-        line[x] = (x * 3 + next_row * 5) & 7 ? TILE_RIPPLE : TILE_WATER;
+    if (s == SIDE_R) ripples(5, 20);
     line[s ? 4 : 19] = TILE_KERB;
     return;
   }
@@ -480,8 +482,7 @@ static void make_side(unsigned char s) {
   line[14] = TILE_LANE;
   if (k == 1) line[13] = TILE_BIKE_MARK;
   if (c == TILE_MAP_BRIDGE) {
-    for (x = 0; x < 9; ++x)
-      line[x] = (x * 3 + next_row * 5) & 7 ? TILE_RIPPLE : TILE_WATER;
+    ripples(0, 9);
     line[9] = TILE_RAILING;
     return;
   }
@@ -717,7 +718,7 @@ static void put_out(unsigned char n) {
 static void load_day(void) {
   unsigned char s, r;
 
-  top_speed = weather_now() == W_MARKET ? MARKET_MAX : paced(SPEED_MAX);
+  top_speed = weather_now() == W_MARKET ? MARKET_MAX : paced(race_speed);
   cruise = paced(CRUISE);
   awake_n = 0;
   judged = 0;
@@ -767,15 +768,10 @@ static void card(unsigned char y, unsigned char last) {
     bb_text(5, y, "                              ", BB_WHITE);
 }
 
-static void middle(unsigned char y, const char *s, unsigned char color) {
-  bb_text((40 - strlen(s)) >> 1, y, s, color);
-}
-
 static void begin_day(void) {
   load_day();
   set_papers(subscribers_count() + (weather_now() == W_BUNDLES ? 3 : 8));
-  tally_lbox = tally_step = tally_misses = tally_samples = tally_lost =
-    tally_won = 0;
+  memset(tally, 0, sizeof tally);
   state = ST_CARD;
   state_t = CARD_F;
   bb_spr_all_hide();
@@ -787,8 +783,8 @@ static void begin_day(void) {
   card(5, 17);
   bb_text(16, 6, "WEEK", BB_CYAN);
   bb_score(21, 6, week, 0, BB_CYAN);
-  middle(8, room_name[TODAY], BB_YELLOW);
-  middle(11, room_tell[TODAY], BB_WHITE);
+  bb_middle(40, 8, room_name[TODAY], BB_YELLOW);
+  bb_middle(40, 11, room_tell[TODAY], BB_WHITE);
   bb_text(13, 14, "ROUND    HOMES", BB_CYAN);
   bb_num(19, 14, subscribers_count(), 2, BB_CYAN);
   bb_text(15, 16, "PAPERS", BB_WHITE);
@@ -818,9 +814,7 @@ static void join_tandem(void) {
 }
 
 static void push_bike(int v) {
-  steer_v += v;
-  if (steer_v > STEER_V_MAX) steer_v = STEER_V_MAX;
-  if (steer_v < -STEER_V_MAX) steer_v = -STEER_V_MAX;
+  steer_v = bb_clamp(steer_v + v, -STEER_V_MAX, STEER_V_MAX);
 }
 
 /* ---- papers & throwing ---- */
@@ -947,25 +941,23 @@ static void land_paper(Paper *p) {
         delivered(p, worth_pts(PTS_LBOX) * run_multiple());
         if (run_count < 250) ++run_count;
         *st = (*st & ~HF_HEARTS) | 2;
-        ++tally_lbox;
+        ++tally[T_LBOX];
       } else {
         delivered(p, worth_pts(PTS_STEP) * run_multiple());
-        ++tally_step;
+        ++tally[T_STEP];
       }
       show_door(p->side, r);
     } else if (out == OUT_SAMPLE && !(*st & (HF_SUB | HF_SAMP))) {
       *st |= HF_SAMP;
       delivered(p, worth_pts(PTS_SAMPLE));
-      ++tally_samples;
+      ++tally[T_SAMPLES];
     }
   }
   dog_fetches(p->fx, p->fd);
 }
 
 static unsigned int target_points(int x_q2) {
-  int dist = bb_abs(x_q2 - QUAY_MID) - 380;
-  if (dist < 0) dist = 0;
-  if (dist > 380) dist = 380;
+  int dist = bb_clamp(bb_abs(x_q2 - QUAY_MID) - 380, 0, 380);
   return (unsigned int)((dist * 450L / 380 + 75) / 50) * 50;
 }
 
@@ -1011,14 +1003,14 @@ static void judge_houses(void) {
     for (s = 0; s < 2; ++s) {
       st = house_st[s][judged];
       if ((st & (HF_SUB | HF_DONE)) == HF_SUB) {
-        ++tally_misses;
+        ++tally[T_MISSES];
         run_count = 0;
         st |= HF_SAD;
         if (st & HF_HEARTS) --st;
         if (!(st & HF_HEARTS)) {
           st &= ~HF_SUB;
           lost_one = 1;
-          ++tally_lost;
+          ++tally[T_LOST];
         }
       }
       house_st[s][judged] = st;
@@ -1479,9 +1471,7 @@ static void ride_junction(signed char steer, signed char pedal) {
     turn = 15;
     steer = heading < target - 20 ? -1 : heading > target + 20 ? 1 : 0;
   }
-  heading -= steer * turn;
-  if (heading < -224) heading = -224;
-  if (heading > 1168) heading = 1168;
+  heading = bb_clamp(heading - steer * turn, -224, 1168);
 
   change_speed(pedal > 0 ? CRUISE : pedal < 0 ? 0 : CRUISE * 3 / 4, 18, 48);
   s = bb_sin((unsigned char)(heading >> 4));
@@ -1523,7 +1513,7 @@ static void ride_bike(signed char steer, signed char pedal) {
   heading = 0;
 
   if (steer) {
-    q = steer * 30; /* a loaded cargo bike */
+    q = steer * steer_push; /* a loaded cargo bike */
     push_bike(steer_v && (q ^ steer_v) < 0 ? steer * 44 : q);
   } else { /* the heavy front box slowly straightens up */
     if (bb_abs(steer_v) < 50)
@@ -1537,22 +1527,18 @@ static void ride_bike(signed char steer, signed char pedal) {
     bike_x += q;
     bike_x_rem -= q * 125;
   }
-  if (bike_x < (quay ? QUAY_L : RIDE_L))
-    bump_edge(quay ? QUAY_L : RIDE_L);
-  else if (bike_x > (quay ? QUAY_R : RIDE_R))
-    bump_edge(quay ? QUAY_R : RIDE_R);
+  want = quay ? QUAY_L : RIDE_L;
+  if (bike_x < want) bump_edge(want);
+  want = quay ? QUAY_R : RIDE_R;
+  if (bike_x > want) bump_edge(want);
 
   stop_red = pedal < 0 && !quay && !turned && STOP_D_Q2 >= bike_d - 2 &&
              STOP_D_Q2 - bike_d < 640 && !light_is_green();
-  want = top_speed;
-  if (stop_red) {
-    want = 0;
-  } else if (pedal < 0) {
-    want = SPEED_MIN;
-  } else if (!pedal) {
-    if (cruise < want) want = cruise;
-  }
-  change_speed(want, stop_red ? 46 : 12, stop_red ? 46 : 22);
+  want = stop_red                       ? 0
+         : pedal < 0                    ? SPEED_MIN
+         : !pedal && cruise < top_speed ? cruise
+                                        : top_speed;
+  change_speed(want, 12, stop_red ? 46 : 22);
 
   q = splash_t ? speed / 5 * 3 : speed;
   if (q != went) { /* the speed is mostly the same: divide when it changes */
@@ -1623,13 +1609,13 @@ static void next_day(void) {
   setup_street_gfx();
   card(5, 17);
   bb_text(14, 6, week > 9 ? "WEEK    DONE" : "WEEK   DONE", BB_YELLOW);
-  bb_num(19, 6, week, week > 9 ? 2 : 1, BB_YELLOW);
+  bb_small(19, 6, week, BB_YELLOW);
   bb_text(13, 9, "   HOMES KEPT", BB_WHITE);
   bb_num(13, 9, subscribers_count(), 2, BB_WHITE);
   bb_text(17, 11, "+", BB_YELLOW);
   bb_score(18, 11, subscribers_count() * (PTS_KEPT / 10), 1, BB_YELLOW);
-  middle(14, "A SPARE LIFE", BB_WHITE);
-  middle(16, "THE STREETS GET BUSIER", BB_CYAN);
+  bb_middle(40, 14, "A SPARE LIFE", BB_WHITE);
+  bb_middle(40, 16, "THE STREETS GET BUSIER", BB_CYAN);
   bb_sfx(SFX_DELIVER);
   hud();
 }
@@ -1650,15 +1636,20 @@ static void end_game(void) {
   bb_music(BB_STOP);
   bb_spr_all_hide(); /* the words are read, not driven over */
   card(6, 18);
-  middle(8, cont_t ? "GAME OVER" : "NO ONE LEFT", BB_YELLOW);
-  middle(10, room_name[TODAY], BB_CYAN);
+  bb_middle(40, 8, cont_t ? "GAME OVER" : "NO ONE LEFT", BB_YELLOW);
+  bb_middle(40, 10, room_name[TODAY], BB_CYAN);
   bb_text(12, 12, "WEEK", BB_CYAN);
   bb_score(17, 12, week, 0, BB_WHITE);
   bb_text(20, 12, "HOMES", BB_CYAN);
   bb_score(26, 12, subscribers_count(), 0, BB_WHITE);
-  bb_best(14, (unsigned int)(score / 10), (unsigned int)(best / 10));
+  bb_best(15, 14, (unsigned int)(score / 10), (unsigned int)(best / 10));
   if (score > best) best = score;
   bb_text(15, 16, cont_t ? "CONTINUE?" : "PRESS FIRE", BB_WHITE);
+}
+
+/* No subscriber missed, and some had their paper */
+static unsigned char perfect(void) {
+  return !tally[T_MISSES] && (tally[T_LBOX] || tally[T_STEP]);
 }
 
 static void end_day(void) {
@@ -1667,13 +1658,12 @@ static void end_day(void) {
   judge_houses();
   bike_d -= 1600;
 
-  if (!tally_misses && (tally_lbox || tally_step))
-    score += (unsigned long)PTS_PERFECT * (day + 1);
+  if (perfect()) score += (unsigned long)PTS_PERFECT * (day + 1);
   for (s = 0; s < 2; ++s) /* a sample wins six neighbours in ten */
     for (r = 0; r < ROWS; ++r)
       if ((house_st[s][r] & (HF_SAMP | HF_SUB)) == HF_SAMP && bb_rnd() < 154) {
         house_st[s][r] = (house_st[s][r] & ~HF_HEARTS) | HF_SUB | 2;
-        ++tally_won;
+        ++tally[T_WON];
       }
 
   if (!subscribers_count()) {
@@ -1685,7 +1675,7 @@ static void end_day(void) {
   bb_sfx(SFX_DELIVER);
   bb_spr_all_hide();
   card(4, 20);
-  middle(5, room_name[TODAY], BB_YELLOW);
+  bb_middle(40, 5, room_name[TODAY], BB_YELLOW);
   hud();
 }
 
@@ -1695,19 +1685,14 @@ static void show_tally(void) {
     "LETTERBOX", "DOORSTEP", "SAMPLES", "MISSED", "CANCELLED", "NEW TOMORROW"};
   static const unsigned int pts[3] = {PTS_LBOX, PTS_STEP, PTS_SAMPLE};
   unsigned char i = (TALLY_F - 12 - state_t) / 11, n;
-  if (state_t == TALLY_F - 100 && !tally_misses && (tally_lbox || tally_step)) {
+  if (state_t == TALLY_F - 100 && perfect()) {
     bb_text(11, 19, "PERFECT DAY +", BB_YELLOW);
     bb_score(24, 19, (day + 1) * (PTS_PERFECT / 10), 1, BB_YELLOW);
   }
   if (state_t > TALLY_F - 12 || i > 5 || (TALLY_F - 12 - state_t) % 11) return;
-  n = i == 0   ? tally_lbox
-      : i == 1 ? tally_step
-      : i == 2 ? tally_samples
-      : i == 3 ? tally_misses
-      : i == 4 ? tally_lost
-               : tally_won;
+  n = tally[i];
   bb_text(7, 7 + i * 2, lines[i], BB_WHITE);
-  bb_num(n > 9 ? 22 : 23, 7 + i * 2, n, n > 9 ? 2 : 1, BB_WHITE);
+  bb_small(n > 9 ? 22 : 23, 7 + i * 2, n, BB_WHITE);
   if (i < 3) {
     bb_text(25, 7 + i * 2, "X", BB_CYAN);
     bb_score(27, 7 + i * 2, worth_pts(pts[i]) / 10, 1, BB_CYAN);

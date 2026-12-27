@@ -10,6 +10,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { Toolchain } from '../../../../docs/play/studio/toolchain.js';
 import { generate } from '../../../../docs/play/studio/codegen.js';
+import { ENGINE, loadC64 } from '../../../../docs/play/studio/test/machine.mjs';
 import { EXAMPLES, exampleFiles } from '../../../../docs/play/studio/examples.js';
 
 const tc = await Toolchain.load();
@@ -32,23 +33,11 @@ for (const ex of EXAMPLES.filter((e) => e.lang === 'c')) {
   });
 }
 
-const ENGINE = new URL('../../../../docs/play/breadbin.wasm', import.meta.url);
-
 test('every Blip game boots, starts on FIRE, and plays on breadbin.wasm', { skip: !fs.existsSync(ENGINE) && 'needs docs/play/breadbin.wasm' }, async () => {
-  const { instance } = await WebAssembly.instantiate(
-    fs.readFileSync(ENGINE),
-    { env: { host_peek: () => 0, host_poke() {}, host_event() {} } },
-  );
-  const w = instance.exports;
-  const put = (b) => {
-    const p = w.bb_alloc(b.length);
-    new Uint8Array(w.memory.buffer, p, b.length).set(b);
-    return [p, b.length];
-  };
-  const font = new Uint8Array(4096);
+  const { w, boot } = await loadC64();
   for (const ex of EXAMPLES.filter((e) => e.group === 'blip')) {
     const { r } = await buildExample(ex.id);
-    const m = w.bb_machine_new(...put(r.prg), ...put(font), 44100);
+    const m = boot(r.prg);
     for (let i = 0; i < 60; i++) w.bb_machine_frame(m);
     const titleShot = new Uint8Array(w.memory.buffer, w.bb_machine_frame(m), 384 * 272 * 4).slice();
     w.bb_machine_joy(m, 2, 0x10);

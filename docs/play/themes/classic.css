@@ -223,7 +223,7 @@
   & .studio-toolbtn span { font-family: system-ui, sans-serif; }
   /* the Studio at the C64's size: its tips may take two fifths of it, scrolling, the code or the C64 the rest */
   & .studio-hint { display: none; } /* (a line of shortcuts that wraps at this size: the cheat sheet, ?, has them) */
-  & .studio-banner-text { flex: 1 1 100%; } /* the tips the full width, their buttons on a row under them */
+  & .studio-banner-text { flex: 1 1 max(60%, 340px); } /* (a tip and one button share a row; more buttons go under it) */
   /* the Studio (and the player's Tools) is a workbench: there, as in 80-column C64 software, all its type is half as wide (PXL 80, 4x8),
      on the C64's own pixel, as big as everywhere else */
   & :is(.view.studio, .studio-picker, .studio-help, .emu-tools) {
@@ -369,10 +369,31 @@
   /* narrower, the bar keeps one row: the archive.org link goes (the game's Share is there), on a phone its words go 80-column */
   /* a finger needs more to aim at than an 8x8 word: the tabs, ☰ and the buttons get taller hit areas, the type stays on its grid */
   @media (pointer: coarse) {
-    & .tab { padding: calc(var(--px) * 3) var(--px); }
-    & #open-settings { padding: calc(var(--px) * 3) calc(var(--px) * 3); }
-    & .key.pill { min-height: calc(var(--char) * 2); }
-    & .emu-bar .key.pill { padding-block: calc(var(--px) * 3); }
+    --tap: 44px;
+    & .key.pill { min-height: calc(var(--char) * 2); } /* (the Studio's, on a tablet: its tools are many) */
+    & :is(.tab, .brand, .linkish, .check, .key, .select, .tune, .tune-search, .search input, .field input, .emu-tools button, .emu-tools input):not(.studio *) { min-height: var(--tap); }
+    & :is(.key, .emu-tools button):not(.studio *) { min-width: var(--tap); }
+    & a.key.pill { display: inline-grid; place-content: center; }
+    & .check input { flex: none; width: 24px; height: 24px; }
+    & .settings .credits a, & .emu-tools summary { display: block; padding-block: 10px; }
+    & .settings .close { position: sticky; top: 0; z-index: 1; margin: 0 0 calc(-1 * var(--tap)) auto; } /* (a long sheet on a phone: the way out stays) */
+    & .key.pill.pad-key { padding: 0; font-family: "PXL 80", monospace; }
+  }
+  /* Tunes stacked: the card, the visualiser (once there's a tune to show), the list, and the buttons at the foot, under the thumb */
+  @media (width <= 900px) {
+    & .view.tunes { padding-bottom: 0; scroll-padding-bottom: calc(var(--char) * 5); }
+    & :is(.tune-player, .player-controls) { display: contents; }
+    & .now-playing { order: -4; }
+    & .subtune { order: -3; }
+    & #viz-kind { order: -2; }
+    & .tune-player .screen-bezel { order: -1; }
+    & .view.tunes:has(.np-idle) :is(#viz-kind, .screen-bezel) { display: none; }
+    & .view.tunes .buttons {
+      position: sticky; bottom: 0; z-index: 2; flex-wrap: nowrap; gap: calc(var(--px) * 2); padding: calc(var(--px) * 4) 0;
+      background: var(--c64-blue); border-top: var(--px) solid var(--c64-lightblue);
+      .key { flex: 1; min-width: 0; padding-inline: 0; font-family: "PXL 80", monospace; }
+    }
+    &:has(#tunes:not([hidden])) .toast { bottom: calc(var(--in-bottom) + var(--char) * 5); } /* (over the buttons, not on them) */
   }
   /* a phone: the name and ☰ on the first row, the tabs on the next, the search on a row of its own under them
      ("SEARCH GAMES…" doesn't fit beside the name) */
@@ -385,11 +406,15 @@
   }
   @media (width < 430px) { & .tab { font-family: "PXL 80", monospace; } } /* (the four words don't fit in 40 columns) */
   @media (width < 600px) {
-    & .emu-bar { --pixel-font: "PXL 80", monospace; flex-wrap: wrap; gap: 0 var(--char); }
+    & .emu-bar { --pixel-font: "PXL 80", monospace; flex-wrap: wrap; gap: var(--px) calc(var(--px) * 4); }
     & .emu-bar :is(.key, .emu-title) { font-family: "PXL 80", monospace; }
-    & .emu-bar .emu-title { flex: 1 0 70%; } /* (the way back and the name on a row, the tools on the next) */
+    & .emu-bar #emu-close { font-family: "PXL 64", monospace; } /* (its ← needs the full 8x8) */
+    & .emu-bar .emu-title { flex: 1 1 0; min-width: 0; } /* (the way back, the name, what you use while you play: one row) */
+    & #emu-more[aria-expanded="true"] { background: var(--c64-white); }
     & .emu-status { display: none; } /* (a sliver of it would only show a letter or two; the screen says what's loading) */
   }
+  @media (width < 600px), (height < 500px) { & .emu-bar { flex-wrap: wrap; gap: var(--px) calc(var(--px) * 4); } }
+  & .emu-bar .key { flex: none; } /* (a word whole; the title gives way) */
   & .emu-title { color: var(--c64-white); text-transform: uppercase; flex: 0 1 auto; min-width: calc(var(--char) * 6); }
   /* the bar's buttons as words: the pictures and labels give way to a word each */
   & :is(#emu-pad, #emu-tools, #emu-share, #emu-full) {
@@ -400,11 +425,14 @@
   & #emu-tools::after { content: "TOOLS"; }
   & #emu-share::after { content: "SHARE"; }
   & #emu-full::after { content: "FULLSCREEN"; }
+  @media (width < 350px) { & .emu-title { visibility: hidden; } } /* (room for two letters says nothing) */
+  @media (width < 600px), (height < 500px) { & #emu-full::after { content: "FULL"; } }
+  & .emu-paused span { padding: var(--char); background: var(--c64-white); color: var(--c64-blue); text-transform: uppercase; }
   & .emu:fullscreen #emu-full::after { content: "WINDOW"; }
   & .emu-status { flex: 1 1 0; color: var(--c64-glow); text-transform: uppercase; font-family: "PXL 80", monospace; } /* (what it's doing, in the half-width cut: the name keeps its room) */
   & .emu-frame { box-shadow: 0 0 0 var(--px) var(--c64-glow); }
   & .emu:is(:fullscreen, .always-full) { background: #000; .emu-frame { box-shadow: none; } }
-  @media (orientation: landscape) and (max-height: 600px) { & .emu.touch:is(:fullscreen, .always-full) .emu-bar { background: none; border: 0; } }
+  @media (orientation: landscape) and (max-height: 600px) { & .emu:is(:fullscreen, .always-full) .emu-bar { background: none; border: 0; } }
   & .emu-note { color: var(--c64-glow); }
   & .emu-sound { background: var(--c64-white); color: var(--c64-blue); box-shadow: none; animation: none; text-transform: uppercase; }
   & .emu-loading { color: var(--c64-glow); text-transform: uppercase; }

@@ -9,7 +9,7 @@
 #include "bb.h"
 #include "assets.h"
 #include "bbpop.h"
-#include "bbbest.h"
+#include "bbgame.h"
 
 #include <string.h>
 
@@ -62,6 +62,11 @@ static unsigned char fdrop_next, fanim, fbeat;
 static unsigned int march_ms, march_target;
 
 static unsigned char shield[4][3][4];
+
+/* the game's feel: tune it while it plays (the Studio's Tuning sliders, or drag the values) */
+/* 16ths of a pixel a frame */
+unsigned char cannon_speed = 64;
+unsigned char shot_speed = 134;
 
 /* cannon: logical x in 1/16 px (0 .. (480-36)*16), vx in 1/16 px/frame */
 static int px, pvx;
@@ -119,19 +124,15 @@ static unsigned char streak_mult(void) {
 }
 
 static void hud(void) {
-  unsigned char i, m = streak_mult();
-  bb_set_tile_col(1, 0, TILE_COIN, BB_YELLOW);
-  bb_score(3, 0, score10, 1, BB_WHITE);
+  unsigned char m = streak_mult();
+  bb_purse(score10);
   if (cheer_t) {
     bb_text(14, 0, "EXTRA CANNON", BB_LIGHTGREEN);
   } else {
     bb_text(14, 0, "WAVE        ", BB_GREY);
     bb_score(19, 0, wave, 0, BB_LIGHTGREY);
   }
-  for (i = 0; i < 4; ++i) {
-    bb_set_tile_col(35 + i, 0, i < lives ? TILE_HEART : 32,
-                    i < lives ? BB_RED : BB_BLACK);
-  }
+  bb_hearts(35, lives, 0, 4, BB_RED);
   bb_num(8, 24, streak, 2, BB_YELLOW);
   if (streak < 10) bb_set_tile(8, 24, 32);
   bb_text(11, 24, "IN A ROW", BB_YELLOW);
@@ -207,7 +208,8 @@ static void make_kind(unsigned char k, unsigned char anim, unsigned char down) {
   const unsigned char *from =
     bb_tile_picture(TILE_SQUID + k * 12 + (anim ? 6 : 0));
   unsigned char *to = (unsigned char *)bb_tile_picture(
-    LIVE + (set ? 0 : SET_SIZE) + k * KIND_SET);
+                  LIVE + (set ? 0 : SET_SIZE) + k * KIND_SET),
+                *on;
   unsigned char y, a, b, c;
   memset(to, 0, KIND_SET * 8);
   to += down;
@@ -220,17 +222,11 @@ static void make_kind(unsigned char k, unsigned char anim, unsigned char down) {
     to[0] = a;
     to[8] = b;
     to[16] = c;
-    if (y + down < 8) {
-      to[48] = a >> 4;
-      to[56] = (unsigned char)(a << 4) | (b >> 4);
-      to[64] = (unsigned char)(b << 4) | (c >> 4);
-      to[72] = c << 4;
-    } else { /* four tiles a row here, not three */
-      to[56] = a >> 4;
-      to[64] = (unsigned char)(a << 4) | (b >> 4);
-      to[72] = (unsigned char)(b << 4) | (c >> 4);
-      to[80] = c << 4;
-    }
+    on = to + (y + down < 8 ? 48 : 56); /* four tiles a row here, not three */
+    on[0] = a >> 4;
+    on[8] = (unsigned char)(a << 4) | (b >> 4);
+    on[16] = (unsigned char)(b << 4) | (c >> 4);
+    on[24] = c << 4;
     ++from;
     ++to;
   }
@@ -260,7 +256,7 @@ static void clear_alien(unsigned char r, unsigned char c) {
 
 /* Move row r to where the fleet is now. Returns how many invaders it has. */
 static unsigned char move_row(unsigned char r) {
-  static unsigned char c, n, t, x, color;
+  static unsigned char c, n, t, x, color, up, wide, end;
   static const unsigned char *there;
   unsigned char was = row_cy[r], cy = fleet_cy + r * 2;
   unsigned int at;
@@ -279,26 +275,11 @@ static unsigned char move_row(unsigned char r) {
   for (c = 0; c < acols; ++c) {
     if (!there[c]) continue;
     x = EDGE + fleet_cx + col_cell[c];
-    ink0[x] = ink1[x] = color;
-    ink0[x + 1] = ink1[x + 1] = color;
-    ink0[x + 2] = ink1[x + 2] = color;
-    if (c & 1) {
-      ink0[x + 3] = ink1[x + 3] = color;
-      line0[x] = t + 6;
-      line0[x + 1] = t + 7;
-      line0[x + 2] = t + 8;
-      line0[x + 3] = t + 9;
-      line1[x] = t + 10;
-      line1[x + 1] = t + 11;
-      line1[x + 2] = t + 12;
-      line1[x + 3] = t + 13;
-    } else {
-      line0[x] = t;
-      line0[x + 1] = t + 1;
-      line0[x + 2] = t + 2;
-      line1[x] = t + 3;
-      line1[x + 1] = t + 4;
-      line1[x + 2] = t + 5;
+    wide = c & 1 ? 4 : 3;
+    for (up = c & 1 ? t + 6 : t, end = x + wide; x < end; ++x, ++up) {
+      line0[x] = up;
+      line1[x] = up + wide;
+      ink0[x] = ink1[x] = color;
     }
   }
   at = (unsigned int)cy * 40;
@@ -532,7 +513,7 @@ static void lose_cannon(void) {
   for (y = 10; y < 17; ++y)
     bb_text(11, y, "                  ", BB_BLACK); /* a plate */
   bb_text(15, 11, "GAME  OVER", BB_RED);
-  best10 = bb_best(13, score10, best10);
+  best10 = bb_best(15, 13, score10, best10);
   bb_text(14, 15, "PRESS  FIRE", BB_WHITE);
 }
 
@@ -828,8 +809,8 @@ static void update_ufo(void) {
 /* It takes a moment to get going, and less to stop. */
 static void move_cannon(void) {
   int target = 0;
-  if (bb_btn(BB_LEFT)) target -= 64;
-  if (bb_btn(BB_RIGHT)) target += 64;
+  if (bb_btn(BB_LEFT)) target -= cannon_speed;
+  if (bb_btn(BB_RIGHT)) target += cannon_speed;
   if (target)
     still_t = 0;
   else if (still_t < 20)
@@ -860,7 +841,7 @@ static void move_shot(void) {
   }
   shot_x = shotx >> 4;
   shot_low = (shoty >> 4) + 16;
-  shoty -= 134;
+  shoty -= shot_speed;
   shot_top = shoty >> 4;
 }
 
@@ -999,10 +980,7 @@ static void show_title(void) {
   bb_spr_size(SLOT_BOSS, 0, 0);
   bb_room(ROOM_TITLE);
   bb_music(SONG_INVASION);
-  if (best10) {
-    bb_text(14, 0, "BEST", BB_YELLOW);
-    bb_score(19, 0, best10, 1, BB_WHITE);
-  }
+  bb_show_best(14, 0, best10);
   state = ST_TITLE;
 }
 
@@ -1016,8 +994,7 @@ int main(void) {
     if (dead_t && state != ST_PLAY) --dead_t;
     switch (state) {
     case ST_TITLE:
-      bb_text(14, 18, bb_frames & 32 ? "PRESS  FIRE" : "           ",
-              BB_YELLOW);
+      bb_press_fire(18, BB_YELLOW);
       bb_spr(SLOT_SAUCER, SPR_SAUCER, (int)(bb_frames % 360u) - 24, 10);
       if (bb_btnp(BB_FIRE)) start_game();
       break;

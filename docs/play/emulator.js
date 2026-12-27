@@ -6,13 +6,14 @@ import * as ia from './ia.js';
 import * as emu from './emu.js';
 import * as store from './store.js';
 import { pick, prepare, patchedKernal, patchedBasic, joinSplit } from './engine.js';
-import { createPad } from './touch.js';
+import { createPad, SPACE } from './touch.js';
 import { swapScript } from './drive.js';
 import { pollGamepads } from './gamepad.js';
 import { settings, save, loadRoms } from './settings.js';
 import { $, h, pixel, toast, share } from './ui.js';
 import { GameTools } from './tools.js';
 
+const TOUCH = matchMedia('(pointer: coarse)');
 let session = null;
 let pad = null;
 let port = 2; // the joystick port the keys, gamepad and pad drive
@@ -86,7 +87,7 @@ export async function launch(kind, item) {
   dispatchEvent(new Event('breadbin:launch'));
   const [stage, status, note] = [$('#emu-stage'), $('#emu-status'), $('#emu-note')];
   $('#emu-title').textContent = pixel(item.title);
-  playing = { tab: { game: 'games', tune: 'tunes' }[kind] || 'demos', item };
+  playing = { tab: { game: 'games', tune: 'tunes' }[kind] || 'demos', item, kind };
   note.textContent = status.textContent = '';
   const shelf = playing.tab[0].toUpperCase() + playing.tab.slice(1);
   Object.assign($('#emu-close'), { textContent: `← ${shelf}`, title: `Back to the ${playing.tab} (Esc)` });
@@ -130,7 +131,7 @@ export async function launch(kind, item) {
         if (d.event === 'load') status.textContent = `loaded ${d.name}`;
         if (d.event === 'missing') note.textContent = `The program asked the drive for "${d.name}", which isn't on this disk.`;
       },
-      // Safari starts vc64web's sound only after a tap inside it: say so
+      // the browser may hold the sound back until a tap (a link opened cold, Safari): say so
       onAudio: (state) => ($('#emu-sound').hidden = state !== 'suspended'),
       onPlayerKey: playerAct,
       onAlert: (text) => {
@@ -144,6 +145,7 @@ export async function launch(kind, item) {
     setPort(port);
     // a demo is watched, not played: no stick controls, and a note on what to expect
     $('#emu-port').hidden = $('#emu-pad').hidden = kind !== 'game';
+    $('#emu-space').hidden = kind !== 'demo';
     if (kind === 'demo') {
       note.textContent = item.rom1541
         ? 'A trackmo loads from the emulated 1541 at real-drive speed: the screen can stay dark for a minute while it does.'
@@ -204,6 +206,12 @@ $('#emu-port').addEventListener('click', () => {
   setPort(3 - port);
   session?.frame.focus();
 });
+$('#emu-space').addEventListener('click', () => {
+  const own = session;
+  own?.send({ bbkey: [...SPACE, 1] });
+  setTimeout(() => own?.send({ bbkey: [...SPACE, 0] }), 100);
+  own?.frame.focus();
+});
 $('#emu-disk').addEventListener('click', () => {
   swapDisk?.();
   session?.frame.focus();
@@ -225,9 +233,35 @@ $('#emu-pad').addEventListener('click', () => {
   save({ pad: on });
   setPad(on);
 });
+// a phone's bar has the way back, Share and Fullscreen; the rest is behind More
+const showMore = (on) => {
+  $('.emu-bar').classList.toggle('all', on);
+  $('#emu-more').setAttribute('aria-expanded', String(on));
+};
+$('#emu-more').addEventListener('click', () => showMore(!$('.emu-bar').classList.contains('all')));
+
+// a call, another app: a game on a phone waits, and goes on when you say so
+let leftAt = 0;
+function setPaused(on) {
+  $('#emu-paused').hidden = !on;
+  session?.pause(on);
+  if (on) $('#emu-paused').focus();
+  else session?.frame.focus();
+}
+$('#emu-paused').addEventListener('click', () => setPaused(false));
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    if (!TOUCH.matches || playing?.kind !== 'game' || !session?.started || tools.stop || !$('#emu-paused').hidden) return;
+    leftAt = Date.now();
+    setPaused(true);
+  } else if (Date.now() - leftAt < 1000 && !$('#emu-paused').hidden) setPaused(false); // (an iPad is "away" for a moment as it goes fullscreen)
+});
+
 /** Stop the session and hide the player. */
 function closeEmu() {
   setPad(false);
+  showMore(false);
+  $('#emu-paused').hidden = true;
   stopGamepads?.();
   stopGamepads = null;
   session?.stop();

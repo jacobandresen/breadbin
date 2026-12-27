@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { exampleFiles } from '../../../../docs/play/studio/examples.js';
+import { EXAMPLES, exampleFiles } from '../../../../docs/play/studio/examples.js';
 import { tunables, sliderRange } from '../../../../docs/play/studio/tuning.js';
 
 const files = await exampleFiles({ id: 'bubbler' });
@@ -19,6 +19,12 @@ test('Bouncer\'s knobs: the bat\'s and the pickups\' speeds, not the bat\'s plac
   const dir = new URL('../../../../docs/play/studio/examples/bouncer/', import.meta.url);
   const src = { 'src/main.c': fs.readFileSync(new URL('src/main.c', dir), 'utf8') };
   assert.deepEqual(tunables(src).map((x) => x.name), ['bat_speed', 'prize_speed']);
+});
+
+test('every game has a number to play with: Hack opens at the first', async () => {
+  for (const { id } of EXAMPLES.filter((e) => e.group === 'blip')) {
+    assert.ok(tunables(await exampleFiles({ id })).length >= 1, `${id} has no knob`);
+  }
 });
 
 test('what the code changes is state: =, +=, ++, --, and taking its address', () => {

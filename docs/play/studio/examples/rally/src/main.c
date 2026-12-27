@@ -12,6 +12,7 @@
 #include <string.h>
 #include "bb.h"
 #include "assets.h"
+#include "bbgame.h"
 
 #define SLOT_LPAD    0
 #define SLOT_RPAD    1
@@ -40,8 +41,8 @@
 
 /* tuning knobs: drag these in the Studio's Tuning panel while the game plays (32nds of a unit a frame) */
 unsigned char pad_speed = 192;
-unsigned char ai_speed =
-  93; /* the computer's bat; half of it while the ball goes away */
+/* the computer's bat; half of it while the ball goes away */
+unsigned char ai_speed = 93;
 
 /* The ball's speed after so many returns: 275 units a second, 15 more each, up to 450. */
 #define RETURNS_MAX 12
@@ -126,26 +127,23 @@ static void title(void) {
             two_player ? BB_GREY : BB_LIGHTGREEN);
     bb_text(13, 15, two_player ? "> 2P LOCAL " : "  2P LOCAL ",
             two_player ? BB_LIGHTGREEN : BB_GREY);
-    bb_text(14, 21, (bb_frames & 32) ? "PRESS  FIRE" : "           ", BB_WHITE);
+    bb_press_fire(21, BB_WHITE);
     if (bb_btnp(BB_FIRE)) break;
   }
   bb_player_one();
 }
 
-static int keep_in(int y) {
-  return y < PAD_TOP ? PAD_TOP : y > PAD_BOT ? PAD_BOT : y;
+/* A bat at `y` after a frame of `stick`. */
+static int moved(int y, unsigned char stick) {
+  if (stick & BB_UP) y -= pad_speed;
+  if (stick & BB_DOWN) y += pad_speed;
+  return bb_clamp(y, PAD_TOP, PAD_BOT);
 }
 
 static void move_pads(void) {
   int l0 = ly, r0 = ry;
-  if (two_player ? bb_btn1(BB_UP) : bb_btn(BB_UP)) ly -= pad_speed;
-  if (two_player ? bb_btn1(BB_DOWN) : bb_btn(BB_DOWN)) ly += pad_speed;
-  if (two_player) {
-    if (bb_btn2(BB_UP)) ry -= pad_speed;
-    if (bb_btn2(BB_DOWN)) ry += pad_speed;
-  }
-  ly = keep_in(ly);
-  ry = keep_in(ry);
+  ly = moved(ly, two_player ? bb_joy1_now : bb_joy_now);
+  if (two_player) ry = moved(ry, bb_joy2_now);
   lv = ly - l0;
   rv = ry - r0;
 }
@@ -154,8 +152,7 @@ static void move_pads(void) {
 static void move_cpu(void) {
   int step = bvx > 0 ? ai_speed : ai_speed / 2, r0 = ry;
   int to = bvx > 0 ? by + U(BALL_SZ / 2 - PAD_H / 2) + ai_err : PAD_MID;
-  to -= ry;
-  ry = keep_in(ry + (to > step ? step : to < -step ? -step : to));
+  ry = bb_clamp(ry + bb_clamp(to - ry, -step, step), PAD_TOP, PAD_BOT);
   rv = ry - r0;
 }
 
@@ -169,9 +166,8 @@ static unsigned char meets(int pad_x, int pad_y) {
 static void bounce_pad(int py, int pv, unsigned char left) {
   int off, bend;
   py -= pv / 2; /* where the bat was, halfway through the frame */
-  off = (by - py) / 32 + BALL_SZ / 2 - PAD_H / 2;
-  if (off > PAD_H / 2) off = PAD_H / 2;
-  if (off < -PAD_H / 2) off = -PAD_H / 2;
+  off =
+    bb_clamp((by - py) / 32 + BALL_SZ / 2 - PAD_H / 2, -PAD_H / 2, PAD_H / 2);
   if (returns < RETURNS_MAX) ++returns;
   bend =
     10 - returns / 4; /* what a quarter of the bat's speed turns this ball by */
@@ -205,11 +201,6 @@ static void draw(void) {
   ty = y;
 }
 
-static void flash(unsigned char color, unsigned char t) {
-  flash_col = color;
-  flash_t = t;
-}
-
 /* The ball lights up the bat it meets. */
 static void light(int x, unsigned char color) {
   bb_spr(SLOT_HIT, SPR_HIT, x, SCREEN_Y(by) - 19);
@@ -238,7 +229,8 @@ static void point(unsigned char left) {
   else
     ++rscore;
   serve_left = !left; /* the loser receives */
-  flash(left ? BB_LIGHTGREEN : BB_RED, 10);
+  flash_col = left ? BB_LIGHTGREEN : BB_RED;
+  flash_t = 10;
   hud();
   if (lscore < WIN_SCORE && rscore < WIN_SCORE) {
     bb_sfx(SFX_POINT);

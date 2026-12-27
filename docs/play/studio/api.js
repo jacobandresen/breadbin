@@ -2,6 +2,9 @@
 // bb.h, with the comment written above it. Read from bb.h itself, so the help
 // can't drift from the code.
 
+/** A function's declaration: what it returns, its name, what it takes. */
+const DECLARED = /^(?:extern\s+)?([\w\s*]+?)\s*(?:__fastcall__\s+)?\b(bb_\w+)\s*\(([^)]*)\)\s*;/;
+
 /**
  * Entries of `header` (bb.h's text): { name, kind: 'function' | 'constant' | 'macro',
  * signature, doc }. A doc is the comment just above the declaration.
@@ -38,8 +41,8 @@ export function parseApi(header) {
       out.push({ name: m[1], kind: 'constant', signature: `${m[1]} = ${m[2]}`, doc });
       continue;
     }
-    m = /^(?:extern\s+)?([\w\s*]+?)\s*(?:__fastcall__\s+)?\b(bb_\w+)\s*\(([^)]*)\)\s*;/.exec(line.replace(/\s+/g, ' ')) ||
-      (/\(\s*$|,\s*$/.test(line) && /^(?:extern\s+)?([\w\s*]+?)\s*(?:__fastcall__\s+)?\b(bb_\w+)\s*\(([^)]*)\)\s*;/.exec(joinDecl(lines, i)));
+    m = DECLARED.exec(line.replace(/\s+/g, ' ')) ||
+      (/\(\s*$|,\s*$/.test(line) && DECLARED.exec(joinDecl(lines, i)));
     if (m) {
       out.push({ name: m[2], kind: 'function', signature: `${m[1].replace(/__fastcall__/, '').trim()} ${m[2]}(${m[3].replace(/\s+/g, ' ').trim()})`, doc });
       while (!lines[i].includes(';')) i++;

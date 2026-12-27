@@ -9,7 +9,7 @@ import { verified } from './catalogue.js';
 import { settings, save } from './settings.js';
 import { SidPlayer, sidHeader } from './sid.js';
 import { Viz, NAMES } from './viz.js';
-import { $, h, toast, fmt, nextChip, pixel, share } from './ui.js';
+import { $, h, toast, fmt, nextChip, pixel, share, onGesture } from './ui.js';
 
 const RADIO_MAX_MS = 4 * 60e3;
 const FADE_MS = 3000;
@@ -153,14 +153,11 @@ export function playTune(id) {
   setTimeout(() => {
     if (player.ctx?.state !== 'suspended' || current !== row) return;
     toast(`▶ Tap anywhere to play ${row.tune.name}`, 10000);
-    const go = () => {
-      removeEventListener('pointerdown', go, true);
-      removeEventListener('keydown', go, true);
+    const off = onGesture(() => {
+      off();
       player.ctx.resume();
       $('#toast').classList.remove('show');
-    };
-    addEventListener('pointerdown', go, true);
-    addEventListener('keydown', go, true);
+    });
   }, 500);
 }
 
@@ -188,7 +185,6 @@ async function playRow(row, song = 0) {
   current = row;
   row.classList.add('current', 'loading');
   updateButtons();
-  row.scrollIntoView({ block: 'nearest' });
   clearTimeout(radioTimer);
   try {
     await player.init();
@@ -217,6 +213,7 @@ async function playRow(row, song = 0) {
     toast(`${row.tune.name}: ${e.message}`);
   } finally {
     row.classList.remove('loading');
+    if (row === current) row.scrollIntoView({ block: 'nearest' }); // (now: on a phone the card and the visualiser came in above the list)
   }
 }
 

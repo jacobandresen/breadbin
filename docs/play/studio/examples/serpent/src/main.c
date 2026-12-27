@@ -10,7 +10,7 @@
 #include "bb.h"
 #include "assets.h"
 #include "bbpop.h"
-#include "bbbest.h"
+#include "bbgame.h"
 
 #include <string.h>
 
@@ -117,17 +117,11 @@ static void show_plate(void) {
 }
 
 static void hud(void) {
-  unsigned char i;
-  bb_set_tile_col(1, 0, TILE_COIN, BB_YELLOW);
-  bb_score(3, 0, score, 1, BB_WHITE);
-  bb_text(9, 0, streak() > 1 ? "X" : "  ", BB_YELLOW);
-  if (streak() > 1) bb_num(10, 0, streak(), 1, BB_YELLOW);
+  bb_purse(score);
+  bb_times(9, streak());
   bb_text(16, 0, "LEVEL", BB_LIGHTGREY);
   bb_score(22, 0, level, 0, BB_WHITE);
-  for (i = 0; i < 3; ++i) {
-    bb_set_tile_col((unsigned char)(35 + i), 0, i < lives ? TILE_HEART : 32,
-                    i < lives ? BB_RED : BB_BLACK);
-  }
+  bb_hearts(35, lives, 0, 3, BB_RED);
 }
 
 static unsigned char dist(unsigned char ax, unsigned char ay, unsigned char bx,
@@ -183,16 +177,16 @@ static void patch(unsigned char cx, unsigned char cy) {
   if (t == TILE_SUN || t == TILE_SUN_THIN) bb_tile_color_at(cx, cy, patch_ink);
 }
 
+static unsigned char rock_at(unsigned char cx, unsigned char cy) {
+  unsigned char i;
+  for (i = 0; i < rocks; ++i)
+    if (rx[i] == cx && ry[i] == cy) return 1;
+  return 0;
+}
+
 /* The lawn again where something was, or the rock that stands there. */
 static void clear_cell(unsigned char cx, unsigned char cy) {
-  unsigned char i;
-  for (i = 0; i < rocks; ++i) {
-    if (rx[i] == cx && ry[i] == cy) {
-      bb_set_tile(cx, cy, TILE_ROCK);
-      return;
-    }
-  }
-  bb_set_tile(cx, cy, lawn[cy][cx]);
+  bb_set_tile(cx, cy, rock_at(cx, cy) ? TILE_ROCK : lawn[cy][cx]);
   patch(cx, cy);
 }
 
@@ -259,13 +253,6 @@ static void raise_rocks(void) {
   }
   rocks = kept;
   settle = SETTLE_FRAMES;
-}
-
-static unsigned char rock_at(unsigned char cx, unsigned char cy) {
-  unsigned char i;
-  for (i = 0; i < rocks; ++i)
-    if (rx[i] == cx && ry[i] == cy) return 1;
-  return 0;
 }
 
 static void queue_dir(unsigned char nd) {
@@ -462,7 +449,7 @@ static void crash(void) {
   bb_split(3, 18, light(), BB_BLACK);
   bb_splits_on(4);
   bb_text(15, 12, "GAME  OVER", BB_PINK);
-  best = bb_best(13, score, best);
+  best = bb_best(15, 13, score, best);
   bb_text(11, 14, "LEVEL", BB_LIGHTGREY);
   bb_score(17, 14, level, 0, BB_WHITE);
   bb_text(21, 14, "LENGTH", BB_LIGHTGREY);
@@ -606,15 +593,11 @@ static void title(void) {
   bb_split(3, 17, BB_LIGHTGREEN, BB_BLACK);
   bb_splits_on(4);
   bb_music(SONG_MEADOW);
-  if (best) {
-    bb_text(14, 0, "BEST", BB_YELLOW);
-    bb_score(19, 0, best, 1, BB_WHITE);
-  }
+  bb_show_best(14, 0, best);
   for (;;) {
     bb_frame();
     parade();
-    bb_text(14, 15, (bb_frames & 32) ? "PRESS  FIRE" : "           ",
-            BB_LIGHTGREEN);
+    bb_press_fire(15, BB_LIGHTGREEN);
     if (bb_btnp(BB_FIRE)) break;
   }
 }

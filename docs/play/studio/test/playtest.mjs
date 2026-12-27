@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadBlipPlaythroughs, loadSymbols, C64Probe } from './blip-playtests.mjs';
+import { loadC64 } from './machine.mjs';
 import { SCRIPTS, UP, DOWN, LEFT, RIGHT, FIRE } from './sticks.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -18,59 +19,40 @@ const GAMES = [
 ];
 const TWO_P = new Set(['rally', 'adder', 'kubo', 'warlock', 'raider', 'rounds', 'orbit', 'brawler']);
 
+const { w, boot } = await loadC64();
 
-const { instance } = await WebAssembly.instantiate(
-  fs.readFileSync(path.join(root, 'docs/play/breadbin.wasm')),
-  { env: { host_peek: () => 0, host_poke() {}, host_event() {} } },
-);
-const w = instance.exports;
-const put = (b) => {
-  const p = w.bb_alloc(b.length);
-  new Uint8Array(w.memory.buffer, p, b.length).set(b);
-  return [p, b.length];
+const run = (m, n) => { for (let i = 0; i < n; i++) w.bb_machine_frame(m); };
+/** The sticks in `ports` held for n frames, then let go. */
+const hold = (m, bits, n, ...ports) => {
+  for (const p of ports) w.bb_machine_joy(m, p, bits);
+  run(m, n);
+  for (const p of ports) w.bb_machine_joy(m, p, 0);
 };
-const font = new Uint8Array(4096);
 
 function runGame(prg, mode, scriptFn, frames = 160, id = '', syms = null, port = 2) {
-  const m = w.bb_machine_new(...put(prg), ...put(font), 44100);
+  const m = boot(prg);
   // Boot into title
-  for (let i = 0; i < (id === 'coast' || id === 'orbit' ? 100 : 50); i++) w.bb_machine_frame(m);
+  run(m, id === 'coast' || id === 'orbit' ? 100 : 50);
   const titlePx = new Uint32Array(w.memory.buffer, w.bb_machine_frame(m), 384 * 272).slice();
 
   // For two players, press DOWN once on the title before FIRE (Rally and Brawler have a menu)
   if (mode !== '1p') {
-    w.bb_machine_joy(m, port, mode === 'calm' ? 0 : DOWN);
-    for (let i = 0; i < 3; i++) w.bb_machine_frame(m);
-    w.bb_machine_joy(m, port, 0);
-    for (let i = 0; i < 4; i++) w.bb_machine_frame(m);
+    hold(m, mode === 'calm' ? 0 : DOWN, 3, port);
+    run(m, 4);
   }
 
   // Start game with FIRE
-  w.bb_machine_joy(m, port, FIRE);
-  for (let i = 0; i < 4; i++) w.bb_machine_frame(m);
-  w.bb_machine_joy(m, port, 0);
-  for (let i = 0; i < 30; i++) w.bb_machine_frame(m);
+  hold(m, FIRE, 4, port);
+  run(m, 30);
   // In Brawler 2P Versus, confirm both fighters on the select screen
   if (mode === '2p' && id === 'brawler') {
-    w.bb_machine_joy(m, port, FIRE);
-    w.bb_machine_joy(m, 1, FIRE);
-    for (let i = 0; i < 4; i++) w.bb_machine_frame(m);
-    w.bb_machine_joy(m, port, 0);
-    w.bb_machine_joy(m, 1, 0);
-    for (let i = 0; i < 115; i++) w.bb_machine_frame(m); // past 2.1s round bow
+    hold(m, FIRE, 4, port, 1);
+    run(m, 115); // past 2.1s round bow
   }
   // In Raider, carrier take-off takes 4.4s holding fire before flight controls unlock
-  if (mode === '2p' && id === 'raider') {
-    w.bb_machine_joy(m, port, FIRE);
-    for (let i = 0; i < 280; i++) w.bb_machine_frame(m);
-    w.bb_machine_joy(m, port, 0);
-  }
+  if (mode === '2p' && id === 'raider') hold(m, FIRE, 280, port);
   // In some games player 2 joins with fire in port 1
-  if (mode === '2p' && id !== 'brawler') {
-    w.bb_machine_joy(m, 1, FIRE);
-    for (let i = 0; i < 20; i++) w.bb_machine_frame(m);
-    w.bb_machine_joy(m, 1, 0);
-  }
+  if (mode === '2p' && id !== 'brawler') hold(m, FIRE, 20, 1);
   // The key M shares a wire with fire in port 1, and shows there while fire is held in port 2
   if (mode === 'nudge' || mode === 'calm') {
     w.bb_machine_joy(m, port, FIRE);
@@ -165,14 +147,12 @@ function runGame(prg, mode, scriptFn, frames = 160, id = '', syms = null, port =
 // Ensures no corridor is too narrow for the wizard's 10x10 hitbox (x+1..x+10, y+1..y+10)
 // and that all runes, P2 spawn, and monster spawns are reachable in every chamber.
 /** Boot a C64 game into live play and run a closed-loop bot with white-box C64Probe. */
-function runClosedLoop(prg, syms, frames, stepFn, boot = 60) {
-  const m = w.bb_machine_new(...put(prg), ...put(font), 44100);
+function runClosedLoop(prg, syms, frames, stepFn, settle = 60) {
+  const m = boot(prg);
   const probe = new C64Probe(w, m, syms);
-  for (let i = 0; i < boot; i++) w.bb_machine_frame(m);
-  w.bb_machine_joy(m, 2, FIRE);
-  for (let i = 0; i < 4; i++) w.bb_machine_frame(m);
-  w.bb_machine_joy(m, 2, 0);
-  for (let i = 0; i < 30; i++) w.bb_machine_frame(m);
+  run(m, settle);
+  hold(m, FIRE, 4, 2);
+  run(m, 30);
 
   let err = null;
   for (let f = 0; f < frames; f++) {

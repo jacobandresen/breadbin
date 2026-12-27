@@ -66,9 +66,9 @@
         <div class="buttons">
           <button class="key pill" id="btn-pause">Pause</button>
           <button class="key pill" id="btn-stop">Stop</button>
-          <button class="key pill" id="btn-skip">» Skip</button>
-          <button class="key pill" id="btn-radio" aria-pressed="false">📻 Radio</button>
-          <button class="key pill" id="btn-share" title="Share a link that plays this tune" disabled>🔗 Share</button>
+          <button class="key pill" id="btn-skip">Skip</button>
+          <button class="key pill" id="btn-radio" aria-pressed="false">Radio</button>
+          <button class="key pill" id="btn-share" title="Share a link that plays this tune" disabled>Share</button>
         </div>
         <div class="subtune" id="subtune" hidden>
           <button class="key icon small" id="sub-prev" aria-label="Previous sub-tune">‹</button>
@@ -86,15 +86,18 @@
     <span class="emu-title" id="emu-title"></span>
     <span class="emu-status" id="emu-status"></span>
     <button class="key pill" id="emu-disk" title="Put the next disk in the drive" hidden>💾 Disk 1/2</button>
+    <button class="key pill" id="emu-space" title="Press SPACE on the C64: many demos go on to their next part" hidden>Space</button>
     <button class="key pill" id="emu-port" title="Joystick port the controls drive">Port 2</button>
     <button class="key pill" id="emu-pad" aria-pressed="false" title="On-screen joystick">🕹 Pad</button>
     <button class="key pill" id="emu-tools" aria-pressed="false" title="Tools: a cheat finder, a trainer, a monitor">🔧<span class="label"> Tools</span></button>
     <button class="key pill" id="emu-share" title="Share a link that starts this" aria-label="Share">🔗<span class="label"> Share</span></button>
+    <button class="key pill" id="emu-more" aria-expanded="false" title="The joystick's port, the pad, the tools">More</button>
     <button class="key pill" id="emu-full" title="Fullscreen (Alt+Enter)" aria-label="Fullscreen">⛶<span class="label"> Fullscreen</span></button>
   </div>
   <div class="emu-stage" id="emu-stage"></div>
-  <p class="emu-sound" id="emu-sound" hidden>🔇 Tap the screen for sound</p>
+  <p class="emu-sound" id="emu-sound" hidden>🔇 Tap for sound</p>
   <p class="emu-note" id="emu-note"></p>
+  <button class="emu-paused" id="emu-paused" hidden><span>Paused<br>Tap to go on</span></button>
 </div>
 
 <dialog id="settings" class="sheet settings"></dialog>

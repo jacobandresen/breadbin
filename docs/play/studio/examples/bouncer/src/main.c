@@ -14,7 +14,7 @@
 #include "bb.h"
 #include "assets.h"
 #include "bbpop.h"
-#include "bbbest.h"
+#include "bbgame.h"
 
 #define SLOT_BAT   0 /* 0..2 */
 #define SLOT_BALL  3 /* 3..5 */
@@ -97,13 +97,8 @@ static unsigned char state, lives, level, label;
 static unsigned int score, best; /* in tens */
 
 static void hud(void) {
-  unsigned char i;
-  bb_set_tile_col(1, 0, TILE_COIN, BB_YELLOW);
-  bb_score(3, 0, score, 1, BB_WHITE);
-  for (i = 0; i < 4; ++i)
-    bb_set_tile_col((unsigned char)(35 + i), 0,
-                    i < 3 || i < lives ? TILE_HEART : 32,
-                    i < lives ? BB_RED : BB_DARKGREY);
+  bb_purse(score);
+  bb_hearts(35, lives, 3, 4, BB_RED);
 }
 
 /* ── the wall ─────────────────────────────────────────────────────────── */
@@ -128,30 +123,30 @@ static void wall_colours(void) {
 
 #define FLOOR(x, y) BB_SPARE[(y) * 40 + (x)] /* the room as it was painted */
 
-/* Four cells of the wall from cell cx of row r. */
-static void four(unsigned char cx, unsigned char r, unsigned char left,
-                 unsigned char middle, unsigned char right,
-                 unsigned char colour) {
-  unsigned char cy = WALL_CY + r;
+/* The four cells of brick i. */
+static void four(unsigned char i, unsigned char left, unsigned char middle,
+                 unsigned char right, unsigned char colour) {
+  unsigned char cx = i % COLS << 2, cy = WALL_CY + i / COLS;
   bb_set_tile_col(cx, cy, left, colour);
   bb_set_tile_col(cx + 1, cy, middle, colour);
   bb_set_tile_col(cx + 2, cy, middle, colour);
   bb_set_tile_col(cx + 3, cy, right, colour);
 }
 
+/* Its row's shade, for a multicolour cell. */
+#define SHADE(i) (shade[(i) / COLS] + 8)
+
 static void draw_brick(unsigned char i) {
-  unsigned char r = i / COLS, c = i % COLS, cx = c << 2, k = brick[i], n;
+  unsigned char cx = i % COLS << 2, cy = WALL_CY + i / COLS, k = brick[i], n;
   if (k == PLAIN)
-    four(cx, r, TILE_BRICK, TILE_BRICK_MIDDLE, TILE_BRICK_RIGHT, shade[r] + 8);
-  else if (k == STEEL)
-    four(cx, r, TILE_STEEL, TILE_STEEL, TILE_STEEL_RIGHT, BB_WHITE);
-  else if (k == CRACKED)
-    four(cx, r, TILE_STEEL, TILE_CRACKED, TILE_STEEL_RIGHT, BB_WHITE);
+    four(i, TILE_BRICK, TILE_BRICK_MIDDLE, TILE_BRICK_RIGHT, SHADE(i));
+  else if (k == STEEL || k == CRACKED)
+    four(i, TILE_STEEL, k == STEEL ? TILE_STEEL : TILE_CRACKED,
+         TILE_STEEL_RIGHT, BB_WHITE);
   else if (k == BOMB)
-    four(cx, r, TILE_BOMB, TILE_BOMB, TILE_BOMB_RIGHT, BB_YELLOW);
+    four(i, TILE_BOMB, TILE_BOMB, TILE_BOMB_RIGHT, BB_YELLOW);
   else
-    for (n = 0; n < 4; ++n)
-      bb_set_tile(cx + n, WALL_CY + r, FLOOR(cx + n, WALL_CY + r));
+    for (n = 0; n < 4; ++n, ++cx) bb_set_tile(cx, cy, FLOOR(cx, cy));
 }
 
 /* A broken brick crumbles before the floor shows: the last few, in turn. */
@@ -162,8 +157,7 @@ static void crumble(unsigned char i) {
   crumb[next_crumb] = i;
   crumb_t[next_crumb] = CRUMB_FRAMES;
   next_crumb = (next_crumb + 1) & (CRUMBS - 1);
-  four(i % COLS << 2, i / COLS, TILE_CRUMB, TILE_CRUMB, TILE_CRUMB,
-       shade[i / COLS] + 8);
+  four(i, TILE_CRUMB, TILE_CRUMB, TILE_CRUMB, SHADE(i));
 }
 
 static void crumbs(void) {
@@ -174,8 +168,7 @@ static void crumbs(void) {
     if (--crumb_t[k] == 0)
       draw_brick(i);
     else if (crumb_t[k] == CRUMB_FRAMES / 2)
-      four(i % COLS << 2, i / COLS, TILE_CRUMB_SMALL, TILE_CRUMB_SMALL,
-           TILE_CRUMB_SMALL, shade[i / COLS] + 8);
+      four(i, TILE_CRUMB_SMALL, TILE_CRUMB_SMALL, TILE_CRUMB_SMALL, SHADE(i));
   }
 }
 
@@ -357,7 +350,7 @@ static void bend(unsigned char i) {
   unsigned int pull;
   if (spin[i]) {
     t = spin[i];
-    curved[i] += t < 0 ? -t : t;
+    curved[i] += bb_abs(t);
     if (curved[i] > 7822)
       spin[i] = 0; /* 43 degrees in all */
     else
@@ -366,9 +359,8 @@ static void bend(unsigned char i) {
     if (spin[i] < 14 && spin[i] > -14) spin[i] = 0;
   }
   l = lean(i);
-  s = bb_sin((unsigned char)(l >> 8));
+  s = bb_abs(bb_sin((unsigned char)(l >> 8)));
   c = bb_cos((unsigned char)(l >> 8));
-  if (s < 0) s = -s;
   pull = 22;                             /* quarters of a unit a second */
   if (c < 51) pull += (51 - c) * 13 / 8; /* harder on a flat ball */
   t = (int)(pull * s / (speed[i] >> 2)) *
@@ -421,14 +413,11 @@ static void off_the_bat(unsigned char i) {
   if (dash_t) smash_t = 40;
   chain = 0;
   speed[i] = active_pace();
-  a = a * (1500 / batw) / 4; /* 64ths; the bat's end is 66 degrees */
-  if (a > 3000) a = 3000;
-  if (a < -3000) a = -3000;
+  /* 64ths; the bat's end is 66 degrees */
+  a = bb_clamp(a * (1500 / batw) / 4, -3000, 3000);
   c = bb_cos((unsigned char)(a >> 6));
   a = (a << 2) + (int)((bat_v >> 2) * c / (int)(speed[i] >> 4)) * 4;
-  if (a > 12800) a = 12800; /* never grazing along */
-  if (a < -12800) a = -12800;
-  turn(i, (unsigned int)a);
+  turn(i, bb_clamp(a, -12800, 12800)); /* never grazing along */
   bally[i] = (BAT_TOP - BALL) << 6;
   bb_sfx(SFX_BAT);
 }
@@ -500,32 +489,26 @@ static void split_ball(void) {
 
 /* ── the bat and the prizes ───────────────────────────────────────────── */
 
+/* A tap of the stick to one side, so many frames `since` the last: the second of two quick ones is a dash. Returns the
+ * new count. */
+static unsigned char quick_tap(unsigned char since, unsigned char left) {
+  if (since >= TAP_FRAMES) return 0;
+  dash_t = DASH_FRAMES;
+  dash_left = left;
+  return 255;
+}
+
 static void move_bat(void) {
   int was = batpos, step;
   if (tap_l < 255) ++tap_l;
   if (tap_r < 255) ++tap_r;
   if (dash_t) --dash_t;
-  if (bb_btnp(BB_LEFT)) {
-    if (tap_l < TAP_FRAMES) {
-      dash_t = DASH_FRAMES;
-      dash_left = 1;
-      tap_l = 255;
-    } else
-      tap_l = 0;
-  }
-  if (bb_btnp(BB_RIGHT)) {
-    if (tap_r < TAP_FRAMES) {
-      dash_t = DASH_FRAMES;
-      dash_left = 0;
-      tap_r = 255;
-    } else
-      tap_r = 0;
-  }
+  if (bb_btnp(BB_LEFT)) tap_l = quick_tap(tap_l, 1);
+  if (bb_btnp(BB_RIGHT)) tap_r = quick_tap(tap_r, 0);
   step = dash_t * 3; /* nearly twice as fast, easing off */
   if (bb_btn(BB_LEFT)) batpos -= bat_speed + (dash_left ? step : 0);
   if (bb_btn(BB_RIGHT)) batpos += bat_speed + (dash_left ? 0 : step);
-  if (batpos < LEFT_WALL << 4) batpos = LEFT_WALL << 4;
-  if (batpos > (RIGHT_WALL - batw) << 4) batpos = (RIGHT_WALL - batw) << 4;
+  batpos = bb_clamp(batpos, LEFT_WALL << 4, (RIGHT_WALL - batw) << 4);
   batx = batpos >> 4;
   bat_v = (batpos - was) * 14 / 3;
 }
@@ -579,35 +562,38 @@ static void draw_prizes(void) {
   }
 }
 
-/* The prize at work and its seconds left, over the bat. */
+/* Over the bat: the prize at work and its seconds left, else what has just happened. */
 static void draw_label(void) {
-  unsigned int t = fire_time ? fire_time : slow_time ? slow_time : wide_time;
-  unsigned char i, now = (t + 49) / 50;
-  if (now)
-    now |= fire_time ? 0x40 : slow_time ? 0x80 : batw == BAT_WIDE ? 0xc0 : 0x20;
-  if (!now)
-    now = saved && state == LAUNCH ? 0x10
-          : smash_t                ? 0x11
-                                   : 0; /* else what has just happened */
+  static const char *shown;
+  const char *text = 0;
+  unsigned int t = 0;
+  unsigned char i, cx = 17, colour = BB_CYAN;
+  if (fire_time) {
+    text = "FIRE";
+    colour = BB_YELLOW;
+    t = fire_time;
+  } else if (slow_time) {
+    text = "SLOW";
+    t = slow_time;
+  } else if (wide_time) {
+    text = batw == BAT_WIDE ? "WIDE" : "NARROW";
+    colour = batw == BAT_WIDE ? BB_GREEN : BB_RED;
+    if (batw != BAT_WIDE) cx = 16;
+    t = wide_time;
+  } else if (saved && state == LAUNCH) {
+    text = "BALL SAVED";
+    cx = 15;
+  } else if (smash_t)
+    text = "SMASH!";
   if (smash_t) --smash_t;
-  if (now == label) return;
-  label = now;
+  t = (t + 49) / 50;
+  if (text == shown && t == label) return;
+  shown = text;
+  label = t;
   for (i = 15; i < 25; ++i) bb_set_tile(i, LABEL_CY, FLOOR(i, LABEL_CY));
-  if (!now) return;
-  if (now < 0x20) {
-    bb_text(now & 1 ? 17 : 15, LABEL_CY, now & 1 ? "SMASH!" : "BALL SAVED",
-            BB_CYAN);
-    return;
-  }
-  if (fire_time)
-    bb_text(17, LABEL_CY, "FIRE", BB_YELLOW);
-  else if (slow_time)
-    bb_text(17, LABEL_CY, "SLOW", BB_CYAN);
-  else if (batw == BAT_WIDE)
-    bb_text(17, LABEL_CY, "WIDE", BB_GREEN);
-  else
-    bb_text(16, LABEL_CY, "NARROW", BB_RED);
-  bb_num(23, LABEL_CY, now & 15, 1, BB_WHITE);
+  if (!text) return;
+  bb_text(cx, LABEL_CY, text, colour);
+  if (t) bb_num(23, LABEL_CY, t, 1, BB_WHITE);
 }
 
 static void draw(void) {
@@ -716,19 +702,16 @@ static void ball_lost(void) {
   state = OFFER;
   pause = OFFER_FRAMES;
   bb_text(14, 14, "GAME  OVER", BB_RED);
-  best = bb_best(15, score, best);
+  best = bb_best(15, 15, score, best);
   bb_text(14, 16, "CONTINUE?", BB_WHITE);
 }
 
 static void play(void) {
   unsigned char i, any = 0;
   move_bat();
-  if (wide_time && --wide_time == 0) {
-    batw = BAT_W;
-    hud();
-  }
-  if (slow_time && --slow_time == 0) hud();
-  if (fire_time && --fire_time == 0) hud();
+  if (wide_time && --wide_time == 0) batw = BAT_W;
+  if (slow_time) --slow_time;
+  if (fire_time) --fire_time;
   move_prizes();
   if (since_break < 60000u) ++since_break;
   if (in_play < 60000u) ++in_play;
@@ -759,10 +742,7 @@ static void title(void) {
     draw_brick(i);
   }
   clear_prizes();
-  if (best) {
-    bb_text(14, 0, "BEST", BB_YELLOW);
-    bb_score(19, 0, best, 1, BB_WHITE);
-  }
+  bb_show_best(14, 0, best);
   do {
     bb_frame();
     /* the ball bobs over the bat, back and forth */
@@ -772,7 +752,7 @@ static void title(void) {
     ballx[0] = (batx + BAT_W / 2 - BALL / 2) << 6;
     bally[0] = (BAT_TOP - 20 + (bb_sin(a << 1) >> 4)) << 6;
     draw();
-    bb_text(14, 14, (a & 32) ? "PRESS  FIRE" : "           ", BB_YELLOW);
+    bb_press_fire(14, BB_YELLOW);
   } while (!bb_btnp(BB_FIRE));
 }
 
