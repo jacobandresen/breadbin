@@ -416,6 +416,7 @@ test('CARD: drawn on, stamped with a sprite, kept as a PNG and shown in Projects
   await page.evaluate(() => window.breadbinStudio.saveNow());
   await page.click('.studio-project');
   await page.waitForSelector('.studio-picker[open] .studio-game[aria-current]');
+  await page.waitForSelector('.studio-picker .studio-game[aria-current] canvas'); // (the pictures come in after the cards)
   assert.deepEqual(await page.$eval('.studio-picker .studio-game[aria-current] canvas', (c) => [...c.getContext('2d').getImageData(3 * c.width / 64, 3 * c.width / 64, 1, 1).data]), [255, 255, 255, 255]);
 });
 
@@ -590,17 +591,26 @@ test('the editors fit a narrower window: Music\'s transport over its columns, th
   }
 });
 
+/** In the page: contrast(element), its text's colour against what is under it. */
+function addContrast() {
+  const lum = (c) => c.match(/[\d.]+/g).slice(0, 3).map((v) => v / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i], 0);
+  const opaque = (c) => (c.match(/[\d.]+/g)[3] ?? 1) > 0.5;
+  const under = (e) => { for (; e; e = e.parentElement) { const c = getComputedStyle(e).backgroundColor; if (opaque(c)) return c; } return 'rgb(0, 0, 0)'; };
+  window.contrast = (e) => {
+    const a = lum(getComputedStyle(e).color), b = lum(under(e));
+    return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+  };
+}
+
 test('every editor reads: its text at 4.5:1 or more on its background, no smaller than 11px, no button cutting its label (1100 and 1400 wide)', async () => {
   const problems = [];
   for (const width of [1100, 1400]) {
     const page = await openStudio(browser, server.url, { width, height: 820 });
+    await page.evaluate(addContrast);
     for (const mode of ['code', 'sprites', 'tiles', 'map', 'music', 'card']) {
       await page.evaluate((m) => window.breadbinStudio.setMode(m), mode);
       await sleep(500);
       problems.push(...(await page.evaluate((where) => {
-        const lum = (c) => c.match(/[\d.]+/g).slice(0, 3).map((v) => v / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i], 0);
-        const opaque = (c) => (c.match(/[\d.]+/g)[3] ?? 1) > 0.5;
-        const under = (e) => { for (; e; e = e.parentElement) { const c = getComputedStyle(e).backgroundColor; if (opaque(c)) return c; } return 'rgb(0, 0, 0)'; };
         const shown = (e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.top < innerHeight && r.bottom > 0 && r.left < innerWidth && r.right > 0 && !e.closest('[hidden], [disabled], :disabled'); };
         const out = [];
         const studio = document.querySelector('.studio');
@@ -611,7 +621,7 @@ test('every editor reads: its text at 4.5:1 or more on its background, no smalle
           if (!shown(e) || e.closest('.studio-mconly, .studio-help, dialog, .studio-files, .studio-cell.empty')) continue;
           const s = getComputedStyle(e);
           if (s.opacity < 1 || e.closest('[style*="opacity"]')) continue;
-          const a = lum(s.color), b = lum(under(e)), ratio = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+          const ratio = window.contrast(e);
           const label = `${where} "${n.textContent.trim().slice(0, 24)}"`;
           if (ratio < 4.5) out.push(`${label}: contrast ${ratio.toFixed(1)}`);
           if (parseFloat(s.fontSize) < 11) out.push(`${label}: ${s.fontSize}`);
@@ -625,9 +635,6 @@ test('every editor reads: its text at 4.5:1 or more on its background, no smalle
       await open();
       await page.waitForSelector('dialog[open]');
       problems.push(...(await page.evaluate((where) => {
-        const lum = (c) => c.match(/[\d.]+/g).slice(0, 3).map((v) => v / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i], 0);
-        const opaque = (c) => (c.match(/[\d.]+/g)[3] ?? 1) > 0.5;
-        const under = (e) => { for (; e; e = e.parentElement) { const c = getComputedStyle(e).backgroundColor; if (opaque(c)) return c; } return 'rgb(0, 0, 0)'; };
         const dlg = document.querySelector('dialog[open]');
         const out = [];
         const texts = document.createTreeWalker(dlg, NodeFilter.SHOW_TEXT, { acceptNode: (n) => (n.textContent.trim() ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT) });
@@ -637,7 +644,7 @@ test('every editor reads: its text at 4.5:1 or more on its background, no smalle
           if (!r.width || !r.height || e.closest('[hidden], .studio-card-art')) continue;
           const s = getComputedStyle(e);
           if (parseFloat(s.fontSize) < 11) out.push(`${where} "${n.textContent.trim().slice(0, 24)}": ${s.fontSize}`);
-          const a = lum(s.color), b = lum(under(e)), ratio = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+          const ratio = window.contrast(e);
           if (ratio < 4.5) out.push(`${where} "${n.textContent.trim().slice(0, 24)}": contrast ${ratio.toFixed(1)}`);
         }
         return out;

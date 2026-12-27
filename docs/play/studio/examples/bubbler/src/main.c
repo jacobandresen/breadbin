@@ -5,7 +5,7 @@
 #endif
 #include "bubbler.h"
 #include "bbpop.h"
-#include "bbbest.h"
+#include "bbgame.h"
 
 /* Studio Tuning knobs (512 sub-units per tile, 50 Hz) */
 int jump = -298;
@@ -32,21 +32,13 @@ void add_score(unsigned char p, unsigned int tens) {
   draw_hud();
 }
 
-static void draw_hearts(unsigned char x, unsigned char n, unsigned char room,
-                        unsigned char color) {
-  for (; room; --room, ++x) {
-    bb_set_tile_col(x, 0, n ? TILE_HEART : 32, color);
-    if (n) --n;
-  }
-}
-
 void draw_hud(void) {
   bb_score(3, 0, pscore[0], 1, BB_LIGHTGREEN);
-  draw_hearts(10, phearts[0], 5, BB_RED);
+  bb_hearts(10, phearts[0], 0, 5, BB_RED);
   bb_text(27, 0, phat[0] ? "HAT" : "   ", BB_PINK);
   if (!pactive[1]) return;
   bb_text(32, 0, "P2", BB_CYAN);
-  draw_hearts(35, phearts[1], 4, BB_CYAN);
+  bb_hearts(35, phearts[1], 0, 4, BB_CYAN);
 }
 
 static unsigned char
@@ -54,7 +46,7 @@ static unsigned char
 
 static void show_round(void) {
   bb_text(17, 0, "ROUND    ", BB_PINK);
-  bb_num(23, 0, round_no, round_no > 9 ? 2 : 1, BB_PINK);
+  bb_small(23, 0, round_no, BB_PINK);
   chain_t = 0;
 }
 
@@ -66,7 +58,7 @@ void call_out(const char *s) {
 
 void call_chain(unsigned char n) {
   bb_text(17, 0, n > 9 ? "   CHAIN!" : "  CHAIN! ", BB_YELLOW);
-  bb_num(17, 0, n, n > 9 ? 2 : 1, BB_YELLOW);
+  bb_small(17, 0, n, BB_YELLOW);
   chain_t = 75;
 }
 
@@ -90,7 +82,7 @@ static void ready_words(unsigned char back) {
   }
   if (back) return;
   bb_text(16, 9, "ROUND   ", BB_YELLOW);
-  bb_num(22, 9, round_no, round_no > 9 ? 2 : 1, BB_YELLOW);
+  bb_small(22, 9, round_no, BB_YELLOW);
 }
 
 static void start_round(void) {
@@ -276,10 +268,7 @@ static void show_title(void) {
         bb_tile_color_at(6 + x, y, rainbow[x >> 2]);
   bb_music(SONG_THEME);
   if (pscore[0] > best_score) best_score = pscore[0];
-  if (best_score) {
-    bb_text(14, 2, "BEST", BB_YELLOW);
-    bb_score(19, 2, best_score, 1, BB_WHITE);
-  }
+  bb_show_best(14, 2, best_score);
   gstate = ST_TITLE;
 }
 
@@ -322,7 +311,7 @@ static void next_round(void) {
     clear_timer = 125; /* until fire counts */
     bb_text(12, 9, "ALL ROUNDS CLEAR!", BB_WHITE);
     bb_text(15, 11, "HAPPY  END", BB_YELLOW);
-    best_score = bb_best(13, pscore[0], best_score);
+    best_score = bb_best(15, 13, pscore[0], best_score);
   }
 }
 
@@ -338,7 +327,7 @@ static void play(void) {
   player_update();
   if (gstate == ST_CONTINUE) {
     bb_text(14, 11, "GAME  OVER", BB_WHITE);
-    best_score = bb_best(12, pscore[0], best_score);
+    best_score = bb_best(15, 12, pscore[0], best_score);
     bb_text(14, 13, "CONTINUE?", BB_YELLOW);
   } else {
     bubble_update();
@@ -357,8 +346,7 @@ int main(void) {
     bb_frame();
     switch (gstate) {
     case ST_TITLE:
-      bb_text(14, 18, bb_frames & 32 ? "PRESS  FIRE" : "           ",
-              BB_LIGHTGREEN);
+      bb_press_fire(18, BB_LIGHTGREEN);
       title_dance();
       if (!bb_btnp(BB_FIRE)) break;
       round_no = 1;

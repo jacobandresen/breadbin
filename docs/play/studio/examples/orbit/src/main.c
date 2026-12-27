@@ -10,6 +10,7 @@
 #include "bb.h"
 #include "assets.h"
 #include "bbpop.h"
+#include "bbgame.h"
 
 #define CX          160
 #define CY          104
@@ -27,7 +28,6 @@
 #define MAX_HAZ     4
 #define STARS       8
 
-#define SHIP_SPD    668
 #define CANNON_MAX  240
 #define CANNON_MIN  80
 #define GATE_HALF   4806u  /* ~0.88 hours in 0..65535 */
@@ -110,6 +110,10 @@ static const unsigned char way_knots[5][2][33] = {
 static unsigned char way_out[5][256], last_turn[256];
 static unsigned char *const way_turn[5] = {
   BB_SPARE, BB_SPARE + 256, BB_SPARE + 512, BB_SPARE + 768, last_turn};
+
+/* the game's feel: tune it while it plays (the Studio's Tuning sliders, or drag the values) */
+int ship_speed = 668;        /* 65536ths of the rim a frame */
+unsigned char fire_wait = 6; /* frames from shot to shot */
 
 /* Core game state */
 static unsigned char gstate, in_bmp, two_player;
@@ -278,7 +282,7 @@ static void make_ways(void) {
 }
 
 static unsigned char current_run(void) {
-  return swirl_streak < 1 ? 1 : swirl_streak > 4 ? 4 : swirl_streak;
+  return bb_clamp(swirl_streak, 1, 4);
 }
 
 static unsigned char rad_px(int r) {
@@ -329,9 +333,9 @@ static void blast(unsigned int pts, unsigned int ang, int depth) {
 /* What the friend asks of this stop: how many, and how many so far. Of rocks and ships, that is how many are still to
  * spare. */
 static unsigned char call_goal, call_count;
-static void count_call(unsigned char s) {
-  unsigned char kind = room_wish[ROOM_STOP_1 + s], n;
-  call_goal = room_wish_count[ROOM_STOP_1 + s] + (kind == 2 || kind == 4);
+static void count_call(void) {
+  unsigned char kind = room_wish[STOP_NOW], n;
+  call_goal = room_wish_count[STOP_NOW] + (kind == 2 || kind == 4);
   n = kind == 1   ? whole_swirls_got
       : kind == 2 ? call_goal - rock_hits
       : kind == 3 ? gates_opened
@@ -342,44 +346,49 @@ static void count_call(unsigned char s) {
 }
 
 /* Does it go as the friend asks? */
-static unsigned char pleased(unsigned char s) {
-  count_call(s);
-  return room_wish[ROOM_STOP_1 + s] == 2 ? call_count : call_count == call_goal;
+static unsigned char pleased(void) {
+  count_call();
+  return room_wish[STOP_NOW] == 2 ? call_count : call_count == call_goal;
 }
 
 static unsigned char light_hours(void) {
   return wave < 25 ? 104 - wave * 4 : 0;
 }
 
+/* They are written from cell cx on: up to 100, close to what follows. */
+static void show_hours(unsigned char cx, unsigned char cy) {
+  unsigned char n = light_hours();
+  bb_bnum(n > 99 ? cx : cx + 1, cy, n, n > 99 ? 3 : n > 9 ? 2 : 1);
+}
+
+static const unsigned char friend_ink[4] = {BB_YELLOW, BB_RED, BB_CYAN,
+                                            BB_GREEN};
+
 /* Whose call it is, top left, and how far it is. */
 static void draw_call(void) {
   static const char names[4][5] = {"DOT ", "OTTO", "ADA ", "PIP "};
-  static const unsigned char ink[4] = {BB_YELLOW, BB_RED, BB_CYAN, BB_GREEN};
-  unsigned char s = stop_idx(wave), ok = pleased(s);
+  unsigned char s = stop_idx(wave) & 3, ok = pleased();
   if (call_count == hud_last_call) return;
   hud_last_call = call_count;
-  bb_ink(1, 1, 6, 1, ink[s & 3], BB_BLACK);
+  bb_ink(1, 1, 6, 1, friend_ink[s], BB_BLACK);
   bb_ink(1, 2, 3, 1, ok ? BB_LIGHTGREEN : BB_LIGHTGREY, BB_BLACK);
   bb_blit(8, 8, bb_tile_picture(TILE_FRIEND), 1, 8);
-  bb_btext(3, 1, names[s & 3]);
+  bb_btext(3, 1, names[s]);
   bb_bnum(1, 2, call_count, 1);
   bb_btext(2, 2, "/");
   bb_bnum(3, 2, call_goal, 1);
 }
 
-static unsigned char digits(unsigned long n) {
-  unsigned char d = 1;
-  for (; n >= 10; n /= 10) ++d;
-  return d;
-}
-
 static void draw_hud(void) {
+  /* the cannon's two rows: loading, in gold once it can fire, and full */
+  static const unsigned char gauge[3][2] = {
+    {BB_LIGHTGREY, BB_CYAN}, {BB_YELLOW, BB_ORANGE}, {BB_WHITE, BB_PINK}};
   unsigned char i, r = current_run(), c = p_cannon[0] / 10;
   hud_dirty = 0;
   bb_pen(BB_COPY);
   if (score != hud_last_score) {
     hud_last_score = score;
-    bb_bscore(3, 0, score, digits(score));
+    bb_bscore(3, 0, score, 7);
   }
   if (r != hud_last_run) {
     hud_last_run = r;
@@ -388,12 +397,7 @@ static void draw_hud(void) {
   }
   if (lives != hud_last_lives) {
     hud_last_lives = lives;
-    for (i = 0; i < 3; ++i) {
-      if (i < lives)
-        bb_blit(280 + i * 8, 0, bb_tile_picture(TILE_HEART), 1, 8);
-      else
-        bb_btext(35 + i, 0, " ");
-    }
+    bb_bhearts(35, lives);
   }
   if (said) {
     bb_ink(14, 0, 12, 1, BB_YELLOW, BB_BLACK);
@@ -403,24 +407,14 @@ static void draw_hud(void) {
   if (wave != hud_last_wave) {
     hud_last_wave = wave;
     hud_last_call = 0xff;
-    i = light_hours();
     bb_btext(36, 1, "   ");
-    bb_bnum(i > 99 ? 36 : 37, 1, i, i > 99 ? 3 : i > 9 ? 2 : 1);
+    show_hours(36, 1);
   }
   draw_call();
   if (c != hud_last_can) { /* the charge: 6 cells of 4 steps */
     hud_last_can = c;
-    /* in gold once it can fire, and in white and pink when it is full */
-    bb_ink(1, 22, 7, 1,
-           c >= CANNON_MAX / 10   ? BB_WHITE
-           : c >= CANNON_MIN / 10 ? BB_YELLOW
-                                  : BB_LIGHTGREY,
-           BB_BLACK);
-    bb_ink(1, 23, 7, 1,
-           c >= CANNON_MAX / 10   ? BB_PINK
-           : c >= CANNON_MIN / 10 ? BB_ORANGE
-                                  : BB_CYAN,
-           BB_BLACK);
+    r = (c >= CANNON_MIN / 10) + (c >= CANNON_MAX / 10);
+    for (i = 0; i < 2; ++i) bb_ink(1, 22 + i, 7, 1, gauge[r][i], BB_BLACK);
     for (i = 1; i < 7; ++i) {
       r = c > 4 ? 4 : c;
       bb_blit((int)i * 8, 184, bb_tile_picture(TILE_GAUGE + r), 1, 8);
@@ -483,6 +477,13 @@ static void draw_tunnel(void) {
   }
 }
 
+/* Draw star i where it has come to. */
+static void put_star(unsigned char i) {
+  st_x[i] = rx_of(st_ang[i], st_rad[i]);
+  st_y[i] = ry_of(st_ang[i], st_rad[i]);
+  bb_plot(st_x[i], st_y[i]);
+}
+
 static void init_tunnel(void) {
   static const unsigned char tick_ink[3] = {BB_CYAN, BB_ORANGE, BB_PINK};
   unsigned char i, a;
@@ -533,9 +534,7 @@ static void init_tunnel(void) {
   for (i = 0; i < STARS; ++i) {
     st_ang[i] = i * 25 + (bb_rnd() & 15);
     st_rad[i] = 8 + i * 7;
-    st_x[i] = rx_of(st_ang[i], st_rad[i]);
-    st_y[i] = ry_of(st_ang[i], st_rad[i]);
-    bb_plot(st_x[i], st_y[i]);
+    put_star(i);
   }
   bb_pen(BB_COPY);
   bb_blit(8, 0, bb_tile_picture(TILE_COIN), 1, 8);
@@ -584,18 +583,17 @@ static void reset_stop_counters(void) {
 }
 
 static void start_wave(unsigned char w) {
-  unsigned char s = stop_idx(w);
   wave = w;
-  read_stop(s);
+  read_stop(stop_idx(w));
   slow_active = slow_wave;
   slow_wave = 0;
   clear_entities();
   sw_spawned = by_phase = rim_phase = 0;
-  sw_timer = room_first[ROOM_STOP_1 + s];
+  sw_timer = room_first[STOP_NOW];
   dive_t = wave_dive_frames(w);
   retreat_t = 0;
-  rock_t = rand_interval(room_rocks[ROOM_STOP_1 + s]);
-  gate_t = rand_interval(room_gates[ROOM_STOP_1 + s]);
+  rock_t = rand_interval(room_rocks[STOP_NOW]);
+  gate_t = rand_interval(room_gates[STOP_NOW]);
   cur_rim_r = RIM_R;
   gstate = ST_PLAY;
   hud_dirty = 1;
@@ -675,11 +673,9 @@ static void spawn_swirl_at(unsigned char sw_id, unsigned char pat,
 }
 
 static void spawn_next_swirl(void) {
-  unsigned char s = stop_idx(wave);
   spawn_swirl_at(sw_spawned, way_in((wave - 1) % 3, sw_spawned),
-                 room_mirror[ROOM_STOP_1 + s]);
-  sw_timer = ++sw_spawned == 2 ? room_third[ROOM_STOP_1 + s]
-                               : room_next[ROOM_STOP_1 + s];
+                 room_mirror[STOP_NOW]);
+  sw_timer = ++sw_spawned == 2 ? room_third[STOP_NOW] : room_next[STOP_NOW];
 }
 
 /* They bob on a line across the ship's way. */
@@ -835,16 +831,14 @@ static void update_ship(unsigned char p, unsigned char j) {
     if (j != p_last_dir[p]) p_orbit[p] = dist < 2048; /* there: go round */
     dir = 1;
     if (!p_orbit[p]) {
-      if (dist <= SHIP_SPD) {
+      if (dist <= ship_speed) {
         p_ang[p] = target;
         v = dir = 0;
       } else if ((unsigned short)(target - p_ang[p]) > 32768u) {
         dir = -1;
       }
     }
-    v += dir * 135;
-    if (v > SHIP_SPD) v = SHIP_SPD;
-    if (v < -SHIP_SPD) v = -SHIP_SPD;
+    v = bb_clamp(v + dir * 135, -ship_speed, ship_speed);
   } else {
     p_orbit[p] = 0;
     v = v > 170 ? v - 170 : v < -170 ? v + 170 : 0;
@@ -861,7 +855,7 @@ static void fire_shot(unsigned char p) {
     sh_on[i] = 1 + dbl_shot;
     sh_ang[i] = p_ang[p];
     sh_r[i] = 1024;
-    p_fire_cd[p] = 6;
+    p_fire_cd[p] = fire_wait;
     bb_sfx(SFX_PEW);
     return;
   }
@@ -927,9 +921,6 @@ static void start_bonus(void) {
 
 /* ---- the cards between the stops ---- */
 
-static const unsigned char friend_ink[4] = {BB_YELLOW, BB_RED, BB_CYAN,
-                                            BB_GREEN};
-
 /* A dark card with the stop's little planet and its name */
 static void open_card(void) {
   unsigned char s = STOP_NOW, i;
@@ -948,19 +939,17 @@ static void open_card(void) {
 }
 
 static void hours_to_go(void) {
-  unsigned char n = light_hours();
   centred(21, "    LIGHT HOURS TO GO", BB_ORANGE);
-  bb_bnum(n > 99 ? 9 : 10, 21, n, n > 99 ? 3 : n > 9 ? 2 : 1);
+  show_hours(9, 21);
 }
 
 /* Before a stop: what it is, and what a friend asks. */
 static void brief(void) {
-  unsigned char s = stop_idx(wave);
   gstate = ST_BRIEF;
   state_t = 175;
   open_card();
-  centred(13, room_hint[ROOM_STOP_1 + s], BB_WHITE);
-  centred(17, room_asks[ROOM_STOP_1 + s], friend_ink[s & 3]);
+  centred(13, room_hint[STOP_NOW], BB_WHITE);
+  centred(17, room_asks[STOP_NOW], friend_ink[stop_idx(wave) & 3]);
   hours_to_go();
 }
 
@@ -986,8 +975,7 @@ static void thanks(unsigned char ok) {
 }
 
 static void finish_bonus_and_friend(void) {
-  unsigned char s = stop_idx(wave), ok = pleased(s),
-                gift = room_gift[ROOM_STOP_1 + s];
+  unsigned char ok = pleased(), gift = room_gift[STOP_NOW];
   clear_entities();
   if (ok) {
     add_score(2000);
@@ -1010,7 +998,7 @@ static unsigned int a; /* the shot's or cannon wave's place */
 static int r;
 
 static unsigned char shot_hits(unsigned int wide) {
-  static unsigned char j;
+  static unsigned char j, post;
   static int off;
   for (j = 0; j < foe_cap; ++j) {
     if (f_st[j] < F_ENTER) continue;
@@ -1034,12 +1022,10 @@ static unsigned char shot_hits(unsigned int wide) {
       bb_sfx(SFX_PEW);
       return 1;
     }
-    if (h_posts[j] & 1 && ang_dist(a, h_ang[j] - GATE_HALF) <= 2400) {
-      hit_gate_post(j, 1);
-      return 1;
-    }
-    if (h_posts[j] & 2 && ang_dist(a, h_ang[j] + GATE_HALF) <= 2400) {
-      hit_gate_post(j, 2);
+    for (post = 1; post < 3; ++post) {
+      off = post == 1 ? -(int)GATE_HALF : (int)GATE_HALF;
+      if (!(h_posts[j] & post) || ang_dist(a, h_ang[j] + off) > 2400) continue;
+      hit_gate_post(j, post);
       return 1;
     }
   }
@@ -1119,11 +1105,8 @@ static void find_home(unsigned char i) {
 /* It aims at the ship, but sways across on its way. */
 static void start_dive(unsigned char i) {
   int by = (short)(p_ang[two_player && i & 1] - f_ang[i]) >> 8;
-  f_turn[i] = by < -81  ? -81
-              : by > 81 ? 81
-              : by < 0  ? (by > -8 ? -8 : by)
-              : by < 8  ? 8
-                        : by;
+  by = by < 0 ? bb_clamp(by, -81, -8) : bb_clamp(by, 8, 81);
+  f_turn[i] = by;
   f_from[i] = f_ang[i];
   f_deep[i] = f_r[i] >> 3;
   f_st[i] = F_DIVE;
@@ -1157,6 +1140,11 @@ static unsigned char any_settled(void) {
   return i;
 }
 
+/* Foe i hurts the ship it flies into. */
+static void ram(unsigned char i) {
+  if (f_r[i] >= 960 && f_r[i] <= 1060) at_rim(f_ang[i], 2200);
+}
+
 static void update_foes(void) {
   static unsigned char i, k, active, ready, entering;
   unsigned int wait;
@@ -1174,7 +1162,7 @@ static void update_foes(void) {
       if (enter(i, entry_step)) {
         start_join(i);
       } else if (f_pat[i] == PAT_D) {
-        if (f_r[i] >= 960 && f_r[i] <= 1060) at_rim(f_ang[i], 2200);
+        ram(i);
       } else if (wave > 1 && f_flags[i] & FF_SHOOTER && f_t[i] >= 37000u) {
         foe_shoots(i);
       }
@@ -1205,7 +1193,7 @@ static void update_foes(void) {
       break;
     case F_DIVE:
       dive(i);
-      if (f_r[i] >= 960 && f_r[i] <= 1060) at_rim(f_ang[i], 2200);
+      ram(i);
       break;
     default: /* away into the dark */
       f_ang[i] += 417;
@@ -1275,7 +1263,7 @@ static void update_hazard(unsigned char i) {
 }
 
 static void update_bolts_hazards_buoys(void) {
-  unsigned char i, s = stop_idx(wave);
+  unsigned char i;
   for (i = 0; i < MAX_BOLTS; ++i) {
     if (!b_on[i]) continue;
     b_r[i] += RUSH(0, b_r[i]);
@@ -1286,11 +1274,11 @@ static void update_bolts_hazards_buoys(void) {
 
   if (rock_t && --rock_t == 0) {
     spawn_hazard(H_ROCK, pick_lane_ang(), 1);
-    rock_t = rand_interval(room_rocks[ROOM_STOP_1 + s]);
+    rock_t = rand_interval(room_rocks[STOP_NOW]);
   }
   if (gate_t && --gate_t == 0) {
     spawn_hazard(H_GATE, pick_lane_ang(), 1);
-    gate_t = rand_interval(room_gates[ROOM_STOP_1 + s]);
+    gate_t = rand_interval(room_gates[STOP_NOW]);
   }
   for (i = 0; i < MAX_HAZ; ++i)
     if (h_kind[i]) update_hazard(i);
@@ -1415,9 +1403,7 @@ static void render_play(void) {
     st_rad[i] = 6;
     st_ang[i] = bb_rnd();
   }
-  st_x[i] = rx_of(st_ang[i], st_rad[i]);
-  st_y[i] = ry_of(st_ang[i], st_rad[i]);
-  bb_plot(st_x[i], st_y[i]);
+  put_star(i);
 
   if (room_narrow[STOP_NOW]) /* the rim draws in and out */
     cur_rim_r = RIM_R - 9 - (bb_sin(++rim_phase) >> 4);
@@ -1462,16 +1448,25 @@ static void render_play(void) {
 
 /* ---- new game / title ---- */
 
-static void start_new_game(void) {
+/* Three lives and no points: a new game, or one that goes on. */
+static void refill(void) {
   score = 0;
   next_extra = 20000UL;
   lives = 3;
+}
+
+/* Ship p comes to its place: at 6 o'clock, the second at 12. */
+static void bring_ship(unsigned char p) {
+  p_ang[p] = p ? 49152u : 16384;
+  p_vel[p] = p_cannon[p] = 0;
+}
+
+static void start_new_game(void) {
+  refill();
   dbl_shot = shield = swirl_streak = slow_wave = used_continue = 0;
   dead_t = invuln_t = 0;
-  p_ang[0] = 16384; /* 6 o'clock */
-  p_ang[1] = 49152u;
-  p_vel[0] = p_vel[1] = 0;
-  p_cannon[0] = p_cannon[1] = 0;
+  bring_ship(0);
+  bring_ship(1);
   reset_stop_counters();
   start_wave(1);
   brief();
@@ -1485,15 +1480,12 @@ static void run_title(void) {
   in_bmp = 0;
   bb_room(ROOM_TITLE);
   bb_music(SONG_SHED);
-  if (best) {
-    bb_text(14, 20, "BEST", BB_YELLOW);
-    bb_score(19, 20, (unsigned int)(best / 10), 1, BB_WHITE);
-  }
+  bb_show_best(14, 20, (unsigned int)(best / 10));
   bb_text(6, 17, BB_JOIN_TEXT, BB_GREY);
   two_player = 0; /* (one may have joined the last game) */
   for (;;) {
     bb_frame();
-    bb_text(14, 22, (bb_frames & 32) ? "PRESS  FIRE" : "           ", BB_WHITE);
+    bb_press_fire(22, BB_WHITE);
     bb_spr(SLOT_P1, SPR_SHIP_0 + ((unsigned char)(bb_frames >> 2) & 15), 148,
            142);
     if (bb_btnp(BB_FIRE)) break;
@@ -1507,9 +1499,7 @@ static void play(void) {
   unsigned char j = two_player ? bb_joy1_now : bb_joy_now;
   if (!two_player && bb_join2()) {
     two_player = 1;
-    p_ang[1] = 49152u;
-    p_vel[1] = 0;
-    p_cannon[1] = 0;
+    bring_ship(1);
   }
   if (dead_t) {
     if (--dead_t == 0) invuln_t = 110;
@@ -1538,14 +1528,14 @@ static void next_stop(void) {
 /* How far it got, and the best trip yet. */
 static void game_over(void) {
   plate("GAME  OVER", BB_RED);
-  centred(13, "   LIGHT HOURS FROM HOME", BB_ORANGE);
-  bb_bnum(8, 13, light_hours(), light_hours() > 9 ? 2 : 1);
+  centred(13, "    LIGHT HOURS FROM HOME", BB_ORANGE);
+  show_hours(7, 13);
   if (score > record) {
     if (record) centred(15, "NEW BEST!", BB_YELLOW);
     record = score;
   } else {
     centred(15, "BEST      ", BB_YELLOW);
-    bb_bscore(20, 15, record, digits(record));
+    bb_bscore(20, 15, record, 7);
   }
 }
 
@@ -1555,7 +1545,7 @@ static void come_home(void) {
                                           {9, BB_PURPLE}, {13, BB_RED},
                                           {16, BB_PINK},  {19, BB_DARKGREY}};
   unsigned char i;
-  if (pleased(stop_idx(wave))) add_score(2000);
+  if (pleased()) add_score(2000);
   if (!used_continue) add_score(20000);
   if (score > best) best = score;
   record = best;
@@ -1599,8 +1589,7 @@ static void at_home(void) {
       bb_spr_hide(SLOT_P2 + 4 + i);
     }
   }
-  if (!state_t)
-    bb_text(14, 10, bb_frames & 32 ? "PRESS  FIRE" : "           ", BB_WHITE);
+  if (!state_t) bb_press_fire(10, BB_WHITE);
 }
 
 /* The stop's own set in flight, the fair's in the bonus round, and the shed's
@@ -1652,9 +1641,7 @@ int main(void) {
         if (dead_t) --dead_t;
         bb_bnum(19, 13, (state_t + 49) / 50, 1);
         if (!dead_t && bb_btnp(BB_FIRE)) {
-          lives = 3;
-          score = 0;
-          next_extra = 20000UL;
+          refill();
           used_continue = 1;
           invuln_t = 100;
           start_wave(wave);

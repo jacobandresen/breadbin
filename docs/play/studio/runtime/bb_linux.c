@@ -11,6 +11,9 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "bbshared.h" /* what bb.c has too */
+#include "bbmath.c"
+
 /* From gen/assets.c */
 extern const unsigned char bb_sprite_rle[];
 static unsigned char sprite_ram[64 * 64];
@@ -20,11 +23,8 @@ extern const unsigned char bb_sprite_multi[];
 extern const unsigned char bb_sprite_mc[2];
 extern const unsigned char bb_charset_rle[];
 static unsigned char charset_ram[2048];
-extern const unsigned char bb_tile_color[256];
-extern const unsigned char bb_tile_flags[256];
 extern const unsigned char bb_screen_colors[4];
 extern const unsigned char bb_multicolor_tiles;
-extern const unsigned char *const bb_rooms[];
 extern const unsigned char bb_room_count;
 
 /* Exact C64 16-colour Colodore palette (0xAARRGGBB) */
@@ -39,9 +39,6 @@ static const uint32_t PAL[16] = {
 #define BX   32
 #define BY   36
 
-unsigned char bb_joy_now, bb_joy_was;
-unsigned char bb_joy1_now, bb_joy1_was;
-unsigned char bb_joy2_now, bb_joy2_was;
 volatile unsigned int bb_frames;
 unsigned char bb_pen_mode;
 unsigned char bb_unseen_ink = 0xff;
@@ -53,11 +50,16 @@ unsigned char bb_color_buf[1000];
 
 static unsigned char bmp_mode;
 static unsigned char bmp[8000];
-static unsigned char col_border, col_bg, col_mc1, col_mc2, spr_mc[2];
-static unsigned char split_row[BB_SPLITS], split_bg[BB_SPLITS],
-  split_bd[BB_SPLITS], split_mc1[BB_SPLITS], split_mc2[BB_SPLITS],
-  split_hires[BB_SPLITS], split_x[BB_SPLITS], split_n;
-#define FULL_WIDTH 8 /* a split_x: 40 columns, not moved */
+static unsigned char spr_mc[2];
+
+/* How a row of cells looks, and from which row on each split does. */
+#define FULL_WIDTH 8    /* an x: 40 columns, not moved */
+#define SAME       0xff /* a split's mc1: both multicolours as they were */
+typedef struct {
+  unsigned char bg, bd, mc1, mc2, hires, x;
+} Look;
+static Look look = {.x = FULL_WIDTH}, splits[BB_SPLITS];
+static unsigned char split_row[BB_SPLITS], split_n;
 
 typedef struct {
   unsigned char on, img, color, dw, dh;
@@ -307,105 +309,15 @@ static void audio_cb(void *ud, Uint8 *stream, int len) {
   }
 }
 
-/* 256-entry sine table matching bbfast.s */
-static const signed char sintab[256] = {
-  0,    3,    6,    9,    12,   16,   19,   22,   25,   28,   31,   34,   37,
-  40,   43,   46,   49,   51,   54,   57,   60,   63,   65,   68,   71,   73,
-  76,   78,   81,   83,   85,   88,   90,   92,   94,   96,   98,   100,  102,
-  104,  106,  107,  109,  111,  112,  113,  115,  116,  117,  118,  120,  121,
-  122,  122,  123,  124,  125,  125,  126,  126,  126,  127,  127,  127,  127,
-  127,  127,  127,  126,  126,  126,  125,  125,  124,  123,  122,  122,  121,
-  120,  118,  117,  116,  115,  113,  112,  111,  109,  107,  106,  104,  102,
-  100,  98,   96,   94,   92,   90,   88,   85,   83,   81,   78,   76,   73,
-  71,   68,   65,   63,   60,   57,   54,   51,   49,   46,   43,   40,   37,
-  34,   31,   28,   25,   22,   19,   16,   12,   9,    6,    3,    0,    -3,
-  -6,   -9,   -12,  -16,  -19,  -22,  -25,  -28,  -31,  -34,  -37,  -40,  -43,
-  -46,  -49,  -51,  -54,  -57,  -60,  -63,  -65,  -68,  -71,  -73,  -76,  -78,
-  -81,  -83,  -85,  -88,  -90,  -92,  -94,  -96,  -98,  -100, -102, -104, -106,
-  -107, -109, -111, -112, -113, -115, -116, -117, -118, -120, -121, -122, -122,
-  -123, -124, -125, -125, -126, -126, -126, -127, -127, -127, -127, -127, -127,
-  -127, -126, -126, -126, -125, -125, -124, -123, -122, -122, -121, -120, -118,
-  -117, -116, -115, -113, -112, -111, -109, -107, -106, -104, -102, -100, -98,
-  -96,  -94,  -92,  -90,  -88,  -85,  -83,  -81,  -78,  -76,  -73,  -71,  -68,
-  -65,  -63,  -60,  -57,  -54,  -51,  -49,  -46,  -43,  -40,  -37,  -34,  -31,
-  -28,  -25,  -22,  -19,  -16,  -12,  -9,   -6,   -3,
-};
-
+/* The table in bbfast.s. */
 signed char bb_sin(unsigned char a) {
-  return sintab[a];
+  return (signed char)lround(127 * sin(a * M_PI / 128));
 }
 signed char bb_cos(unsigned char a) {
-  return sintab[(unsigned char)(a + 64)];
+  return bb_sin((unsigned char)(a + 64));
 }
 int bb_sinr(unsigned char a, unsigned char r) {
-  return sintab[a] < 0 ? -(-sintab[a] * r >> 7) : sintab[a] * r >> 7;
-}
-
-/* ── random ───────────────────────────────────────────────────────────── */
-static uint16_t rnd = 0x2a5fu;
-void bb_seed(unsigned int s) {
-  rnd = s ? (uint16_t)s : 0x2a5fu;
-}
-unsigned char bb_rnd(void) {
-  rnd ^= (uint16_t)(rnd << 7);
-  rnd ^= (uint16_t)(rnd >> 9);
-  rnd ^= (uint16_t)(rnd << 8);
-  return (unsigned char)rnd;
-}
-unsigned int bb_rnd16(void) {
-  unsigned int hi = (unsigned int)bb_rnd();
-  return (hi << 8) | bb_rnd();
-}
-unsigned int bb_rnd_range(unsigned int lo, unsigned int hi) {
-  unsigned int span;
-  if (hi <= lo) return lo;
-  span = hi - lo + 1;
-  return lo + (bb_rnd16() % span);
-}
-
-/* ── math helpers ─────────────────────────────────────────────────────── */
-int bb_abs(int x) {
-  return x < 0 ? -x : x;
-}
-int bb_clamp(int v, int lo, int hi) {
-  return v < lo ? lo : v > hi ? hi : v;
-}
-unsigned int bb_isqrt(unsigned long n) {
-  unsigned long bit = 0x40000000UL;
-  unsigned long res = 0;
-  while (bit > n) bit >>= 2;
-  while (bit) {
-    if (n >= res + bit) {
-      n -= res + bit;
-      res = (res >> 1) + bit;
-    } else {
-      res >>= 1;
-    }
-    bit >>= 2;
-  }
-  return (unsigned int)res;
-}
-static const unsigned char atan_lut[33] = {
-  0,  1,  3,  4,  5,  6,  8,  9,  10, 11, 12, 14, 15, 16, 17, 18, 19,
-  20, 21, 22, 23, 24, 25, 26, 27, 28, 28, 29, 30, 30, 31, 32, 32};
-unsigned char bb_atan2(int dy, int dx) {
-  unsigned int ax = dx < 0 ? (unsigned int)(-dx) : (unsigned int)dx;
-  unsigned int ay = dy < 0 ? (unsigned int)(-dy) : (unsigned int)dy;
-  unsigned int idx;
-  unsigned char a;
-  if (ax == 0 && ay == 0) return 0;
-  if (ax >= ay) {
-    idx = (unsigned int)(((unsigned long)ay * 32 + (ax >> 1)) / ax);
-    if (idx > 32) idx = 32;
-    a = atan_lut[idx];
-  } else {
-    idx = (unsigned int)(((unsigned long)ax * 32 + (ay >> 1)) / ay);
-    if (idx > 32) idx = 32;
-    a = (unsigned char)(64 - atan_lut[idx]);
-  }
-  if (dx < 0) a = (unsigned char)(128 - a);
-  if (dy < 0) a = (unsigned char)(0 - a);
-  return a;
+  return bb_sin(a) * r / 128;
 }
 
 /* ── host peek/poke ───────────────────────────────────────────────────── */
@@ -414,19 +326,19 @@ const unsigned char *bb_tile_picture(unsigned char t) {
 }
 unsigned char bb_peek(unsigned int addr) {
   if (addr == 0xd012u) return (unsigned char)(bb_frames * 7);
-  if (addr == 0xd020u) return col_border;
-  if (addr == 0xd021u) return col_bg;
+  if (addr == 0xd020u) return look.bd;
+  if (addr == 0xd021u) return look.bg;
   return 0;
 }
 void bb_poke(unsigned int addr, unsigned char v) {
   if (addr == 0xd020u)
-    col_border = v & 15;
+    look.bd = v & 15;
   else if (addr == 0xd021u)
-    col_bg = v & 15;
+    look.bg = v & 15;
   else if (addr == 0xd022u)
-    col_mc1 = v & 15;
+    look.mc1 = v & 15;
   else if (addr == 0xd023u)
-    col_mc2 = v & 15;
+    look.mc2 = v & 15;
   else if (addr == 0xd025u || addr == 0xd026u)
     spr_mc[addr & 1 ? 0 : 1] = v & 15;
 }
@@ -440,41 +352,31 @@ void bb_pokew(unsigned int addr, unsigned int v) {
 /* ── colours, init & rendering ────────────────────────────────────────── */
 void bb_colors(unsigned char border, unsigned char bg, unsigned char mc1,
                unsigned char mc2) {
-  col_border = border & 15;
-  col_bg = bg & 15;
-  col_mc1 = mc1 & 15;
-  col_mc2 = mc2 & 15;
+  look = (Look){bg & 15, border & 15, mc1 & 15, mc2 & 15, 0, FULL_WIDTH};
 }
 
 void bb_splits_clear(void) {
   split_n = 0;
 }
 unsigned char bb_split_line[20]; /* (unused: Coast sets one) */
-void bb_split(unsigned char i, unsigned char cy, unsigned char bg,
-              unsigned char border) {
+void bb_split_mc(unsigned char i, unsigned char cy, unsigned char bg,
+                 unsigned char border, unsigned char mc1, unsigned char mc2) {
   if (i >= BB_SPLITS || cy >= 25) return;
   split_row[i] = cy;
-  split_bg[i] = bg & 15;
-  split_bd[i] = border & 15;
-  split_mc1[i] = 0xff;
-  split_hires[i] = 0;
-  split_x[i] = FULL_WIDTH;
+  splits[i] = (Look){bg & 15, border & 15, mc1, mc2 & 15, 0, FULL_WIDTH};
+}
+void bb_split(unsigned char i, unsigned char cy, unsigned char bg,
+              unsigned char border) {
+  bb_split_mc(i, cy, bg, border, SAME, 0);
 }
 void bb_split_text(unsigned char i, unsigned char cy, unsigned char bg,
                    unsigned char border) {
   if (i >= BB_SPLITS) return;
   bb_split(i, cy, bg, border);
-  split_hires[i] = 1;
-}
-void bb_split_mc(unsigned char i, unsigned char cy, unsigned char bg,
-                 unsigned char border, unsigned char mc1, unsigned char mc2) {
-  if (i >= BB_SPLITS || cy >= 25) return;
-  bb_split(i, cy, bg, border);
-  split_mc1[i] = mc1 & 15;
-  split_mc2[i] = mc2 & 15;
+  splits[i].hires = 1;
 }
 void bb_split_x(unsigned char i, unsigned char x) {
-  split_x[i] = x;
+  splits[i].x = x;
 }
 void bb_splits_on(unsigned char n) {
   split_n = n > BB_SPLITS ? BB_SPLITS : n;
@@ -643,154 +545,88 @@ void bb_init(void) {
 #endif
 }
 
+/* A row of a cell or of the bitmap: 8 pixels. */
+static void eight(uint32_t *to, unsigned char bits, uint32_t ink,
+                  uint32_t paper) {
+  int px;
+  for (px = 0; px < 8; ++px) to[px] = bits & (0x80 >> px) ? ink : paper;
+}
+
+/* The row of a multicolour cell: 4 pixels, each twice as wide. */
+static void four(uint32_t *to, unsigned char bits, const uint32_t c[4]) {
+  int px;
+  for (px = 0; px < 8; ++px) to[px] = c[bits >> (6 - (px & 6)) & 3];
+}
+
+static void draw_sprite(const Spr *s) {
+  const unsigned char *data = sprite_rows(s->img);
+  int row, px, dx, dy, x, y, w = 1 + s->dw, h = 1 + s->dh;
+  for (row = 0; row < 21; ++row)
+    for (px = 0; px < 24; ++px) {
+      unsigned char byte = data[row * 3 + (px >> 3)], pair, ink = s->color;
+      if (bb_sprite_multi[s->img]) {
+        pair = byte >> (6 - (px & 6)) & 3;
+        if (!pair) continue;
+        if (pair != 2) ink = spr_mc[pair >> 1];
+      } else if (!(byte & (0x80 >> (px & 7))))
+        continue;
+      for (dy = 0; dy < h; ++dy)
+        for (dx = 0; dx < w; ++dx) {
+          x = s->x + px * w + dx;
+          y = s->y + row * h + dy;
+          if (x >= 0 && x < 320 && y >= 0 && y < 200)
+            fb[(BY + y) * FB_W + BX + x] = PAL[ink & 15];
+        }
+    }
+}
+
 static void render_frame(void) {
-  int i, cx, cy, py, px, s;
-  unsigned char row_bg[25], row_bd[25], row_mc1[25], row_mc2[25], row_hires[25],
-    row_x[25];
-  unsigned char cur_hires = 0, cur_x = FULL_WIDTH;
-  unsigned char cur_bg = col_bg, cur_bd = col_border, cur_mc1 = col_mc1,
-                cur_mc2 = col_mc2;
+  int i, at, cy, py, px;
+  Look rows[25], now = look;
   for (cy = 0; cy < 25; ++cy) {
-    for (i = 0; i < (int)split_n; ++i) {
+    for (i = 0; i < (int)split_n; ++i)
       if (split_row[i] == cy) {
-        cur_bg = split_bg[i];
-        cur_bd = split_bd[i];
-        cur_hires = split_hires[i];
-        cur_x = split_x[i];
-        if (split_mc1[i] != 0xff) {
-          cur_mc1 = split_mc1[i];
-          cur_mc2 = split_mc2[i];
+        Look was = now;
+        now = splits[i];
+        if (now.mc1 == SAME) {
+          now.mc1 = was.mc1;
+          now.mc2 = was.mc2;
         }
       }
-    }
-    row_bg[cy] = cur_bg;
-    row_bd[cy] = cur_bd;
-    row_mc1[cy] = cur_mc1;
-    row_hires[cy] = cur_hires;
-    row_x[cy] = cur_x;
-    row_mc2[cy] = cur_mc2;
-  }
-  {
-    uint32_t top_bd = PAL[(split_n ? row_bd[0] : col_border) & 15];
-    uint32_t bot_bd = PAL[(split_n ? row_bd[24] : col_border) & 15];
-    for (py = 0; py < BY; ++py)
-      for (px = 0; px < FB_W; ++px) fb[py * FB_W + px] = top_bd;
-    for (cy = 0; cy < 25; ++cy) {
-      uint32_t bd = PAL[row_bd[cy] & 15];
-      for (py = 0; py < 8; ++py) {
-        uint32_t *line = &fb[(BY + cy * 8 + py) * FB_W];
-        for (px = 0; px < FB_W; ++px) line[px] = bd;
-      }
-    }
-    for (py = BY + 200; py < FB_H; ++py)
-      for (px = 0; px < FB_W; ++px) fb[py * FB_W + px] = bot_bd;
+    rows[cy] = now;
   }
 
-  if (bmp_mode) {
-    for (cy = 0; cy < 25; ++cy) {
-      for (cx = 0; cx < 40; ++cx) {
-        unsigned char cbyte = bb_screen_buf[cy * 40 + cx];
-        uint32_t ink = PAL[(cbyte >> 4) & 15];
-        uint32_t pap = PAL[cbyte & 15];
-        int base = (cy * 40 + cx) * 8;
-        for (py = 0; py < 8; ++py) {
-          unsigned char bits = bmp[base + py];
-          uint32_t *dst = &fb[(BY + cy * 8 + py) * FB_W + (BX + cx * 8)];
-          for (px = 0; px < 8; ++px)
-            dst[px] = (bits & (0x80 >> px)) ? ink : pap;
-        }
-      }
-    }
-  } else {
-    for (cy = 0; cy < 25; ++cy) {
-      for (cx = 0; cx < 40; ++cx) {
-        unsigned char t = bb_screen_buf[cy * 40 + cx];
-        unsigned char col = bb_color_buf[cy * 40 + cx];
-        int left = BX + cx * 8 + (row_x[cy] & 7);
-        const unsigned char *glyph = charset_ram + (unsigned int)t * 8;
-        int is_mc = bb_multicolor_tiles && !row_hires[cy] && (col & 8);
-        for (py = 0; py < 8; ++py) {
-          unsigned char bits = glyph[py];
-          uint32_t *dst = &fb[(BY + cy * 8 + py) * FB_W + left];
-          if (is_mc) {
-            for (px = 0; px < 4; ++px) {
-              unsigned char pair = (bits >> (6 - px * 2)) & 3;
-              uint32_t c = pair == 0   ? PAL[row_bg[cy]]
-                           : pair == 1 ? PAL[row_mc1[cy]]
-                           : pair == 2 ? PAL[row_mc2[cy]]
-                                       : PAL[col & 7];
-              dst[px * 2] = c;
-              dst[px * 2 + 1] = c;
-            }
-          } else {
-            uint32_t fg = PAL[col & 15];
-            uint32_t bg = PAL[row_bg[cy]];
-            for (px = 0; px < 8; ++px)
-              dst[px] = (bits & (0x80 >> px)) ? fg : bg;
-          }
-        }
-      }
-    }
+  for (py = 0; py < FB_H; ++py) { /* the border, under it all */
+    cy = py < BY ? 0 : py >= BY + 200 ? 24 : (py - BY) >> 3;
+    for (px = 0; px < FB_W; ++px) fb[py * FB_W + px] = PAL[rows[cy].bd];
   }
 
-  /* 8 hardware sprites (7 down to 0 so slot 0 has highest priority, like VIC-II) */
-  for (s = 7; s >= 0; --s) {
-    int sx, sy, mult_x, mult_y, row, b;
-    const unsigned char *data;
-    if (!sprs[s].on || sprs[s].img >= bb_sprite_count) continue;
-    data = sprite_rows(sprs[s].img);
-    mult_x = sprs[s].dw ? 2 : 1;
-    mult_y = sprs[s].dh ? 2 : 1;
-    for (row = 0; row < 21; ++row) {
-      for (b = 0; b < 3; ++b) {
-        unsigned char byte = data[row * 3 + b];
-        if (!byte) continue;
-        if (bb_sprite_multi[sprs[s].img]) {
-          int p;
-          for (p = 0; p < 4; ++p) {
-            unsigned char pair = (byte >> (6 - p * 2)) & 3;
-            uint32_t c;
-            int dx, dy;
-            if (!pair) continue;
-            c = pair == 1   ? PAL[spr_mc[0]]
-                : pair == 2 ? PAL[sprs[s].color & 15]
-                            : PAL[spr_mc[1]];
-            for (dy = 0; dy < mult_y; ++dy) {
-              sy = sprs[s].y + row * mult_y + dy;
-              if (sy < 0 || sy >= 200) continue;
-              for (dx = 0; dx < 2 * mult_x; ++dx) {
-                sx = sprs[s].x + (b * 8 + p * 2) * mult_x + dx;
-                if (sx >= 0 && sx < 320) fb[(BY + sy) * FB_W + (BX + sx)] = c;
-              }
-            }
-          }
-        } else {
-          int bit;
-          uint32_t c = PAL[sprs[s].color & 15];
-          for (bit = 0; bit < 8; ++bit) {
-            int dx, dy;
-            if (!(byte & (0x80 >> bit))) continue;
-            for (dy = 0; dy < mult_y; ++dy) {
-              sy = sprs[s].y + row * mult_y + dy;
-              if (sy < 0 || sy >= 200) continue;
-              for (dx = 0; dx < mult_x; ++dx) {
-                sx = sprs[s].x + (b * 8 + bit) * mult_x + dx;
-                if (sx >= 0 && sx < 320) fb[(BY + sy) * FB_W + (BX + sx)] = c;
-              }
-            }
-          }
-        }
-      }
-    }
+  for (at = 0; at < 1000; ++at) {
+    const Look *l = &rows[at / 40];
+    unsigned char cell = bb_screen_buf[at], col = bb_color_buf[at];
+    const unsigned char *glyph = charset_ram + cell * 8;
+    uint32_t *to = &fb[(BY + at / 40 * 8) * FB_W + BX + at % 40 * 8];
+    if (!bmp_mode) to += l->x & 7;
+    for (py = 0; py < 8; ++py, to += FB_W)
+      if (bmp_mode)
+        eight(to, bmp[at * 8 + py], PAL[cell >> 4], PAL[cell & 15]);
+      else if (bb_multicolor_tiles && !l->hires && col & 8)
+        four(to, glyph[py],
+             (uint32_t[4]){PAL[l->bg], PAL[l->mc1 & 15], PAL[l->mc2],
+                           PAL[col & 7]});
+      else
+        eight(to, glyph[py], PAL[col & 15], PAL[l->bg]);
   }
 
-  for (cy = 0; cy < 25; ++cy) /* 38 columns: the border is wider */
-    if (row_x[cy] != FULL_WIDTH)
-      for (py = 0; py < 8; ++py) {
-        uint32_t *line = &fb[(BY + cy * 8 + py) * FB_W + BX];
-        for (px = 0; px < 7; ++px) line[px] = PAL[row_bd[cy]];
-        for (px = 311; px < 328; ++px) line[px] = PAL[row_bd[cy]];
-      }
+  for (i = 7; i >= 0; --i) /* slot 0 is in front, as on the VIC-II */
+    if (sprs[i].on && sprs[i].img < bb_sprite_count) draw_sprite(&sprs[i]);
+
+  for (py = 0; py < 200; ++py) /* 38 columns: the border is wider */
+    if (rows[py >> 3].x != FULL_WIDTH) {
+      uint32_t *line = &fb[(BY + py) * FB_W + BX], bd = PAL[rows[py >> 3].bd];
+      for (px = 0; px < 7; ++px) line[px] = bd;
+      for (px = 311; px < 328; ++px) line[px] = bd;
+    }
 
   SDL_UpdateTexture(tex, NULL, fb, FB_W * (int)sizeof(uint32_t));
   SDL_RenderClear(ren);
@@ -799,45 +635,26 @@ static void render_frame(void) {
 }
 
 /* ── joysticks & frame loop ───────────────────────────────────────────── */
-static unsigned char swapped; /* 1: player 1 has W A S D */
-
-static unsigned char arrows(void) {
-  const Uint8 *k = SDL_GetKeyboardState(NULL);
-  unsigned char j = 0;
-  if (k[SDL_SCANCODE_UP]) j |= BB_UP;
-  if (k[SDL_SCANCODE_DOWN]) j |= BB_DOWN;
-  if (k[SDL_SCANCODE_LEFT]) j |= BB_LEFT;
-  if (k[SDL_SCANCODE_RIGHT]) j |= BB_RIGHT;
-  if (k[SDL_SCANCODE_SPACE] || k[SDL_SCANCODE_RETURN] || k[SDL_SCANCODE_RSHIFT])
-    j |= BB_FIRE;
-  return j;
-}
-
-static unsigned char letters(void) {
-  const Uint8 *k = SDL_GetKeyboardState(NULL);
-  unsigned char j = 0;
-  if (k[SDL_SCANCODE_W]) j |= BB_UP;
-  if (k[SDL_SCANCODE_S]) j |= BB_DOWN;
-  if (k[SDL_SCANCODE_A]) j |= BB_LEFT;
-  if (k[SDL_SCANCODE_D]) j |= BB_RIGHT;
-  if (k[SDL_SCANCODE_F] || k[SDL_SCANCODE_Q] || k[SDL_SCANCODE_LSHIFT])
-    j |= BB_FIRE;
+/* The keys held of one hand: the arrows (0) or W A S D (1), as BB_ bits. */
+static unsigned char keys(int hand) {
+  static const SDL_Scancode of[2][7] = {
+    {SDL_SCANCODE_UP, SDL_SCANCODE_DOWN, SDL_SCANCODE_LEFT, SDL_SCANCODE_RIGHT,
+     SDL_SCANCODE_SPACE, SDL_SCANCODE_RETURN, SDL_SCANCODE_RSHIFT},
+    {SDL_SCANCODE_W, SDL_SCANCODE_S, SDL_SCANCODE_A, SDL_SCANCODE_D,
+     SDL_SCANCODE_F, SDL_SCANCODE_Q, SDL_SCANCODE_LSHIFT}};
+  const Uint8 *held = SDL_GetKeyboardState(NULL);
+  unsigned char i, j = 0;
+  for (i = 0; i < 7; ++i)
+    if (held[of[hand][i]]) j |= i < 4 ? 1 << i : BB_FIRE;
   return j;
 }
 
 unsigned char bb_joy1(void) {
-  return swapped ? letters() : arrows();
+  return keys(swapped);
 }
 
 unsigned char bb_joy2(void) {
-  return swapped ? arrows() : letters();
-}
-
-void bb_player_one(void) {
-  if (bb_joy1_now & BB_FIRE || !(bb_joy2_now & BB_FIRE)) return;
-  swapped ^= 1;
-  bb_joy1_now = bb_joy2_now;
-  bb_joy2_now = 0;
+  return keys(!swapped);
 }
 
 unsigned char bb_joy(void) {
@@ -859,19 +676,20 @@ unsigned char bb_again(void) {
   return 0;
 }
 
-#ifdef BB_TEST
-void bb_frame(void) {
-  bb_test_frame();
-  bb_joy1_was = bb_joy1_now;
-  bb_joy2_was = bb_joy2_now;
-  bb_joy_was = bb_joy_now;
-  bb_joy1_now = bb_test_pad[swapped];
-  bb_joy2_now = bb_test_pad[!swapped];
-  bb_joy_now = bb_joy1_now | bb_joy2_now;
+/* The next frame, with the sticks as they are now. */
+static void next_frame(unsigned char j1, unsigned char j2) {
+  sticks_age();
+  bb_joy1_now = j1;
+  bb_joy2_now = j2;
+  bb_joy_now = j1 | j2;
   ++bb_frames;
 }
-#else
+
 void bb_frame(void) {
+#ifdef BB_TEST
+  bb_test_frame();
+  next_frame(bb_test_pad[swapped], bb_test_pad[!swapped]);
+#else
   SDL_Event ev;
   uint32_t now;
   while (SDL_PollEvent(&ev)) {
@@ -881,35 +699,22 @@ void bb_frame(void) {
   render_frame();
 
   if (headless_limit > 0) {
-    ++headless_count;
-    if (headless_count >= headless_limit) quit_game();
-    bb_joy1_was = bb_joy1_now;
-    bb_joy2_was = bb_joy2_now;
-    bb_joy_was = bb_joy_now;
-    /* press FIRE around frame 10..13, then wiggle right/up */
-    bb_joy1_now = (headless_count >= 10 && headless_count < 14) ? BB_FIRE
-                  : (headless_count >= 30 && headless_count < 60)
-                    ? (BB_RIGHT | BB_UP)
-                    : 0;
-    bb_joy2_now = 0;
-    bb_joy_now = bb_joy1_now;
-    ++bb_frames;
+    int n = ++headless_count;
+    if (n >= headless_limit) quit_game();
+    /* fire around frame 10, then right and up */
+    next_frame(n >= 10 && n < 14   ? BB_FIRE
+               : n >= 30 && n < 60 ? BB_RIGHT | BB_UP
+                                   : 0,
+               0);
     return;
   }
 
   now = SDL_GetTicks();
   if ((int32_t)(next_tick - now) > 0) SDL_Delay(next_tick - now);
   next_tick = SDL_GetTicks() + 20; /* 50 Hz PAL */
-
-  bb_joy1_was = bb_joy1_now;
-  bb_joy2_was = bb_joy2_now;
-  bb_joy_was = bb_joy_now;
-  bb_joy1_now = bb_joy1();
-  bb_joy2_now = bb_joy2();
-  bb_joy_now = bb_joy1_now | bb_joy2_now;
-  ++bb_frames;
-}
+  next_frame(bb_joy1(), bb_joy2());
 #endif
+}
 
 /* ── sprites ──────────────────────────────────────────────────────────── */
 void bb_spr(unsigned char n, unsigned char img, int x, int y) {
@@ -1024,46 +829,6 @@ void bb_text(unsigned char cx, unsigned char cy, const char *s,
   }
 }
 
-void bb_num(unsigned char cx, unsigned char cy, unsigned int n,
-            unsigned char digits, unsigned char color) {
-  char buf[6];
-  unsigned char i = digits > 5 ? 5 : digits;
-  buf[i] = 0;
-  while (i) {
-    buf[--i] = (char)('0' + (n % 10));
-    n /= 10;
-  }
-  bb_text(cx, cy, buf, color);
-}
-
-void bb_score(unsigned char cx, unsigned char cy, unsigned int n,
-              unsigned char tens, unsigned char color) {
-  char buf[7];
-  unsigned char i = 5, k = 0;
-  char digit[5];
-  do {
-    digit[--i] = '0' + (unsigned char)(n % 10);
-    n /= 10;
-  } while (n);
-  while (i < 5) buf[k++] = digit[i++];
-  if (tens && !(k == 1 && buf[0] == '0')) buf[k++] = '0';
-  while (k < 6) buf[k++] = ' ';
-  buf[6] = 0;
-  bb_text(cx, cy, buf, color);
-}
-
-void bb_num32(unsigned char cx, unsigned char cy, unsigned long n,
-              unsigned char digits, unsigned char color) {
-  char buf[11];
-  unsigned char i = digits > 10 ? 10 : digits;
-  buf[i] = 0;
-  while (i) {
-    buf[--i] = (char)('0' + (n % 10UL));
-    n /= 10UL;
-  }
-  bb_text(cx, cy, buf, color);
-}
-
 void bb_cls(unsigned char t, unsigned char color) {
   memset(bb_screen_buf, t, 1000);
   memset(bb_color_buf, color, 1000);
@@ -1105,20 +870,18 @@ void bb_textmode(void) {
   bmp_mode = 0;
   bb_cls(32, BB_WHITE);
 }
-void bb_plot(int x, int y) {
-  unsigned int idx;
-  unsigned char bit;
-  if (x < 0 || x >= 320 || y < 0 || y >= 200) return;
-  idx = (unsigned int)((y >> 3) * 40 + (x >> 3)) * 8 + (unsigned int)(y & 7);
-  bit = (unsigned char)(0x80 >> (x & 7));
-  if (bb_pen_mode == BB_DRAW)
-    bmp[idx] |= bit;
-  else if (bb_pen_mode == BB_ERASE)
-    bmp[idx] &= (unsigned char)~bit;
+/* Eight pixels of the bitmap with the pen (BB_COPY: over cleared ones). */
+static void draw_bits(unsigned int idx, unsigned char bits) {
+  if (bb_pen_mode == BB_ERASE)
+    bmp[idx] &= (unsigned char)~bits;
   else if (bb_pen_mode == BB_FLIP)
-    bmp[idx] ^= bit;
+    bmp[idx] ^= bits;
   else
-    bmp[idx] |= bit;
+    bmp[idx] |= bits;
+}
+void bb_plot(int x, int y) {
+  if (x < 0 || x >= 320 || y < 0 || y >= 200) return;
+  draw_bits(((y >> 3) * 40 + (x >> 3)) * 8 + (y & 7), 0x80 >> (x & 7));
 }
 unsigned char bb_pget(int x, int y) {
   unsigned int idx;
@@ -1218,65 +981,33 @@ void bb_btext(unsigned char cx, unsigned char cy, const char *s) {
 }
 void bb_bnum(unsigned char cx, unsigned char cy, unsigned long n,
              unsigned char digits) {
-  char buf[11];
-  unsigned char i = digits > 10 ? 10 : digits;
-  buf[i] = 0;
-  while (i) {
-    buf[--i] = (char)('0' + (n % 10UL));
-    n /= 10UL;
-  }
-  bb_btext(cx, cy, buf);
+  bb_btext(cx, cy, bb_digits(n, digits, 1));
 }
 void bb_bscore(unsigned char cx, unsigned char cy, unsigned long n,
                unsigned char digits) {
-  char buf[11];
-  unsigned char i = digits > 10 ? 10 : digits, k = i, j = 0;
-  buf[k] = 0;
-  do {
-    buf[--i] = '0' + (unsigned char)(n % 10UL);
-    n /= 10UL;
-  } while (n && i);
-  while (i < k) buf[j++] = buf[i++];
-  while (j < k) buf[j++] = ' ';
-  bb_btext(cx, cy, buf);
+  bb_btext(cx, cy, bb_digits(n, digits, 0));
+}
+/* Byte `cx` of the bitmap's row `y`, or -1 off the screen. */
+static int byte_at(int cx, int y) {
+  if (cx < 0 || cx >= 40 || y < 0 || y >= 200) return -1;
+  return ((y >> 3) * 40 + cx) * 8 + (y & 7);
 }
 void bb_blit(int x, int y, const unsigned char *src, unsigned char wb,
              unsigned char h) {
-  int row, b, cx, py;
-  int col0 = x >> 3;
-  for (row = 0; row < h; ++row) {
-    py = y + row;
-    if (py < 0 || py >= 200) continue;
-    for (b = 0; b < wb; ++b) {
-      unsigned char v = src[row * wb + b];
-      unsigned int idx;
-      cx = col0 + b;
-      if (cx < 0 || cx >= 40) continue;
-      idx = (unsigned int)((py >> 3) * 40 + cx) * 8 + (unsigned int)(py & 7);
-      if (bb_pen_mode == BB_DRAW)
-        bmp[idx] |= v;
-      else if (bb_pen_mode == BB_ERASE)
-        bmp[idx] &= (unsigned char)~v;
-      else if (bb_pen_mode == BB_FLIP)
-        bmp[idx] ^= v;
-      else
-        bmp[idx] = v;
+  int row, b, at;
+  for (row = 0; row < h; ++row)
+    for (b = 0; b < wb; ++b, ++src) {
+      if ((at = byte_at((x >> 3) + b, y + row)) < 0) continue;
+      if (bb_pen_mode == BB_COPY) bmp[at] = 0;
+      draw_bits((unsigned int)at, *src);
     }
-  }
 }
 void bb_grab(int x, int y, unsigned char *dst, unsigned char wb,
              unsigned char h) {
-  int row, b, cx, py;
-  int col0 = x >> 3;
-  for (row = 0; row < h; ++row) {
-    py = y + row;
+  int row, b, at;
+  for (row = 0; row < h; ++row)
     for (b = 0; b < wb; ++b) {
-      cx = col0 + b;
-      if (py < 0 || py >= 200 || cx < 0 || cx >= 40)
-        dst[row * wb + b] = 0;
-      else
-        dst[row * wb + b] =
-          bmp[(unsigned int)((py >> 3) * 40 + cx) * 8 + (unsigned int)(py & 7)];
+      at = byte_at((x >> 3) + b, y + row);
+      *dst++ = at < 0 ? 0 : bmp[at];
     }
-  }
 }

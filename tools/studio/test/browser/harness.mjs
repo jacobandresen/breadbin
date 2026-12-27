@@ -52,12 +52,13 @@ export async function online() {
   }
 }
 
-export async function launch() {
+/** `sound`: 'held' until a tap or a key, as on a phone. */
+export async function launch({ sound = 'free' } = {}) {
   return puppeteer.launch({
     executablePath: process.env.CHROME || '/usr/bin/chromium',
     headless: 'new',
     protocolTimeout: 120000,
-    args: ['--no-sandbox', '--autoplay-policy=no-user-gesture-required', '--mute-audio'],
+    args: ['--no-sandbox', `--autoplay-policy=${sound === 'held' ? 'document-user-activation' : 'no-user-gesture'}-required`, '--mute-audio'],
   });
 }
 
@@ -239,9 +240,9 @@ export async function setCode(page, text) {
 }
 
 /** A test file's server and browser, both closed after its tests. */
-export async function setup() {
+export async function setup(opts) {
   const server = await serve();
-  const browser = await launch();
+  const browser = await launch(opts);
   after(async () => {
     await browser.close();
     server.close();

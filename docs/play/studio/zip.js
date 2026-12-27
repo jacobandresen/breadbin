@@ -20,6 +20,18 @@ export function crc32(bytes) {
 
 const asBytes = (d) => (typeof d === 'string' ? enc.encode(d) : d);
 
+/** The numbers `fields`, each [bytes, value], one after another and low byte first. */
+function record(...fields) {
+  const v = new DataView(new ArrayBuffer(fields.reduce((n, [size]) => n + size, 0)));
+  let at = 0;
+  for (const [size, value] of fields) {
+    if (size === 4) v.setUint32(at, value, true);
+    else v.setUint16(at, value, true);
+    at += size;
+  }
+  return new Uint8Array(v.buffer);
+}
+
 /** A zip of `files` (path -> text or bytes), every member stored. */
 export function zip(files, date = new Date()) {
   const time = (date.getHours() << 11) | (date.getMinutes() << 5) | (date.getSeconds() >> 1);
@@ -30,42 +42,17 @@ export function zip(files, date = new Date()) {
   for (const [path, data] of Object.entries(files)) {
     const name = enc.encode(path);
     const body = asBytes(data);
-    const crc = crc32(body);
-    const local = new DataView(new ArrayBuffer(30));
-    local.setUint32(0, 0x04034b50, true);
-    local.setUint16(4, 20, true); // version needed
-    local.setUint16(6, 0x0800, true); // names are UTF-8
-    local.setUint16(8, 0, true); // stored
-    local.setUint16(10, time, true);
-    local.setUint16(12, day, true);
-    local.setUint32(14, crc, true);
-    local.setUint32(18, body.length, true);
-    local.setUint32(22, body.length, true);
-    local.setUint16(26, name.length, true);
-    locals.push(new Uint8Array(local.buffer), name, body);
-    const central = new DataView(new ArrayBuffer(46));
-    central.setUint32(0, 0x02014b50, true);
-    central.setUint16(4, 20, true);
-    central.setUint16(6, 20, true);
-    central.setUint16(8, 0x0800, true);
-    central.setUint16(12, time, true);
-    central.setUint16(14, day, true);
-    central.setUint32(16, crc, true);
-    central.setUint32(20, body.length, true);
-    central.setUint32(24, body.length, true);
-    central.setUint16(28, name.length, true);
-    central.setUint32(42, offset, true);
-    centrals.push(new Uint8Array(central.buffer), name);
+    // what both of a file's headers have: version needed, names are UTF-8, stored, when, CRC, size (packed and not), the name's length, nothing extra
+    const about = [[2, 20], [2, 0x0800], [2, 0], [2, time], [2, day], [4, crc32(body)], [4, body.length], [4, body.length], [2, name.length], [2, 0]];
+    locals.push(record([4, 0x04034b50], ...about), name, body);
+    // (made by version, then after the rest: no comment, disk 0, no attributes, where the file is)
+    centrals.push(record([4, 0x02014b50], [2, 20], ...about, [2, 0], [2, 0], [2, 0], [4, 0], [4, offset]), name);
     offset += 30 + name.length + body.length;
   }
   const size = centrals.reduce((n, b) => n + b.length, 0);
-  const end = new DataView(new ArrayBuffer(22));
-  end.setUint32(0, 0x06054b50, true);
-  end.setUint16(8, Object.keys(files).length, true);
-  end.setUint16(10, Object.keys(files).length, true);
-  end.setUint32(12, size, true);
-  end.setUint32(16, offset, true);
-  const parts = [...locals, ...centrals, new Uint8Array(end.buffer)];
+  const count = centrals.length / 2;
+  const end = record([4, 0x06054b50], [2, 0], [2, 0], [2, count], [2, count], [4, size], [4, offset], [2, 0]);
+  const parts = [...locals, ...centrals, end];
   const out = new Uint8Array(parts.reduce((n, b) => n + b.length, 0));
   let at = 0;
   for (const p of parts) {

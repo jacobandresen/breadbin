@@ -39,11 +39,19 @@ for (const tab of ['games', 'demos']) {
 // one (fixtures.mjs), on the real emulator (vc64web, on the internet: skipped without it) with
 // the MEGA65 project's free Open ROMs (no Commodore ROMs)
 const fakeGame = [[/\/defender\/game\.prg$/, tinyPrg()]];
+const gamesTab = (opts = {}) => openSite(browser, server.url, { hash: 'games', fake: fakeGame, allow: EMULATOR, ...opts });
+const defender = (page) => page.waitForSelector('#games .card[title="Defender"]', { visible: true });
+/** The C64, once the program is running on it. */
+async function loaded(page) {
+  const c = await c64(page, '#emu-stage');
+  await c.until(async () => (await onScreen(c, 'BREADBIN TEST')) >= 0, 45000);
+  return c;
+}
 
 test('the player bar: Port, Pad, Tools, Share, ⛶ and close each do their part', { skip: offline, timeout: 90000 }, async () => {
-  const page = await openSite(browser, server.url, { hash: 'games', fake: fakeGame, allow: EMULATOR });
+  const page = await gamesTab();
   await page.evaluate(() => (navigator.clipboard.writeText = async (t) => (window.__copied = t)));
-  await (await page.waitForSelector('#games .card[title="Defender"]', { visible: true })).click();
+  await (await defender(page)).click();
   await page.waitForFunction(() => document.fullscreenElement?.id === 'emu');
   await page.waitForSelector('#emu-stage iframe', { timeout: 30000 });
   await new Promise((r) => setTimeout(r, 3000));
@@ -85,8 +93,8 @@ test('the player bar: Port, Pad, Tools, Share, ⛶ and close each do their part'
 });
 
 test('the player is a step in the history: Back closes it', { skip: offline, timeout: 60000 }, async () => {
-  const page = await openSite(browser, server.url, { hash: 'games', fake: fakeGame, allow: EMULATOR });
-  await (await page.waitForSelector('#games .card[title="Defender"]', { visible: true })).click();
+  const page = await gamesTab();
+  await (await defender(page)).click();
   await page.waitForFunction(() => !document.querySelector('#emu').hidden);
   await page.goBack();
   await page.waitForFunction(() => document.querySelector('#emu').hidden);
@@ -94,10 +102,9 @@ test('the player is a step in the history: Back closes it', { skip: offline, tim
 });
 
 test('the game really runs: the C64 prints what the downloaded program says', { skip: offline, timeout: 90000 }, async () => {
-  const page = await openSite(browser, server.url, { hash: 'games', fake: fakeGame, allow: EMULATOR });
-  await (await page.waitForSelector('#games .card[title="Defender"]', { visible: true })).click();
-  const c = await c64(page, '#emu-stage');
-  await c.until(async () => (await onScreen(c, 'BREADBIN TEST')) >= 0, 45000);
+  const page = await gamesTab();
+  await (await defender(page)).click();
+  await loaded(page);
 });
 
 test('a demo on two disks: the Disk button shows 1/2 and turns the disk over', { skip: offline, timeout: 90000 }, async () => {
@@ -117,19 +124,18 @@ test('a failed download, then the network back: Try again loads the game', { ski
   const fake = [];
   const page = await openSite(browser, server.url, { hash: 'games', fake, allow: EMULATOR });
   await page.evaluate(() => { const real = window.fetch; window.fetch = (u, o) => (window.__up || !/defender\/game\.prg/.test(u) ? real(u, o) : Promise.reject(new TypeError('Failed to fetch'))); });
-  await (await page.waitForSelector('#games .card[title="Defender"]', { visible: true })).click();
+  await (await defender(page)).click();
   await page.waitForSelector('#emu-stage .emu-error button', { timeout: 20000 });
   fake.push(...fakeGame);
   await page.evaluate(() => (window.__up = true));
   await page.click('#emu-stage .emu-error button');
-  const c = await c64(page, '#emu-stage');
-  await c.until(async () => (await onScreen(c, 'BREADBIN TEST')) >= 0, 45000);
+  await loaded(page);
   assert.equal(await page.$('#emu-stage .emu-error'), null);
 });
 
 test('Esc closes the player when it isn\'t fullscreen (in fullscreen, Esc leaves fullscreen first)', { skip: offline, timeout: 60000 }, async () => {
-  const page = await openSite(browser, server.url, { hash: 'games', fake: fakeGame, allow: EMULATOR });
-  await (await page.waitForSelector('#games .card[title="Defender"]', { visible: true })).click();
+  const page = await gamesTab();
+  await (await defender(page)).click();
   await page.waitForFunction(() => document.fullscreenElement?.id === 'emu');
   await page.click('#emu-full');
   await page.waitForFunction(() => !document.fullscreenElement);
@@ -140,10 +146,9 @@ test('Esc closes the player when it isn\'t fullscreen (in fullscreen, Esc leaves
 });
 
 test('Esc goes back to the games while the game has the keys, and so does ← Games', { skip: offline, timeout: 90000 }, async () => {
-  const page = await openSite(browser, server.url, { hash: 'games', fake: fakeGame, allow: EMULATOR });
-  await (await page.waitForSelector('#games .card[title="Defender"]', { visible: true })).click();
-  const c = await c64(page, '#emu-stage');
-  await c.until(async () => (await onScreen(c, 'BREADBIN TEST')) >= 0, 45000);
+  const page = await gamesTab();
+  await (await defender(page)).click();
+  await loaded(page);
   assert.equal(await page.$eval('#emu-close', (b) => b.textContent), '← Games');
   // fullscreen is the game alone, as high as the screen; Alt+Enter goes out of it and in
   assert.equal(await page.$eval('.emu-frame', (f) => Math.round(f.getBoundingClientRect().height) === innerHeight), true);
@@ -161,8 +166,8 @@ test('Esc goes back to the games while the game has the keys, and so does ← Ga
 });
 
 test('on a phone the on-screen pad is there from the start (Pad on): the deck alone, all of it on the screen, upright and sideways', { skip: offline, timeout: 60000 }, async () => {
-  const page = await openSite(browser, server.url, { hash: 'games', fake: fakeGame, allow: EMULATOR, width: 320, height: 568, touch: true });
-  await (await page.waitForSelector('#games .card[title="Defender"]', { visible: true })).tap();
+  const page = await gamesTab({ width: 320, height: 568, touch: true });
+  await (await defender(page)).tap();
   await page.waitForSelector('#emu.touch .pad', { timeout: 30000 });
   assert.equal(await page.$eval('#emu-pad', (b) => b.getAttribute('aria-pressed')), 'true');
   assert.equal((await page.$$('#emu .pad .pad-key')).length, 0, 'no C64 keys: our own games need none');
@@ -176,16 +181,15 @@ test('on a phone the on-screen pad is there from the start (Pad on): the deck al
 });
 
 test('a gamepad is the joystick: its stick and button reach the C64 (its CIA, the joystick port\'s bits)', { skip: offline, timeout: 90000 }, async () => {
-  const page = await openSite(browser, server.url, { hash: 'games', fake: fakeGame, allow: EMULATOR });
+  const page = await gamesTab();
   // a gamepad the test holds: window.__pad's axes and buttons
   await page.evaluateOnNewDocument(() => {
     window.__pad = { axes: [0, 0], buttons: Array.from({ length: 16 }, () => ({ pressed: false, value: 0 })), connected: true, id: 'test pad', index: 0 };
     navigator.getGamepads = () => [window.__pad];
   });
   await page.reload();
-  await (await page.waitForSelector('#games .card[title="Defender"]', { visible: true })).click();
-  const c = await c64(page, '#emu-stage');
-  await c.until(async () => (await onScreen(c, 'BREADBIN TEST')) >= 0, 45000);
+  await (await defender(page)).click();
+  const c = await loaded(page);
   // the port the player uses for this game (1: CIA 1 port B $DC01; 2: port A $DC00)
   const reg = (await page.$eval('#emu-port', (b) => b.textContent)).includes('1') ? 0xdc01 : 0xdc00;
   const bits = async () => (await c.peek(reg))[0] & 0x1f;
@@ -231,7 +235,7 @@ test('a click plays the game as this deploy has it, whatever the Studio made of 
     const { BrowserStore } = await import('./studio/storage.js');
     await new BrowserStore('defender').write({ 'project.json': '{"name":"Mine"}', 'src/main.c': 'not C' });
   });
-  await (await page.waitForSelector('#games .card[title="Defender"]', { visible: true })).click();
+  await (await defender(page)).click();
   await page.waitForSelector('#emu-stage iframe', { timeout: 30000 });
   assert.deepEqual(asked, ['/play/studio/examples/defender/game.prg']);
   assert.equal(await page.$('#emu-stage .emu-error'), null);

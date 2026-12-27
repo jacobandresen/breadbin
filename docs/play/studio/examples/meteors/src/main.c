@@ -11,6 +11,7 @@
 #include "bb.h"
 #include "assets.h"
 #include "bbpop.h"
+#include "bbgame.h"
 
 #define SLOT_SHIP    0
 #define SLOT_SHOT0   1
@@ -30,12 +31,8 @@ enum { STATE_TITLE, STATE_PLAY, STATE_DEAD, STATE_OVER };
 
 /* Logical square field is 0..65535 (unsigned 16-bit wraparound) at 50 fps.
  * 1.0 field/sec = 65536 / 50 = 1310.72 pos-units/frame. */
-#define TURN_RATE     751 /* 16-bit angle units/frame (~206.3 deg/s) */
-#define THRUST_ACC    40  /* quarter-pos-units/frame^2 */
-#define BULLET_SPEED  887 /* pos-units/frame (~0.677 field/s) */
 #define ESHOT_SPEED   501 /* pos-units/frame (~0.382 field/s) */
 #define BULLET_TTL    42  /* 0.84 s at 50 fps */
-#define FIRE_COOLDOWN 11  /* 0.22 s at 50 fps (~4.55 shots/s) */
 #define SHIP_INVULN   125 /* 2.50 s */
 #define RESPAWN_DELAY 80  /* 1.60 s */
 #define OVER_DELAY    100 /* 2.00 s */
@@ -49,6 +46,12 @@ enum { STATE_TITLE, STATE_PLAY, STATE_DEAD, STATE_OVER };
 #define RAD_SAUCER_L 1542
 #define RAD_SAUCER_S 867
 #define SAFE_RAD     10600 /* ~ 0.1617 */
+
+/* the game's feel: tune it while it plays (the Studio's Tuning sliders, or drag the values) */
+unsigned int turn_rate = 751; /* 65536ths of a turn a frame */
+unsigned char thrust = 40;    /* quarter-pos-units/frame^2 */
+int bullet_speed = 887;       /* pos-units/frame (~0.677 field/s) */
+unsigned char fire_wait = 11; /* frames from shot to shot */
 
 /* ship */
 static unsigned int sx, sy, sang, invuln;
@@ -204,7 +207,7 @@ static void show_score(unsigned int n) {
 }
 
 static void draw_hud(void) {
-  unsigned char i, m;
+  unsigned char m;
   bb_pen(BB_COPY);
   show_score(score);
   m = streak_mult();
@@ -215,9 +218,7 @@ static void draw_hud(void) {
   }
   if (lives != hud_lives) {
     hud_lives = lives;
-    for (i = 0; i < 3; ++i)
-      bb_blit(280 + i * 8, 0, bb_tile_picture(i < lives ? TILE_HEART : ' '), 1,
-              8);
+    bb_bhearts(35, lives);
   }
   bb_pen(BB_FLIP);
 }
@@ -373,30 +374,25 @@ static void erase_rock(unsigned char i) {
 }
 
 static unsigned char draw_rock(unsigned char i) {
-  unsigned char sz = rsz[i], col, py;
+  unsigned char sz = rsz[i], col, py, stays;
   int px, y;
-  px = scr_x(rx[i]) - rock_hw[sz];
-  y = scr_y(ry[i]) - (rock_h[sz] >> 1);
-  if (px < 0) px = 0;
-  if (px > 320 - 2 * rock_hw[sz]) px = 320 - 2 * rock_hw[sz];
+  px = bb_clamp(scr_x(rx[i]) - rock_hw[sz], 0, 320 - 2 * rock_hw[sz]);
+  y = bb_clamp(scr_y(ry[i]) - (rock_h[sz] >> 1), 10, 199 - rock_h[sz]);
   col = px >> 1;
-  if (y < 10) y = 10;
-  if (y > 199 - rock_h[sz]) y = 199 - rock_h[sz];
   py = y & 0xfe;
   if (rvis[i] && col == rdx[i] && py == rdy[i]) return 0;
-  if (rvis[i] && !((rdx[i] ^ col) & 0xfc) && !((rdy[i] ^ py) & 0xf8) &&
-      !((unsigned char)((rdy[i] + rock_h[sz] - 1) ^ (py + rock_h[sz] - 1)) &
-        0xf8)) {
-    blit_rock(i); /* it stays in its cells: their colour is right */
-    rdx[i] = col;
-    rdy[i] = py;
+  /* does it stay in its cells? their colour is right then */
+  stays = rvis[i] && !((rdx[i] ^ col) & 0xfc) && !((rdy[i] ^ py) & 0xf8) &&
+          !((unsigned char)((rdy[i] + rock_h[sz] - 1) ^ (py + rock_h[sz] - 1)) &
+            0xf8);
+  if (stays)
     blit_rock(i);
-    return 1;
-  }
-  erase_rock(i);
+  else
+    erase_rock(i);
   rdx[i] = col;
   rdy[i] = py;
   blit_rock(i);
+  if (stays) return 1;
   ink_rock(i, rock_ink(i));
   rvis[i] = 1;
   return 1;
@@ -596,12 +592,7 @@ static void kill_ship(void) {
   bb_btext(14, 14, "PRESS  FIRE");
   if (best) {
     bb_btext(15, 12, score > best ? "NEW BEST!" : "BEST");
-    if (score <= best)
-      bb_bscore(20, 12, best * 10L,
-                best < 100     ? 3
-                : best < 1000  ? 4
-                : best < 10000 ? 5
-                               : 6);
+    if (score <= best) bb_bscore(20, 12, best * 10L, 6);
   }
   if (score > best) best = score;
   bb_pen(BB_FLIP);
@@ -885,9 +876,9 @@ static void fire(unsigned char a) {
     bttl[i] = BULLET_TTL;
     bx[i] = sx;
     by[i] = sy;
-    bvx[i] = scale127(bb_cos(a), BULLET_SPEED) + svx / 13;
-    bvy[i] = scale127(bb_sin(a), BULLET_SPEED) + svy / 13;
-    fire_cd = FIRE_COOLDOWN;
+    bvx[i] = scale127(bb_cos(a), bullet_speed) + svx / 13;
+    bvy[i] = scale127(bb_sin(a), bullet_speed) + svy / 13;
+    fire_cd = fire_wait;
     bb_sfx(SFX_FIRE);
     return;
   }
@@ -902,12 +893,12 @@ static void steer_ship(void) {
   unsigned char a;
   unsigned int v;
   int ax, ay;
-  if (bb_btn(BB_LEFT)) sang -= TURN_RATE;
-  if (bb_btn(BB_RIGHT)) sang += TURN_RATE;
+  if (bb_btn(BB_LEFT)) sang -= turn_rate;
+  if (bb_btn(BB_RIGHT)) sang += turn_rate;
   a = heading();
   if (bb_btn(BB_UP)) {
-    svx += scale127(bb_cos(a), THRUST_ACC);
-    svy += scale127(bb_sin(a), THRUST_ACC);
+    svx += scale127(bb_cos(a), thrust);
+    svy += scale127(bb_sin(a), thrust);
   }
   if (svx) svx = apply_drag(svx);
   if (svy) svy = apply_drag(svy);
@@ -994,14 +985,11 @@ static void init_title(void) {
   bb_colors(BB_BLACK, BB_BLACK, BB_DARKGREY, BB_LIGHTGREY);
   bb_room(ROOM_TITLE);
   bb_music(SONG_DRIFT);
-  if (best) {
-    bb_text(14, 20, "BEST", BB_YELLOW);
-    bb_score(19, 20, best, 1, BB_WHITE);
-  }
+  bb_show_best(14, 20, best);
 }
 
 static void update_title(void) {
-  bb_text(14, 22, (bb_frames & 32) ? "PRESS  FIRE" : "           ", BB_WHITE);
+  bb_press_fire(22, BB_WHITE);
   bb_spr(SLOT_SHIP, SPR_SHIP_0 + ((bb_frames >> 2) & 15), 148, 84);
   if (bb_btnp(BB_FIRE)) start_game();
 }

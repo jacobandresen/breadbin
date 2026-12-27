@@ -19,7 +19,12 @@ async function cardOfExample(ex) {
   return cardOf({ [CARD_PATH]: mine?.[CARD_PATH] || (await exampleCard(ex)) }, ex.title);
 }
 
-const exampleCards = (list, onclick, open) => Promise.all(list.map(async (ex) => gameCard(await cardOfExample(ex), ex.title, ex.about, () => onclick(ex), open === `browser:${ex.id}`)));
+/** The cards of `list`, there at once: each picture comes in when it is fetched. */
+const exampleCards = (list, onclick, open) => list.map((ex) => {
+  const art = h('span.studio-game-folder');
+  cardOfExample(ex).then((rows) => art.replaceWith(cardCanvas(rows))).catch(() => {});
+  return gameCard(art, ex.title, ex.about, () => onclick(ex), open === `browser:${ex.id}`);
+});
 
 const section = (title, ...what) => h('section', {}, h('span.studio-label', {}, title), ...what);
 const action = (label, title, onclick, more = {}) => h('button.key.pill', { title, onclick, ...more }, label);
@@ -61,7 +66,7 @@ export async function openPicker(studio) {
   const example = EXAMPLES.find((e) => `browser:${e.id}` === studio.key);
   const open = (ex) => (close(), studio.openExample(ex.id));
   const group = (...groups) => exampleCards(EXAMPLES.filter((e) => groups.includes(e.group)), open, studio.key);
-  const [mine, games, more] = await Promise.all([yours(studio, close), group('blip'), group('starter', 'intro')]);
+  const mine = await yours(studio, close);
   const fileIn = h('input', { type: 'file', accept: '.zip,application/zip', hidden: true, onchange: (e) => e.target.files[0] && (close(), studio.importZip(e.target.files[0])) });
   const history = h('details.studio-picker-history', { ontoggle: async (e) => e.target.open && e.target.lastChild.replaceChildren(await studio.historySection()) },
     h('summary', {}, 'History: a version kept at each Run'), h('div'));
@@ -84,8 +89,8 @@ export async function openPicker(studio) {
           example ? action('Reset example', 'Back to the example as it comes', async () => confirm('Throw away your changes to this example?') && (close(), await studio.openExample(example.id, { fresh: true }))) : null),
         history)),
     mine.length ? section('Yours', h('div.studio-games', {}, ...mine)) : '',
-    section('Games', h('div.studio-games', {}, ...games)),
-    section('Starters and classic intros', h('div.studio-games', {}, ...more)),
+    section('Games', h('div.studio-games', {}, ...group('blip'))),
+    section('Starters and classic intros', h('div.studio-games', {}, ...group('starter', 'intro'))),
     section('Lessons', h('div.studio-lesson-list', {}, ...LESSONS.map((l) => h('button.studio-lesson-pick', { onclick: () => (close(), studio.startLesson(l.id)) }, h('b', {}, l.title), h('span', {}, `${l.about} ${l.steps.length} steps.`))))),
     h('section', {}, h('button.studio-tool.studio-reset-btn', {
       title: 'Clear all browser projects, history, folders and Studio settings',
@@ -99,7 +104,7 @@ export async function openPicker(studio) {
 export async function pickTemplate(studio, folder = null) {
   const dlg = h('dialog.sheet.studio-picker');
   const list = EXAMPLES.filter((e) => e.template).sort((a, b) => (b.id === 'blank') - (a.id === 'blank')); // the empty one first
-  const cards = await exampleCards(list, (ex) => (dlg.close(), studio.newProject(ex.id, { folder })));
+  const cards = exampleCards(list, (ex) => (dlg.close(), studio.newProject(ex.id, { folder })));
   dlg.append(h('header.studio-picker-head', {}, h('h2', {}, folder ? `A new game in ${folder.label}` : 'A new game'), closeButton(dlg)),
     section('Start from a copy of', h('div.studio-games', {}, ...cards)));
   showDialog(dlg);

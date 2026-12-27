@@ -12,6 +12,7 @@
 #include "bb.h"
 #include "assets.h"
 #include "bbpop.h"
+#include "bbgame.h"
 
 #define MAP_W     15
 #define MAP_H     13
@@ -49,6 +50,10 @@ static unsigned char taunt_t; /* and for how long yet */
 static const unsigned char sc_sx[5] = {7, 11, 9, 5, 3};
 static const unsigned char sc_sy[5] = {3, 5, 9, 9, 5};
 
+/* the game's feel: tune it while it plays (the Studio's Tuning sliders, or drag the values) */
+unsigned char step_time = 6; /* frames from one cell to the next */
+unsigned char bolt_wait = 9; /* and from one bolt to the next */
+
 static unsigned char grid[MAP_H][MAP_W];
 static unsigned char state;
 static unsigned char chamber, two_player, stones_left, fell_in_chamber;
@@ -62,6 +67,7 @@ static unsigned char wstep[2], wstep_max[2], wlives[2], walive[2];
 static unsigned char wdown[2], whurt[2], wbolt_cd[2], wfire_hold[2];
 static unsigned int whaste[2];
 static unsigned char wstart_tx[2], wstart_ty[2];
+#define UP(p) (walive[p] && !wdown[p]) /* on his feet */
 
 static unsigned char bon[MAX_BOLTS], bdir[MAX_BOLTS], blance[MAX_BOLTS];
 static int bx[MAX_BOLTS], by[MAX_BOLTS];
@@ -148,20 +154,24 @@ static unsigned char lamp_n, lamp_x[MAX_LAMPS], lamp_y[MAX_LAMPS];
 static unsigned char relight_y, relight_end,
   relight_x; /* the rows still to draw where a stone was lit */
 
+/* How far apart two places are */
+static unsigned char gap(unsigned char a, unsigned char b) {
+  return a > b ? a - b : b - a;
+}
+
 /* Light at tile x, y, up to 4 tiles away, brightest in the middle: a level brighter for a cleansed stone. */
 static void add_light(unsigned char x, unsigned char y, unsigned char more) {
   /* how wide each level is, by rows from the middle */
   static const unsigned char half[3][4] = {
     {4, 4, 3, 2}, {3, 2, 1, 0}, {1, 1, 0, 0}};
   static const unsigned char high[3] = {3, 2, 1};
-  static unsigned char level, v, w, cx, cy, end, d;
+  static unsigned char level, v, w, cx, cy, end;
   static unsigned char *l;
   for (level = 0; level < 3; ++level) {
     v = level + 1 + (level ? more : 0);
     for (cy = y - high[level]; cy != y + high[level] + 1; ++cy) {
       if (cy >= 24) continue;
-      d = cy > y ? (unsigned char)(cy - y) : (unsigned char)(y - cy);
-      w = half[level][d];
+      w = half[level][gap(cy, y)];
       end = x + w;
       if (end > 39) end = 39;
       l = light + cell_at[cy >> 1];
@@ -177,15 +187,12 @@ static unsigned char is_wall(unsigned char tx, unsigned char ty) {
   return tx >= MAP_W || ty >= MAP_H || grid[ty][tx] == C_WALL;
 }
 
-/* No lamp less than `gap` steps from here. */
+/* No lamp less than so many steps from here. */
 static unsigned char apart(unsigned char tx, unsigned char ty,
-                           unsigned char gap) {
-  static unsigned char i, dx, dy;
-  for (i = 0; i < lamp_n; ++i) {
-    dx = lamp_x[i] > tx ? lamp_x[i] - tx : tx - lamp_x[i];
-    dy = lamp_y[i] > ty ? lamp_y[i] - ty : ty - lamp_y[i];
-    if ((unsigned char)(dx + dy) < gap) return 0;
-  }
+                           unsigned char steps) {
+  static unsigned char i;
+  for (i = 0; i < lamp_n; ++i)
+    if (gap(lamp_x[i], tx) + gap(lamp_y[i], ty) < steps) return 0;
   return 1;
 }
 
@@ -273,6 +280,14 @@ static unsigned char dark_brick(unsigned char x, unsigned char y) {
   return ((x >> 1) * 5 + y * 3) % 7 < 2 ? TILE_DARK_BRICKS + (x & 1) : ' ';
 }
 
+/* The potion on this cell, or MAX_POT */
+static unsigned char pot_at(unsigned char tx, unsigned char ty) {
+  static unsigned char k;
+  for (k = 0; k < MAX_POT; ++k)
+    if (pot_kind[k] && pot_tx[k] == tx && pot_ty[k] == ty) break;
+  return k;
+}
+
 static void draw_cell(unsigned char tx, unsigned char ty) {
   static const unsigned char part[4] = {0, 1, 4, 5}; /* of a wide picture */
   static unsigned char c, d, k, t, ink, open_below;
@@ -323,16 +338,12 @@ static void draw_cell(unsigned char tx, unsigned char ty) {
       color[k] = color[k + 2] = BB_DARKGREY;
     }
   } else {
-    for (k = 0; k < MAX_POT; ++k) {
-      if (pot_kind[k] && pot_tx[k] == tx && pot_ty[k] == ty) {
-        t = TILE_FLASK;
-        ink = pot_kind[k] == PK_GOLD    ? BB_YELLOW
-              : pot_kind[k] == PK_HASTE ? BB_CYAN
-                                        : BB_PINK;
-        break;
-      }
-    }
-    if (t) {
+    k = pot_at(tx, ty);
+    if (k < MAX_POT) {
+      t = TILE_FLASK;
+      ink = pot_kind[k] == PK_GOLD    ? BB_YELLOW
+            : pot_kind[k] == PK_HASTE ? BB_CYAN
+                                      : BB_PINK;
     } else if (c == C_STONE) {
       t = TILE_CURSED;
       ink = BB_PURPLE;
@@ -477,10 +488,6 @@ static void flicker(void) {
 }
 
 /* ---- the panel and words ---- */
-/* Text in the middle of the cellar. */
-static void middle(unsigned char y, const char *s, unsigned char ink) {
-  bb_text((PANEL - strlen(s)) >> 1, y, s, ink);
-}
 
 /* A dark box in a frame. */
 static void box(unsigned char x0, unsigned char y0, unsigned char x1,
@@ -509,7 +516,7 @@ static void say(const char *s, unsigned char ink) {
   static unsigned char x;
   x = ((PANEL - strlen(s)) >> 1) - 1;
   box(x, 11, x + strlen(s) + 1, 13, BB_LIGHTGREY);
-  middle(12, s, ink);
+  bb_middle(PANEL, 12, s, ink);
   said_t = 80;
 }
 
@@ -578,20 +585,20 @@ static const char *chamber_name(void) {
 
 static void hud(void) {
   static unsigned char i, open;
-  bb_set_tile_col(1, 0, TILE_COIN, BB_YELLOW);
-  bb_score(3, 0, (unsigned int)(score / 10), 1, BB_WHITE);
+  bb_purse((unsigned int)(score / 10));
   for (i = 0; i < 6; ++i) {
     bb_set_tile_col((unsigned char)(38 - i), 0, i < wlives[0] ? TILE_HEART : 32,
                     BB_RED);
   }
   memset(BB_SCREEN + 24 * 40, 32, PANEL);
   if (state == ST_SPELL)
-    middle(24, sc_showing ? "WATCH THE STONES" : "STEP ON THEM IN ORDER",
-           BB_YELLOW);
+    bb_middle(PANEL, 24,
+              sc_showing ? "WATCH THE STONES" : "STEP ON THEM IN ORDER",
+              BB_YELLOW);
   else if (taunt_t)
-    middle(24, spoken, BB_PURPLE);
+    bb_middle(PANEL, 24, spoken, BB_PURPLE);
   else
-    middle(24, chamber_name(), BB_ORANGE);
+    bb_middle(PANEL, 24, chamber_name(), BB_ORANGE);
 
   hats(2, 0, BB_LIGHTBLUE);
   if (two_player) hats(4, 1, BB_RED);
@@ -606,7 +613,7 @@ static void hud(void) {
 
   bb_set_tile_col(31, 18, TILE_IMP, BB_RED);
   bb_text(33, 18, "  ", BB_WHITE);
-  bb_num(33, 18, mon_left, mon_left > 9 ? 2 : 1, BB_WHITE);
+  bb_small(33, 18, mon_left, BB_WHITE);
   bb_set_tile_col(36, 18, TILE_SLAB, BB_PURPLE);
   bb_num(38, 18, stones_left, 1, BB_WHITE);
   open = way_down_open();
@@ -633,16 +640,16 @@ static void title_card(void) {
   static unsigned char x;
   memset(BB_SCREEN + 40, 32, 24 * 40);
   draw_panel();
-  middle(10, chamber_name(), BB_YELLOW);
+  bb_middle(PANEL, 10, chamber_name(), BB_YELLOW);
   for (x = 5; x < 25; ++x) {
     bb_set_tile_col(x, 8, TILE_FRAME_TOP, BB_BROWN);
     bb_set_tile_col(x, 12, TILE_FRAME_LOW, BB_BROWN);
   }
   if (double_active) {
-    middle(14, "THIS CHAMBER PAYS DOUBLE", BB_GREY);
+    bb_middle(PANEL, 14, "THIS CHAMBER PAYS DOUBLE", BB_GREY);
   } else {
     bb_text(10, 14, "CHAMBER", BB_GREY);
-    bb_num(18, 14, chamber, chamber > 9 ? 2 : 1, BB_GREY);
+    bb_small(18, 14, chamber, BB_GREY);
   }
 }
 
@@ -714,8 +721,7 @@ static unsigned char wraith_visible(unsigned char i) {
        y <= (unsigned char)(ty + 2) && y < MAP_H; ++y) {
     static unsigned char *row;
     row = grid[y];
-    dy = y > ty ? (unsigned char)(y - ty) : (unsigned char)(ty - y);
-    dy = 2 - dy; /* how far to each side to look */
+    dy = 2 - gap(y, ty); /* how far to each side to look */
     for (x = tx > dy ? (unsigned char)(tx - dy) : 0;
          x <= (unsigned char)(tx + dy) && x < MAP_W; ++x) {
       if (row[x] == C_CLEAN) return 1;
@@ -740,10 +746,6 @@ static unsigned char try_drop_potion(unsigned char tx, unsigned char ty) {
     break;
   }
   return kind;
-}
-
-static unsigned char gap(unsigned char a, unsigned char b) {
-  return a > b ? a - b : b - a;
 }
 
 static void spawn_whelp(void) {
@@ -991,7 +993,7 @@ static void touch_spell_stone(unsigned char k) {
 }
 
 static unsigned char can_cast(unsigned char p) {
-  return state == ST_PLAY && !chamber_wait && walive[p] && !wdown[p];
+  return state == ST_PLAY && !chamber_wait && UP(p);
 }
 
 static void cast_bolt(unsigned char p) {
@@ -1004,7 +1006,7 @@ static void cast_bolt(unsigned char p) {
     bx[i] = wtx[p] * 16 + 8;
     by[i] = wty[p] * 16 + 8;
     blance[i] = lance_win != 0;
-    wbolt_cd[p] = 9;
+    wbolt_cd[p] = bolt_wait;
     ++bolts_cast;
     cast_t[p] = 8;
     bb_sfx(SFX_BOLT);
@@ -1051,7 +1053,7 @@ static void cast_reveal(unsigned char p) {
 }
 
 static void hurt_wizard(unsigned char p) {
-  if (!walive[p] || wdown[p] || whurt[p]) return;
+  if (!UP(p) || whurt[p]) return;
   fell_in_chamber = 1;
   bb_sfx(SFX_BOOM);
   if (--wlives[p]) {
@@ -1063,9 +1065,9 @@ static void hurt_wizard(unsigned char p) {
       cont_t = 450;
       bb_spr_all_hide();
       box(7, 11, 21, 14, BB_LIGHTGREY);
-      middle(12, "CONTINUE?   ", BB_PINK);
+      bb_middle(PANEL, 12, "CONTINUE?   ", BB_PINK);
       if (score > best) {
-        if (best) middle(13, "NEW BEST!", BB_YELLOW);
+        if (best) bb_middle(PANEL, 13, "NEW BEST!", BB_YELLOW);
         best = score;
       } else {
         bb_text(9, 13, "BEST", BB_YELLOW);
@@ -1080,7 +1082,7 @@ static void hurt_wizard(unsigned char p) {
 static unsigned char strike(unsigned char tx, unsigned char ty) {
   unsigned char p, hit = 0;
   for (p = 0; p < 2; ++p) {
-    if (!walive[p] || wdown[p] || wtx[p] != tx || wty[p] != ty) continue;
+    if (!UP(p) || wtx[p] != tx || wty[p] != ty) continue;
     hurt_wizard(p);
     hit = 1;
   }
@@ -1106,8 +1108,7 @@ static void relocate_from_start(unsigned char sx, unsigned char sy) {
 
 static void check_potions(unsigned char p) {
   unsigned char k;
-  for (k = 0; k < MAX_POT; ++k) {
-    if (!pot_kind[k] || pot_tx[k] != wtx[p] || pot_ty[k] != wty[p]) continue;
+  while ((k = pot_at(wtx[p], wty[p])) < MAX_POT) {
     if (pot_kind[k] == PK_GOLD)
       pay_at(500, wtx[p], wty[p], BB_YELLOW);
     else if (pot_kind[k] == PK_HASTE) {
@@ -1221,7 +1222,7 @@ static void update_gargoyle(unsigned char i) {
 static unsigned char pounces(unsigned char i) {
   unsigned char p, x, y, best = 4;
   for (p = 0; p < 2; ++p) {
-    if (!walive[p] || wdown[p]) continue;
+    if (!UP(p)) continue;
     x = gap(wtx[p], mtx[i]);
     y = gap(wty[p], mty[i]);
     if (x > 2 || y > 2 || x + y >= best) continue;
@@ -1388,7 +1389,7 @@ static void use_gate(unsigned char p) {
   unsigned char other = wtx[p] == gate_x[0] && wty[p] == gate_y[0];
   unsigned char tx = gate_x[other], ty = gate_y[other];
   if (gate_cd || gate_n < 2 || mon_at(tx, ty, MAX_MON) ||
-      (walive[!p] && !wdown[!p] && wtx[!p] == tx && wty[!p] == ty))
+      (UP(!p) && wtx[!p] == tx && wty[!p] == ty))
     return;
   put_wizard(p, tx, ty);
   gate_cd = 150;
@@ -1412,7 +1413,7 @@ static void arrive(unsigned char p) {
 }
 
 static void update_wizards(void) {
-  unsigned char p, joy, now = state, here = chamber;
+  unsigned char p, i, joy, now = state, here = chamber;
 
   if (!two_player && bb_join2()) {
     two_player = walive[1] = 1;
@@ -1457,7 +1458,8 @@ static void update_wizards(void) {
     wpy[p] = wty[p];
     wtx[p] = nx;
     wty[p] = ny;
-    wstep[p] = wstep_max[p] = whaste[p] ? 4 : 6;
+    i = whaste[p] ? step_time * 2 / 3 : step_time;
+    wstep[p] = wstep_max[p] = i ? i : 1; /* (the way down is at a step's end) */
     arrive(p);
     if (state != now || chamber != here) return;
   }
@@ -1470,6 +1472,9 @@ static void update_wizards(void) {
 static unsigned char slot,
   spare; /* the next free sprite, and how many figures can still have both */
 
+/* Where the sprite of a figure on square t goes, across or (a pixel up) down */
+#define AT(t) ((int)(unsigned char)((t) << 4) - 4)
+
 static void show(unsigned char img, unsigned char under, int x, int y) {
   if (slot == 8) return;
   if (spare && slot < 7) {
@@ -1477,6 +1482,11 @@ static void show(unsigned char img, unsigned char under, int x, int y) {
     bb_spr(slot++, img, x, y);
   }
   bb_spr(slot++, (unsigned char)(img + under), x, y);
+}
+
+/* Colour the last one shown. */
+static void tint(unsigned char color) {
+  bb_spr_color(slot - 1, color);
 }
 
 /* The rules move a monster a cell at a time; here it glides there, until its next step is due. The last is the whelp's. */
@@ -1492,14 +1502,10 @@ static void glide(unsigned char i, unsigned char tx, unsigned char ty,
                   unsigned char frames) {
   static unsigned char back, d;
   if (tx != glide_x[i] || ty != glide_y[i]) {
-    d = 4;
-    if (ty == glide_y[i]) {
-      if (tx == (unsigned char)(glide_x[i] + 1)) d = D_RIGHT;
-      if (tx == (unsigned char)(glide_x[i] - 1)) d = D_LEFT;
-    } else if (tx == glide_x[i]) {
-      if (ty == (unsigned char)(glide_y[i] + 1)) d = D_DOWN;
-      if (ty == (unsigned char)(glide_y[i] - 1)) d = D_UP;
-    }
+    for (d = 0; d < 4; ++d)
+      if (tx == (unsigned char)(glide_x[i] + ddx[d]) &&
+          ty == (unsigned char)(glide_y[i] + ddy[d]))
+        break;
     glide_x[i] = tx;
     glide_y[i] = ty;
     glide_t[i] = 0;
@@ -1511,8 +1517,8 @@ static void glide(unsigned char i, unsigned char tx, unsigned char ty,
       if (d == D_RIGHT) mirrored[i] = 0;
     }
   }
-  at_x = (int)(unsigned char)(tx << 4) - 4;
-  at_y = (int)(unsigned char)(ty << 4) - 5;
+  at_x = AT(tx);
+  at_y = AT(ty) - 1;
   strides = 0;
   if (glide_t[i]) {
     back =
@@ -1540,8 +1546,8 @@ static void show_wizard(unsigned char p) {
   static unsigned char img, under, back, walks, d;
   static int x, y;
 
-  x = (int)(unsigned char)(wtx[p] << 4) - 4;
-  y = (int)(unsigned char)(wty[p] << 4) - 5;
+  x = AT(wtx[p]);
+  y = AT(wty[p]) - 1;
   d = wdir[p];
   if (wdown[p]) { /* falls: spins, sinks and is gone in a burst */
     d = 100 - wdown[p];
@@ -1581,10 +1587,9 @@ static void show_wizard(unsigned char p) {
     img = cast_t[p] ? SPR_WIZARD_CAST : walks ? SPR_WIZARD_STEP : SPR_WIZARD;
   }
   show(img, under, x, y);
-  if (p) bb_spr_color((unsigned char)(slot - 1), BB_RED);
+  if (p) tint(BB_RED);
   /* blue light about whoever hurries; it flickers out in the last second */
-  if (whaste[p] > 50 ? bb_frames & 8 : whaste[p] & 4)
-    bb_spr_color((unsigned char)(slot - 1), BB_CYAN);
+  if (whaste[p] > 50 ? bb_frames & 8 : whaste[p] & 4) tint(BB_CYAN);
 }
 
 static void show_monster(unsigned char i) {
@@ -1608,7 +1613,7 @@ static void show_monster(unsigned char i) {
     show((unsigned char)((strides ? gallop[strides >> 2] : SPR_HOUND) +
                          mirrored[i]),
          2, at_x, at_y - (strides > 7 && strides < 12));
-    if (malert[i]) bb_spr_color((unsigned char)(slot - 1), BB_YELLOW);
+    if (malert[i]) tint(BB_YELLOW);
     break;
   default: /* a gargoyle spreads its wings and trembles, then spits */
     if (mwings[i] && mfire_t[i] < 20) at_x += beat & 2 ? 1 : 0;
@@ -1644,8 +1649,8 @@ static void render_sprites(void) {
   if (warlock_wards && (warlock_phase || warlock_t < 78 ||
                         bb_frames & 2)) { /* (he comes flickering) */
     show(warlock_phase || warlock_t < 16 ? SPR_WARLOCK_CAST : SPR_WARLOCK, 1,
-         (int)(unsigned char)(circle_x[warlock_circle] << 4) - 4,
-         (int)(unsigned char)(circle_y[warlock_circle] << 4) - 6 +
+         AT(circle_x[warlock_circle]),
+         AT(circle_y[warlock_circle]) - 2 +
            (bb_sin((unsigned char)(bb_frames << 2)) >> 6));
   }
   if (whelp_on) {
@@ -1657,8 +1662,7 @@ static void render_sprites(void) {
   if (burst_t) {
     --burst_t;
     bb_spr(slot < 8 ? slot++ : 7, (unsigned char)(SPR_BURST_3 - (burst_t >> 2)),
-           (int)(unsigned char)(burst_x << 4) - 4,
-           (int)(unsigned char)(burst_y << 4) - 3);
+           AT(burst_x), AT(burst_y) + 1);
   }
 
   /* When there are too many for the sprites, each frame starts at the next monster. */
@@ -1696,16 +1700,13 @@ static void title_screen(void) {
       BB_COLOR[at] = BB_YELLOW;
     }
   }
-  if (best) {
-    bb_text(14, 0, "BEST", BB_YELLOW);
-    bb_score(19, 0, best / 10, 1, BB_WHITE);
-  }
+  bb_show_best(14, 0, best / 10);
   state = ST_TITLE;
   bb_text(6, 11, BB_JOIN_TEXT, BB_GREY);
   two_player = 0; /* (one may have joined the last game) */
   for (;;) {
     bb_frame();
-    bb_text(14, 14, (bb_frames & 32) ? "PRESS  FIRE" : "           ", BB_WHITE);
+    bb_press_fire(14, BB_WHITE);
     flicker();
     t = bb_frames << 1; /* the bolt's way from the staff to the imp */
     slot = 0;
@@ -1747,7 +1748,7 @@ static void update_spell_circle(void) {
     if (state != ST_SPELL) return;
     if (--sc_t == 0) {
       next_chamber();
-      middle(16, "THE CIRCLE FADES", BB_LIGHTBLUE); /* on its card */
+      bb_middle(PANEL, 16, "THE CIRCLE FADES", BB_LIGHTBLUE); /* on its card */
       return;
     }
   }

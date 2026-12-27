@@ -35,6 +35,13 @@ export function showDialog(dlg) {
   return dlg;
 }
 
+/** Call `fn` at every tap or key on the page: the moments a browser lets sound start (on an iPhone a finger's lift, not its landing). Returns a function that stops it. */
+export function onGesture(fn) {
+  const kinds = ['touchend', 'click', 'keydown'];
+  for (const k of kinds) addEventListener(k, fn, true);
+  return () => kinds.forEach((k) => removeEventListener(k, fn, true));
+}
+
 export function toast(msg, ms = 3500) {
   const t = $('#toast');
   t.textContent = msg;

@@ -7,18 +7,17 @@
 // shift the image, [ ] the previous / next sprite, Ctrl+Z / Ctrl+Y undo.
 
 import { h, toast } from '../ui.js';
-import { PaintCanvas, History, colorPicker, toolbar, thumb, shift, flipH, flipV, drawRows, readImage, pickImage, sheetPng, saveBlob, pixelKey } from './pixels.js';
+import { Editor, PaintCanvas, colorPicker, toolbar, button, group, flips, shifts, undos, listTools, pickNumber, either, thumb, shift, drawRows, readImage, pickImage, sheetPng, saveBlob, pixelKey } from './pixels.js';
 import { blankSprite, convert, resize, withOutline, size, height, images, parts, H } from './assets/sprites.js';
 import { cells, spriteFromCell } from './assets/image.js';
 import { PALETTE, COLOR_NAMES } from './assets/palette.js';
 import { constName } from './codegen.js';
 
-export class SpriteEditor {
+export class SpriteEditor extends Editor {
   constructor(studio) {
-    this.studio = studio;
+    super(studio);
     this.sheet = null;
     this.index = 0;
-    this.history = new History();
     this.slot = '1';
     this.layer = 'rows'; // what is painted: the sprite's 'rows' or its 'outline'
     this.anim = { from: 0, to: 0, fps: 8, timer: 0, frame: 0 };
@@ -38,47 +37,27 @@ export class SpriteEditor {
     const u = (this.ui = {});
     u.list = h('div.studio-assetitems');
     u.listTools = h('div.studio-listtools', {},
-      h('span.studio-group', {},
-        h('button.studio-tool', { onclick: () => this.add(), title: 'A new sprite' }, '+ new'),
-        h('button.studio-tool', { onclick: () => this.duplicate(), title: 'A copy of this sprite (for the next animation frame)' }, 'copy')),
-      h('span.studio-group', {},
-      h('button.studio-tool', { onclick: () => this.move(-1), title: 'Move up' }, '↑'),
-      h('button.studio-tool', { onclick: () => this.move(1), title: 'Move down' }, '↓'),
-      h('button.studio-tool.danger', { onclick: () => this.remove(), title: 'Delete this sprite' }, '×')),
-      h('span.studio-group', {},
-      h('button.studio-tool', { onclick: () => this.importPng(), title: 'Sprites from a picture: one of the size of this sprite, or a sheet of them' }, '⇧ PNG'),
-      h('button.studio-tool', { onclick: () => this.exportPng(), title: 'The sprites of this size as one picture, 8 to a row: edit it elsewhere and import it back' }, '⇩ PNG')));
+      ...listTools('sprite', { add: () => this.add(), copy: () => this.duplicate(), move: (d) => this.move(d), remove: () => this.remove() }, ' (for the next animation frame)'),
+      group(
+        button('⇧ PNG', 'Sprites from a picture: one of the size of this sprite, or a sheet of them', () => this.importPng()),
+        button('⇩ PNG', 'The sprites of this size as one picture, 8 to a row: edit it elsewhere and import it back', () => this.exportPng())));
     u.tools = toolbar(this.canvas);
     u.slots = h('div.studio-slots');
     u.ops = h('div.studio-ops', {},
-      h('span.studio-group', {},
-      h('button.studio-tool', { onclick: () => this.edit((r) => flipH(r)), title: 'Mirror left-right (H)' }, '⇋ flip'),
-      h('button.studio-tool', { onclick: () => this.edit((r) => flipV(r)), title: 'Upside down (V)' }, '⇅ flip')),
-      h('span.studio-group', {},
-      h('button.studio-tool', { onclick: () => this.edit((r) => shift(r, -1, 0)), title: 'Shift left (←)' }, '←'),
-      h('button.studio-tool', { onclick: () => this.edit((r) => shift(r, 1, 0)), title: 'Shift right (→)' }, '→'),
-      h('button.studio-tool', { onclick: () => this.edit((r) => shift(r, 0, -1)), title: 'Shift up (↑)' }, '↑'),
-      h('button.studio-tool', { onclick: () => this.edit((r) => shift(r, 0, 1)), title: 'Shift down (↓)' }, '↓'),
-      h('button.studio-tool', { onclick: () => this.edit((r) => r.map((x) => '.'.repeat(x.length))), title: 'Clear' }, 'clear')),
-      h('span.studio-group', {},
-      h('button.studio-tool', { onclick: () => this.undo(), title: 'Undo (Ctrl+Z)' }, '↶ undo'),
-      h('button.studio-tool', { onclick: () => this.redo(), title: 'Redo (Ctrl+Y)' }, '↷ redo')),
-      h('span.studio-group', {},
-      h('label.studio-check', {}, h('input', { type: 'checkbox', checked: true, onchange: (e) => ((this.canvas.grid = e.target.checked), this.canvas.draw()) }), ' grid'),
-      h('label.studio-check', { title: 'Show the sprite before this one faintly underneath: for drawing the next frame of an animation (O)' },
-        (u.onion = h('input', { type: 'checkbox', onchange: () => this.select(this.index) })), ' onion skin')));
+      flips(this),
+      shifts(this, true, button('clear', 'Clear', () => this.edit((r) => r.map((x) => '.'.repeat(x.length))))),
+      undos(this),
+      group(
+        h('label.studio-check', {}, h('input', { type: 'checkbox', checked: true, onchange: (e) => ((this.canvas.grid = e.target.checked), this.canvas.draw()) }), ' grid'),
+        h('label.studio-check', { title: 'Show the sprite before this one faintly underneath: for drawing the next frame of an animation (O)' },
+          (u.onion = h('input', { type: 'checkbox', onchange: () => this.select(this.index) })), ' onion skin')));
     u.where = h('span.studio-where');
     u.name = h('input.studio-input', { type: 'text', spellcheck: false, onchange: (e) => this.rename(e.target.value) });
-    u.mode = h('div.studio-seg', {},
-      h('button', { onclick: () => this.setMulti(false) }, 'Hires 24×21'),
-      h('button', { onclick: () => this.setMulti(true) }, 'Multicolour 12×21'));
-    const sizes = (axis, word) => h('select.studio-select', { 'aria-label': `images ${word}`, onchange: (e) => this.setSize(axis, Number(e.target.value)) }, ...[1, 2, 3, 4].map((n) => h('option', { value: n }, `${n}`)));
-    u.across = sizes(0, 'across');
-    u.down = sizes(1, 'down');
+    u.mode = either('Hires 24×21', 'Multicolour 12×21', (i) => this.setMulti(!!i));
+    u.across = pickNumber('images across', 4, (n) => this.setSize(0, n));
+    u.down = pickNumber('images down', 4, (n) => this.setSize(1, n));
     u.outline = h('input', { type: 'checkbox', onchange: (e) => this.change((s) => withOutline(s, e.target.checked), e.target.checked ? 'outline' : 'rows') });
-    u.layer = h('div.studio-seg', {},
-      h('button', { onclick: () => this.setLayer('rows') }, 'Colours'),
-      h('button', { onclick: () => this.setLayer('outline') }, 'Outline'));
+    u.layer = either('Colours', 'Outline', (i) => this.setLayer(i ? 'outline' : 'rows'));
     u.load = h('input', { type: 'checkbox', onchange: (e) => this.setLoad(e.target.checked) });
     u.flip = h('input', { type: 'checkbox', onchange: (e) => (this.history.push(this.sheet), (this.sprite.flip = e.target.checked), this.save()) });
     u.own = colorPicker(1, (c) => this.setColor('color', c));
@@ -108,6 +87,14 @@ export class SpriteEditor {
         h('div.studio-field', {}, h('span', {}, 'Animation'), u.anim,
           h('div.studio-animrow', {}, 'frames ', u.animFrom, ' to ', u.animTo, ' at ', u.animFps, ' fps'))));
     this.el.addEventListener('keydown', (e) => this.key(e));
+  }
+
+  get state() {
+    return this.sheet;
+  }
+
+  get multi() {
+    return this.canvas.multi;
   }
 
   get sprite() {
@@ -190,13 +177,13 @@ export class SpriteEditor {
     this.ui.outline.checked = !!s.outline;
     this.ui.load.checked = !!s.load;
     this.ui.layer.hidden = !s.outline;
-    for (const [k, b] of [...this.ui.layer.children].entries()) b.setAttribute('aria-pressed', String(k === (outlined ? 1 : 0)));
+    this.ui.layer.setValue(outlined);
     this.ui.name.value = s.name;
     this.ui.flip.checked = !!s.flip;
     const cname = constName(s.load ? 'PIC' : 'SPR', s.name, new Set());
     this.ui.const.textContent = cname;
     this.el.querySelector('.studio-flipname').textContent = `${cname}_FLIP`;
-    for (const [k, b] of [...this.ui.mode.children].entries()) b.setAttribute('aria-pressed', String(k === (s.multi ? 1 : 0)));
+    this.ui.mode.setValue(!!s.multi);
     this.el.classList.toggle('multi', !!s.multi);
     this.ui.own.setValue(s.color);
     this.ui.mc1.setValue(this.sheet.mc1 ?? 1);
@@ -210,26 +197,10 @@ export class SpriteEditor {
 
   renderSlots() {
     const s = this.sprite;
-    const slots = this.canvas.multi ? ['.', '1', '2', '3'] : ['.', '1'];
     const names = { '.': 'see-through', 1: `its colour (${COLOR_NAMES[s.color]})`, 2: `multicolour 2 (${COLOR_NAMES[this.sheet.mc1 ?? 1]})`, 3: `multicolour 3 (${COLOR_NAMES[this.sheet.mc2 ?? 2]})` };
     if (this.layer === 'outline') names[1] = 'black, over the colours';
     const col = { '.': null, 1: this.layer === 'outline' ? 0 : s.color, 2: this.sheet.mc1 ?? 1, 3: this.sheet.mc2 ?? 2 };
-    this.ui.slots.replaceChildren(...slots.map((v, i) => h('button.studio-slot', {
-      'aria-pressed': String(v === this.slot), title: `${names[v]} (${i + 1}; right button erases)`,
-      style: { background: col[v] == null ? undefined : PALETTE[col[v]] }, className: `studio-slot${v === '.' ? ' clear' : ''}`,
-      onclick: () => this.pickSlot(v),
-    }, h('span', {}, String(i + 1)))));
-  }
-
-  pickSlot(v) {
-    if (!this.canvas.multi && /[23]/.test(v)) return;
-    this.slot = v;
-    this.canvas.value = v;
-    if (this.canvas.tool === 'pick') {
-      this.canvas.tool = 'pen';
-      this.ui.tools.render();
-    }
-    this.renderSlots();
+    this.showSlots(names, col, '; right button erases');
   }
 
   renderPreview() {
@@ -413,16 +384,6 @@ export class SpriteEditor {
     const [across, down] = size(this.sprite);
     const items = this.sheet.sprites.filter((s) => String(size(s)) === String([across, down])).map((s) => ({ rows: s.rows, multi: s.multi, colors: this.colors(s), outline: s.outline }));
     saveBlob(await sheetPng(items, { w: 24 * across, h: H * down, perRow: 8 }), 'sprites.png');
-  }
-
-  undo() {
-    const s = this.history.undo(this.sheet);
-    if (s) this.restore(s);
-  }
-
-  redo() {
-    const s = this.history.redo(this.sheet);
-    if (s) this.restore(s);
   }
 
   restore(s) {

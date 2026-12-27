@@ -257,22 +257,14 @@ int spec_when(const char *words, double v) {
   } else if (IS("fall")) {
     hold(1, 0);
     steps(v);
-  } else if (IS("pop caught")) {
+  } else if (IS("pop caught") || IS("pop empty")) {
     bubbles_clear();
     for (i = 0; i < MAX_SWEETS; ++i) sw_on[i] = 0;
     idx = MAX_BUBBLES;
     for (i = 0; i < n; ++i) {
       unsigned char b =
-        bubble_spawn_float(8 * TILE + i * (TILE >> 1), 12 * TILE, E_WALK);
-      if (idx == MAX_BUBBLES) idx = b;
-    }
-    if (idx < MAX_BUBBLES) bubble_pop(idx, 0);
-  } else if (IS("pop empty")) {
-    bubbles_clear();
-    idx = MAX_BUBBLES;
-    for (i = 0; i < n; ++i) {
-      unsigned char b =
-        bubble_spawn_float(8 * TILE + i * (TILE >> 1), 12 * TILE, E_NONE);
+        bubble_spawn_float(8 * TILE + i * (TILE >> 1), 12 * TILE,
+                           IS("pop caught") ? E_WALK : E_NONE);
       if (idx == MAX_BUBBLES) idx = b;
     }
     if (idx < MAX_BUBBLES) bubble_pop(idx, 0);

@@ -4,18 +4,17 @@
 // from a square of the running game's screen or of any picture.
 
 import { h, toast, showDialog, closeButton } from '../ui.js';
-import { PaintCanvas, History, colorPicker, toolbar, shift, flipH, flipV, pickImage, saveBlob, pixelKey, thumb } from './pixels.js';
+import { Editor, PaintCanvas, colorPicker, toolbar, button, flips, shifts, undos, pickImage, saveBlob, pixelKey, thumb } from './pixels.js';
 import { SIZE, CARD_COLORS, autoCard, cardOf, cardPng, cardRows, putSprite } from './assets/card.js';
 import { slug } from './project.js';
 
 /** `rows` as a canvas, `scale` screen pixels to each of the card's. */
 export const cardCanvas = (rows, scale = 2) => thumb(rows, { colors: CARD_COLORS, scale, checker: false });
 
-export class CardEditor {
+export class CardEditor extends Editor {
   constructor(studio) {
-    this.studio = studio;
+    super(studio);
     this.rows = [];
-    this.history = new History();
     this.stamp = null; // the sprite the stamp puts down
     this.canvas = new PaintCanvas({
       onBegin: () => this.history.push(this.rows),
@@ -29,14 +28,13 @@ export class CardEditor {
     });
     this.canvas.value = 'e';
     const u = (this.ui = {});
-    const button = (label, title, onclick) => h('button.studio-tool', { title, onclick }, label);
     u.tools = toolbar(this.canvas, () => this.marks());
     u.brush = h('select.studio-select', { 'aria-label': 'pen width', title: 'How wide the pen is', onchange: (e) => (this.canvas.brush = Number(e.target.value)) }, ...[1, 2, 3, 4, 6, 8].map((n) => h('option', { value: n }, `${n} wide`)));
     u.stamps = h('div.studio-stamps');
     u.size = h('select.studio-select', { 'aria-label': 'stamp size', title: 'How large the sprite is put down' }, ...[1, 2, 3].map((n) => h('option', { value: n }, `×${n}`)));
     u.size.value = 2;
     u.color = colorPicker(14, (c) => this.pick(c.toString(16)));
-    u.clear = h('button.studio-tool', { title: 'Paint see-through (or use the right mouse button): an icon needn\'t be square', onclick: () => this.pick('.') }, 'see-through');
+    u.clear = button('see-through', 'Paint see-through (or use the right mouse button): an icon needn\'t be square', () => this.pick('.'));
     u.card = h('div.studio-cardlook');
     this.el = h('div.studio-cardedit.studio-editor', { tabIndex: -1 },
       h('aside.studio-sheetbox', {}, h('div.studio-listhead', {}, 'Stamp', u.size), u.stamps,
@@ -45,10 +43,7 @@ export class CardEditor {
           button('⇧ PNG', 'A square of any picture, in the C64\'s colours', () => this.fromFile()),
           button('✦ make one', 'A card made of the project\'s first sprite', () => this.edit(() => this.auto())))),
       h('div.studio-canvasarea', {}, h('div.studio-canvasbar', {}, u.tools, u.brush), h('div.studio-canvasbox', {}, this.canvas.el),
-        h('div.studio-canvasfoot', {}, h('div.studio-ops', {},
-          h('span.studio-group', {}, button('⇋ flip', 'Mirror (H)', () => this.edit(flipH)), button('⇅ flip', 'Upside down (V)', () => this.edit(flipV))),
-          h('span.studio-group', {}, ...[['←', 'left', -1, 0], ['→', 'right', 1, 0], ['↑', 'up', 0, -1], ['↓', 'down', 0, 1]].map(([l, way, dx, dy]) => button(l, `Shift ${way}`, () => this.edit((r) => shift(r, dx, dy))))),
-          h('span.studio-group', {}, button('↶ undo', 'Undo (Ctrl+Z)', () => this.undo()), button('↷ redo', 'Redo (Ctrl+Y)', () => this.redo()))))),
+        h('div.studio-canvasfoot', {}, h('div.studio-ops', {}, flips(this), shifts(this), undos(this)))),
       h('aside.studio-props', {},
         h('div.studio-field', {}, h('span', {}, 'Colour'), u.color, u.clear),
         h('div.studio-field', {}, h('span', {}, 'In Projects, and as an icon'), u.card),
@@ -144,14 +139,12 @@ export class CardEditor {
     this.set(fn(this.rows));
   }
 
-  undo() {
-    const rows = this.history.undo(this.rows);
-    if (rows) this.set(rows);
+  get state() {
+    return this.rows;
   }
 
-  redo() {
-    const rows = this.history.redo(this.rows);
-    if (rows) this.set(rows);
+  restore(rows) {
+    this.set(rows);
   }
 
   async fromGame() {

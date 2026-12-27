@@ -29,8 +29,9 @@ export const PAD_LISTENER = `
   }`;
 
 // C64 keyboard matrix positions [row, column].
+export const SPACE = [7, 4];
 const KEYS = [
-  ['SPACE', [7, 4]],
+  ['SPACE', SPACE],
   ['RETURN', [0, 1]],
   ['F1', [0, 4]],
   ['F3', [0, 5]],

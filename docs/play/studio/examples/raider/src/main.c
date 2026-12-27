@@ -8,8 +8,8 @@
  * then bring down the giant bomber at the end of each of the seven levels. */
 
 #include "bb.h"
-#include "bbbest.h"
 #include "assets.h"
+#include "bbgame.h"
 
 #include <string.h>
 
@@ -23,8 +23,6 @@
 
 /* The sky is 0..4000 both ways; all else is per frame, 50 a second. */
 #define SKY       4000
-#define STEER_SPD 40
-#define BREAK_SPD 40
 #define BREAK_DUR 15
 #define BREAK_CD  200
 
@@ -103,12 +101,15 @@ static unsigned char
   w_slip_t; /* out of its place for so long: 0.6 s are let go */
 static unsigned char invuln_cheat; /* for testing / god mode */
 
+/* the game's feel: tune it while it plays (the Studio's Tuning sliders, or drag the values) */
+unsigned char steer_speed = 40;
+unsigned char break_speed = 40; /* breaking away: tap twice */
+
 /* Flight physics */
 static int airspeed;            /* 1000 = 1.0 cruise */
 static unsigned int stall_hold; /* frames holding back */
 static unsigned char stalling;
 static unsigned int stall_t;
-static unsigned int cough_t;   /* frames until next engine cough */
 static unsigned int cough_dur; /* remaining frames of active cough */
 static unsigned int hurt_t, respawn_t;
 static unsigned int takeoff_t; /* 0..1100; +2 normal, +5 holding fire */
@@ -220,13 +221,9 @@ static unsigned char land_rows;
 #define STAMPS 3 /* the last is for the islands that fight */
 static unsigned char on_kind[STAMPS], on_x[STAMPS], on_rows[STAMPS];
 
-/* Spawn timers */
-static unsigned int attack_t;
-static unsigned int crate_t;
-static unsigned int boat_t;
-static unsigned int island_t;
-static unsigned int raft_t;
-static unsigned int beam_t;
+/* Frames until the next of each, and until the engine coughs */
+enum { W_ATTACK, W_CRATE, W_BOAT, W_ISLAND, W_RAFT, W_BEAM, W_COUGH, WAITS };
+static unsigned int wait_t[WAITS];
 
 /* Last-spawned attack metadata (useful for play & inspection) */
 static unsigned char
@@ -306,12 +303,11 @@ static void hud(void) {
 }
 
 static void draw_hud(void) {
-  unsigned char i, m = streak_mult();
+  unsigned char m = streak_mult();
   hud_due = 0;
-  bb_set_tile_col(1, 0, TILE_COIN, BB_YELLOW);
-  bb_score(3, 0, score / 10, 1, BB_WHITE);
+  bb_purse(score / 10);
   bb_text(9, 0, m > 1 ? "X  " : "   ", BB_YELLOW);
-  if (m > 1) bb_num(10, 0, m, m > 9 ? 2 : 1, BB_YELLOW);
+  if (m > 1) bb_small(10, 0, m, BB_YELLOW);
   bb_text(14, 0, "L", BB_GREY);
   bb_num(15, 0, level, 1, BB_LIGHTGREY);
   bb_text(17, 0, "G", BB_CYAN);
@@ -322,42 +318,32 @@ static void draw_hud(void) {
   } else {
     bb_text(21, 0, "    ", BB_BLACK);
   }
-  for (i = 0; i < 3; ++i) {
-    bb_set_tile_col((unsigned char)(35 + i), 0, TILE_HEART,
-                    (i < lives) ? BB_RED : BB_DARKGREY);
-  }
+  bb_hearts(35, lives, 3, 3, BB_RED);
   draw_gauges();
 }
 
-/* ---- wait generators ---- */
+/* ---- waits ---- */
 
-static unsigned int next_cough_wait(void) {
-  return bb_rnd_range(22 * 50, 45 * 50);
+/* Until the next of something comes. */
+static unsigned int next_wait(unsigned char what) {
+  static const unsigned char secs[WAITS][2] = {
+    {0, 0}, {14, 22}, {4, 8}, {24, 42}, {40, 60}, {75, 140}, {22, 45}};
+  if (what == W_ATTACK) return bb_rnd_range(79 - 4 * level, 137 - 7 * level);
+  if (what == W_CRATE && ammo < 100) return bb_rnd_range(5 * 50, 8 * 50);
+  return bb_rnd_range(secs[what][0] * 50, secs[what][1] * 50);
 }
 
-static unsigned int next_crate_wait(void) {
-  return ammo < 100 ? bb_rnd_range(5 * 50, 8 * 50)
-                    : bb_rnd_range(14 * 50, 22 * 50);
+static void wait_for(unsigned char what) {
+  wait_t[what] = next_wait(what);
 }
 
-static unsigned int next_attack_wait(void) {
-  return bb_rnd_range(79 - 4 * level, 137 - 7 * level);
-}
-
-static unsigned int next_boat_wait(void) {
-  return bb_rnd_range(4 * 50, 8 * 50);
-}
-
-static unsigned int next_island_wait(void) {
-  return bb_rnd_range(24 * 50, 42 * 50);
-}
-
-static unsigned int next_raft_wait(void) {
-  return bb_rnd_range(40 * 50, 60 * 50);
-}
-
-static unsigned int next_beam_wait(void) {
-  return bb_rnd_range(75 * 50, 140 * 50);
+/* The first free place of n, or NO_PLACE. */
+#define NO_PLACE 255
+static unsigned char vacant(const unsigned char *taken, unsigned char n) {
+  unsigned char i;
+  for (i = 0; i < n; ++i)
+    if (!taken[i]) return i;
+  return NO_PLACE;
 }
 
 /* ---- spawners ---- */
@@ -435,27 +421,24 @@ static void head_on(unsigned char i) {
 static signed char spawn_plane(unsigned char kind, int x, int y,
                                unsigned char head, unsigned char hp,
                                unsigned char fid, unsigned char flags) {
-  unsigned char i;
-  for (i = 0; i < MAX_PLANES; ++i) {
-    if (pkind[i]) continue;
-    pkind[i] = kind;
-    epx[i] = x;
-    epy[i] = y;
-    ephead[i] = head << 8;
-    head_on(i);
-    epmir[i] = epage[i] = eprest[i] = eproll[i] = 0;
-    fly_leg(i, L_AWAY);
-    ephp[i] = hp;
-    epform[i] = fid;
-    epflags[i] = flags;
-    epband[i] = flags & F_BURNS ? NO_TARGET : (y >> 8) + 1;
-    epburn[i] = epburst[i] = 0;
-    epchain[i] = 1;
-    epfire_t[i] = 40 + (bb_rnd() & 63);
-    if (i >= plane_cap) plane_cap = i + 1;
-    return i;
-  }
-  return -1;
+  unsigned char i = vacant(pkind, MAX_PLANES);
+  if (i == NO_PLACE) return -1;
+  pkind[i] = kind;
+  epx[i] = x;
+  epy[i] = y;
+  ephead[i] = head << 8;
+  head_on(i);
+  epmir[i] = epage[i] = eprest[i] = eproll[i] = 0;
+  fly_leg(i, L_AWAY);
+  ephp[i] = hp;
+  epform[i] = fid;
+  epflags[i] = flags;
+  epband[i] = flags & F_BURNS ? NO_TARGET : (y >> 8) + 1;
+  epburn[i] = epburst[i] = 0;
+  epchain[i] = 1;
+  epfire_t[i] = 40 + (bb_rnd() & 63);
+  if (i >= plane_cap) plane_cap = i + 1;
+  return i;
 }
 
 /* n planes in formation fly a plan from here, if there is room for them; the leader's number or -1. */
@@ -485,15 +468,12 @@ static signed char spawn_flight(unsigned char kind, unsigned char form,
 }
 
 static void spawn_drop(unsigned char kind, int x, int y) {
-  unsigned char i;
-  for (i = 0; i < MAX_DROPS; ++i) {
-    if (drkind[i]) continue;
-    drkind[i] = kind;
-    if (i >= drop_cap) drop_cap = i + 1;
-    drx[i] = x;
-    dry[i] = y;
-    return;
-  }
+  unsigned char i = vacant(drkind, MAX_DROPS);
+  if (i == NO_PLACE) return;
+  drkind[i] = kind;
+  if (i >= drop_cap) drop_cap = i + 1;
+  drx[i] = x;
+  dry[i] = y;
 }
 
 /* Something comes in at the top. */
@@ -504,19 +484,16 @@ static void bring_drop(unsigned char kind) {
 static void bring_island(unsigned char sz, int x);
 
 static void spawn_island(unsigned char sz, int x, int y) {
-  unsigned char i;
-  for (i = 0; i < MAX_ISLANDS; ++i) {
-    if (islon[i]) continue;
-    islon[i] = 1;
-    if (i >= isl_cap) isl_cap = i + 1;
-    islsize[i] = sz;
-    islx[i] = x;
-    isly[i] = y;
-    islhp[i] = ISL_HP[sz];
-    islfire[i] = 40;
-    if (sz != ON_LAND) bring_island(sz, x);
-    return;
-  }
+  unsigned char i = vacant(islon, MAX_ISLANDS);
+  if (i == NO_PLACE) return;
+  islon[i] = 1;
+  if (i >= isl_cap) isl_cap = i + 1;
+  islsize[i] = sz;
+  islx[i] = x;
+  isly[i] = y;
+  islhp[i] = ISL_HP[sz];
+  islfire[i] = 40;
+  if (sz != ON_LAND) bring_island(sz, x);
 }
 
 static void spawn_beam(void) {
@@ -703,16 +680,13 @@ static void spawn_giant(void) {
 }
 
 static void spawn_enemy_shot(int x, int y, signed char vx, signed char vy) {
-  unsigned char i;
-  for (i = 0; i < MAX_ESHOTS; ++i) {
-    if (eson[i]) continue;
-    eson[i] = 1;
-    esx[i] = x;
-    esy[i] = y;
-    esvx[i] = vx;
-    esvy[i] = vy;
-    return;
-  }
+  unsigned char i = vacant(eson, MAX_ESHOTS);
+  if (i == NO_PLACE) return;
+  eson[i] = 1;
+  esx[i] = x;
+  esy[i] = y;
+  esvx[i] = vx;
+  esvy[i] = vy;
 }
 
 /* A flak gun shells the place where the plane is, unless it is near. */
@@ -720,14 +694,12 @@ static void try_fire_flak(int gx, int gy) {
   long dx = bb_abs(px[0] - gx), dy = bb_abs(py[0] - gy);
   unsigned char i;
   if (dx * dx + dy * dy < 1440000L) return;
-  for (i = 0; i < MAX_FLAK; ++i) {
-    if (flakon[i]) continue;
-    flakon[i] = 1;
-    flakx[i] = px[0];
-    flaky[i] = py[0];
-    flakt[i] = 50;
-    return;
-  }
+  i = vacant(flakon, MAX_FLAK);
+  if (i == NO_PLACE) return;
+  flakon[i] = 1;
+  flakx[i] = px[0];
+  flaky[i] = py[0];
+  flakt[i] = 50;
 }
 
 /* ---- player damage, wingman, pickups ---- */
@@ -747,15 +719,20 @@ static void refit(void) {
   stall_hold = stalling = 0;
 }
 
-static void refit_wingman(void) {
-  w_health = 5;
-  w_respawn_t = w_form_t = w_pay_t = 0;
-  w_hurt_t = 75;
+static void wingman_beside(void) {
   px[1] = px[0] + 300;
   py[1] = py[0] + 200;
 }
 
+static void refit_wingman(void) {
+  w_health = 5;
+  w_respawn_t = w_form_t = w_pay_t = 0;
+  w_hurt_t = 75;
+  wingman_beside();
+}
+
 static void start_level(unsigned char lv) {
+  unsigned char i;
   level = lv;
   bb_spr_all_hide();
   size_giant(0);
@@ -776,8 +753,7 @@ static void start_level(unsigned char lv) {
   if (w_guns > 1) --w_guns;
   px[0] = SKY / 2;
   py[0] = 3200;
-  px[1] = px[0] + 300;
-  py[1] = py[0] + 200;
+  wingman_beside();
   fire_cd = break_t[0] = break_t[1] = tap_t[0] = tap_t[1] = 0;
   over_land = coast_guns = 0;
   takeoff_t = hurt_t = respawn_t = break_cd[0] = break_cd[1] = 0;
@@ -785,14 +761,9 @@ static void start_level(unsigned char lv) {
   scroll_t = 5;
   memset(on_rows, 0, sizeof on_rows);
 
-  cough_t = 25 * 50;
+  wait_t[W_COUGH] = 25 * 50;
   land_t = level == LEVELS ? 25 * 50 + 25 : 0;
-  attack_t = next_attack_wait();
-  crate_t = next_crate_wait();
-  boat_t = next_boat_wait();
-  island_t = next_island_wait();
-  raft_t = next_raft_wait();
-  beam_t = next_beam_wait();
+  for (i = W_ATTACK; i <= W_BEAM; ++i) wait_for(i);
 
   hud();
 }
@@ -1129,11 +1100,11 @@ static int within(int v, int low) {
 static void steer(unsigned char p, unsigned char stick) {
   int x = px[p];
   if (break_t[p]) {
-    x += break_dir[p] * BREAK_SPD;
+    x += break_dir[p] * break_speed;
     --break_t[p];
   } else {
-    if (stick & BB_LEFT) x -= STEER_SPD;
-    if (stick & BB_RIGHT) x += STEER_SPD;
+    if (stick & BB_LEFT) x -= steer_speed;
+    if (stick & BB_RIGHT) x += steer_speed;
   }
   px[p] = within(x, 100);
 }
@@ -1211,6 +1182,8 @@ static short x, y; /* where the round being moved is */
   (BYTE(&v, 0)[0] = BYTE(a, 0)[k], BYTE(&v, 1)[0] = BYTE(a, 1)[k])
 #define PUT(v, a, k)                                                           \
   (BYTE(a, 0)[k] = BYTE(&v, 0)[0], BYTE(a, 1)[k] = BYTE(&v, 1)[0])
+/* It goes two frames' way, `by` in each. */
+#define GO(v, a, k, by) (GET(v, a, k), v += by, v += by, PUT(v, a, k))
 
 /* It hits something. */
 static unsigned char round_hits(void) {
@@ -1297,15 +1270,9 @@ static void update_eshots(void) {
     if (!eson[i]) continue;
     k = i << 1;
     v = esvx[i];
-    GET(x, esx, k);
-    x += v;
-    x += v;
-    PUT(x, esx, k);
+    GO(x, esx, k, v);
     v = esvy[i];
-    GET(y, esy, k);
-    y += v;
-    y += v;
-    PUT(y, esy, k);
+    GO(y, esy, k, v);
     if ((unsigned int)y > SKY || (unsigned int)x > SKY) {
       eson[i] = 0;
     } else if ((unsigned char)(near_player - (unsigned char)(y >> 8)) <= 2 &&
@@ -1407,15 +1374,9 @@ static void update_planes(void) {
     }
     k = i << 1;
     by = epvx[i];
-    GET(x, epx, k);
-    x += by;
-    x += by;
-    PUT(x, epx, k);
+    GO(x, epx, k, by);
     by = epvy[i];
-    GET(y, epy, k);
-    y += by;
-    y += by;
-    PUT(y, epy, k);
+    GO(y, epy, k, by);
     epband[i] = fid = (y >> 8) + 1;
     if (epage[i] > 50 && (epage[i] & 3) == 3 && !(epflags[i] & F_DUEL) &&
         ((unsigned int)(y + 600) > SKY + 1200 ||
@@ -1577,9 +1538,9 @@ static void update_world(void) {
   static unsigned char i, kind;
   int y;
 
-  if (DUE_2(cough_t)) {
+  if (DUE_2(wait_t[W_COUGH])) {
     cough_dur = 125;
-    cough_t = next_cough_wait();
+    wait_for(W_COUGH);
   }
   if (DUE_2(land_t)) {
     over_land = 1;
@@ -1598,32 +1559,32 @@ static void update_world(void) {
     spawn_giant();
   }
 
-  if (!duel_on && (!giant_on || level >= 5) && DUE_2(attack_t)) {
+  if (!duel_on && (!giant_on || level >= 5) && DUE_2(wait_t[W_ATTACK])) {
     spawn_attack(); /* later on two at once, now and then */
     if (bb_rnd() < 38 * (level > 4 ? 4 : level - 1)) spawn_attack();
-    attack_t = next_attack_wait();
+    wait_for(W_ATTACK);
   }
-  if (DUE_2(crate_t)) {
+  if (DUE_2(wait_t[W_CRATE])) {
     bring_drop(DR_CRATE);
-    crate_t = next_crate_wait();
+    wait_for(W_CRATE);
   }
   if (!over_land) {
-    if (DUE_2(boat_t)) {
+    if (DUE_2(wait_t[W_BOAT])) {
       bring_drop(DR_BOAT);
-      boat_t = next_boat_wait();
+      wait_for(W_BOAT);
     }
-    if (DUE_2(island_t)) {
+    if (DUE_2(wait_t[W_ISLAND])) {
       spawn_island(bb_rnd() % 3, 600 + bb_rnd16() % 2800, 100);
-      island_t = next_island_wait();
+      wait_for(W_ISLAND);
     }
-    if (DUE_2(raft_t)) {
+    if (DUE_2(wait_t[W_RAFT])) {
       bring_drop(DR_RAFT);
-      raft_t = next_raft_wait();
+      wait_for(W_RAFT);
     }
   }
-  if (DUE_2(beam_t)) {
+  if (DUE_2(wait_t[W_BEAM])) {
     spawn_beam();
-    beam_t = next_beam_wait();
+    wait_for(W_BEAM);
   }
 
   while (drop_cap && !drkind[drop_cap - 1]) --drop_cap;
@@ -1804,7 +1765,6 @@ static void render_sprites(void) {
 static void show_alert(void) {
   static unsigned char shown_health;
   const char *t = 0;
-  unsigned char i;
   if (state == ST_PLAY) {
     if (stalling || stall_hold > 15)
       t = " STALL! ";
@@ -1836,9 +1796,7 @@ static void show_alert(void) {
   shown_health = w_health;
   bb_text(26, 0, t, BB_YELLOW);
   if (two_player && t[2] == ' ' && t[0] != ' ')
-    for (i = 0; i < 5; ++i)
-      bb_set_tile_col(29 + i, 0, TILE_HEART,
-                      i < w_health ? BB_CYAN : BB_DARKGREY);
+    bb_hearts(29, w_health, 5, 5, BB_CYAN);
 }
 
 /* ---- title & main loop ---- */
@@ -1859,7 +1817,7 @@ static void title(void) {
   two_player = 0; /* (one may have joined the last game) */
   for (;;) {
     bb_frame();
-    bb_text(14, 17, (bb_frames & 32) ? "PRESS  FIRE" : "           ", BB_WHITE);
+    bb_press_fire(17, BB_WHITE);
     bb_spr(SLOT_P1, SPR_FIGHTER, 236, 76);
     if (bb_btnp(BB_FIRE)) break;
   }
@@ -1946,7 +1904,7 @@ static void fly(void) {
 static void offer_continue(void) {
   bb_text(14, 11, "CONTINUE?", BB_WHITE);
   bb_num(24, 11, (cont_t + 49) / 50, 1, BB_YELLOW);
-  bb_best(13, score / 10, best_was / 10);
+  bb_best(15, 13, score / 10, best_was / 10);
   /* a press counts after 0.8 s: not one still meant for a shot */
   if (cont_t < 410 && bb_btnp(BB_FIRE)) {
     memcpy(BB_SCREEN + END_ROWS, under_words, 120);
@@ -1966,18 +1924,13 @@ int main(void) {
     title();
     won = invuln_cheat = 0;
     enlist();
-    if (two_player) {
-      w_lives = 3;
-      w_guns = 1;
-      refit_wingman();
-    }
     start_level(1);
     while (state != ST_TITLE) {
       bb_frame();
       if (state == ST_WON) {
         bb_text(15, 11, "YOU  WON!!", BB_YELLOW);
         bb_text(10, 12, "ALL 7 WAVES CLEARED", BB_WHITE);
-        bb_best(13, score / 10, best_was / 10);
+        bb_best(15, 13, score / 10, best_was / 10);
         if (cont_t)
           --cont_t;
         else if (bb_btnp(BB_FIRE))

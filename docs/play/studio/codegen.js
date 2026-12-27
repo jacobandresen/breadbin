@@ -6,7 +6,7 @@
 //                  flags, and the rooms, run-length coded
 //   gen/music.s    the instruments, patterns and songs for the player
 //   gen/bb.h ...   the runtime (bb.h, bb.c, bbfast.s, bbirq.s, bbsound.s; the points
-//                  that rise, bbpop.h, and the best score, bbbest.h, for a game that includes them; and the pixels,
+//                  that rise, bbpop.h, and the screens' common parts, bbgame.h, for a game that includes them; and the pixels,
 //                  bbpixel.c and bbdraw.s, and square root and angle, bbmath.c, for a project that calls them)
 //
 // gen/ is output, like a build folder: the editors are where assets change.
@@ -19,7 +19,7 @@ import { roomTiles, rle, propTable, propValues } from './assets/map.js';
 import { musicSource } from './assets/music.js';
 import { resourceText } from './resource.js';
 
-const RUNTIME = ['bb.h', 'bbpop.h', 'bbbest.h', 'bb.c', 'bbfast.s', 'bbirq.s', 'bbsound.s'];
+const RUNTIME = ['bb.h', 'bbshared.h', 'bbdigits.h', 'bbpop.h', 'bbgame.h', 'bb.c', 'bbfast.s', 'bbirq.s', 'bbsound.s'];
 /** The pixel code: in gen/ for a project that draws pixels, else empty stand-ins (see generate). */
 export const PIXELS = ['bbpixel.c', 'bbdraw.s'];
 /** What calculates in 32 bits (square root, angle, long numbers), the same way. */

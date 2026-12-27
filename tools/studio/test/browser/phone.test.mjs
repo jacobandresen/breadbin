@@ -184,6 +184,17 @@ test('a phone: F7 runs the game with the stick and FIRE under it; F1 is the code
   assert.deepEqual(page.errors, []);
 });
 
+test('a phone: Hack on another game puts its code in front, the last one stopped', { timeout: 120000 }, async () => {
+  const page = await phone();
+  await fkey(page, 'run');
+  await page.waitForFunction(() => document.querySelector('.studio').dataset.view === 'game', { timeout: 60000 });
+  await page.evaluate(() => (location.hash = '#studio/bouncer'));
+  await page.waitForFunction(() => window.breadbinStudio.key === 'browser:bouncer' && document.querySelector('.studio').dataset.view === 'work');
+  assert.ok(await visible(page, '.studio-code-text'));
+  assert.equal(await page.evaluate(() => !!window.breadbinStudio.session), false);
+  await page.waitForFunction(() => /bat_speed/.test(document.querySelector('.studio-code-lines .at')?.textContent) && document.querySelector('.studio-code-scroll').scrollTop > 0); // at a number to change
+});
+
 test('a phone: a line number tapped is a breakpoint; the game stops there, at the debugger; the code shows the line', { skip: offline, timeout: 120000 }, async () => {
   const page = await phone();
   const line = await page.evaluate(() => {

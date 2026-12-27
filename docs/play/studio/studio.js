@@ -385,7 +385,7 @@ export class Studio {
     u.side = h('aside.studio-side', {},
       this.lessonCard.el,
       // Safari starts the C64's sound only after a tap inside it: the note says so, and lets the tap through
-      (u.screen = h('div.studio-screen', {}, u.stage, (u.sound = h('p.emu-sound', { hidden: true }, '🔇 Tap the C64 for sound')),
+      (u.screen = h('div.studio-screen', {}, u.stage, (u.sound = h('p.emu-sound', { hidden: true }, '🔇 Tap for sound')),
         h('button.studio-fullbtn', { onclick: () => this.fullscreen(), title: 'The C64 full screen (Alt+Enter; Esc to come back)', 'aria-label': 'Full screen' }, '⛶'),
         (u.boxes = h('button.studio-fullbtn.studio-boxbtn', { onclick: () => this.setBoxes(!this.hitbox.on), title: 'Hitboxes: each sprite\'s box, and the boxes the game tests with bb_overlap (red where they overlap)', 'aria-label': 'Hitboxes', 'aria-pressed': 'false' }, '▢')),
         this.hitbox.canvas)),
@@ -687,6 +687,9 @@ export class Studio {
       await s.write(files);
     }
     await this.openStore(s, `browser:${ex.id}`);
+    // until its first Run, at a number to change (its Tuning), not at the compiler's settings on line 1
+    const knob = this.tuning.knobs[0];
+    if (knob && !(await projectHistory(this.key).catch(() => [])).length) this.openFile(knob.file, { mode: false, line: knob.line });
   }
 
   /** Wipe all browser projects, history, remembered folders and Studio settings, then reopen Bubbler fresh. */
@@ -873,19 +876,17 @@ export class Studio {
     }
     const old = this.liveTileColor || null;
     // only the images that changed: a game may have loaded others of its own over the rest (bb_spr_load)
-    const was = this.liveSprites || [];
-    const images = [];
-    for (let i = 0; i < b.spriteData.length; i += 64) {
-      const image = [...b.spriteData.subarray(i, i + 64)];
-      if (image.some((v, k) => v !== was[i + k])) images.push([0xd000 + i, image]);
-    }
     // (tiles as well: bb_tile_load)
-    const wasTiles = this.liveCharset || [];
-    const tiles = [];
-    for (let i = 0; i < b.charset.length; i += 8) {
-      const tile = [...b.charset.subarray(i, i + 8)];
-      if (tile.some((v, k) => v !== wasTiles[i + k])) tiles.push([0xc800 + i, tile]);
-    }
+    const changed = (now, was, size, at) => {
+      const out = [];
+      for (let i = 0; i < now.length; i += size) {
+        const one = [...now.subarray(i, i + size)];
+        if (one.some((v, k) => v !== was?.[i + k])) out.push([at + i, one]);
+      }
+      return out;
+    };
+    const images = changed(b.spriteData, this.liveSprites, 64, 0xd000);
+    const tiles = changed(b.charset, this.liveCharset, 8, 0xc800);
     this.liveCharset = b.charset;
     this.liveTileColor = b.tileColor;
     this.liveSprites = b.spriteData;
@@ -1517,13 +1518,7 @@ export class Studio {
   liveTip() {
     if (prefs.get('liveTipped', false) || !this.ui.banner.hidden) return;
     prefs.set('liveTipped', true);
-    const tune = Object.keys(this.files).find((p) => /\.c$/.test(p) && /^signed char jump = /m.test(this.files[p]));
-    this.showBanner('The Tuning sliders under the C64 change the game\'s settings while it plays; a value you let go of is kept in the code.', [
-      ...(tune ? [{ label: '🎚 Tune Bubbler\'s jump', onclick: () => {
-        this.hideBanner();
-        this.openFile(tune, { line: this.files[tune].split('\n').findIndex((l) => l.startsWith('signed char jump')) + 1 });
-      } }] : []),
-    ], { dismiss: 'got it' });
+    this.showBanner('Drag the Tuning sliders while the game plays: the value you let go of is kept in the code.', [], { dismiss: 'got it' });
   }
 
   /** A Tuning slider let go: its number into the knob's declaration, so the next Run keeps it. */
@@ -1702,8 +1697,10 @@ export class Studio {
     this.showBanner('Welcome to Breadbin Studio! Press ▶ Run to play Bubbler, or edit its code, sprites, maps and music.',
       [
         { label: '▶ Run Bubbler', onclick: () => (done(), this.run()) },
-        ...(canUseFolders() ? [{ label: '💾 Work in a folder on my disk…', onclick: () => (done(), this.saveToFolder()) }] : []),
-        { label: '? The cheat sheet', onclick: () => (done(), this.openHelp()) },
+        ...(PHONE.matches ? [] : [ // (a phone has little room: ? is over this, and the folder in Projects)
+          ...(canUseFolders() ? [{ label: '💾 Work in a folder on my disk…', onclick: () => (done(), this.saveToFolder()) }] : []),
+          { label: '? The cheat sheet', onclick: () => (done(), this.openHelp()) },
+        ]),
       ], { dismiss: 'got it', onDismiss: done });
   }
 

@@ -6,6 +6,7 @@
 import { driveScripts } from './drive.js';
 import { engineBytes } from './engine.js';
 import { PAD_LISTENER } from './touch.js';
+import { onGesture } from './ui.js';
 
 // breadbin's copy (make vc64web: a pinned commit of vc64web's site), so the
 // emulator only changes with breadbin
@@ -23,6 +24,12 @@ const KERNAL_IN = `(async () => {
 })();`;
 // on an iPhone, sound that plays even with the silent switch on, like a video
 const AUDIO_SESSION = `if (navigator.audioSession) navigator.audioSession.type = 'playback';`;
+// says whether the sound runs, now and whenever that changes (vc64web itself only says so when polled)
+const SOUND_STATE = `{
+  const say = () => parent.postMessage({ msg: 'render_current_audio_state', value: audioContext.state }, '*');
+  audioContext.addEventListener('statechange', say);
+  say();
+}`;
 // the screen stays on while the C64 runs: a demo or a gamepad game has no taps to keep a phone awake
 const AWAKE = 'set_wake_lock(true);';
 /**
@@ -138,6 +145,9 @@ export function run(host, file, { roms = {}, kernal = null, basic = null, port =
   let loading = false; // reload(): from the reset until the new program is in memory
   let poll = 0;
   let peeks = 0;
+  let silent = false;
+  // vc64web starts its sound at a tap on the C64: any other will do too (FIRE, say)
+  const offGesture = onGesture(() => silent && frame.contentWindow?.unlock_WebAudio?.());
   const peekWaiting = new Map();
   const callWaiting = new Map();
   // the frame may already be gone (the player closed while a timer was waiting)
@@ -155,7 +165,10 @@ export function run(host, file, { roms = {}, kernal = null, basic = null, port =
     breadbin_call: (d) => answer(callWaiting, d, d),
     breadbin_loaded: () => (loading = false),
     breadbin_hotkey: (d) => (onHotkey || onPlayerKey)?.(d.key),
-    render_current_audio_state: (d) => onAudio?.(d.value), // 'suspended' until a tap inside vc64web on Safari
+    render_current_audio_state: (d) => { // 'suspended' until a tap, where the browser wants one
+      silent = d.value !== 'running';
+      onAudio?.(d.value);
+    },
     render_run_state: (d) => {
       onState?.({ running: d.value, warping: d.is_warping });
       // vc64web reports "running" once its ROMs are in; only then inject
@@ -176,7 +189,7 @@ export function run(host, file, { roms = {}, kernal = null, basic = null, port =
   const boot = () => {
     if (booted || !sent) return;
     booted = true;
-    for (const s of [NO_MENU, SID_QUALITY, AUDIO_SESSION, AWAKE, onHotkey ? hotkeys(studioKey) : onPlayerKey && hotkeys(playerKey)]) if (s) script(s);
+    for (const s of [NO_MENU, SID_QUALITY, AUDIO_SESSION, SOUND_STATE, AWAKE, onHotkey ? hotkeys(studioKey) : onPlayerKey && hotkeys(playerKey)]) if (s) script(s);
     // a patched Open ROMs KERNAL resets the C64; the program goes in once the
     // patch shows in the ROM and the C64 has booted again
     if (!kernal || roms.kernal) return start();
@@ -340,8 +353,15 @@ export function run(host, file, { roms = {}, kernal = null, basic = null, port =
       })();`);
       frame.focus();
     },
+    /** Halt the C64, or let it run on: at once, not by a message (a page on its way to the background may not get those). */
+    pause(on) {
+      try {
+        frame.contentWindow?.[on ? 'wasm_halt' : 'wasm_run']?.();
+      } catch {} // (emscripten's main loop throws to unwind; harmless)
+    },
     stop() {
       clearInterval(poll);
+      offGesture();
       removeEventListener('message', onMessage);
       frame.remove();
     },

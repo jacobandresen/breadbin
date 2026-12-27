@@ -39,6 +39,7 @@ static const signed char pose_dx[BODIES][POSES] = {
 /* The C64's joystick has one button; the rule tests press the kick too. */
 #define BTN_PUNCH BB_FIRE
 #define BTN_KICK  0x20
+#define BTN_BOTH  (BTN_PUNCH | BTN_KICK)
 
 /* Positions are in 1/16 pixel, times in frames (50 a second). */
 #define FLOOR_Y     126 /* a standing fighter's y in pixels */
@@ -46,8 +47,6 @@ static const signed char pose_dx[BODIES][POSES] = {
 #define STAGE_LEFT  (16 * 16)
 #define STAGE_RIGHT (256 * 16)
 #define STAGE_W     (STAGE_RIGHT - STAGE_LEFT)
-#define THROW_DIST  326 /* 0.085 of the stage */
-#define JUMP_GRAV   4
 
 #define ROSTER      14
 #define LADDER_LEN  13
@@ -59,6 +58,10 @@ static const signed char pose_dx[BODIES][POSES] = {
 #define BONUS_TIME  (20 * 50)
 #define CONT_TIME   (9 * 50)
 #define MAX_BARRELS 10
+
+/* the game's feel: tune it while it plays (the Studio's Tuning sliders, or drag the values) */
+unsigned char gravity = 4;
+int throw_reach = 326; /* 0.085 of the stage */
 
 /* Fighter IDs */
 enum {
@@ -77,8 +80,6 @@ enum {
   F_DRAKE,
   F_LANCER
 };
-
-/* Home stages */
 
 /* Trick kinds */
 enum {
@@ -473,18 +474,16 @@ static void build_ladder(unsigned char player_id) {
   }
   /* Ensure no two consecutive fights share the same home stage */
   for (i = 1; i < LADDER_LEN; ++i) {
-    if (home(i) == home(i - 1)) {
-      for (k = 0; k < LADDER_LEN - 2; ++k) {
-        if (k == i || k == i - 1) continue;
-        if (home(k) != home(i - 1) &&
-            (i + 1 >= LADDER_LEN || home(k) != home(i + 1)) &&
-            (k == 0 || home(i) != home(k - 1)) && home(i) != home(k + 1)) {
-          tmp = ladder[i];
-          ladder[i] = ladder[k];
-          ladder[k] = tmp;
-          break;
-        }
-      }
+    if (home(i) != home(i - 1)) continue;
+    for (k = 0; k < LADDER_LEN - 2; ++k) { /* one to change places with */
+      if (k == i || k == i - 1 || home(k) == home(i - 1) ||
+          (i + 1 < LADDER_LEN && home(k) == home(i + 1)) ||
+          (k && home(i) == home(k - 1)) || home(i) == home(k + 1))
+        continue;
+      tmp = ladder[i];
+      ladder[i] = ladder[k];
+      ladder[k] = tmp;
+      break;
     }
   }
 }
@@ -750,6 +749,12 @@ static void shout(const char *s) {
   shout_t = 60;
 }
 
+/* Fighter p is in this state (ST_) for so many frames. */
+static void set_state(unsigned char p, unsigned char st, unsigned char frames) {
+  fst[p] = st;
+  ftimer[p] = frames;
+}
+
 /* A blow of a kind (HIT_) reaches def. Returns 1 if it lands. */
 static unsigned char deal_hit(unsigned char atk, unsigned char def,
                               unsigned char base, unsigned char kind) {
@@ -769,8 +774,7 @@ static unsigned char deal_hit(unsigned char atk, unsigned char def,
     }
     if (parry_t[def]) { /* turns it aside, and the attacker is open */
       parry_t[def] = 0;
-      fst[atk] = ST_STUN;
-      ftimer[atk] = 25;
+      set_state(atk, ST_STUN, 25);
       bb_sfx(SFX_BLOCK);
       return 0;
     }
@@ -827,8 +831,7 @@ static unsigned char deal_hit(unsigned char atk, unsigned char def,
   if (web_t[def] && ++web_hits[def] >= 2) web_t[def] = web_hits[def] = 0;
 
   if (kind & HIT_KNOCK) {
-    fst[def] = ST_DOWN;
-    ftimer[def] = 50;
+    set_state(def, ST_DOWN, 50);
     invuln_t[def] = 52;
     if (fatk[atk] == ATK_THROW) throw_cd[def] = 125;
   } else {
@@ -836,11 +839,9 @@ static unsigned char deal_hit(unsigned char atk, unsigned char def,
     if (!been_dizzy[def] && recent_dmg[def] >= 50) {
       been_dizzy[def] = 1;
       shout("  DIZZY!  ");
-      fst[def] = ST_DIZZY;
-      ftimer[def] = 75;
+      set_state(def, ST_DIZZY, 75);
     } else {
-      fst[def] = ST_HURT;
-      ftimer[def] = 14;
+      set_state(def, ST_HURT, 14);
     }
   }
   apply_knockback(atk, def,
@@ -954,7 +955,7 @@ static void start_attack(unsigned char p, unsigned char atk,
 
   if (atk == ATK_LPUNCH && fy[p] == FLOOR_SUB && fy[opp] == FLOOR_SUB &&
       throw_cd[opp] == 0 && gstate == GS_FIGHT &&
-      bb_abs(fx[p] - fx[opp]) <= THROW_DIST)
+      bb_abs(fx[p] - fx[opp]) <= throw_reach)
     atk = ATK_THROW;
 
   if (atk == ATK_LPUNCH || atk == ATK_LKICK) { /* runs of buttons */
@@ -985,10 +986,9 @@ static void start_attack(unsigned char p, unsigned char atk,
 static unsigned char pick_attack(unsigned char p, unsigned char joy,
                                  unsigned char jp) {
   unsigned char kick = jp & BTN_KICK, fwd = joy & FWD(p), trick;
-  if (!(jp & (BTN_PUNCH | BTN_KICK))) return ATK_NONE;
+  if (!(jp & BTN_BOTH)) return ATK_NONE;
 
-  if ((joy & (BTN_PUNCH | BTN_KICK)) == (BTN_PUNCH | BTN_KICK))
-    return ATK_TRICK1; /* (a weak one) */
+  if ((joy & BTN_BOTH) == BTN_BOTH) return ATK_TRICK1; /* (a weak one) */
   if (fy[p] < FLOOR_SUB) return kick ? ATK_JKICK : ATK_JPUNCH;
 
   trick = trick_asked(p);
@@ -1010,7 +1010,7 @@ static void control_fighter(unsigned char who, unsigned char stick,
 
   record_stick(p, joy);
   if (web_t[p]) return;
-  weak = (joy & (BTN_PUNCH | BTN_KICK)) == (BTN_PUNCH | BTN_KICK);
+  weak = (joy & BTN_BOTH) == BTN_BOTH;
 
   if (ftimer[p]) {
     if (fst[p] == ST_ATK) {
@@ -1041,8 +1041,7 @@ static void control_fighter(unsigned char who, unsigned char stick,
     return;
   }
 
-  if (jp & fwd && !(joy & (BB_UP | BB_DOWN | BTN_PUNCH | BTN_KICK)) &&
-      fy[p] == FLOOR_SUB)
+  if (jp & fwd && !(joy & (BB_UP | BB_DOWN | BTN_BOTH)) && fy[p] == FLOOR_SUB)
     parry_t[p] = 6;
 
   req = pick_attack(p, joy, jp);
@@ -1093,15 +1092,9 @@ static const unsigned char mixes[ROSTER][8] = {
   {18, 10, 8, 11, 10, 7, 9, 3},    /* Drake */
   {17, 14, 5, 22, 8, 0, 14, 0}};   /* Lancer */
 /* clang-format on */
-static const unsigned char mix_button[9] = {BTN_PUNCH,
-                                            BTN_KICK,
-                                            BTN_KICK,
-                                            BTN_KICK,
-                                            BTN_PUNCH,
-                                            BTN_PUNCH,
-                                            BTN_PUNCH | BTN_KICK,
-                                            BB_UP,
-                                            0};
+static const unsigned char mix_button[9] = {BTN_PUNCH, BTN_KICK,  BTN_KICK,
+                                            BTN_KICK,  BTN_PUNCH, BTN_PUNCH,
+                                            BTN_BOTH,  BB_UP,     0};
 static const unsigned char mix_stick[9] = {
   0, 0, BB_DOWN, BB_UP, BB_UP, BB_UP | BB_RIGHT, 0, BB_UP | BB_RIGHT, BB_LEFT};
 
@@ -1152,13 +1145,13 @@ static void ai_step(void) {
     } else if (dist > mine) {
       stick = BB_RIGHT;
       if (dist > 1840 && r < 20 && roster[fid[1]].trick[0] == TRK_BOLT)
-        jp = BTN_PUNCH | BTN_KICK;
+        jp = BTN_BOTH;
       else if (dist < theirs || r > 90)
         cross = 1;
     } else if (fst[0] <= ST_LGUARD && fst[0] && r < 40 + sharp / 2) {
       jp = BTN_KICK; /* over a low guard, under a high one */
       stick = fst[0] == ST_LGUARD ? BB_UP : BB_DOWN;
-      if (dist <= THROW_DIST) jp = BTN_PUNCH, stick = 0;
+      if (dist <= throw_reach) jp = BTN_PUNCH, stick = 0;
     } else {
       r = pct();
       for (i = 0; i < 8 && (r -= mixes[fid[1]][i]) >= 0; ++i) {
@@ -1175,7 +1168,7 @@ static void ai_step(void) {
         jp = BTN_KICK; /* the flying kick */
       } else if (r < 60) {
         /* a trick; but the boss's is the laser, which ends the round */
-        if (fid[1] != F_ZENITH) jp = BTN_PUNCH | BTN_KICK, stick = 0;
+        if (fid[1] != F_ZENITH) jp = BTN_BOTH, stick = 0;
       } else if (r < 74) {
         jp = BB_UP;
       }
@@ -1268,7 +1261,7 @@ static void update_fighter(unsigned char who) {
   fx[p] += fvx[p];
   if (fy[p] < FLOOR_SUB || fvy[p] < 0) {
     fy[p] += fvy[p];
-    fvy[p] += JUMP_GRAV;
+    fvy[p] += gravity;
     if (fy[p] >= FLOOR_SUB) {
       fy[p] = FLOOR_SUB;
       fvy[p] = fvx[p] = 0;
@@ -1278,10 +1271,8 @@ static void update_fighter(unsigned char who) {
                  HIT_LOW | HIT_KNOCK | HIT_SURE |
                    HIT_HEAVY); /* the floor shakes */
       air_jkick[p] = 0;
-      if (fst[p] == ST_ATK && fatk[p] >= ATK_JPUNCH && fatk[p] <= ATK_FLYKICK) {
-        fst[p] = ST_IDLE;
-        ftimer[p] = 0;
-      }
+      if (fst[p] == ST_ATK && fatk[p] >= ATK_JPUNCH && fatk[p] <= ATK_FLYKICK)
+        set_state(p, ST_IDLE, 0);
     }
   }
   keep_on_stage(p);
@@ -1722,7 +1713,12 @@ static void step_title(void) {
     start_fight();
 }
 
-static void choose(unsigned char p, unsigned char jp) {
+/* The stick of player p, and what of it is new */
+#define STICK(p)   ((p) ? bb_joy2_now : bb_joy1_now)
+#define PRESSED(p) (STICK(p) & ~((p) ? bb_joy2_was : bb_joy1_was))
+
+static void choose(unsigned char p) {
+  unsigned char jp = PRESSED(p);
   if (p_confirm[p]) return;
   if (jp & BB_LEFT) fid[p] = beside(fid[p], ROSTER - 1);
   if (jp & BB_RIGHT) fid[p] = beside(fid[p], 1);
@@ -1730,8 +1726,8 @@ static void choose(unsigned char p, unsigned char jp) {
 }
 
 static void step_select(void) {
-  choose(0, bb_joy1_now & ~bb_joy1_was);
-  choose(1, bb_joy2_now & ~bb_joy2_was);
+  choose(0);
+  choose(1);
   title_fighters();
   if (!p_confirm[0] || !p_confirm[1]) return;
   if (fid[1] == fid[0]) fid[1] = beside(fid[1], 1); /* two cannot be the same */
@@ -1743,9 +1739,9 @@ static void step_fight(void) {
   for (p = 0; p < 2; ++p)
     if (fy[p] == FLOOR_SUB && fst[p] != ST_ATK) facing[p] = fx[p] > fx[p ^ 1];
 
-  control_fighter(0, bb_joy1_now, bb_joy1_now & ~bb_joy1_was);
+  control_fighter(0, STICK(0), PRESSED(0));
   if (mode == MODE_VS)
-    control_fighter(1, bb_joy2_now, bb_joy2_now & ~bb_joy2_was);
+    control_fighter(1, STICK(1), PRESSED(1));
   else
     ai_step();
   update_fighter(0);
@@ -1809,7 +1805,7 @@ int main(void) {
     case GS_BONUS:
       do {
         facing[0] = effects = 0;
-        control_fighter(0, bb_joy1_now, bb_joy1_now & ~bb_joy1_was);
+        control_fighter(0, STICK(0), PRESSED(0));
         update_fighter(0);
         update_bonus();
       } while (gstate == GS_BONUS && bb_again());

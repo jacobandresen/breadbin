@@ -10,8 +10,8 @@
 
 #include <string.h>
 #include "bb.h"
-#include "bbbest.h"
 #include "assets.h"
+#include "bbgame.h"
 
 /* Sprites, front to back */
 #define SLOT_TRIM   0 /* tail lights and the passenger's hair */
@@ -64,7 +64,6 @@
 
 /* Timers (50 Hz frames) */
 #define LIGHTS_FRAMES 150 /* 3.0 s */
-#define NITRO_FRAMES  300 /* 6.0 s */
 #define SPIN_FRAMES   75  /* 1.5 s */
 #define NOCTRL_FRAMES 25  /* 0.5 s */
 #define INVULN_FRAMES 100 /* 2.0 s */
@@ -73,6 +72,11 @@
 #define ARRIVE_FRAMES 250 /* 5.0 s */
 #define QM_METRES     402 /* quarter mile */
 #define QM_LIMIT      375 /* 7.5 s */
+
+/* the game's feel: tune it while it plays (the Studio's Tuning sliders, or drag the values) */
+unsigned char steering = 18;   /* its grip; more comes with speed */
+unsigned char brakes = 46;     /* 16ths of a km/h a frame */
+unsigned int nitro_time = 300; /* frames */
 
 /* Traffic kinds and flags */
 #define MAX_TRAF    5
@@ -734,6 +738,11 @@ static unsigned int some_speed(void) {
   return (lo + ((unsigned int)bb_rnd() * (stage_fast - lo) >> 8)) << 4;
 }
 
+/* One of the two lanes that go our way */
+static int some_lane(void) {
+  return bb_rnd() & 1 ? 0 : LANE_UNIT;
+}
+
 static void update_spawning(void) {
   if (free_road) return;
 
@@ -748,19 +757,19 @@ static void update_spawning(void) {
   if (pc_spawned < stage_postcards && stage_m >= next_pc_m) {
     ++pc_spawned;
     next_pc_m += stage_len / (stage_postcards + 1);
-    spawn_pickup(PK_POSTCARD, 520, (bb_rnd() & 1) ? 0 : LANE_UNIT);
+    spawn_pickup(PK_POSTCARD, 520, some_lane());
   }
 
   if (stage_m >= next_bottle_m && stage_m < stage_len - 300) {
     next_bottle_m = stage_m + 1400;
-    spawn_pickup(PK_BOTTLE, 520, (bb_rnd() & 1) ? 0 : LANE_UNIT);
+    spawn_pickup(PK_BOTTLE, 520, some_lane());
   }
 
   if (stage_m >= stage_len - 250) return;
   /* Of all cars one meets, most come the other way */
   if (stage_m >= next_traf_m) {
     next_traf_m = stage_m + 18000U / stage_cars + (bb_rnd() >> 2);
-    spawn_traffic_car(TK_SAME, 600, bb_rnd() & 1 ? 0 : LANE_UNIT, some_speed());
+    spawn_traffic_car(TK_SAME, 600, some_lane(), some_speed());
   }
   if (stage_m >= next_onc_m) {
     next_onc_m = stage_m + 7000U / stage_cars + (bb_rnd() >> 2);
@@ -1012,7 +1021,7 @@ static void steer(void) {
     at_damage = damage;
     pull = (int)(((unsigned int)(damage >> 2) * v + 697) / 1394);
     at_bend = cur_bend;
-    turn = 18 + (v * 15 >> 5);
+    turn = steering + (v * 15 >> 5);
     force = v * 113U >> 6; /* 128 at the top speed */
     if (force > 255) force = 255;
     push = cur_bend * (int)(force * force >> 7);
@@ -1036,9 +1045,19 @@ static void steer(void) {
   car_x += (drift + 8) >> 4;
 }
 
-/* A number of one or two digits that ends in column 28 */
-static void amount(unsigned char y, unsigned char n) {
-  bb_num(n > 9 ? 27 : 28, y, n, n > 9 ? 2 : 1, BB_WHITE);
+/* A number of one or two digits that ends in column cx */
+static void amount(unsigned char cx, unsigned char y, unsigned char n,
+                   unsigned char ink) {
+  bb_small(n > 9 ? cx - 1 : cx, y, n, ink);
+}
+
+/* The same with a tenth after it, and its unit. */
+static void tenths(unsigned char cx, unsigned char y, unsigned int n,
+                   const char *unit, unsigned char ink) {
+  amount(cx, y, n / 10, ink);
+  bb_text(cx + 1, y, ".", ink);
+  bb_num(cx + 2, y, n % 10, 1, ink);
+  bb_text(cx + 4, y, unit, ink);
 }
 
 /* The trip's end: how far it went, and what it paid. */
@@ -1047,7 +1066,6 @@ static void results(void) {
                                        "QUARTER MILE", "CLOSE PASSES",
                                        "POSTCARDS",    "SECONDS LEFT"};
   unsigned char i;
-  unsigned int tenths = dist_m / 100;
   bb_spr_all_hide();
   bb_split_text(0, 0, BB_BLACK, BB_BLACK);
   bb_split_x(0, 0);
@@ -1059,23 +1077,18 @@ static void results(void) {
           BB_LIGHTGREY);
   memcpy(BB_SCREEN + (state == STATE_ARRIVED ? 179 : 182), chart, NAME_W);
   for (i = 0; i < 6; ++i) bb_text(7, 7 + i * 2, lines[i], BB_CYAN);
-  amount(7, tenths / 10);
-  bb_text(29, 7, ".  KM", BB_WHITE);
-  bb_num(30, 7, tenths % 10, 1, BB_WHITE);
-  amount(9, state == STATE_ARRIVED ? 5 : stages_driven + 1);
-  if (qm_done) {
-    amount(11, qm_frames / 50);
-    bb_text(29, 11, ".  S", BB_WHITE);
-    bb_num(30, 11, qm_frames / 5 % 10, 1, BB_WHITE);
-  } else {
+  tenths(28, 7, dist_m / 100, "KM", BB_WHITE);
+  amount(28, 9, state == STATE_ARRIVED ? 5 : stages_driven + 1, BB_WHITE);
+  if (qm_done)
+    tenths(28, 11, qm_frames / 5, "S", BB_WHITE);
+  else
     bb_text(28, 11, "-", BB_WHITE);
-  }
-  amount(13, passes);
-  amount(15, postcards);
-  amount(17, time_bonus);
+  amount(28, 13, passes, BB_WHITE);
+  amount(28, 15, postcards, BB_WHITE);
+  amount(28, 17, time_bonus, BB_WHITE);
   bb_text(13, 19, "SCORE", BB_YELLOW);
   bb_score(19, 19, (unsigned int)(score / 10), 1, BB_WHITE);
-  best = bb_best(21, (unsigned int)(score / 10), best);
+  best = bb_best(15, 21, (unsigned int)(score / 10), best);
   bb_text(15, 23, "PRESS FIRE", BB_WHITE);
 }
 
@@ -1131,7 +1144,7 @@ static void step_driving(void) {
   if (nitro_t) --nitro_t;
   if (nitros && !nitro_t && !no_ctrl_t && bb_btnp(BB_FIRE)) {
     --nitros;
-    nitro_t = NITRO_FRAMES;
+    nitro_t = nitro_time;
     nitro_word = speed < TOP_SPEED * 35L / 100 ? "    TOO SOON!     "
                                                : "    HANG ON!      ";
     bb_sfx(SFX_BOOST);
@@ -1141,7 +1154,7 @@ static void step_driving(void) {
   top = effective_top_speed();
   if (bb_btn(BB_DOWN) && !no_ctrl_t) {
     nitro_t = 0;
-    speed = speed > 46 ? speed - 46 : 0;
+    speed = speed > brakes ? speed - brakes : 0;
   } else if (speed > top) {
     speed -= across > ROAD_HALF ? 40 : 26;
     if (speed < top) speed = top;
@@ -1195,10 +1208,8 @@ static void step_driving(void) {
       add_extra(1000);
       bb_sfx(SFX_BOOST);
     }
-    bb_text(21, 24, "1/4 MILE   .  S", ink);
-    bb_num(qm_frames < 500 ? 31 : 30, 24, qm_frames / 50,
-           qm_frames < 500 ? 1 : 2, ink);
-    bb_num(33, 24, qm_frames / 5 % 10, 1, ink);
+    bb_text(21, 24, "1/4 MILE       ", ink);
+    tenths(31, 24, qm_frames / 5, "S", ink);
   }
 
   if (stage_m >= stage_len) {

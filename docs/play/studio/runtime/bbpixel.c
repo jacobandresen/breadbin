@@ -6,26 +6,16 @@
 
 #include <string.h>
 #include "bb.h"
+#include "bbdigits.h"
 
-#define SCREEN ((unsigned char *)0xc000)
 #define BITMAP ((unsigned char *)0xe000)
 #define VIC    ((volatile unsigned char *)0xd000)
 
 extern const unsigned char bb_multicolor_tiles;
 
-static const unsigned int row[25] = {
-  0,   40,  80,  120, 160, 200, 240, 280, 320, 360, 400, 440, 480,
-  520, 560, 600, 640, 680, 720, 760, 800, 840, 880, 920, 960,
-};
-
-/* A string's character to the screen code of its font tile (as in bb.c). */
-static unsigned char code(unsigned char ch) {
-  if (ch == 0xa4) return 31; /* "_" (PETSCII $A4 in cc65) */
-  if (ch >= 0xc0) return ch - 0xc0;
-  if (ch >= 0x60) return ch & 0x1f;
-  if (ch >= 0x40) return ch - 0x40;
-  return ch;
-}
+/* From bb.c: the screen address of each row, and a character's screen code. */
+extern const unsigned int bb_row[25];
+unsigned char __fastcall__ bb_code(unsigned char ch);
 
 /* From bbdraw.s: its arguments, and the loops that use them. */
 extern unsigned int bbd_x0, bbd_x1;
@@ -39,9 +29,10 @@ void __fastcall__ bbd_stride(unsigned char w);
 
 void __fastcall__ bb_bitmap(unsigned char ink, unsigned char paper) {
   memset(BITMAP, 0, 8000); /* writes reach the RAM under the KERNAL */
-  memset(SCREEN, (ink << 4) | (paper & 15), 1000); /* each cell's two colours */
-  VIC[0x16] &= ~0x10;                              /* hires */
-  VIC[0x18] = 0x08; /* colours at $C000, the bitmap at $E000 */
+  /* each cell's two colours */
+  memset(BB_SCREEN, (ink << 4) | (paper & 15), 1000);
+  VIC[0x16] &= ~0x10; /* hires */
+  VIC[0x18] = 0x08;   /* colours at $C000, the bitmap at $E000 */
   /* bitmap mode. (Bit 7 of $D011 must be written 0: read, it is the current
    * raster line's bit 8; written, it is the raster interrupt's. Written back
    * as read low on the screen, the frame interrupt would move to a line that
@@ -178,7 +169,7 @@ void __fastcall__ bb_ink(unsigned char cx, unsigned char cy, unsigned char w,
   unsigned char c = (ink << 4) | (paper & 15), i;
   unsigned char *p;
   for (; h && cy < 25; --h, ++cy) {
-    p = SCREEN + row[cy] + cx;
+    p = BB_SCREEN + bb_row[cy] + cx;
     for (i = 0; i < w && cx + i < 40; ++i) p[i] = c;
   }
 }
@@ -223,33 +214,17 @@ void __fastcall__ bb_grab(int x, int y, unsigned char *dst, unsigned char wb,
 
 void __fastcall__ bb_btext(unsigned char cx, unsigned char cy, const char *s) {
   while (*s && cx < 40) {
-    bb_blit(cx << 3, cy << 3, bb_tile_picture(code(*s++)), 1, 8);
+    bb_blit(cx << 3, cy << 3, bb_tile_picture(bb_code(*s++)), 1, 8);
     ++cx;
   }
 }
 
 void __fastcall__ bb_bnum(unsigned char cx, unsigned char cy, unsigned long n,
                           unsigned char digits) {
-  char buf[11];
-  unsigned char i = digits > 10 ? 10 : digits;
-  buf[i] = 0;
-  while (i) {
-    buf[--i] = '0' + (unsigned char)(n % 10UL);
-    n /= 10UL;
-  }
-  bb_btext(cx, cy, buf);
+  bb_btext(cx, cy, bb_digits(n, digits, 1));
 }
 
 void __fastcall__ bb_bscore(unsigned char cx, unsigned char cy, unsigned long n,
                             unsigned char digits) {
-  char buf[11];
-  unsigned char i = digits > 10 ? 10 : digits, k = i, j = 0;
-  buf[k] = 0;
-  do {
-    buf[--i] = '0' + (unsigned char)(n % 10UL);
-    n /= 10UL;
-  } while (n && i);
-  while (i < k) buf[j++] = buf[i++];
-  while (j < k) buf[j++] = ' ';
-  bb_btext(cx, cy, buf);
+  bb_btext(cx, cy, bb_digits(n, digits, 0));
 }

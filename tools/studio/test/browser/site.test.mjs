@@ -69,6 +69,7 @@ test('Hack opens the game in the Studio, and its address too; a game that isn\'t
   await page.waitForFunction(() => window.breadbinStudio?.key === 'browser:defender', { timeout: 30000 });
   assert.deepEqual((await state(page)).shown, ['studio']);
   assert.equal((await state(page)).hash, '#studio');
+  await page.waitForFunction(() => /^Built/.test(document.querySelector('.studio-buildinfo').textContent), { timeout: 60000 }); // it starts by itself
   await page.evaluate(() => (location.hash = '#studio/kubo'));
   await page.waitForFunction(() => window.breadbinStudio.key === 'browser:kubo');
   await page.evaluate(() => (location.hash = '#studio/nothing'));
