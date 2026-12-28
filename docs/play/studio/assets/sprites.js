@@ -55,17 +55,22 @@ export const blankSprite = (name = 'sprite', multi = true) => ({ name, multi, co
 const PAIR = { '.': 0, 1: 2, 2: 1, 3: 3 };
 const UNPAIR = ['.', '2', '1', '3'];
 
+function encodeByte(row, b, multi) {
+  let v = 0;
+  if (multi) {
+    for (let i = 0; i < 4; i++) v |= (PAIR[row[b * 4 + i]] ?? 0) << (6 - 2 * i);
+  } else {
+    for (let i = 0; i < 8; i++) if (row[b * 8 + i] !== '.' && row[b * 8 + i] !== undefined) v |= 0x80 >> i;
+  }
+  return v;
+}
+
 /** The 64 bytes the VIC reads for `s`. */
 export function encodeSprite(s) {
   const out = new Uint8Array(64);
   for (let y = 0; y < H; y++) {
     const row = (s.rows[y] || '').padEnd(width(s), '.');
-    for (let b = 0; b < 3; b++) {
-      let v = 0;
-      if (s.multi) for (let i = 0; i < 4; i++) v |= (PAIR[row[b * 4 + i]] ?? 0) << (6 - 2 * i);
-      else for (let i = 0; i < 8; i++) if (row[b * 8 + i] !== '.' && row[b * 8 + i] !== undefined) v |= 0x80 >> i;
-      out[y * 3 + b] = v;
-    }
+    for (let b = 0; b < 3; b++) out[y * 3 + b] = encodeByte(row, b, s.multi);
   }
   return out;
 }

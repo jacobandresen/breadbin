@@ -30,10 +30,14 @@ test('PNGs of other programs: every filter, true colour, a palette of 4 bits', a
     b.set(data, 8);
     return b; // (decode() doesn't look at the checksum)
   };
-  const png = (depth, kind, w, h, raw, ...more) => Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', [0, 0, 0, w, 0, 0, 0, h, depth, kind, 0, 0, 0]), ...more, chunk('IDAT', zlib.deflateSync(Buffer.from(raw))), chunk('IEND', [])]);
-  const rgb = await decode(png(8, 2, 3, 5, lines.flat()));
+  const png = ([depth, kind], [w, h], raw, ...more) => Buffer.concat([
+    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+    chunk('IHDR', [0, 0, 0, w, 0, 0, 0, h, depth, kind, 0, 0, 0]),
+    ...more, chunk('IDAT', zlib.deflateSync(Buffer.from(raw))), chunk('IEND', []),
+  ]);
+  const rgb = await decode(png([8, 2], [3, 5], lines.flat()));
   assert.deepEqual([...rgb.rgba].filter((_, i) => i % 4 !== 3), px.flat());
-  const small = await decode(png(4, 3, 3, 1, [0, 0x12, 0x00], chunk('PLTE', [9, 9, 9, 10, 20, 30, 40, 50, 60])));
+  const small = await decode(png([4, 3], [3, 1], [0, 0x12, 0x00], chunk('PLTE', [9, 9, 9, 10, 20, 30, 40, 50, 60])));
   assert.deepEqual([...small.rgba], [10, 20, 30, 255, 40, 50, 60, 255, 9, 9, 9, 255]);
   await assert.rejects(decode(new TextEncoder().encode('{ "not": "a picture" }')), /not a PNG/);
 });
@@ -49,7 +53,7 @@ test('a project without a card gets one with its first sprite on it', async () =
 
 test('a sprite stamped half off the card is cut at its edge', () => {
   const clear = Array(SIZE).fill('.'.repeat(SIZE));
-  const rows = putSprite(clear, { mc1: 2, mc2: 3 }, { multi: false, color: 5, rows: ['11', '11'], outline: ['1.', '..'] }, -1, 62, 2);
+  const rows = putSprite(clear, { mc1: 2, mc2: 3 }, { multi: false, color: 5, rows: ['11', '11'], outline: ['1.', '..'] }, [-1, 62], 2);
   assert.equal(rows[62], `055${'.'.repeat(61)}`);
   assert.ok(whole(rows));
 });

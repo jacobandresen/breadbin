@@ -9,7 +9,9 @@ import { launch } from './emulator.js';
 import { $, h, art, shelf, footer } from './ui.js';
 
 /** The games on the shelf, in the Studio's order. */
-export const GAMES = EXAMPLES.filter((e) => e.group === 'blip').map(({ id, title, about }) => ({ id, title, about, year: 2026, publisher: 'Blip', prg: `studio/examples/${id}/game.prg` }));
+export const GAMES = EXAMPLES.filter((e) => e.group === 'blip').map(({ id, title, about }) => ({
+  id, title, about, year: 2026, publisher: 'Blip', prg: `studio/examples/${id}/game.prg`,
+}));
 
 export function gameCard(g) {
   return h('div.game', {},

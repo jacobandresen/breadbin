@@ -307,6 +307,16 @@ const WAIT_HI: u16 = 0xbda6 + 0x12;
 /// JSR fetch_uint16 / JMP $A65D, and the dispatch table points WAIT there.
 const RUN_CLR: [u8; 6] = [0x20, 0x8e, 0xa6, 0x4c, 0x00, 0xba];
 const WAIT_HEAD: [u8; 6] = [0x20, 0x2e, 0xba, 0x4c, 0x5d, 0xa6];
+/// Stock BASIC jumps through IMAIN ($0302) after printing READY., which is how
+/// autostart loaders (LOAD"*",8,1 into $02A7-$0306: Coma Light 13, Ammonite,
+/// Dream Travel 100%, ASOA 2019...) run themselves without RUN. The Open ROMs'
+/// shell_main_loop falls straight into shell_read_next_line ($AC11) without
+/// reading $0302. Default IMAIN ($A177 in basic_vector_defaults_1) becomes
+/// $AC11, and JSR JSETMSG ($FF90) at $AC0E jumps to IMAIN_HOOK in BASIC_FREE:
+/// JSR $FF90 / JMP ($0302).
+const IMAIN_HOOK: [u8; 6] = [0x20, 0x90, 0xff, 0x6c, 0x02, 0x03];
+const IMAIN_DEFAULT: (u16, [u8; 2], [u8; 2]) = (0xa177, [0x83, 0xa4], [0x11, 0xac]);
+const SHELL_SETMSG: (u16, [u8; 3]) = (0xac0e, [0x20, 0x90, 0xff]);
 /// RUNC and do_clr as the published build has them, checked before the patch calls them.
 const RUNC: (u16, [u8; 4]) = (0xa68e, [0xa5, 0x2b, 0x38, 0xe9]);
 const DO_CLR: (u16, [u8; 3]) = (0xba00, [0x20, 0xe7, 0xff]);
@@ -325,18 +335,25 @@ pub fn patch_basic(b: &mut [u8]) -> bool {
         || at_basic(b, DO_CLR.0, 3) != DO_CLR.1
         || at_basic(b, WAIT_LO, 1)[0] != 0x59
         || at_basic(b, WAIT_HI, 1)[0] != 0xa6
-        || at_basic(b, BASIC_FREE, RUN_CLR.len() + WAIT_HEAD.len()).iter().any(|&x| x != 0)
+        || at_basic(b, IMAIN_DEFAULT.0, 2) != IMAIN_DEFAULT.1
+        || at_basic(b, SHELL_SETMSG.0, 3) != SHELL_SETMSG.1
+        || at_basic(b, BASIC_FREE, RUN_CLR.len() + WAIT_HEAD.len() + IMAIN_HOOK.len()).iter().any(|&x| x != 0)
     {
         return false;
     }
     let wait = BASIC_FREE + RUN_CLR.len() as u16;
+    let imain = wait + WAIT_HEAD.len() as u16;
     at_basic(b, BASIC_FREE, RUN_CLR.len()).copy_from_slice(&RUN_CLR);
     at_basic(b, wait, WAIT_HEAD.len()).copy_from_slice(&WAIT_HEAD);
+    at_basic(b, imain, IMAIN_HOOK.len()).copy_from_slice(&IMAIN_HOOK);
     let [lo, hi] = BASIC_FREE.to_le_bytes();
     at_basic(b, SETCHARPTR.0, 3).copy_from_slice(&[0x4c, lo, hi]);
     let [lo, hi] = (wait - 1).to_le_bytes();
     at_basic(b, WAIT_LO, 1)[0] = lo;
     at_basic(b, WAIT_HI, 1)[0] = hi;
+    at_basic(b, IMAIN_DEFAULT.0, 2).copy_from_slice(&IMAIN_DEFAULT.2);
+    let [lo, hi] = imain.to_le_bytes();
+    at_basic(b, SHELL_SETMSG.0, 3).copy_from_slice(&[0x4c, lo, hi]);
     true
 }
 
@@ -457,6 +474,8 @@ mod tests {
         at_basic(&mut b, DO_CLR.0, 3).copy_from_slice(&DO_CLR.1);
         at_basic(&mut b, WAIT_LO, 1)[0] = 0x59;
         at_basic(&mut b, WAIT_HI, 1)[0] = 0xa6;
+        at_basic(&mut b, IMAIN_DEFAULT.0, 2).copy_from_slice(&IMAIN_DEFAULT.1);
+        at_basic(&mut b, SHELL_SETMSG.0, 3).copy_from_slice(&SHELL_SETMSG.1);
         b
     }
 
@@ -487,6 +506,10 @@ mod tests {
         assert_eq!([at_basic(&mut b, WAIT_LO, 1)[0], at_basic(&mut b, WAIT_HI, 1)[0]], [0x11, 0xa0]);
         // and WAIT's own code goes on after the bytes the JMP took
         assert_eq!(&at_basic(&mut b, 0xa65c, 1)[..], [0xba]);
+        // READY. jumps through IMAIN ($0302), whose default points to shell_read_next_line ($AC11)
+        assert_eq!(at_basic(&mut b, IMAIN_DEFAULT.0, 2), IMAIN_DEFAULT.2);
+        assert_eq!(at_basic(&mut b, SHELL_SETMSG.0, 3), [0x4c, 0x18, 0xa0]);
+        assert_eq!(at_basic(&mut b, 0xa018, 6), IMAIN_HOOK);
         assert!(!patch_basic(&mut b)); // only once
         assert!(!patch_basic(&mut vec![0u8; 0x2000])); // not the Open ROMs
     }

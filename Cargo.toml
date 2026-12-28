@@ -4,6 +4,8 @@ members = ["crates/breadbin"]
 
 [profile.release]
 lto = true
+codegen-units = 1
+panic = "abort"
 strip = true
 
 # reSID's fixpoint resampler relies on wrapping integer arithmetic; disable

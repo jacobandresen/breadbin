@@ -471,6 +471,23 @@ test('an assembly project: a Tuning knob kept in the code, breakpoints and steps
   assert.deepEqual(page.errors, []);
 });
 
+async function verifyMonitor(friend, c, labels, button, hex) {
+  await friend.$eval('.emu-tools details:last-of-type', (d) => (d.open = true));
+  await friend.type('.tools-addr[aria-label="Breakpoint address"]', hex(labels._bb_frame));
+  await (await button('Set')).click();
+  await friend.waitForFunction((pc) => document.querySelector('.tools-regs').textContent.startsWith(`Stopped · PC ${pc}`), { timeout: 20000 }, hex(labels._bb_frame));
+  assert.match(await friend.$eval('.tools-regs', (e) => e.textContent), /A ([0-9A-F]{2}|··) {2}X ([0-9A-F]{2}|··)/);
+  await friend.waitForFunction((pc) => document.querySelector('.tools-mem').textContent.includes(`▸${pc}`), { timeout: 5000 }, hex(labels._bb_frame));
+  await (await button('Step')).click();
+  await friend.waitForFunction((pc) => /^Stopped · PC [0-9A-F]{4}/.test(document.querySelector('.tools-regs').textContent) && !document.querySelector('.tools-regs').textContent.includes(`PC ${pc}`), { timeout: 10000 }, hex(labels._bb_frame));
+  await friend.click('.tools-break');
+  await (await button('▶ Run')).click();
+  await friend.waitForFunction(() => document.querySelector('.tools-regs').textContent === 'Running', { timeout: 10000 });
+  const t = (await c.peek(labels._tick))[0];
+  await sleep(300);
+  assert.notEqual((await c.peek(labels._tick))[0], t, 'the game runs again');
+}
+
 test('the player\'s Tools: the cheat finder finds the lives, freezes them, finds and patches the code; the monitor breaks and steps', { skip, timeout: 150000 }, async () => {
   const page = await openStudio(browser, server.url);
   assert.match(await run(page), /^Built in/);
@@ -478,7 +495,6 @@ test('the player\'s Tools: the cheat finder finds the lives, freezes them, finds
   const lives = labels._phearts;
   const hex = (a) => a.toString(16).toUpperCase().padStart(4, '0');
   const link = await sharedLink(page, server.url);
-  // Bubbler in the player, as anyone would play it, a round started
   const friend = await (await browser.createBrowserContext()).newPage();
   friend.errors = [];
   friend.on('pageerror', (e) => friend.errors.push(e.message));
@@ -489,7 +505,6 @@ test('the player\'s Tools: the cheat finder finds the lives, freezes them, finds
   await friend.waitForSelector('.emu-tools:not([hidden])');
   const button = (text) => friend.evaluateHandle((t) => [...document.querySelectorAll('.emu-tools button')].find((b) => b.textContent === t), text);
   const count = () => friend.$eval('.tools-count', (e) => e.textContent);
-  // the search: it is 5; down to 2, and to 1; it is 1
   await (await button('● Start a search')).click();
   await friend.waitForFunction(() => /candidates: play/.test(document.querySelector('.tools-count').textContent));
   await friend.type('.tools-num', '5');
@@ -506,13 +521,11 @@ test('the player\'s Tools: the cheat finder finds the lives, freezes them, finds
   await friend.waitForFunction(() => /after 4 steps/.test(document.querySelector('.tools-count').textContent));
   const row = await friend.waitForFunction((a) => [...document.querySelectorAll('.tools-item')].find((r) => r.querySelector('code').textContent === a), { timeout: 5000 }, `$${hex(lives)}`);
   assert.ok(row, `the lives' address in: ${await count()}`);
-  // freeze: the game can't change it
   await row.evaluate((r) => [...r.querySelectorAll('button')].find((b) => b.textContent === 'freeze').click());
   await friend.waitForFunction(() => /frozen at 1/.test(document.querySelector('.emu-tools').textContent));
   await c.poke([[lives, [0]]]);
   await sleep(150);
   assert.equal((await c.peek(lives))[0], 1, 'frozen at 1');
-  // who writes it: Bubbler's --phearts[p], among them; patched out, it is NOPs
   await row.evaluate((r) => [...r.querySelectorAll('button')].find((b) => b.textContent === 'who writes?').click());
   await friend.waitForFunction(() => /Code that writes/.test(document.querySelector('.emu-tools').textContent));
   const writers = await friend.$$eval('.tools-list .tools-item', (rows) => rows.map((r) => r.textContent).filter((t) => /patch out/.test(t)));
@@ -521,22 +534,7 @@ test('the player\'s Tools: the cheat finder finds the lives, freezes them, finds
   await (await button('patch out')).click();
   await c.until(async () => (await c.peek(at, 1))[0] === 0xea, 3000);
   assert.match(await friend.$eval('.emu-tools', (e) => e.textContent), /→ NOP/);
-  // the monitor: a breakpoint at bb_frame (every frame), a step, run on
-  await friend.$eval('.emu-tools details:last-of-type', (d) => (d.open = true));
-  await friend.type('.tools-addr[aria-label="Breakpoint address"]', hex(labels._bb_frame));
-  await (await button('Set')).click();
-  await friend.waitForFunction((pc) => document.querySelector('.tools-regs').textContent.startsWith(`Stopped · PC ${pc}`), { timeout: 20000 }, hex(labels._bb_frame));
-  // (·· where RetroShell had not printed them yet, on a busy machine)
-  assert.match(await friend.$eval('.tools-regs', (e) => e.textContent), /A ([0-9A-F]{2}|··) {2}X ([0-9A-F]{2}|··)/);
-  await friend.waitForFunction((pc) => document.querySelector('.tools-mem').textContent.includes(`▸${pc}`), { timeout: 5000 }, hex(labels._bb_frame));
-  await (await button('Step')).click();
-  await friend.waitForFunction((pc) => /^Stopped · PC [0-9A-F]{4}/.test(document.querySelector('.tools-regs').textContent) && !document.querySelector('.tools-regs').textContent.includes(`PC ${pc}`), { timeout: 10000 }, hex(labels._bb_frame));
-  await friend.click('.tools-break');
-  await (await button('▶ Run')).click();
-  await friend.waitForFunction(() => document.querySelector('.tools-regs').textContent === 'Running', { timeout: 10000 });
-  const t = (await c.peek(labels._tick))[0];
-  await sleep(300);
-  assert.notEqual((await c.peek(labels._tick))[0], t, 'the game runs again');
+  await verifyMonitor(friend, c, labels, button, hex);
   assert.deepEqual(friend.errors, []);
   await friend.close();
 });

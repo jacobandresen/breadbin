@@ -345,7 +345,7 @@ export class MapEditor extends Editor {
     const col = set.colors || {};
     ctx.fillStyle = PALETTE[col.bg ?? 0];
     ctx.fillRect(0, 0, 8, 8);
-    if (tile) drawRows(ctx, tile.rows, 0, 0, tile.multi ? 2 : 1, 1, { bg: null, own: tile.multi ? tile.color & 7 : tile.color, mc1: col.mc1, mc2: col.mc2 });
+    if (tile) drawRows(ctx, tile.rows, [0, 0], [tile.multi ? 2 : 1, 1], { bg: null, own: tile.multi ? tile.color & 7 : tile.color, mc1: col.mc1, mc2: col.mc2 });
     this.cache.set(t, c);
     return c;
   }
@@ -531,24 +531,26 @@ export class MapEditor extends Editor {
     this.save();
   }
 
+  handleShortcut(k) {
+    const tool = TOOLS.find((t) => t.key === k);
+    if (tool) return (this.pickTool(tool.id), true);
+    const acts = { g: () => ((this.grid = !this.grid), this.draw()), '[': () => this.selectRoom(this.room - 1), ']': () => this.selectRoom(this.room + 1) };
+    if (!acts[k]) return false;
+    acts[k]();
+    return true;
+  }
+
   key(e) {
     if (e.target.matches('input, select, textarea')) return;
     const k = e.key.toLowerCase();
-    if ((e.ctrlKey || e.metaKey) && k === 'z') return (e.preventDefault(), e.shiftKey ? this.redo() : this.undo());
-    if ((e.ctrlKey || e.metaKey) && k === 'y') return (e.preventDefault(), this.redo());
-    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const mod = e.ctrlKey || e.metaKey;
+    if (mod && (k === 'z' || k === 'y')) return (e.preventDefault(), k === 'y' || e.shiftKey ? this.redo() : this.undo());
+    if (mod || e.altKey) return;
     if (this.caret) {
       if (e.key === 'Escape') this.typed();
       else if (!this.type(e.key)) return;
-      e.stopPropagation();
-      return e.preventDefault();
+      return (e.stopPropagation(), e.preventDefault());
     }
-    const tool = TOOLS.find((t) => t.key === k);
-    if (tool) this.pickTool(tool.id);
-    else if (k === 'g') (this.grid = !this.grid), this.draw();
-    else if (k === '[') this.selectRoom(this.room - 1);
-    else if (k === ']') this.selectRoom(this.room + 1);
-    else return;
-    e.preventDefault();
+    if (this.handleShortcut(k)) e.preventDefault();
   }
 }

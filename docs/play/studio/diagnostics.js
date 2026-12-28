@@ -22,33 +22,32 @@ const severity = (word) => (/error|fatal/i.test(word) ? 'error' : /warning/i.tes
  * lets an unresolved external from a cc65-generated `.s` point at the C line
  * that calls it; `generated` maps such a `.s` path back to its `.c`.
  */
+function parseLineDiag(m, { tool, sources, generated }) {
+  let [, file, line, word, message] = m;
+  line = Number(line);
+  const ext = /^Unresolved external '_?([^']+)'/.exec(message);
+  if (ext) {
+    const name = ext[1];
+    const csrc = generated[file];
+    message = `'${name}' is used but never defined (missing function body, or a typo?)`;
+    const found = findUse(sources, name, csrc);
+    if (found) [file, line] = found;
+    else if (csrc) file = csrc;
+    word = 'Error';
+  }
+  return { file, line, severity: severity(word), message, tool };
+}
+
 export function parseDiagnostics(log, { tool = '', sources = {}, generated = {} } = {}) {
   const out = [];
   for (const raw of log.split('\n')) {
     const text = plain(raw).trim();
     if (!text || /errors? and \d+ warnings? generated/.test(text)) continue;
-    let m = LINE.exec(text);
-    if (m) {
-      let [, file, line, word, message] = m;
-      line = Number(line);
-      const ext = /^Unresolved external '_?([^']+)'/.exec(message);
-      if (ext) {
-        const name = ext[1];
-        const csrc = generated[file];
-        message = `'${name}' is used but never defined (missing function body, or a typo?)`;
-        const found = findUse(sources, name, csrc);
-        if (found) [file, line] = found;
-        else if (csrc) file = csrc;
-        word = 'Error';
-      }
-      out.push({ file, line, severity: severity(word), message, tool });
-      continue;
-    }
-    m = TOOL.exec(text);
-    if (m) {
-      // the unresolved externals were already reported one by one
-      if (/unresolved external\(s\) found/.test(m[3]) && out.length) continue;
-      out.push({ file: '', line: 0, severity: severity(m[2]), message: m[3], tool: m[1] === 'this' ? tool : m[1] });
+    const lm = LINE.exec(text);
+    if (lm) { out.push(parseLineDiag(lm, { tool, sources, generated })); continue; }
+    const tm = TOOL.exec(text);
+    if (tm && !(/unresolved external\(s\) found/.test(tm[3]) && out.length)) {
+      out.push({ file: '', line: 0, severity: severity(tm[2]), message: tm[3], tool: tm[1] === 'this' ? tool : tm[1] });
     }
   }
   return out;

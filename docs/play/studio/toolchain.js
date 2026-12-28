@@ -105,70 +105,77 @@ export class Toolchain {
  * are the program's symbols ({ name: address }), `sizes` its C variables'
  * sizes (dataSizes()), `debug` ld65's debug file (lines to addresses: debuginfo.js).
    */
-  async build(files, { optimize = true, staticLocals = true, defines = {}, himem = 0xc000, config = null } = {}) {
-    const t0 = Date.now();
-    const project = {};
-    for (const [p, d] of Object.entries(files)) project[`${WORK}/${p}`] = d;
-    const sources = Object.fromEntries(Object.entries(files).filter(([p, d]) => typeof d === 'string' && /\.(c|h)$/.test(p)));
-    const dirs = [...new Set(Object.keys(files).map((p) => p.replace(/\/?[^/]*$/, '') || '.'))];
-    const incs = dirs.flatMap((d) => ['-I', d]);
-    const defs = Object.entries(defines).map(([k, v]) => `-D${k}=${v}`);
-    const logs = [];
-    const diagnostics = [];
-    const generated = {};
-    const objects = {};
-    const sizes = {}; // the C variables' sizes, for the Variables panel
-    const hidden = []; // ...and those of gen/, which it doesn't show
-    const fail = () => ({ ok: false, prg: null, diagnostics, log: logs.join('\n'), memory: null, ms: Date.now() - t0 });
-
+  async compileSources(files, { optimize, staticLocals, incs, defs, project }, ctx) {
     const asm = {};
     for (const path of Object.keys(files).filter(isSource).sort()) {
-      if (/\.s$/i.test(path)) {
-        asm[path] = files[path];
-        continue;
-      }
+      if (/\.s$/i.test(path)) { asm[path] = files[path]; continue; }
       const out = `.build/${path.replace(/\.c$/i, '.s')}`;
-      const r = await this.run('cc65', ['-t', 'c64', ...(optimize ? ['-Oirs'] : []), ...(staticLocals ? ['-Cl'] : []), '-g', '--include-dir', `${SYS}/include`, ...incs, ...defs, path, '-o', out],
-        { ...this.sys('include'), ...project });
-      logs.push(r.log);
-      diagnostics.push(...parseDiagnostics(r.log, { tool: 'cc65' }));
+      const args = ['-t', 'c64', ...(optimize ? ['-Oirs'] : []), ...(staticLocals ? ['-Cl'] : []), '-g', '--include-dir', `${SYS}/include`, ...incs, ...defs, path, '-o', out];
+      const r = await this.run('cc65', args, { ...this.sys('include'), ...project });
+      ctx.logs.push(r.log);
+      ctx.diagnostics.push(...parseDiagnostics(r.log, { tool: 'cc65' }));
       if (r.code !== 0) continue;
       asm[out] = r.read(`${WORK}/${out}`);
-      generated[out] = path;
+      ctx.generated[out] = path;
       const found = dataSizes(new TextDecoder().decode(asm[out]));
-      Object.assign(sizes, found);
-      // the runtime's and the assets' variables (gen/), which the Variables panel leaves out
-      if (/^gen\//.test(path)) hidden.push(...Object.keys(found));
+      Object.assign(ctx.sizes, found);
+      if (/^gen\//.test(path)) ctx.hidden.push(...Object.keys(found));
     }
-    if (diagnostics.some((d) => d.severity === 'error')) return fail();
+    return asm;
+  }
 
+  async assembleAll(asm, { incs, project, sources }, ctx) {
+    const objects = {};
     for (const [path, data] of Object.entries(asm)) {
       const obj = `.build/${path.replace(/^\.build\//, '').replace(/\.s$/i, '.o')}`;
       const r = await this.run('ca65', ['--color', 'off', '-t', 'c64', '-g', '-I', `${SYS}/asminc`, ...incs, path, '-o', obj],
         { ...this.sys('asminc'), ...project, [`${WORK}/${path}`]: data });
-      logs.push(r.log);
-      diagnostics.push(...parseDiagnostics(r.log, { tool: 'ca65', sources, generated }));
+      ctx.logs.push(r.log);
+      ctx.diagnostics.push(...parseDiagnostics(r.log, { tool: 'ca65', sources, generated: ctx.generated }));
       if (r.code === 0) objects[`${WORK}/${obj}`] = r.read(`${WORK}/${obj}`);
     }
-    if (diagnostics.some((d) => d.severity === 'error')) return fail();
+    return objects;
+  }
 
+  async linkObjects(objects, { config, himem, sources }, ctx) {
     if (config) objects[`${WORK}/.build/link.cfg`] = enc.encode(config);
     const cfg = config ? `${WORK}/.build/link.cfg` : `${SYS}/cfg/c64.cfg`;
-    const r = await this.run('ld65', ['--color', 'off', '-C', cfg, ...(config ? [] : ['-D', `__HIMEM__=$${himem.toString(16)}`, '-D', '__STACKSIZE__=$400']),
-      '-m', 'game.map', '-Ln', 'game.lbl', '--dbgfile', 'game.dbg', '-o', 'game.prg', ...Object.keys(objects).filter((p) => p.endsWith('.o')), `${SYS}/lib/c64.lib`],
-    { ...this.sys('cfg'), ...this.sys('lib'), ...objects });
-    logs.push(r.log);
-    diagnostics.push(...parseDiagnostics(r.log, { tool: 'ld65', sources, generated }));
+    const ldArgs = ['--color', 'off', '-C', cfg, ...(config ? [] : ['-D', `__HIMEM__=$${himem.toString(16)}`, '-D', '__STACKSIZE__=$400']),
+      '-m', 'game.map', '-Ln', 'game.lbl', '--dbgfile', 'game.dbg', '-o', 'game.prg',
+      ...Object.keys(objects).filter((p) => p.endsWith('.o')), `${SYS}/lib/c64.lib`];
+    const r = await this.run('ld65', ldArgs, { ...this.sys('cfg'), ...this.sys('lib'), ...objects });
+    ctx.logs.push(r.log);
+    ctx.diagnostics.push(...parseDiagnostics(r.log, { tool: 'ld65', sources, generated: ctx.generated }));
+    return r;
+  }
+
+  async build(files, { optimize = true, staticLocals = true, defines = {}, himem = 0xc000, config = null } = {}) {
+    const t0 = Date.now();
+    const project = Object.fromEntries(Object.entries(files).map(([p, d]) => [`${WORK}/${p}`, d]));
+    const sources = Object.fromEntries(Object.entries(files).filter(([p, d]) => typeof d === 'string' && /\.(c|h)$/.test(p)));
+    const incs = [...new Set(Object.keys(files).map((p) => p.replace(/\/?[^/]*$/, '') || '.'))].flatMap((d) => ['-I', d]);
+    const defs = Object.entries(defines).map(([k, v]) => `-D${k}=${v}`);
+    const ctx = { logs: [], diagnostics: [], generated: {}, sizes: {}, hidden: [] };
+    const fail = () => ({ ok: false, prg: null, diagnostics: ctx.diagnostics, log: ctx.logs.join('\n'), memory: null, ms: Date.now() - t0 });
+
+    const asm = await this.compileSources(files, { optimize, staticLocals, incs, defs, project }, ctx);
+    if (ctx.diagnostics.some((d) => d.severity === 'error')) return fail();
+    const objects = await this.assembleAll(asm, { incs, project, sources }, ctx);
+    if (ctx.diagnostics.some((d) => d.severity === 'error')) return fail();
+
+    const r = await this.linkObjects(objects, { config, himem, sources }, ctx);
     const prg = r.code === 0 ? r.read(`${WORK}/game.prg`) : null;
     if (!prg) {
-      if (!diagnostics.some((d) => d.severity === 'error')) diagnostics.push({ file: '', line: 0, severity: 'error', message: 'the linker made no program', tool: 'ld65' });
+      if (!ctx.diagnostics.some((d) => d.severity === 'error')) ctx.diagnostics.push({ file: '', line: 0, severity: 'error', message: 'the linker made no program', tool: 'ld65' });
       return fail();
     }
-    const map = new TextDecoder().decode(r.read(`${WORK}/game.map`) || new Uint8Array());
-    const labels = parseLabels(new TextDecoder().decode(r.read(`${WORK}/game.lbl`) || new Uint8Array()));
-    // the debugger's map of lines and addresses (debuginfo.js reads it)
-    const debug = new TextDecoder().decode(r.read(`${WORK}/game.dbg`) || new Uint8Array());
-    return { ok: true, prg, diagnostics, log: logs.filter(Boolean).join('\n'), memory: config ? null : memoryUse(map, prg, himem), labels, sizes, hidden, debug, ms: Date.now() - t0 };
+    const dec = (p) => new TextDecoder().decode(r.read(`${WORK}/${p}`) || new Uint8Array());
+    const memory = config ? null : memoryUse(dec('game.map'), prg, himem);
+    const labels = parseLabels(dec('game.lbl'));
+    return {
+      ok: true, prg, diagnostics: ctx.diagnostics, log: ctx.logs.filter(Boolean).join('\n'),
+      memory, labels, sizes: ctx.sizes, hidden: ctx.hidden, debug: dec('game.dbg'), ms: Date.now() - t0,
+    };
   }
 }
 

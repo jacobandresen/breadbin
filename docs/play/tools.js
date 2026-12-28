@@ -72,7 +72,8 @@ export class GameTools {
     const u = (this.ui = {});
     // the cheat finder
     u.start = btn('● Start a search', 'Copy all of RAM: every byte a candidate', () => this.startSearch(), '.primary');
-    u.kinds = h('div.tools-row', {}, ...Object.entries(KINDS).filter(([k]) => k !== 'equal').map(([k, v]) => btn(v.label, `Keep the bytes that ${v.label.toLowerCase()} since the last step`, () => this.narrow(k))));
+    u.kinds = h('div.tools-row', {}, ...Object.entries(KINDS).filter(([k]) => k !== 'equal').map(([k, v]) =>
+      btn(v.label, `Keep the bytes that ${v.label.toLowerCase()} since the last step`, () => this.narrow(k))));
     u.equal = h('input.tools-num', { type: 'number', min: 0, max: 255, placeholder: 'n', 'aria-label': 'Value' });
     u.kinds.append(h('span.tools-is', {}, btn('Is', 'Keep the bytes that are this number now', () => this.narrow('equal', Number(u.equal.value))), u.equal));
     u.count = h('p.tools-count');
@@ -97,11 +98,13 @@ export class GameTools {
       h('div.tools-head', {}, h('b', {}, '🔧 Tools'), h('button.tools-close', { onclick: () => this.toggle(false), title: 'Close the tools', 'aria-label': 'Close' }, '×')),
       h('details.tools-sec', { open: true },
         h('summary', {}, 'Cheat finder'),
-        h('p.tools-hint', {}, 'Find where the game keeps a number: lives, time, energy. Start a search, play until the number changes, then say how it changed. A few rounds leave a handful of addresses.'),
+        h('p.tools-hint', {}, 'Find where the game keeps a number: lives, time, energy. Start a search, play until the number changes, ',
+          'then say how it changed. A few rounds leave a handful of addresses.'),
         h('div.tools-row', {}, u.start), u.kinds, u.count, u.found, u.writers),
       h('details.tools-sec', { open: true },
         h('summary', {}, 'Trainer'),
-        h('p.tools-hint', {}, 'Freeze keeps a byte at its value. If the game still loses the life (it checks right after counting down), find the code that writes it and patch that out.'),
+        h('p.tools-hint', {}, 'Freeze keeps a byte at its value. If the game still loses the life (it checks right after counting down), ',
+          'find the code that writes it and patch that out.'),
         u.trainer),
       h('details.tools-sec', {},
         h('summary', {}, 'Monitor'),
@@ -178,7 +181,10 @@ export class GameTools {
     const s = this.search;
     for (const b of u.kinds.querySelectorAll('button')) b.disabled = !s;
     u.start.textContent = s ? 'Start again' : '● Start a search';
-    u.count.textContent = !s ? 'No search yet.' : s.addrs.length === 0 ? 'Nothing left: start again, and say what happened each time.' : `${s.addrs.length.toLocaleString()} candidate${s.addrs.length === 1 ? '' : 's'}${s.rounds ? ` after ${s.rounds} step${s.rounds === 1 ? '' : 's'}` : ': play, then say how the number changed'}`;
+    const suffix = s?.rounds ? ` after ${s.rounds} step${s.rounds === 1 ? '' : 's'}` : ': play, then say how the number changed';
+    u.count.textContent = !s ? 'No search yet.'
+      : s.addrs.length === 0 ? 'Nothing left: start again, and say what happened each time.'
+        : `${s.addrs.length.toLocaleString()} candidate${s.addrs.length === 1 ? '' : 's'}${suffix}`;
     const shown = s && s.addrs.length <= MAX_SHOWN ? [...s.addrs] : [];
     u.found.replaceChildren(...shown.map((a) => h('div.tools-item', { 'data-addr': a },
       h('code', {}, `$${hex4(a)}`), h('span.tools-val', {}, '…'),
@@ -242,8 +248,12 @@ export class GameTools {
 
   showTrainer() {
     const rows = [
-      ...[...this.frozen].map(([a, v]) => h('div.tools-item', {}, h('code', {}, `$${hex4(a)}`), h('span', {}, `frozen at ${v}`), h('button.tools-act', { onclick: () => this.unfreeze(a), title: 'Let it change again' }, 'thaw'))),
-      ...[...this.patches].map(([a, p]) => h('div.tools-item', {}, h('code', {}, `$${hex4(a)}`), h('span.tools-code', {}, `${p.text} → NOP`), h('button.tools-act', { onclick: () => this.unpatch(a), title: 'Put the instruction back' }, 'undo'))),
+      ...[...this.frozen].map(([a, v]) => h('div.tools-item', {},
+        h('code', {}, `$${hex4(a)}`), h('span', {}, `frozen at ${v}`),
+        h('button.tools-act', { onclick: () => this.unfreeze(a), title: 'Let it change again' }, 'thaw'))),
+      ...[...this.patches].map(([a, p]) => h('div.tools-item', {},
+        h('code', {}, `$${hex4(a)}`), h('span.tools-code', {}, `${p.text} → NOP`),
+        h('button.tools-act', { onclick: () => this.unpatch(a), title: 'Put the instruction back' }, 'undo'))),
     ];
     this.ui.trainer.replaceChildren(...(rows.length ? rows : [h('p.tools-count', {}, 'Nothing frozen or patched.')]));
   }
@@ -308,7 +318,8 @@ export class GameTools {
     const r = s?.regs || {};
     const v = (x) => (x == null ? '··' : hex2(x));
     this.ui.pause.textContent = s ? '▶ Run' : '⏸ Pause';
-    this.ui.regs.textContent = s ? `Stopped · PC ${hex4(s.pc)}  A ${v(r.a)}  X ${v(r.x)}  Y ${v(r.y)}  SP ${v(r.sp)}` : this.breaks.length ? 'Running, until a breakpoint' : 'Running';
+    const status = this.breaks.length ? 'Running, until a breakpoint' : 'Running';
+    this.ui.regs.textContent = s ? `Stopped · PC ${hex4(s.pc)}  A ${v(r.a)}  X ${v(r.x)}  Y ${v(r.y)}  SP ${v(r.sp)}` : status;
     this.ui.regs.classList.toggle('stopped', !!s);
   }
 

@@ -310,6 +310,10 @@
   & .tune-sub, & .tune-rating { color: var(--text-dim); }
   & .tune-sub { white-space: normal; color: var(--c64-glow); } /* (wrapped, not cut, in the reading type: the composer and the year are what you look for) */
   /* finding a tune: the C64's input line, a READY-style count, chips in reverse video when pressed */
+  & .demo-bar { padding: var(--char) 0; gap: var(--char); border-bottom: var(--px) solid var(--c64-lightblue); }
+  & .demo-chips { gap: var(--px); }
+  & .demo-chip { padding: var(--px) calc(var(--px) * 2); }
+  & .demo-count { color: var(--c64-white); text-transform: uppercase; }
   & .tune-filter { padding: var(--char) 0; gap: var(--char); border-bottom: var(--px) solid var(--c64-lightblue); }
   & .tune-search { border: var(--px) solid var(--c64-lightblue); border-radius: 0; background: var(--c64-blue); color: var(--c64-white); text-transform: uppercase; padding: var(--px) calc(var(--px) * 2); }
   & .tune-search::placeholder { color: var(--c64-glow); }

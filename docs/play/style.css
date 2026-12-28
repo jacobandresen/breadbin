@@ -309,6 +309,10 @@ main { flex: 1; min-height: 0; position: relative; }
 /* the Tunes tab finds tunes in its own bar, by the list: the header's search would be a second one */
 body:has(#tunes:not([hidden])) .search { display: none; }
 /* finding a tune: words, then a shelf and a decade as chips that wrap (all in sight), the count beside the words */
+.demo-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 6px 2px 10px; border-bottom: 1px solid rgb(from var(--text) r g b / 0.08); }
+.demo-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.demo-chip { white-space: nowrap; }
+.demo-count { margin-left: auto; white-space: nowrap; font-variant-numeric: tabular-nums; font-size: 13px; color: var(--text-dim); }
 .tune-filter { display: grid; gap: 8px; padding: 10px 12px 12px; border-bottom: 1px solid var(--edge); }
 .tune-search { min-width: 0; padding: 8px 10px; font: inherit; color: var(--text); background: var(--bg-deep); border: 1px solid var(--edge); border-radius: var(--radius); }
 .tune-search::placeholder { color: var(--text-dim); }

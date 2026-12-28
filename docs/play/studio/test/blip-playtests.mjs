@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 
 const _here = path.dirname(fileURLToPath(import.meta.url));
 const _siblingBlip = path.resolve(_here, '../../../../../blip');
-export const DEFAULT_BLIP_ROOT = process.env.BLIP_ROOT || (fs.existsSync(_siblingBlip) ? _siblingBlip : '/opt/Projects/blip');
+const DEFAULT_BLIP_ROOT = process.env.BLIP_ROOT || (fs.existsSync(_siblingBlip) ? _siblingBlip : '/opt/Projects/blip');
 
 /** Parse Blip's `pub const PLAYTHROUGHS: &[Playthrough]` from crates/<game>/src/bot.rs. */
 export function loadBlipPlaythroughs(game, blipRoot = DEFAULT_BLIP_ROOT) {

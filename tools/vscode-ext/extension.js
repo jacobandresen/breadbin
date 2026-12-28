@@ -133,11 +133,7 @@ class ProjectFS {
 
 const SEVERITY = { error: vscode.DiagnosticSeverity.Error, warning: vscode.DiagnosticSeverity.Warning, info: vscode.DiagnosticSeverity.Information };
 
-function activate(context) {
-  const studio = new Studio();
-  context.subscriptions.push(vscode.workspace.registerFileSystemProvider(SCHEME, new ProjectFS(studio), { isCaseSensitive: true }));
-
-  // a build's problems, as squiggles and in the Problems panel
+function wireDiagnostics(context, studio) {
   const problems = vscode.languages.createDiagnosticCollection('breadbin');
   context.subscriptions.push(problems, studio.on((m) => {
     if (m.event !== 'diagnostics') return;
@@ -151,41 +147,9 @@ function activate(context) {
       }));
     }
   }));
+}
 
-  // what the Studio is doing (building, running, stopped), in the status bar
-  const status = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 100);
-  status.command = 'breadbin.run';
-  status.text = '$(play) Run on Breadbin';
-  status.show();
-  context.subscriptions.push(status, studio.on((m) => {
-    if (m.event === 'status') status.text = `$(play) ${m.text}`;
-  }));
-
-  // the Studio's "go there" (a problem clicked, the CPU stopped, the Tune menu), and its open file at the start
-  const show = async (at) => {
-    if (!at?.path) return;
-    const options = { preview: false, preserveFocus: true };
-    if (at.line > 0) options.selection = new vscode.Range(at.line - 1, 0, at.line - 1, 0);
-    try {
-      await vscode.window.showTextDocument(uriOf(at.path), options);
-    } catch {
-      // (a file gone meanwhile)
-    }
-  };
-  // the cheat sheet's call, at the cursor of the code last shown
-  const insert = async (snippet) => {
-    const editor = vscode.window.activeTextEditor || vscode.window.visibleTextEditors[0];
-    if (!editor) return;
-    await vscode.window.showTextDocument(editor.document, editor.viewColumn);
-    await editor.insertSnippet(new vscode.SnippetString(snippet));
-  };
-  context.subscriptions.push(studio.on((m) => {
-    if (m.event === 'open') show(m);
-    if (m.event === 'insert') insert(m.snippet);
-  }));
-  studio.request('current').then(show, () => {});
-
-  // breakpoints: the margin's (F9, a click left of a line number) are the Studio's, and the Studio's show in the margin
+function wireBreakpoints(context, studio) {
   const pathOf = (uri) => (uri.scheme === SCHEME ? uri.path.replace(/^\//, '') : null);
   let syncing = false;
   const sendBreakpoints = () => {
@@ -204,14 +168,43 @@ function activate(context) {
     if (add.length) vscode.debug.addBreakpoints(add);
     syncing = false;
   }, () => {});
+}
+
+function activate(context) {
+  const studio = new Studio();
+  context.subscriptions.push(vscode.workspace.registerFileSystemProvider(SCHEME, new ProjectFS(studio), { isCaseSensitive: true }));
+  wireDiagnostics(context, studio);
+
+  const status = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 100);
+  status.command = 'breadbin.run';
+  status.text = '$(play) Run on Breadbin';
+  status.show();
+  context.subscriptions.push(status, studio.on((m) => {
+    if (m.event === 'status') status.text = `$(play) ${m.text}`;
+  }));
+
+  const show = async (at) => {
+    if (!at?.path) return;
+    const options = { preview: false, preserveFocus: true };
+    if (at.line > 0) options.selection = new vscode.Range(at.line - 1, 0, at.line - 1, 0);
+    try { await vscode.window.showTextDocument(uriOf(at.path), options); } catch {}
+  };
+  const insert = async (snippet) => {
+    const editor = vscode.window.activeTextEditor || vscode.window.visibleTextEditors[0];
+    if (!editor) return;
+    await vscode.window.showTextDocument(editor.document, editor.viewColumn);
+    await editor.insertSnippet(new vscode.SnippetString(snippet));
+  };
+  context.subscriptions.push(studio.on((m) => {
+    if (m.event === 'open') show(m);
+    if (m.event === 'insert') insert(m.snippet);
+  }));
+  studio.request('current').then(show, () => {});
+  wireBreakpoints(context, studio);
 
   const command = (type) => async () => {
-    await vscode.workspace.saveAll(false); // (what runs is what you see)
-    try {
-      await studio.request(type);
-    } catch (e) {
-      vscode.window.showErrorMessage(e.message);
-    }
+    await vscode.workspace.saveAll(false);
+    try { await studio.request(type); } catch (e) { vscode.window.showErrorMessage(e.message); }
   };
   context.subscriptions.push(
     vscode.commands.registerCommand('breadbin.run', command('run')),
