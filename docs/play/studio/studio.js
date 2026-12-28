@@ -175,12 +175,8 @@ export class Studio {
 
   // ── layout ──────────────────────────────────────────────────────────────
 
-  async start() {
-    const r = this.root;
-    r.replaceChildren();
-
-    this.ui = {};
-    const u = this.ui;
+  buildShell() {
+    const u = (this.ui = {});
     u.project = h('button.studio-project', { onclick: () => this.openPicker(), title: 'Projects: open, new, save to a folder' },
       h('span.studio-cart'), h('span.studio-project-name', {}, '…'), h('span.studio-caret', {}, '▾'));
     u.saved = h('span.studio-saved', { title: 'Where this project is saved' });
@@ -190,31 +186,26 @@ export class Studio {
     u.run = h('button.key.pill.primary.studio-run', { onclick: () => this.run(), title: 'Build and run (Ctrl+Enter)' }, '▶ Run');
     u.stop = h('button.key.pill.studio-stop', { onclick: () => this.stop(), title: 'Stop the C64', disabled: true }, '■');
     u.help = h('button.key.pill.studio-helpbtn', { onclick: () => this.openHelp(), title: 'The bb.h cheat sheet (F1)' }, '?');
-    u.codeFull = h('button.key.pill.studio-codefull', { onclick: () => this.codeFullscreen(), title: 'The code editor on the whole screen (again, or Esc, to come back)', 'aria-pressed': 'false' }, '⛶ Full screen');
-    // (a phone's: the C64's ← key back to the site, and the pages of the mode: showPages)
+    u.codeFull = h('button.key.pill.studio-codefull', {
+      onclick: () => this.codeFullscreen(),
+      title: 'The code editor on the whole screen (again, or Esc, to come back)',
+      'aria-pressed': 'false',
+    }, '⛶ Full screen');
     u.pages = h('nav.studio-pages', { role: 'tablist' });
     const bar = h('header.studio-bar', {}, h('a.studio-back', { href: '#games', 'aria-label': 'Back to breadbin' }, '←'),
       u.project, u.saved, u.modes, h('div.studio-actions', {}, u.codeFull, u.run, u.stop, u.help), u.pages);
 
     const code = this.buildCode();
-
-    // the asset editors
     this.editors = {
-      sprites: new SpriteEditor(this),
-      tiles: new TileEditor(this),
-      map: new MapEditor(this),
-      music: new MusicEditor(this),
-      card: new CardEditor(this),
+      sprites: new SpriteEditor(this), tiles: new TileEditor(this), map: new MapEditor(this), music: new MusicEditor(this), card: new CardEditor(this),
     };
     const panes = Object.entries(this.editors).map(([id, ed]) => h('section.studio-pane', { 'data-mode': id }, ed.el));
-
     this.buildSide();
 
     u.status = h('footer.studio-status', {}, h('span.studio-pos'), h('span.studio-hint', {}, 'Ctrl+Enter run · F1 the editor\'s commands'));
     u.banner = h('div.studio-banner', { hidden: true });
     u.splitSide = h('div.studio-split', { title: 'Drag to give the code or the C64 more room (double-click: as it was)', role: 'separator', 'aria-orientation': 'vertical' });
     u.main = h('div.studio-main', {}, h('div.studio-work', {}, code, ...panes), u.splitSide, u.side);
-    // on a phone the modes and the C64 take turns on the screen: the C64's function keys switch
     const fkey = (n, id, label, onclick) => h('button.studio-fkey', { 'data-key': id, onclick }, h('small', {}, `F${n}`), h('span', {}, label));
     u.runKey = fkey(7, 'run', 'Run', () => (this.gameWaits() ? this.setView('game') : this.run()));
     u.fkeys = h('nav.studio-fkeys', {}, ...MODES.map((m, i) => fkey(i + 1, m.id, m.short ?? m.label, () => {
@@ -223,12 +214,14 @@ export class Studio {
       this.setMode(m.id);
       if (here) this.setPage('work');
     })), u.runKey);
-    r.append(bar, u.banner, u.main, u.status, u.fkeys);
+    this.root.replaceChildren(bar, u.banner, u.main, u.status, u.fkeys);
+  }
+
+  async start() {
+    this.buildShell();
     this.phoneLayout();
     this.layout();
 
-    // the code editor, the full one (code/: VS Code for the Web): the project's files, Run, the problems (vscode-bridge.js)
-    // (and the phone's: both know the file and its problems, so turning a tablet changes only which one shows)
     const [full, phone] = [startBridge(this), this.phoneCode];
     const both = (call) => (...args) => (full[call](...args), phone[call](...args));
     this.vscode = { ...full, changed: both('changed'), diagnostics: both('diagnostics'), open: both('open'), insert: (s) => (this.phoneCodes() ? phone : full).insert(s) };
@@ -240,12 +233,11 @@ export class Studio {
     setInterval(() => this.poll(), POLL);
     setInterval(() => this.watch(), 250);
     setInterval(() => this.frameMeter(), 200);
-    setInterval(() => this.lessonCard.lesson && this.lessonCard.check({ files: this.files, vars: this.vars || [], running: !!this.session?.started, value: (n) => this.lastValues?.get(n) }), 500);
+    setInterval(() => this.lessonCard.lesson && this.lessonCard.check({
+      files: this.files, vars: this.vars || [], running: !!this.session?.started, value: (n) => this.lastValues?.get(n),
+    }), 500);
     addEventListener('beforeunload', (e) => {
-      if (Object.keys(this.pending).length) {
-        this.saveNow();
-        e.preventDefault();
-      }
+      if (Object.keys(this.pending).length) { this.saveNow(); e.preventDefault(); }
     });
     addEventListener('breadbin:launch', () => this.stop());
     await this.restore();
@@ -966,6 +958,18 @@ export class Studio {
       : 'Saved in this browser. Projects menu → Save to a folder… puts it on your disk.';
   }
 
+  applyDiskChanges(changed, paths) {
+    for (const p of paths) {
+      if (changed[p] == null) delete this.files[p];
+      else this.files[p] = changed[p];
+      delete this.assetCache[p];
+    }
+    if (paths.includes('project.json')) this.meta = meta(this.files);
+    if (this.mode !== 'code' && paths.includes(ASSET_MODES[this.mode])) this.editors[this.mode].load(this.asset(this.mode));
+    toast(`${paths.length === 1 ? paths[0] : `${paths.length} files`} changed on disk`);
+    if (this.runOnSave && this.session) this.run();
+  }
+
   /** A folder on disk changed outside the Studio: take the changes in. */
   async poll() {
     if (this.store?.kind !== 'folder' || document.hidden || this.polling) return;
@@ -974,16 +978,7 @@ export class Studio {
       if (!(await this.store.allow(false))) return;
       const changed = await this.store.changes();
       const paths = Object.keys(changed).filter((p) => !(p in this.pending) && !(p in this.writing));
-      if (!paths.length) return;
-      for (const p of paths) {
-        if (changed[p] == null) delete this.files[p];
-        else this.files[p] = changed[p];
-        delete this.assetCache[p];
-      }
-      if (paths.includes('project.json')) this.meta = meta(this.files);
-      if (this.mode !== 'code' && paths.includes(ASSET_MODES[this.mode])) this.editors[this.mode].load(this.asset(this.mode));
-      toast(`${paths.length === 1 ? paths[0] : `${paths.length} files`} changed on disk`);
-      if (this.runOnSave && this.session) this.run();
+      if (paths.length) this.applyDiskChanges(changed, paths);
     } catch (e) {
       console.warn('studio: poll', e);
     } finally {
@@ -1038,56 +1033,60 @@ export class Studio {
     }
   }
 
-  async run() {
-    const r = await this.build();
-    if (!r.ok) {
-      const first = this.diagnostics.find((d) => d.severity === 'error' && d.file in this.files);
-      if (first) this.openFile(first.file, { line: first.line });
-      this.setView('work');
-      if (!first) (this.setMode('code'), this.setPage('setup')); // (the linker's: about no line)
-      return;
-    }
-    this.sid.stop();
-    // History: this version kept (if it changed since the last Run), to come back to from Projects
-    keepVersion(this.key, this.sourceFiles(), 'Run').catch(() => {});
-    this.debugInfo = new DebugInfo(r.debug, { work: '/p' });
-    this.stopAt = null;
-    this.execLine = 0;
-    this.forgetMoment();
-    const place = this.session?.started && prefs.get('keepPlace', true) ? await this.placeFor(r) : null;
-    this.markFrame = null; // (the new build gets its own mark, at the same moment, when it is back there)
-    this.runLabels = r.labels;
-    this.runTapeSize = r.sizes?.bb_tape?.size || 768;
+  async startOrReload(r, place) {
     if (this.session?.started) {
       this.session.reload(place ? place.prg : r.prg);
       if (place) this.backToPlace(this.session, place);
       this.dbg.attach(this.session, this.debugInfo);
       this.dbg.setBreakpoints(this.breakAddrs());
-    } else {
-      this.session?.stop();
-      this.session = emu.run(this.ui.stage, null, { // (debugFresh brings the program in)
-        onAudio: (state) => (this.ui.sound.hidden = state !== 'suspended'),
-        kernal: await patchedKernal(store.cachedBytes),
-        basic: await patchedBasic(store.cachedBytes),
-        // the Studio's keys still work while the C64 has the keyboard
-        onHotkey: (key) => this.act(key),
-      });
+      return;
     }
-    this.ui.stop.disabled = false;
-    this.hitbox.attach(this.session, r.labels);
-    this.tools.attach(this.session); // (a new program: the last one's search, freezes and breakpoints go)
-    // live editing starts from this build's sprites and tiles
+    this.session?.stop();
+    this.session = emu.run(this.ui.stage, null, {
+      onAudio: (state) => (this.ui.sound.hidden = state !== 'suspended'),
+      kernal: await patchedKernal(store.cachedBytes),
+      basic: await patchedBasic(store.cachedBytes),
+      onHotkey: (key) => this.act(key),
+    });
+  }
+
+  seedLiveAssets() {
     try {
       const b = assetBytes({ sprites: this.asset('sprites'), tiles: this.asset('tiles') });
       [this.liveCount, this.liveTileColor, this.liveSprites, this.liveCharset, this.liveWarned] = [b.count, b.tileColor, b.spriteData, b.charset, false];
     } catch {
       this.liveCount = undefined;
     }
-    // a gamepad is joystick 2, as the deck is
+  }
+
+  async run() {
+    const r = await this.build();
+    if (!r.ok) {
+      const first = this.diagnostics.find((d) => d.severity === 'error' && d.file in this.files);
+      if (first) this.openFile(first.file, { line: first.line });
+      this.setView('work');
+      if (!first) (this.setMode('code'), this.setPage('setup'));
+      return;
+    }
+    this.sid.stop();
+    keepVersion(this.key, this.sourceFiles(), 'Run').catch(() => {});
+    this.debugInfo = new DebugInfo(r.debug, { work: '/p' });
+    this.stopAt = null;
+    this.execLine = 0;
+    this.forgetMoment();
+    const place = this.session?.started && prefs.get('keepPlace', true) ? await this.placeFor(r) : null;
+    this.markFrame = null;
+    this.runLabels = r.labels;
+    this.runTapeSize = r.sizes?.bb_tape?.size || 768;
+    await this.startOrReload(r, place);
+    this.ui.stop.disabled = false;
+    this.hitbox.attach(this.session, r.labels);
+    this.tools.attach(this.session);
+    this.seedLiveAssets();
     this.stopGamepads ??= pollGamepads((m) => this.session?.send(m), () => 2);
     this.setPad(prefs.get('pad', TOUCH));
     this.ui.debug.hidden = false;
-    if (!this.dbg.session || this.dbg.session !== this.session) this.debugFresh(this.session, r.prg);
+    if (this.dbg.session !== this.session) this.debugFresh(this.session, r.prg);
     this.ran = true;
     this.setPage('work', 'game');
     this.setView('game');
@@ -1448,6 +1447,10 @@ export class Studio {
     this.showBreakCount();
   }
 
+  canWatch(box, inCode, tuning) {
+    return !this.root.hidden && !document.hidden && this.session?.started && !this.session.loading && !this.watching && (box.open || inCode || tuning);
+  }
+
   /**
    * Read the running game's globals: for the lessons, the Tuning sliders and
    * the Variables panel when it is open.
@@ -1455,9 +1458,9 @@ export class Studio {
   async watch() {
     if (this.graphs.list.length) this.sampleGraphs();
     const box = this.ui.varsBox;
-    const inCode = this.mode === 'code'; // (the lessons check the values while the code shows)
+    const inCode = this.mode === 'code';
     const tuning = !this.tuning.el.hidden;
-    if (this.root.hidden || document.hidden || !this.session?.started || this.session.loading || this.watching || !(box.open || inCode || tuning)) return;
+    if (!this.canWatch(box, inCode, tuning)) return;
     const vars = this.vars || [];
     if (!vars.length) {
       if (box.open && !this.ui.vars.childElementCount) this.ui.vars.append(h('p.studio-small', {}, 'Run the game to see its variables here.'));
@@ -1470,7 +1473,6 @@ export class Studio {
       this.lastValues ??= new Map();
       if (tuning) this.tuning.update(new Map(vars.map((v, i) => [v, values[i]]).filter(([v]) => v.size <= 2).map(([v, b]) => [v.name, number(b, v)])));
       if (inCode) {
-        // (what the lessons check)
         vars.forEach((v, i) => this.lastValues.set(v.name, brief(values[i], v)));
         this.liveTip();
       }
@@ -1582,7 +1584,7 @@ export class Studio {
     };
     const name = this.meta.name;
     const base = slug(name) || 'game';
-    const card = (icon, color, title, about, what, fn) => {
+    const card = ({ icon, color, title, about, what }, fn) => {
       const btn = h('button.studio-card', { title: about, onclick: () => busy(btn, what, fn) },
         h('span.studio-card-art', { style: { background: color } }, icon),
         h('span.studio-card-body', {}, h('b', {}, title), h('span', {}, about)));
@@ -1591,14 +1593,18 @@ export class Studio {
     dlg.append(
       h('header.studio-picker-head', {}, h('h2', {}, `Share & export ${name}`), h('button.key.icon.small.close', { onclick: close, 'aria-label': 'Close' }, '×')),
       h('section', {}, h('span.studio-label', {}, 'Share'), h('div.studio-cards', {},
-        card('🔗', '#458588', 'A link', 'Game packed inside the URL — nothing uploaded.', 'link', async (r) => {
+        card({ icon: '🔗', color: '#458588', title: 'A link', about: 'Game packed inside the URL — nothing uploaded.', what: 'link' }, async (r) => {
           close();
           await share('play', await packCart(r.prg, name), name);
         }))),
       h('section', {}, h('span.studio-label', {}, 'Export · standalone C64 web page'), h('div.studio-cards', {},
-        card('🌐', '#b16286', 'Web page', `${base}.html: single offline file for any browser.`, 'web page', async (r) => this.download(`${base}.html`, new TextEncoder().encode(await webPage(r.prg, name, cardCanvas(await cardOf(this.files, name), 3).toDataURL())))))),
+        card({ icon: '🌐', color: '#b16286', title: 'Web page', about: `${base}.html: single offline file for any browser.`, what: 'web page' }, async (r) => {
+          const icon = cardCanvas(await cardOf(this.files, name), 3).toDataURL();
+          this.download(`${base}.html`, new TextEncoder().encode(await webPage(r.prg, name, icon)));
+        }))),
       h('section', {}, h('span.studio-label', {}, 'For a C64'), h('div.studio-cards', {},
-        card('💾', '#7c6f64', 'C64 program', `${base}.prg: for VICE or a real C64.`, '.prg', async (r) => this.download(`${base}.prg`, r.prg)))),
+        card({ icon: '💾', color: '#7c6f64', title: 'C64 program', about: `${base}.prg: for VICE or a real C64.`, what: '.prg' },
+          async (r) => this.download(`${base}.prg`, r.prg)))),
     );
     showDialog(dlg);
   }

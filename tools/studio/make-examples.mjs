@@ -66,17 +66,71 @@ https://jacobandresen.github.io/breadbin/play/#studio, or build it here with
   folder on your disk (it is in \`.gitignore\`)
 ${extra}`;
 
+const cleanLinux = (s) => String(s ?? '').replace(/\*\//g, '* /').replace(/[^\x20-\x7e]/g, '?');
+
+function linuxInstruments(ins) {
+  const lines = [
+    '/* Instruments: wave, a, d, s, r, pw, vib, arp1, arp2, drum, slide */',
+    `const uint8_t bb_m_ins_n = ${ins.length};`,
+    `const BbIns bb_m_ins[${Math.max(1, ins.length)}] = {`,
+  ];
+  if (!ins.length) lines.push('  {0x40, 0, 6, 4, 4, 8, 0, 0, 0, 0, 0},');
+  ins.forEach((x, idx) => {
+    const w = WAVES[x.wave] ?? 0x40;
+    const arp = x.arp || [0, 0];
+    lines.push(
+      `  {${w}, ${x.a & 15}, ${x.d & 15}, ${x.s & 15}, ${x.r & 15}, ${x.pw & 15}, ${x.vib & 15}, ${arp[0] & 15}, ${arp[1] & 15}, ${x.drum ? 1 : 0}, ${Math.max(-127, Math.min(127, x.slide | 0))}}, /* [${idx}] ${cleanLinux(x.name)} */`,
+    );
+  });
+  return [...lines, '};', ''];
+}
+
+function linuxPatterns(pats) {
+  const lines = [];
+  pats.forEach((p, pi) => {
+    const steps = p.steps || [];
+    lines.push(`/* Pattern [${pi}] ${cleanLinux(p.name)} */`, `static const BbStep pat_s_${pi}[${Math.max(1, steps.length)}] = {`);
+    if (!steps.length) lines.push('  {0, 0, 0, 0},');
+    else {
+      let lastIns = 0;
+      const items = steps.map((st) => {
+        const s = parseStep(st);
+        if (s.ins != null) lastIns = s.ins;
+        const n = s.release ? 255 : (s.note != null ? s.note + 1 : 0);
+        return `{${n}, ${s.ins != null ? s.ins : lastIns}, ${s.fx}, ${s.param & 255}}`;
+      });
+      for (let i = 0; i < items.length; i += 4) lines.push(`  ${items.slice(i, i + 4).join(', ')},`);
+    }
+    lines.push('};');
+  });
+  lines.push('', `const uint8_t bb_m_pat_n = ${pats.length};`, `const BbPat bb_m_pats[${Math.max(1, pats.length)}] = {`);
+  if (!pats.length) lines.push('  {6, 0, 0},');
+  pats.forEach((p, pi) => lines.push(`  {${Math.max(1, p.speed | 0)}, ${(p.steps || []).length}, pat_s_${pi}},`));
+  return [...lines, '};', ''];
+}
+
+function linuxSongs(songs) {
+  const lines = [];
+  songs.forEach((sg, si) => {
+    const rs = sg.rows || [];
+    lines.push(`/* Song [${si}] ${cleanLinux(sg.name)} */`, `static const uint8_t song_r_${si}[${Math.max(1, rs.length)}][3] = {`);
+    if (!rs.length) lines.push('  {255, 255, 255},');
+    for (const r of rs) lines.push(`  {${r[0] < 0 ? 255 : r[0]}, ${r[1] < 0 ? 255 : r[1]}, ${r[2] < 0 ? 255 : r[2]}},`);
+    lines.push('};');
+  });
+  lines.push('', `const uint8_t bb_m_song_n = ${songs.length};`, `const BbSong bb_m_songs[${Math.max(1, songs.length)}] = {`);
+  if (!songs.length) lines.push('  {-1, 0, 0},');
+  songs.forEach((sg, si) => lines.push(`  {${sg.loop == null ? -1 : sg.loop}, ${(sg.rows || []).length}, song_r_${si}},`));
+  return [...lines, '};', ''];
+}
+
 /** What the native Linux version (bb_linux.c) needs besides assets.c: the game's name and card (its window's title and icon), and the music as tables for its 3-voice SID synth. */
 function linuxC(name, card, music) {
-  const ins = music.instruments || [];
-  const pats = music.patterns || [];
-  const songs = music.songs || [];
-  const clean = (s) => String(s ?? '').replace(/\*\//g, '* /').replace(/[^\x20-\x7e]/g, '?');
   const lines = [
     '/* gen/linux.c - for the native Linux version (bb_linux.c): the game\'s name\n * (project.json), its card (assets/card.png: 64x64, a colour a pixel) and its music (assets/music.json). */',
     '#include <stdint.h>',
     '',
-    `const char bb_game[] = "${clean(name)}";`,
+    `const char bb_game[] = "${cleanLinux(name)}";`,
     'const char *const bb_card[64] = {',
     ...card.map((r) => `  "${r}",`),
     '};',
@@ -101,57 +155,10 @@ function linuxC(name, card, music) {
     '  const uint8_t (*rows)[3];',
     '} BbSong;',
     '',
-    '/* Instruments: wave, a, d, s, r, pw, vib, arp1, arp2, drum, slide */',
-    `const uint8_t bb_m_ins_n = ${ins.length};`,
-    `const BbIns bb_m_ins[${Math.max(1, ins.length)}] = {`,
+    ...linuxInstruments(music.instruments || []),
+    ...linuxPatterns(music.patterns || []),
+    ...linuxSongs(music.songs || []),
   ];
-  if (!ins.length) lines.push('  {0x40, 0, 6, 4, 4, 8, 0, 0, 0, 0, 0},');
-  ins.forEach((x, idx) => {
-    const w = WAVES[x.wave] ?? 0x40;
-    const arp = x.arp || [0, 0];
-    lines.push(
-      `  {${w}, ${x.a & 15}, ${x.d & 15}, ${x.s & 15}, ${x.r & 15}, ${x.pw & 15}, ${x.vib & 15}, ${arp[0] & 15}, ${arp[1] & 15}, ${x.drum ? 1 : 0}, ${Math.max(-127, Math.min(127, x.slide | 0))}}, /* [${idx}] ${clean(x.name)} */`,
-    );
-  });
-  lines.push('};', '');
-  pats.forEach((p, pi) => {
-    const steps = p.steps || [];
-    lines.push(`/* Pattern [${pi}] ${clean(p.name)} */`);
-    lines.push(`static const BbStep pat_s_${pi}[${Math.max(1, steps.length)}] = {`);
-    if (!steps.length) {
-      lines.push('  {0, 0, 0, 0},');
-    } else {
-      let lastIns = 0;
-      const items = steps.map((st) => {
-        const s = parseStep(st);
-        if (s.ins != null) lastIns = s.ins;
-        const n = s.release ? 255 : (s.note != null ? s.note + 1 : 0);
-        return `{${n}, ${s.ins != null ? s.ins : lastIns}, ${s.fx}, ${s.param & 255}}`;
-      });
-      for (let i = 0; i < items.length; i += 4) {
-        lines.push(`  ${items.slice(i, i + 4).join(', ')},`);
-      }
-    }
-    lines.push('};');
-  });
-  lines.push('', `const uint8_t bb_m_pat_n = ${pats.length};`);
-  lines.push(`const BbPat bb_m_pats[${Math.max(1, pats.length)}] = {`);
-  if (!pats.length) lines.push('  {6, 0, 0},');
-  pats.forEach((p, pi) => lines.push(`  {${Math.max(1, p.speed | 0)}, ${(p.steps || []).length}, pat_s_${pi}},`));
-  lines.push('};', '');
-  songs.forEach((sg, si) => {
-    const rs = sg.rows || [];
-    lines.push(`/* Song [${si}] ${clean(sg.name)} */`);
-    lines.push(`static const uint8_t song_r_${si}[${Math.max(1, rs.length)}][3] = {`);
-    if (!rs.length) lines.push('  {255, 255, 255},');
-    for (const r of rs) lines.push(`  {${r[0] < 0 ? 255 : r[0]}, ${r[1] < 0 ? 255 : r[1]}, ${r[2] < 0 ? 255 : r[2]}},`);
-    lines.push('};');
-  });
-  lines.push('', `const uint8_t bb_m_song_n = ${songs.length};`);
-  lines.push(`const BbSong bb_m_songs[${Math.max(1, songs.length)}] = {`);
-  if (!songs.length) lines.push('  {-1, 0, 0},');
-  songs.forEach((sg, si) => lines.push(`  {${sg.loop == null ? -1 : sg.loop}, ${(sg.rows || []).length}, song_r_${si}},`));
-  lines.push('};', '');
   return lines.join('\n');
 }
 

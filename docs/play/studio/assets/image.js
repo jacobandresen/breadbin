@@ -52,25 +52,27 @@ export function histogram(rgba) {
  * '.' and the rest the nearest of 1-3). Multicolour pixels are two wide: the
  * pair's left pixel decides (or its right one, when the left is clear).
  */
+function nearestSlot(c, slots, colors) {
+  let best = null;
+  let bestD = Infinity;
+  for (let i = 0; i < slots.length; i++) {
+    if (colors[i] == null) continue;
+    const d = dist(c, rgb(colors[i]));
+    if (d < bestD) [best, bestD] = [slots[i], d];
+  }
+  return best ?? '1';
+}
+
 export function toRows(rgba, cw, ch, { multi = false, colors = [null, 1, 2, 3] } = {}) {
   const slots = multi ? ['.', '1', '2', '3'] : ['.', '1'];
+  const step = multi ? 2 : 1;
   const rows = [];
   for (let y = 0; y < ch; y++) {
     let row = '';
-    for (let x = 0; x < cw; x += multi ? 2 : 1) {
+    for (let x = 0; x < cw; x += step) {
       let i = (y * cw + x) * 4;
       if (multi && rgba[i + 3] < 128) i += 4;
-      if (rgba[i + 3] < 128) {
-        row += '.';
-        continue;
-      }
-      const c = rgb(nearest([rgba[i], rgba[i + 1], rgba[i + 2]]));
-      let best = null;
-      for (const s of slots) {
-        if (colors[slots.indexOf(s)] == null) continue;
-        if (best == null || dist(c, rgb(colors[slots.indexOf(s)])) < dist(c, rgb(colors[slots.indexOf(best)]))) best = s;
-      }
-      row += best ?? '1';
+      row += rgba[i + 3] < 128 ? '.' : nearestSlot(rgb(nearest([rgba[i], rgba[i + 1], rgba[i + 2]])), slots, colors);
     }
     rows.push(row);
   }

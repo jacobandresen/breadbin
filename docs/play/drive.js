@@ -64,7 +64,9 @@ async function boot(file) {
   // keys typed while the C64 was still booting are lost: if no LOAD shows up, type it again
   const typed = () => {
     // LOAD" (the banner's "TAPE LOAD" has no quote)
-    for (let a = 0x400; a < 0x7e3; a++) if (wasm_peek(a) === 0x0c && wasm_peek(a + 1) === 0x0f && wasm_peek(a + 2) === 0x01 && wasm_peek(a + 3) === 0x04 && wasm_peek(a + 4) === 0x22) return true;
+    for (let a = 0x400; a < 0x7e3; a++) {
+      if (wasm_peek(a) === 0x0c && wasm_peek(a + 1) === 0x0f && wasm_peek(a + 2) === 0x01 && wasm_peek(a + 3) === 0x04 && wasm_peek(a + 4) === 0x22) return true;
+    }
     return false;
   };
   for (let i = 0; i < 300 && !drive.bb_drive_loads(); i++) {

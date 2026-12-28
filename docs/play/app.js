@@ -23,16 +23,7 @@ let current = '';
 const boot = () => $('#boot').classList.add('done');
 setTimeout(boot, 3500);
 
-function route() {
-  // everything after the tab is the id, which may hold a "/" of its own; a
-  // trailing "/play" (a shared link, see ui.js share) starts it as well
-  const [tab, ...rest] = (location.hash.slice(1) || 'games').split('/');
-  // a game made in the Studio, inside the link: #play/<Title>/<data> (cart.js)
-  if (tab === 'play') return openCart(rest.join('/'));
-  if (rest.length > 1 && rest.at(-1) === 'play') rest.pop(); // (the old form of a link: an item's link starts it anyway)
-  const item = rest.join('/');
-  if (tab === 'games' && isCart(decodeURIComponent(item))) return openCart(decodeURIComponent(item)); // the old form, #games/prg:<data>/play
-  if (tab === 'hack') return location.replace(`#${['studio', ...rest].join('/')}`); // (the Studio tab's name until 2026-12)
+function selectView(tab) {
   current = tab in views ? tab : 'games';
   // the Studio goes by its own name
   const name = current === 'studio' ? 'Breadbin Studio' : 'Breadbin';
@@ -43,9 +34,27 @@ function route() {
   $('#search').placeholder = { games: 'Search games…', demos: 'Search demos…', tunes: 'Filter tunes…' }[current] || '';
   $('#search').value = terms[current] || '';
   if (!started.has(current)) started.set(current, Promise.resolve(views[current]()).then(boot, boot));
-  if (item && (current === 'games' || current === 'demos')) openItem(current, decodeURIComponent(item));
-  if (item && current === 'studio') openInStudio(decodeURIComponent(item));
-  if (item && current === 'tunes') started.get('tunes').then(() => playTune(decodeURIComponent(item)));
+}
+
+function openRouteItem(tab, raw) {
+  const id = decodeURIComponent(raw);
+  if (tab === 'games' || tab === 'demos') openItem(tab, id);
+  else if (tab === 'studio') openInStudio(id);
+  else if (tab === 'tunes') started.get('tunes').then(() => playTune(id));
+}
+
+function route() {
+  // everything after the tab is the id, which may hold a "/" of its own; a
+  // trailing "/play" (a shared link, see ui.js share) starts it as well
+  const [tab, ...rest] = (location.hash.slice(1) || 'games').split('/');
+  // a game made in the Studio, inside the link: #play/<Title>/<data> (cart.js)
+  if (tab === 'play') return openCart(rest.join('/'));
+  if (rest.length > 1 && rest.at(-1) === 'play') rest.pop(); // (the old form of a link: an item's link starts it anyway)
+  const item = rest.join('/');
+  if (tab === 'games' && isCart(decodeURIComponent(item))) return openCart(decodeURIComponent(item)); // the old form, #games/prg:<data>/play
+  if (tab === 'hack') return location.replace(`#${['studio', ...rest].join('/')}`); // (the Studio tab's name until 2026-12)
+  selectView(tab);
+  if (item) openRouteItem(current, item);
 }
 
 /** #studio/<id>, a game's Hack button: the game in the Studio. */

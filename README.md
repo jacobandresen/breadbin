@@ -15,8 +15,9 @@ every picture in its 16 colours. Type anywhere and it searches.
 
 **14 games** of breadbin's own, Bubbler to Coast. Click a card to
 play; **Hack** opens the game's source in the Studio, and your changes stay yours.
-**46 demos**, 1980s intros to trackmos like
-Edge of Disgrace, running on a free 1541 DOS. Click a card and it starts, or
+**134 demos** (130 playtested and passing), from 1980s intros to 2020s one-filers and trackmos like
+Edge of Disgrace, Comaland 100% and Unboxed, running on a free 1541 DOS — grouped
+by rating, decade, format, demoparty and scene group. Click a card and it starts, or
 click a picture below.
 
 [![The Demos shelf: handpicked greats and trackmos on the free 1541](docs/images/shots/demos.png)](https://jacobandresen.github.io/breadbin/play/#demos)

@@ -26,20 +26,22 @@ const audit = (page) => page.evaluate(() => {
   const out = [];
   if (document.documentElement.scrollWidth > innerWidth) out.push(`the page is ${document.documentElement.scrollWidth} wide`);
   const root = document.querySelector('dialog[open]') ?? document.querySelector('.studio');
-  for (const e of root.querySelectorAll('button, a, select, summary, textarea, input:not([type=checkbox], [type=range])')) {
+  const clipped = (e, y) => {
+    let p = e.parentElement;
+    while (p && (getComputedStyle(p).overflowY === 'visible' || (y > p.getBoundingClientRect().top && y < p.getBoundingClientRect().bottom))) p = p.parentElement;
+    return p ? /hidden|clip/.test(getComputedStyle(p).overflowY) : y > innerHeight;
+  };
+  const check = (e) => {
     const r = e.getBoundingClientRect();
-    if (!r.width || !e.checkVisibility({ visibilityProperty: true })) continue;
+    if (!r.width || !e.checkVisibility({ visibilityProperty: true })) return;
     const name = `${e.className || e.tagName} "${(e.textContent || e.title).trim().slice(0, 16)}"`;
     if (r.left < -1 || r.right > innerWidth + 1) out.push(`${name}: off the screen`);
     if (r.height < 43.5 || r.width < 36) out.push(`${name}: ${Math.round(r.width)}x${Math.round(r.height)}`);
     if (e.matches('button') && e.scrollWidth > e.clientWidth + 1) out.push(`${name}: its label cut`);
     if (e.matches('input, textarea, select') && parseFloat(getComputedStyle(e).fontSize) < 16) out.push(`${name}: iOS zooms in on type under 16px`);
-    // off the bottom is fine where something scrolls to it
-    const y = (r.top + r.bottom) / 2;
-    let p = e.parentElement;
-    while (p && (getComputedStyle(p).overflowY === 'visible' || (y > p.getBoundingClientRect().top && y < p.getBoundingClientRect().bottom))) p = p.parentElement;
-    if (p ? /hidden|clip/.test(getComputedStyle(p).overflowY) : y > innerHeight) out.push(`${name}: out of reach`);
-  }
+    if (clipped(e, (r.top + r.bottom) / 2)) out.push(`${name}: out of reach`);
+  };
+  root.querySelectorAll('button, a, select, summary, textarea, input:not([type=checkbox], [type=range])').forEach(check);
   return out;
 });
 

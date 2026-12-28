@@ -17,8 +17,8 @@ export const CARD_COLORS = { bg: null, all: true };
 
 const digit = (c) => (c & 15).toString(16);
 
-/** The pixels of `sprite` (from `set`, sprites.json) put on the card `rows`, its left top at x, y, each `k` pixels wide and high. */
-export function putSprite(rows, set, sprite, x, y, k = 1) {
+/** The pixels of `sprite` (from `set`, sprites.json) put on the card `rows`, its left top at `[x, y]`, each `k` pixels wide and high. */
+export function putSprite(rows, set, sprite, [x, y], k = 1) {
   const grid = rows.map((r) => [...r]);
   const layer = (pixels, wide, colors) => pixels.forEach((row, j) => [...row].forEach((v, i) => {
     if (colors[v] == null) return;
@@ -43,7 +43,7 @@ export function autoCard(name, sprites) {
   if (!hero) return rows.map((r, y) => (y > 11 && y < 52 && y % 8 > 3 ? digit(frame).repeat(4) + digit(y % 16 > 7 ? 1 : frame).repeat(SIZE - 8) + digit(frame).repeat(4) : r));
   const [w, h] = [hero.rows[0].length * (hero.multi ? 2 : 1), hero.rows.length];
   const k = Math.max(1, Math.floor(Math.min(56 / w, 56 / h)));
-  return putSprite(rows, sprites, hero, Math.round((SIZE - w * k) / 2), Math.round((SIZE - h * k) / 2), k);
+  return putSprite(rows, sprites, hero, [Math.round((SIZE - w * k) / 2), Math.round((SIZE - h * k) / 2)], k);
 }
 
 /** Card `rows` as a PNG file's bytes: the C64's 16 colours its palette, see-through the 17th. */
@@ -54,7 +54,12 @@ export async function cardOf(files, name = '') {
   if (files[CARD_PATH]) {
     try {
       const { width, height, rgba } = await decode(files[CARD_PATH]);
-      return cardRows(Uint8ClampedArray.from({ length: SIZE * SIZE * 4 }, (_, i) => rgba[(Math.floor(((i >> 2) / SIZE | 0) * height / SIZE) * width + Math.floor(((i >> 2) % SIZE) * width / SIZE)) * 4 + (i & 3)]));
+      const scaled = Uint8ClampedArray.from({ length: SIZE * SIZE * 4 }, (_, i) => {
+        const sx = Math.floor(((i >> 2) % SIZE) * width / SIZE);
+        const sy = Math.floor(((i >> 2) / SIZE | 0) * height / SIZE);
+        return rgba[(sy * width + sx) * 4 + (i & 3)];
+      });
+      return cardRows(scaled);
     } catch (e) {
       console.warn(`${CARD_PATH}: ${e.message}`);
     }

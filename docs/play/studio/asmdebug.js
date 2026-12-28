@@ -28,45 +28,37 @@ export function parseSymbols(text) {
   return out;
 }
 
+function inferCutSize(out, i) {
+  const t = body(out[i].text);
+  const items = /^(?:!(?:by|byte|8|08)|\.byte)\s+(.*)$/i.exec(t)?.[1] ?? /^(?:!(?:wo|word|16)|\.word)\s+(.*)$/i.exec(t)?.[1];
+  if (items !== undefined && !/"/.test(items)) return items.split(',').length * (/^(?:!(?:wo|word|16)|\.word)/i.test(t) ? 2 : 1);
+  const fill = /^!(?:fi|fill)\s+(\d+|\$[0-9a-f]+)/i.exec(t)?.[1];
+  if (fill) return fill[0] === '$' ? parseInt(fill.slice(1), 16) : Number(fill);
+  const next = out.slice(i + 1).find((e) => e.addr !== null);
+  const gap = next ? next.addr - out[i].addr : 0;
+  return gap > 8 && gap <= 0x1000 ? gap : 8;
+}
+
 /** ACME's report: [{ file, line, addr (null: made nothing), size, text }], in the order it was assembled. */
 export function parseReport(text) {
   const out = [];
   let file = '';
   for (const raw of String(text || '').split('\n')) {
     const src = /^; \*{8} Source: (.*)$/.exec(raw);
-    if (src) {
-      file = src[1].trim().replace(/^\.\//, '');
-      continue;
-    }
+    if (src) { file = src[1].trim().replace(/^\.\//, ''); continue; }
     const num = /^\s*(\d+)/.exec(raw.slice(0, 6));
     if (!num) continue;
     const addr = /^[0-9a-f]{4}$/i.test(raw.slice(8, 12)) ? parseInt(raw.slice(8, 12), 16) : null;
     const bytes = raw.slice(13, 32).trim();
     out.push({ file, line: Number(num[1]), addr, size: addr === null ? 0 : bytes.endsWith('...') ? null : bytes.length / 2, text: raw.slice(32) });
   }
-  // the sizes ACME cut short ("..."): the values the line lists (or an !fill's
-  // count), else up to where the next line's bytes go
-  for (let i = 0; i < out.length; i++) {
-    if (out[i].size !== null) continue;
-    const t = body(out[i].text);
-    const items = /^(?:!(?:by|byte|8|08)|\.byte)\s+(.*)$/i.exec(t)?.[1] ?? /^(?:!(?:wo|word|16)|\.word)\s+(.*)$/i.exec(t)?.[1];
-    const fill = /^!(?:fi|fill)\s+(\d+|\$[0-9a-f]+)/i.exec(t)?.[1];
-    if (items !== undefined && !/"/.test(items)) {
-      out[i].size = items.split(',').length * (/^(?:!(?:wo|word|16)|\.word)/i.test(t) ? 2 : 1);
-      continue;
-    }
-    if (fill) {
-      out[i].size = fill[0] === '$' ? parseInt(fill.slice(1), 16) : Number(fill);
-      continue;
-    }
-    const next = out.slice(i + 1).find((e) => e.addr !== null);
-    const gap = next ? next.addr - out[i].addr : 0;
-    out[i].size = gap > 8 && gap <= 0x1000 ? gap : 8;
-  }
+  for (let i = 0; i < out.length; i++) if (out[i].size === null) out[i].size = inferCutSize(out, i);
   return out;
 }
 
-const OPS = new Set('adc and asl bcc bcs beq bit bmi bne bpl brk bvc bvs clc cld cli clv cmp cpx cpy dec dex dey eor inc inx iny jmp jsr lda ldx ldy lsr nop ora pha php pla plp rol ror rti rts sbc sec sed sei sta stx sty tax tay tsx txa txs tya'.split(' '));
+const OPS = new Set(
+  'adc and asl bcc bcs beq bit bmi bne bpl brk bvc bvs clc cld cli clv cmp cpx cpy dec dex dey eor inc inx iny jmp jsr lda ldx ldy lsr nop ora pha php pla plp rol ror rti rts sbc sec sed sei sta stx sty tax tay tsx txa txs tya'.split(' '),
+);
 const isOp = (word) => OPS.has(word.toLowerCase());
 
 /** A source line without its label and comment: what it does ('' for nothing). */
@@ -125,39 +117,42 @@ export function acmeDebug(entries, symbols = {}) {
  * label or the end of the data) and zero-page constants the code uses as
  * addresses (one byte each).
  */
+function dataVarAt(entries, i, addr) {
+  const blank = (e) => !e.text.replace(/;.*$/, '').trim();
+  let j = i;
+  if (!body(entries[i].text)) {
+    j++;
+    while (j < entries.length && blank(entries[j])) j++;
+  }
+  const first = entries[j];
+  if (!first || !isData(first) || first.addr !== addr) return null;
+  let size = 0;
+  for (let k = j; k < entries.length; k++) {
+    const e = entries[k];
+    if (k > j && (labelOf(e.text) || (e.addr !== null && !isData(e)))) break;
+    if (isData(e)) size += e.size;
+  }
+  return { addr, size: Math.max(1, size), unit: WORDS.test(body(first.text)) ? 2 : 1, signed: false, file: first.file, line: first.line };
+}
+
 export function asmVars(entries, symbols = {}) {
   const out = [];
   const seen = new Set();
   for (let i = 0; i < entries.length; i++) {
     const name = labelOf(entries[i].text);
     if (!name || seen.has(name) || !(name in symbols)) continue;
-    // its data: on its line, or on the lines under a label alone (comments and blank lines between)
-    const blank = (e) => !e.text.replace(/;.*$/, '').trim();
-    let j = i;
-    if (!body(entries[i].text)) {
-      j++;
-      while (j < entries.length && blank(entries[j])) j++;
-    }
-    const first = entries[j];
-    if (!first || !isData(first) || first.addr !== symbols[name]) continue;
-    let size = 0;
-    for (let k = j; k < entries.length; k++) {
-      const e = entries[k];
-      if (k > j && (labelOf(e.text) || (e.addr !== null && !isData(e)))) break;
-      if (isData(e)) size += e.size;
-    }
+    const v = dataVarAt(entries, i, symbols[name]);
+    if (!v) continue;
     seen.add(name);
-    out.push({ name, addr: symbols[name], size: Math.max(1, size), unit: WORDS.test(body(first.text)) ? 2 : 1, signed: false, file: first.file, line: first.line });
+    out.push({ name, ...v });
   }
-  // `counter = $fb`, then used as an address: a zero-page variable
   const used = new Set();
   for (const e of entries) {
     const m = /^[a-z]{3}\s+\(?([A-Za-z_]\w*)\b/i.exec(body(e.text));
     if (m && isCode(e)) used.add(m[1]);
   }
   for (const [name, v] of Object.entries(symbols)) {
-    if (seen.has(name) || v < 2 || v > 0xff || !used.has(name)) continue;
-    out.push({ name, addr: v, size: 1, unit: 1, signed: false });
+    if (!seen.has(name) && v >= 2 && v <= 0xff && used.has(name)) out.push({ name, addr: v, size: 1, unit: 1, signed: false });
   }
   return out.sort((a, b) => a.addr - b.addr);
 }

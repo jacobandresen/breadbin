@@ -18,8 +18,8 @@ function colorOf(v, colors) {
   return colors.bg == null ? null : PALETTE[colors.bg & 15];
 }
 
-/** Draw `rows` at x, y on a 2D context, each pixel `pw` x `ph` (null colours stay clear). */
-export function drawRows(ctx, rows, x, y, pw, ph, colors) {
+/** Draw `rows` at `[x, y]` on a 2D context, each pixel `pw` x `ph` (null colours stay clear). */
+export function drawRows(ctx, rows, [x, y], [pw, ph], colors) {
   for (let r = 0; r < rows.length; r++) {
     const row = rows[r];
     for (let c = 0; c < row.length; c++) {
@@ -36,7 +36,7 @@ export function thumb(rows, { multi, colors, scale = 2, w = multi ? rows[0]?.len
   const c = h('canvas.studio-thumb', { width: w * scale, height: hgt * scale });
   const ctx = c.getContext('2d');
   if (checker) checkers(ctx, c.width, c.height, 4 * scale);
-  drawRows(ctx, rows, 0, 0, (multi ? 2 : 1) * scale, scale, colors);
+  drawRows(ctx, rows, [0, 0], [(multi ? 2 : 1) * scale, scale], colors);
   return c;
 }
 
@@ -276,42 +276,40 @@ export class PaintCanvas {
       ctx.fillStyle = PALETTE[this.colors.bg & 15];
       ctx.fillRect(0, 0, W, H);
     }
-    // the onion skin: another image (the frame before), faint, under this one; a sprite's other layer, under or over it
     const layer = ({ rows, multi, colors, alpha = 0.28 }) => {
       ctx.globalAlpha = alpha;
-      drawRows(ctx, rows, 0, 0, this.cell * (multi ? 2 : 1), this.cell, { ...colors, bg: null });
+      drawRows(ctx, rows, [0, 0], [this.cell * (multi ? 2 : 1), this.cell], { ...colors, bg: null });
       ctx.globalAlpha = 1;
     };
     for (const l of this.under || []) layer(l);
-    drawRows(ctx, this.rows, 0, 0, pw, this.cell, this.colors.bg == null ? this.colors : { ...this.colors, bg: null });
+    drawRows(ctx, this.rows, [0, 0], [pw, this.cell], this.colors.bg == null ? this.colors : { ...this.colors, bg: null });
     if (this.over) layer(this.over);
-    if (this.grid && this.cell >= 6) {
-      ctx.strokeStyle = 'rgb(255 255 255 / 0.07)';
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      for (let x = 0; x <= this.cols; x++) (ctx.moveTo(x * pw + 0.5, 0), ctx.lineTo(x * pw + 0.5, H));
-      for (let y = 0; y <= this.rows.length; y++) (ctx.moveTo(0, y * this.cell + 0.5), ctx.lineTo(W, y * this.cell + 0.5));
-      ctx.stroke();
-      // the byte boundaries of a sprite (every 8 screen pixels) a bit stronger
-      ctx.strokeStyle = 'rgb(255 211 107 / 0.16)';
-      ctx.beginPath();
-      for (let x = 8 / wide; x < this.cols; x += 8 / wide) (ctx.moveTo(x * pw + 0.5, 0), ctx.lineTo(x * pw + 0.5, H));
-      ctx.stroke();
-      // where one sprite image ends and the next begins
-      if (this.seams) {
-        ctx.strokeStyle = 'rgb(255 211 107 / 0.5)';
-        ctx.beginPath();
-        for (let x = 24 / wide; x < this.cols; x += 24 / wide) (ctx.moveTo(x * pw + 0.5, 0), ctx.lineTo(x * pw + 0.5, H));
-        for (let y = 21; y < this.rows.length; y += 21) (ctx.moveTo(0, y * this.cell + 0.5), ctx.lineTo(W, y * this.cell + 0.5));
-        ctx.stroke();
-      }
-    }
+    if (this.grid && this.cell >= 6) this.drawGrid(ctx, wide, pw, W, H);
     if (this.hover && !this.stroke) {
       const [x, y] = this.hover;
       ctx.strokeStyle = '#ffd36b';
       ctx.lineWidth = 2;
       ctx.strokeRect(x * pw + 1, y * this.cell + 1, pw - 2, this.cell - 2);
     }
+  }
+
+  drawGrid(ctx, wide, pw, W, H) {
+    ctx.strokeStyle = 'rgb(255 255 255 / 0.07)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let x = 0; x <= this.cols; x++) (ctx.moveTo(x * pw + 0.5, 0), ctx.lineTo(x * pw + 0.5, H));
+    for (let y = 0; y <= this.rows.length; y++) (ctx.moveTo(0, y * this.cell + 0.5), ctx.lineTo(W, y * this.cell + 0.5));
+    ctx.stroke();
+    ctx.strokeStyle = 'rgb(255 211 107 / 0.16)';
+    ctx.beginPath();
+    for (let x = 8 / wide; x < this.cols; x += 8 / wide) (ctx.moveTo(x * pw + 0.5, 0), ctx.lineTo(x * pw + 0.5, H));
+    ctx.stroke();
+    if (!this.seams) return;
+    ctx.strokeStyle = 'rgb(255 211 107 / 0.5)';
+    ctx.beginPath();
+    for (let x = 24 / wide; x < this.cols; x += 24 / wide) (ctx.moveTo(x * pw + 0.5, 0), ctx.lineTo(x * pw + 0.5, H));
+    for (let y = 21; y < this.rows.length; y += 21) (ctx.moveTo(0, y * this.cell + 0.5), ctx.lineTo(W, y * this.cell + 0.5));
+    ctx.stroke();
   }
 }
 
@@ -454,8 +452,8 @@ export function sheetPng(items, { w, h: ch, perRow }) {
   const ctx = c.getContext('2d');
   items.forEach((it, i) => {
     const at = [(i % perRow) * w, Math.floor(i / perRow) * ch];
-    drawRows(ctx, it.rows, ...at, it.multi ? 2 : 1, 1, it.colors);
-    if (it.outline) drawRows(ctx, it.outline, ...at, 1, 1, { bg: null, own: 0 });
+    drawRows(ctx, it.rows, at, [it.multi ? 2 : 1, 1], it.colors);
+    if (it.outline) drawRows(ctx, it.outline, at, [1, 1], { bg: null, own: 0 });
   });
   return new Promise((resolve) => c.toBlob(resolve, 'image/png'));
 }

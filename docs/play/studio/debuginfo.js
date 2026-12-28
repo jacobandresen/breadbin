@@ -30,6 +30,27 @@ function fields(rest) {
 /** The ids in a "3+4+9" list. */
 const ids = (v) => (v === undefined || v === '' ? [] : String(v).split('+').map(Number));
 
+function parseRecords(text) {
+  const recs = { file: new Map(), line: [], span: new Map(), seg: new Map(), scope: [], sym: new Map() };
+  for (const raw of String(text).split('\n')) {
+    const tab = raw.indexOf('\t');
+    if (tab < 0) continue;
+    const type = raw.slice(0, tab);
+    const f = fields(raw.slice(tab + 1));
+    if (type === 'line' || type === 'scope') recs[type].push(f);
+    else if (recs[type] instanceof Map) recs[type].set(f.id, f);
+  }
+  return recs;
+}
+
+function indexStarts(files) {
+  const starts = new Map();
+  for (const [file, lines] of files) {
+    for (const [line, addrs] of lines) for (const a of addrs) if (!starts.has(a)) starts.set(a, { file, line });
+  }
+  return starts;
+}
+
 export class DebugInfo {
   /**
    * Read ld65's debug file. Lines of the files cc65 wrote (.build/*.s) are
@@ -37,15 +58,7 @@ export class DebugInfo {
    * off the files' names (the build's working folder).
    */
   constructor(text = '', { work = '' } = {}) {
-    const recs = { file: new Map(), line: [], span: new Map(), seg: new Map(), scope: [], sym: new Map() };
-    for (const raw of String(text).split('\n')) {
-      const tab = raw.indexOf('\t');
-      if (tab < 0) continue;
-      const type = raw.slice(0, tab);
-      const f = fields(raw.slice(tab + 1));
-      if (type === 'line' || type === 'scope') recs[type].push(f);
-      else if (recs[type] instanceof Map) recs[type].set(f.id, f);
-    }
+    const recs = parseRecords(text);
     const name = (id) => {
       let n = recs.file.get(id)?.name || '';
       if (work && n.startsWith(`${work}/`)) n = n.slice(work.length + 1);
@@ -56,38 +69,34 @@ export class DebugInfo {
       const seg = s && recs.seg.get(s.seg);
       return seg ? [seg.start + s.start, seg.start + s.start + s.size] : null;
     };
-
-    /** file -> line -> [first addresses] (a line can have several: a for loop's start and its step) */
     this.files = new Map();
-    /** [start, end, file, line], for lineAt */
     this.ranges = [];
-    for (const l of recs.line) {
+    this.indexLines(recs.line, name, spanAt);
+    this.starts = indexStarts(this.files);
+    this.funcs = recs.scope
+      .filter((s) => s.type === 'scope' && s.sym !== undefined)
+      .map((s) => ({ name: String(s.name).replace(/^_/, ''), ranges: ids(s.span).map(spanAt).filter(Boolean) }))
+      .filter((f) => f.ranges.length);
+  }
+
+  addLineSpans(file, line, spans, spanAt) {
+    for (const r of ids(spans).map(spanAt)) {
+      if (!r || r[1] <= r[0]) continue;
+      const lines = this.files.get(file) ?? this.files.set(file, new Map()).get(file);
+      const at = lines.get(line) ?? lines.set(line, []).get(line);
+      if (!at.includes(r[0])) at.push(r[0]);
+      this.ranges.push([r[0], r[1], file, line]);
+    }
+  }
+
+  indexLines(linesRec, name, spanAt) {
+    for (const l of linesRec) {
       const file = name(l.file);
-      // a C line (type 1), or a line of a project's own assembly file (type 0: not a macro's)
       const own = l.type === 1 || ((l.type ?? 0) === 0 && /\.(s|asm|a65)$/i.test(file));
-      if (!own || !file || file.startsWith('/') || file.startsWith('.build/')) continue;
-      for (const r of ids(l.span).map(spanAt)) {
-        if (!r || r[1] <= r[0]) continue;
-        const lines = this.files.get(file) ?? this.files.set(file, new Map()).get(file);
-        const at = lines.get(l.line) ?? lines.set(l.line, []).get(l.line);
-        if (!at.includes(r[0])) at.push(r[0]);
-        this.ranges.push([r[0], r[1], file, l.line]);
-      }
+      if (own && file && !file.startsWith('/') && !file.startsWith('.build/')) this.addLineSpans(file, l.line, l.span, spanAt);
     }
     for (const lines of this.files.values()) for (const a of lines.values()) a.sort((x, y) => x - y);
-    // the narrowest range first, so lineAt finds the most precise line
     this.ranges.sort((a, b) => a[0] - b[0] || a[1] - a[0] - (b[1] - b[0]));
-    /** address -> { file, line }, for the lines' first addresses */
-    this.starts = new Map();
-    for (const [file, lines] of this.files) for (const [line, addrs] of lines) for (const a of addrs) if (!this.starts.has(a)) this.starts.set(a, { file, line });
-
-    /** functions: { name, ranges: [[start, end]...] } (C names, without cc65's "_") */
-    this.funcs = [];
-    for (const s of recs.scope) {
-      if (s.type !== 'scope' || s.sym === undefined) continue;
-      const ranges = ids(s.span).map(spanAt).filter(Boolean);
-      if (ranges.length) this.funcs.push({ name: String(s.name).replace(/^_/, ''), ranges });
-    }
   }
 
   /** The first addresses of `file`'s line `line` ([] if it made no code). */

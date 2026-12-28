@@ -14,6 +14,18 @@ const MAX_BYTES = 8;
  * each one's size where cc65's assembly said; otherwise it reaches to the next
  * label. [{ name, addr, size, unit }], by address.
  */
+const isUserGlobal = (name, skip) => /^_[a-z]/i.test(name) && !/^_bb_/.test(name) && !/^__/.test(name) && !skip.has(name.slice(1));
+
+function nextAddr(all, from, addr, limit) {
+  for (let j = from; j < all.length; j++) if (all[j].addr > addr) return Math.min(limit, all[j].addr);
+  return limit;
+}
+
+function globalEntry(key, addr, next, known, t) {
+  const unit = (typeof t === 'object' ? t.unit : t) || known?.unit || 1;
+  return { name: key, addr, size: known?.size || Math.max(1, next - addr), unit, signed: typeof t === 'object' ? t.signed : false };
+}
+
 export function globals(labels, memory, sizes = {}, { hidden = [], types = {} } = {}) {
   const skip = new Set(hidden);
   const segs = (memory?.segments || []).filter((s) => /^(BSS|DATA)$/.test(s.name));
@@ -23,18 +35,10 @@ export function globals(labels, memory, sizes = {}, { hidden = [], types = {} } 
   for (let i = 0; i < all.length; i++) {
     const { name, addr } = all[i];
     const seg = inSeg(addr);
-    if (!seg || !/^_[a-z]/i.test(name) || /^_bb_/.test(name) || /^__/.test(name) || skip.has(name.slice(1))) continue;
-    // the next label, of any kind, ends it (or the segment's end)
-    let next = seg.start + seg.size;
-    for (let j = i + 1; j < all.length; j++) {
-      if (all[j].addr > addr) {
-        next = Math.min(next, all[j].addr);
-        break;
-      }
-    }
-    const known = sizes[name.slice(1)];
-    const t = types[name.slice(1)];
-    out.push({ name: name.slice(1), addr, size: known?.size || Math.max(1, next - addr), unit: (typeof t === 'object' ? t.unit : t) || known?.unit || 1, signed: typeof t === 'object' ? t.signed : false });
+    if (!seg || !isUserGlobal(name, skip)) continue;
+    const key = name.slice(1);
+    const next = nextAddr(all, i + 1, addr, seg.start + seg.size);
+    out.push(globalEntry(key, addr, next, sizes[key], types[key]));
   }
   return out;
 }
@@ -53,23 +57,24 @@ export function cTypes(files) {
  * plain `char` is unsigned; `int`, `short` and `long` are signed unless
  * declared unsigned. Pointers are unsigned.
  */
+function parseCDeclLine(line, out) {
+  const decl = /^\s*(?:static\s+|volatile\s+|const\s+)*((?:unsigned|signed)\s+)?(char|int|short|long|void)\b\s*(\*?)\s*([^;()]+);/;
+  const m = decl.exec(line);
+  if (!m) return;
+  const base = m[2] === 'char' ? 1 : m[2] === 'long' ? 4 : 2;
+  const qual = m[1] || '';
+  const signed = m[2] === 'char' ? /signed/.test(qual) && !/unsigned/.test(qual) : !/unsigned/.test(qual);
+  for (const part of m[4].split(',')) {
+    const v = /^\s*(\*?)\s*([A-Za-z_]\w*)/.exec(part);
+    if (v) out[v[2]] = m[3] || v[1] ? { unit: 2, signed: false } : { unit: base, signed };
+  }
+}
+
 export function cDecls(files) {
   const out = {};
-  // a declaration: a type, then names (with sizes, initial values in { }), then ';'; no ( ): not a function
-  const decl = /^\s*(?:static\s+|volatile\s+|const\s+)*((?:unsigned|signed)\s+)?(char|int|short|long|void)\b\s*(\*?)\s*([^;()]+);/;
   for (const [path, text] of Object.entries(files)) {
     if (!/\.(c|h)$/.test(path) || typeof text !== 'string') continue;
-    for (const line of text.split('\n')) {
-      const m = decl.exec(line);
-      if (!m) continue;
-      const base = m[2] === 'char' ? 1 : m[2] === 'long' ? 4 : 2;
-      const signed = m[2] === 'char' ? /signed/.test(m[1] || '') && !/unsigned/.test(m[1] || '') : !/unsigned/.test(m[1] || '');
-      // "a, *b, c[4] = {...}": each name, a pointer is 2 bytes whatever it points to
-      for (const part of m[4].split(',')) {
-        const v = /^\s*(\*?)\s*([A-Za-z_]\w*)/.exec(part);
-        if (v) out[v[2]] = m[3] || v[1] ? { unit: 2, signed: false } : { unit: base, signed };
-      }
-    }
+    for (const line of text.split('\n')) parseCDeclLine(line, out);
   }
   return out;
 }

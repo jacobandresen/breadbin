@@ -6,16 +6,16 @@
    "rom1541": 1,
    "id": "Edge_of_Disgrace_2008_Booze_Design_Side_A",
    "group": "Booze Design",
-   "rating": 9.65,
+   "rating": 9.66,
    "onefile": 0,
    "party": "X'2008",
    "year": 2008,
    "drive": [],
-   "sound": 0.086,
+   "sound": 0.08,
    "loud": 20,
-   "moving": 0.9598,
+   "moving": 0.9282,
    "ok": true,
-   "testedAt": "2026-11-13T06:20:10.804Z"
+   "testedAt": "2026-12-27T22:23:18.399Z"
   },
   "Lunatico_2016-10-29_Lft_Side_A": {
    "title": "Lunatico",
@@ -28,11 +28,11 @@
    "party": "X'2016",
    "year": 2016,
    "drive": [],
-   "sound": 0.074,
+   "sound": 0.088,
    "loud": 20,
-   "moving": 0.4374,
+   "moving": 0.4649,
    "ok": true,
-   "testedAt": "2026-11-13T06:20:58.525Z"
+   "testedAt": "2026-12-27T22:28:00.852Z"
   },
   "c64_Wonderland_XII_Censor_s3": {
    "title": "Wonderland XII",
@@ -45,29 +45,29 @@
    "party": "BFP 2013",
    "year": 2013,
    "drive": [],
-   "sound": 0.067,
-   "loud": 20,
-   "moving": 0.1126,
+   "sound": 0.062,
+   "loud": 16,
+   "moving": 0.0735,
    "ok": true,
-   "testedAt": "2026-11-13T06:21:53.181Z"
+   "testedAt": "2026-12-27T22:28:22.612Z"
   },
   "Daah_Those_Acid_Pills_2013-05-04_Censor_Design": {
    "title": "Daah, Those Acid Pills!",
    "csdb": 118639,
    "id": "Daah_Those_Acid_Pills_2013-05-04_Censor_Design",
    "group": "Censor Design",
-   "rating": 9.48,
+   "rating": 9.47,
    "onefile": 1,
    "party": "Demo of the Year Competition 2013",
    "year": 2013,
    "drive": [
     "DAAH, THOSE ACID@801"
    ],
-   "sound": 0.108,
+   "sound": 0.109,
    "loud": 20,
-   "moving": 0.311,
+   "moving": 0.3108,
    "ok": true,
-   "testedAt": "2026-11-13T03:15:00.040Z"
+   "testedAt": "2026-12-27T22:22:22.198Z"
   },
   "c64_starwars_s1": {
    "title": "The Star Wars Demo",
@@ -84,11 +84,11 @@
    "party": "X'2018",
    "year": 2018,
    "drive": [],
-   "sound": 0.038,
-   "loud": 14,
-   "moving": 0.9698,
+   "sound": 0.223,
+   "loud": 8,
+   "moving": 0.9312,
    "ok": true,
-   "testedAt": "2026-11-13T06:22:28.735Z"
+   "testedAt": "2026-12-27T22:29:02.650Z"
   },
   "c64_Wonderland_XII_Censor_s1": {
    "title": "Wonderland XIII",
@@ -117,16 +117,16 @@
    "rom1541": 1,
    "id": "The_Phoenix_Code_2016-10-29_Bonzai_Side_A",
    "group": "Bonzai",
-   "rating": 9.28,
+   "rating": 9.29,
    "onefile": 0,
    "party": "X'2016",
    "year": 2016,
    "drive": [],
-   "sound": 0.097,
+   "sound": 0.091,
    "loud": 20,
-   "moving": 0.0669,
+   "moving": 0.0654,
    "ok": true,
-   "testedAt": "2026-11-13T06:23:58.180Z"
+   "testedAt": "2026-12-27T22:29:45.124Z"
   },
   "Krestage_1997-04_Crest": {
    "title": "Krestage",
@@ -134,17 +134,17 @@
    "rom1541": 1,
    "id": "Krestage_1997-04_Crest",
    "group": "Crest",
-   "rating": 9.26,
+   "rating": 9.17,
    "onefile": 0,
    "party": "",
    "year": 1997,
    "drive": [],
    "sound": 0,
    "loud": 0,
-   "moving": 0.0185,
+   "moving": 0.0179,
    "ok": false,
    "reason": "no sound",
-   "testedAt": "2026-11-13T06:19:28.692Z"
+   "testedAt": "2026-12-27T22:20:57.725Z"
   },
   "Megademo_The_1988-08-12_Higher_Intelligence_Company": {
    "title": "The Megademo",
@@ -152,16 +152,16 @@
    "rom1541": 1,
    "id": "Megademo_The_1988-08-12_Higher_Intelligence_Company",
    "group": "Higher Intelligence Company",
-   "rating": 9.26,
+   "rating": 9,
    "onefile": 0,
    "party": "",
    "year": 1988,
    "drive": [],
-   "sound": 0.028,
-   "loud": 20,
-   "moving": 0.8911,
+   "sound": 0.048,
+   "loud": 19,
+   "moving": 0.893,
    "ok": true,
-   "testedAt": "2026-11-13T06:25:43.064Z"
+   "testedAt": "2026-12-27T22:31:03.254Z"
   },
   "We_Are_New_2010-10-03_Fairlight_Side_A": {
    "title": "We Are New",
@@ -169,16 +169,16 @@
    "rom1541": 1,
    "id": "We_Are_New_2010-10-03_Fairlight_Side_A",
    "group": "Fairlight",
-   "rating": 9.25,
+   "rating": 9.32,
    "onefile": 0,
    "party": "X'2010",
    "year": 2010,
    "drive": [],
-   "sound": 0.096,
-   "loud": 19,
-   "moving": 0.0953,
+   "sound": 0.075,
+   "loud": 20,
+   "moving": 0.1481,
    "ok": true,
-   "testedAt": "2026-11-13T06:25:27.569Z"
+   "testedAt": "2026-12-27T22:30:48.448Z"
   },
   "La_Linea_2002_Breeze_Designs": {
    "title": "La Linea 85%",
@@ -186,16 +186,16 @@
    "rom1541": 1,
    "id": "La_Linea_2002_Breeze_Designs",
    "group": "Breeze",
-   "rating": 9.24,
+   "rating": 9.25,
    "onefile": 0,
    "party": "Mekka &amp; Symposium 2002",
    "year": 2002,
    "drive": [],
-   "sound": 0.074,
-   "loud": 19,
-   "moving": 0.0159,
+   "sound": 0.127,
+   "loud": 18,
+   "moving": 0.0196,
    "ok": true,
-   "testedAt": "2026-11-13T06:26:56.827Z"
+   "testedAt": "2026-12-27T22:31:05.619Z"
   },
   "Ice_Cream_Castle_1991-04_Crest_Side_A_f_NTSC_99_Percent": {
    "title": "Ice Cream Castle",
@@ -203,36 +203,34 @@
    "rom1541": 1,
    "id": "Ice_Cream_Castle_1991-04_Crest_Side_A_f_NTSC_99_Percent",
    "group": "Crest",
-   "rating": 9.24,
+   "rating": 9.17,
    "onefile": 0,
    "party": "",
    "year": 1991,
    "drive": [],
    "sound": 0,
    "loud": 0,
-   "moving": 0.9504,
+   "moving": 0.9479,
    "ok": false,
    "reason": "no sound",
-   "testedAt": "2026-11-13T06:28:37.025Z"
+   "testedAt": "2026-12-27T22:32:56.262Z"
   },
   "c64_poor": {
    "title": "Poor/Bias Crusher [fixed]",
    "csdb": 140387,
+   "rom1541": 1,
    "id": "c64_poor",
    "group": "",
    "rating": 9.23,
    "onefile": 0,
    "party": "",
    "year": 2015,
-   "drive": [
-    "LDR@801"
-   ],
-   "sound": 0,
-   "loud": 0,
-   "moving": 0,
-   "ok": false,
-   "reason": "picture never changed",
-   "testedAt": "2026-10-31T09:54:31.782Z"
+   "drive": [],
+   "sound": 0.124,
+   "loud": 19,
+   "moving": 0.2262,
+   "ok": true,
+   "testedAt": "2026-12-27T22:45:49.212Z"
   },
   "Desert_Dream_2007_Chorus_Side_A": {
    "title": "Desert Dream",
@@ -245,30 +243,28 @@
    "party": "Breakpoint 2007",
    "year": 2007,
    "drive": [],
-   "sound": 0.11,
-   "loud": 20,
-   "moving": 0.3926,
+   "sound": 0.116,
+   "loud": 19,
+   "moving": 0.3948,
    "ok": true,
-   "testedAt": "2026-11-13T06:28:26.652Z"
+   "testedAt": "2026-12-27T22:32:39.875Z"
   },
   "Wild_Bunch_The_19xx_Triad": {
    "title": "The Wild Bunch",
    "csdb": 41462,
+   "rom1541": 1,
    "id": "Wild_Bunch_The_19xx_Triad",
    "group": "Triad, Horizon, Focus, Instinct",
-   "rating": 9.22,
+   "rating": 9.19,
    "onefile": 0,
    "party": "X'2006",
    "year": 2006,
-   "drive": [
-    "00@801"
-   ],
-   "sound": 0,
-   "loud": 0,
-   "moving": 0.9943,
-   "ok": false,
-   "reason": "no sound",
-   "testedAt": "2026-10-31T09:55:19.878Z"
+   "drive": [],
+   "sound": 0.13,
+   "loud": 20,
+   "moving": 0.9719,
+   "ok": true,
+   "testedAt": "2026-12-27T22:08:36.478Z"
   },
   "Altered_States_50_Percent_1994_Taboo_Side_A": {
    "title": "Altered States 50%",
@@ -276,7 +272,7 @@
    "rom1541": 1,
    "id": "Altered_States_50_Percent_1994_Taboo_Side_A",
    "group": "Taboo",
-   "rating": 9.18,
+   "rating": 9.21,
    "onefile": 0,
    "party": "Visual Party 4.0",
    "year": 1994,
@@ -286,7 +282,7 @@
    "moving": 0,
    "ok": false,
    "reason": "blank screen (likely a fast loader)",
-   "testedAt": "2026-11-13T06:30:44.356Z"
+   "testedAt": "2026-12-27T22:33:32.567Z"
   },
   "Amplifire_2008_Horizon": {
    "title": "Amplifire",
@@ -294,16 +290,16 @@
    "rom1541": 1,
    "id": "Amplifire_2008_Horizon",
    "group": "Instinct, Horizon",
-   "rating": 9.18,
+   "rating": 9.2,
    "onefile": 0,
    "party": "X'2008",
    "year": 2008,
    "drive": [],
-   "sound": 0.27,
-   "loud": 20,
-   "moving": 0.4427,
+   "sound": 0.265,
+   "loud": 19,
+   "moving": 0.4455,
    "ok": true,
-   "testedAt": "2026-11-13T06:30:07.143Z"
+   "testedAt": "2026-12-27T22:32:49.789Z"
   },
   "Tower_Power_100_Percent_1994-12-30_Camelot_Side_A_h_Sharks": {
    "title": "Tower Power 100%",
@@ -311,16 +307,16 @@
    "rom1541": 1,
    "id": "Tower_Power_100_Percent_1994-12-30_Camelot_Side_A_h_Sharks",
    "group": "Camelot",
-   "rating": 9.18,
+   "rating": 9.17,
    "onefile": 0,
    "party": "The Party 1994",
    "year": 1994,
    "drive": [],
-   "sound": 0.094,
+   "sound": 0.099,
    "loud": 20,
-   "moving": 0.4681,
+   "moving": 0.4895,
    "ok": true,
-   "testedAt": "2026-11-13T06:31:51.835Z"
+   "testedAt": "2026-12-27T22:34:46.911Z"
   },
   "Dutch_Breeze_1991_Black_Mail_Side_A": {
    "title": "Dutch Breeze",
@@ -328,7 +324,7 @@
    "rom1541": 1,
    "id": "Dutch_Breeze_1991_Black_Mail_Side_A",
    "group": "Black Mail",
-   "rating": 9.18,
+   "rating": 9.16,
    "onefile": 0,
    "party": "Silicon Limited Winter Party 1991",
    "year": 1991,
@@ -337,7 +333,7 @@
    "loud": 0,
    "ok": false,
    "reason": "CPU jammed",
-   "testedAt": "2026-11-13T06:33:01.289Z"
+   "testedAt": "2026-12-27T22:35:24.338Z"
   },
   "Mekanix_2010-10-03_Booze_Design_Instinct": {
    "title": "Mekanix",
@@ -345,16 +341,16 @@
    "rom1541": 1,
    "id": "Mekanix_2010-10-03_Booze_Design_Instinct",
    "group": "Booze Design, Instinct",
-   "rating": 9.17,
+   "rating": 9.2,
    "onefile": 0,
    "party": "X'2010",
    "year": 2010,
    "drive": [],
-   "sound": 0.063,
+   "sound": 0.077,
    "loud": 20,
-   "moving": 0.9732,
+   "moving": 0.9875,
    "ok": true,
-   "testedAt": "2026-11-13T06:33:22.555Z"
+   "testedAt": "2026-12-27T22:34:37.630Z"
   },
   "1991_2011-08-07_Booze_Design": {
    "title": "1991",
@@ -367,18 +363,18 @@
    "party": "LCP 2011",
    "year": 2011,
    "drive": [],
-   "sound": 0.11,
+   "sound": 0.103,
    "loud": 20,
-   "moving": 0.9362,
+   "moving": 0.9357,
    "ok": true,
-   "testedAt": "2026-11-13T06:34:31.929Z"
+   "testedAt": "2026-12-27T22:35:14.796Z"
   },
   "Delirious_10_1991_Genesis_Project": {
    "title": "Delirious 10",
    "csdb": 21903,
    "id": "Delirious_10_1991_Genesis_Project",
    "group": "Genesis Project",
-   "rating": 9.16,
+   "rating": 8.81,
    "onefile": 0,
    "party": "",
    "year": 1991,
@@ -387,9 +383,9 @@
    ],
    "sound": 0.111,
    "loud": 20,
-   "moving": 0.1324,
+   "moving": 0.1235,
    "ok": true,
-   "testedAt": "2026-11-13T03:04:41.116Z"
+   "testedAt": "2026-12-27T22:15:32.919Z"
   },
   "Digital_Madness_1989_Elite": {
    "title": "Digital Madness",
@@ -403,11 +399,11 @@
    "drive": [
     "DIGITAL  MADNESS@801"
    ],
-   "sound": 0.112,
+   "sound": 0.104,
    "loud": 20,
-   "moving": 0.1309,
+   "moving": 0.1554,
    "ok": true,
-   "testedAt": "2026-11-13T03:03:23.479Z"
+   "testedAt": "2026-12-27T22:15:30.407Z"
   },
   "Thrust_Concert_1986_Stoat_Tim": {
    "title": "A Concert",
@@ -453,16 +449,16 @@
    "rom1541": 1,
    "id": "Another_Beginning_2010-10-03_Offence_Prosonix_Side_A",
    "group": "Offence, Prosonix",
-   "rating": 9.14,
+   "rating": 9.13,
    "onefile": 0,
    "party": "X'2010",
    "year": 2010,
    "drive": [],
-   "sound": 0.115,
+   "sound": 0.102,
    "loud": 20,
-   "moving": 0.0487,
+   "moving": 0.0543,
    "ok": true,
-   "testedAt": "2026-11-13T06:34:54.019Z"
+   "testedAt": "2026-12-27T22:36:25.364Z"
   },
   "So-Phisticated_III_1989-07-15_20th_Century_Composers_Black_Mail_Inorix": {
    "title": "So-Phisticated III",
@@ -470,16 +466,16 @@
    "rom1541": 1,
    "id": "So-Phisticated_III_1989-07-15_20th_Century_Composers_Black_Mail_Inorix",
    "group": "Inorix, Black Mail, 20th Century Composers",
-   "rating": 9.13,
+   "rating": 9,
    "onefile": 0,
    "party": "Venlo Meeting July 1989",
    "year": 1989,
    "drive": [],
-   "sound": 0.091,
-   "loud": 17,
-   "moving": 0.2809,
+   "sound": 0.071,
+   "loud": 20,
+   "moving": 0.2855,
    "ok": true,
-   "testedAt": "2026-11-13T06:36:56.437Z"
+   "testedAt": "2026-12-27T22:37:31.692Z"
   },
   "Cycle_2004_Booze_Design": {
    "title": "Cycle",
@@ -487,16 +483,16 @@
    "rom1541": 1,
    "id": "Cycle_2004_Booze_Design",
    "group": "Booze Design",
-   "rating": 9.13,
+   "rating": 9.12,
    "onefile": 0,
    "party": "Floppy 2004",
    "year": 2004,
    "drive": [],
-   "sound": 0.1,
+   "sound": 0.101,
    "loud": 20,
-   "moving": 0.9943,
+   "moving": 0.9796,
    "ok": true,
-   "testedAt": "2026-11-13T06:36:51.605Z"
+   "testedAt": "2026-12-27T22:37:23.654Z"
   },
   "Tower_Power_92_Percent_1993-12-29_Camelot": {
    "title": "Tower Power 92%",
@@ -523,16 +519,16 @@
    "rom1541": 1,
    "id": "Natural_Wonders_2_2008_Oxyron",
    "group": "Oxyron",
-   "rating": 9.12,
+   "rating": 9.16,
    "onefile": 0,
    "party": "X'2008",
    "year": 2008,
    "drive": [],
-   "sound": 0.061,
-   "loud": 20,
-   "moving": 0.0417,
+   "sound": 0.017,
+   "loud": 19,
+   "moving": 0.0821,
    "ok": true,
-   "testedAt": "2026-11-13T06:38:25.442Z"
+   "testedAt": "2026-12-27T22:37:07.366Z"
   },
   "Soiled_Legacy_2001_Resource_Side_A": {
    "title": "Soiled Legacy",
@@ -540,16 +536,16 @@
    "rom1541": 1,
    "id": "Soiled_Legacy_2001_Resource_Side_A",
    "group": "Resource",
-   "rating": 9.1,
+   "rating": 9.07,
    "onefile": 0,
    "party": "X'2001",
    "year": 2001,
    "drive": [],
-   "sound": 0.092,
-   "loud": 20,
-   "moving": 0.5861,
+   "sound": 0.103,
+   "loud": 19,
+   "moving": 0.5536,
    "ok": true,
-   "testedAt": "2026-11-13T06:38:29.467Z"
+   "testedAt": "2026-12-27T22:38:20.420Z"
   },
   "Red_Storm_1992-07-28_Triad": {
    "title": "Red Storm",
@@ -557,34 +553,34 @@
    "rom1541": 1,
    "id": "Red_Storm_1992-07-28_Triad",
    "group": "Triad",
-   "rating": 9.09,
+   "rating": 9.06,
    "onefile": 0,
    "party": "",
    "year": 1992,
    "drive": [],
-   "sound": 0.145,
+   "sound": 0.07,
    "loud": 20,
-   "moving": 0.5607,
+   "moving": 0.2026,
    "ok": true,
-   "testedAt": "2026-11-13T06:40:09.832Z"
+   "testedAt": "2026-12-27T22:38:50.930Z"
   },
   "Last_Traktor_III_The_1992-06-29_Horizon": {
    "title": "The Last Traktor III",
    "csdb": 11672,
    "id": "Last_Traktor_III_The_1992-06-29_Horizon",
    "group": "Horizon",
-   "rating": 9.05,
+   "rating": 8.98,
    "onefile": 0,
    "party": "Brutal &amp; Hurricane Summer Party 1992",
    "year": 1992,
    "drive": [
     "1.FRITZ LAUFWERK@801"
    ],
-   "sound": 0.053,
+   "sound": 0.074,
    "loud": 20,
-   "moving": 0.4212,
+   "moving": 0.4296,
    "ok": true,
-   "testedAt": "2026-11-13T03:07:22.896Z"
+   "testedAt": "2026-12-27T22:17:06.727Z"
   },
   "Radio_Napalm_100_Percent_1995_Reflex": {
    "title": "Radio Napalm",
@@ -599,9 +595,9 @@
    "drive": [],
    "sound": 0.076,
    "loud": 20,
-   "moving": 0.3983,
+   "moving": 0.4004,
    "ok": true,
-   "testedAt": "2026-11-13T06:40:12.905Z"
+   "testedAt": "2026-12-27T22:39:19.567Z"
   },
   "Natural_Wonders_2007_Oxyron": {
    "title": "Natural Wonders",
@@ -609,35 +605,34 @@
    "rom1541": 1,
    "id": "Natural_Wonders_2007_Oxyron",
    "group": "Oxyron",
-   "rating": 9.04,
+   "rating": 9.18,
    "onefile": 0,
    "party": "Breakpoint 2007",
    "year": 2007,
    "drive": [],
-   "sound": 0.098,
+   "sound": 0.105,
    "loud": 20,
-   "moving": 0.5316,
+   "moving": 0.5883,
    "ok": true,
-   "testedAt": "2026-11-13T06:41:40.409Z"
+   "testedAt": "2026-12-27T22:39:13.358Z"
   },
   "I_Love_the_Cube_100_Percent_2012-01-11_Samar_Productions_Side_A": {
    "title": "I Love the Cube 100%",
    "csdb": 104283,
+   "rom1541": 1,
    "id": "I_Love_the_Cube_100_Percent_2012-01-11_Samar_Productions_Side_A",
    "group": "Samar Productions",
    "rating": 9,
    "onefile": 0,
    "party": "",
    "year": 2012,
-   "drive": [
-    "----------------@801"
-   ],
+   "drive": [],
    "sound": 0,
    "loud": 0,
    "moving": 0,
    "ok": false,
-   "reason": "picture never changed",
-   "testedAt": "2026-10-31T10:03:22.189Z"
+   "reason": "stayed at BASIC",
+   "testedAt": "2026-12-27T22:09:46.851Z"
   },
   "Road_of_Excess_1990-04-16_Triangle_3532_Side_A": {
    "title": "Road of Excess",
@@ -645,72 +640,68 @@
    "rom1541": 1,
    "id": "Road_of_Excess_1990-04-16_Triangle_3532_Side_A",
    "group": "Triangle",
-   "rating": 9,
+   "rating": 8.9,
    "onefile": 0,
    "party": "Dominators/Upfront/Trilogy Party 1989",
    "year": 1990,
    "drive": [],
-   "sound": 0.103,
+   "sound": 0.097,
    "loud": 20,
-   "moving": 0.1117,
+   "moving": 0.1396,
    "ok": true,
-   "testedAt": "2026-11-13T06:41:43.869Z"
+   "testedAt": "2026-12-27T22:40:04.811Z"
   },
   "Unnamed_Demo_The_1991_Camelot": {
    "title": "The Un-named Demo",
    "csdb": 1758,
    "id": "Unnamed_Demo_The_1991_Camelot",
    "group": "Camelot",
-   "rating": 9,
+   "rating": 9.14,
    "onefile": 0,
    "party": "",
    "year": 1991,
    "drive": [
     ">CAMELOT/T.U.D.<@801"
    ],
-   "sound": 0.129,
+   "sound": 0.124,
    "loud": 20,
-   "moving": 0.1285,
+   "moving": 0.1158,
    "ok": true,
-   "testedAt": "2026-11-13T03:06:01.523Z"
+   "testedAt": "2026-12-27T22:16:57.784Z"
   },
   "Dream_Travel_100_Percent_2012-02-02_Samar_Productions": {
    "title": "Dream Travel 100%",
    "csdb": 104705,
+   "rom1541": 1,
    "id": "Dream_Travel_100_Percent_2012-02-02_Samar_Productions",
    "group": "Samar Productions",
-   "rating": 8.97,
+   "rating": 9,
    "onefile": 0,
    "party": "",
    "year": 2012,
-   "drive": [
-    "..DREAM TRAVEL..@801"
-   ],
+   "drive": [],
    "sound": 0,
    "loud": 0,
-   "moving": 0,
    "ok": false,
-   "reason": "stayed at BASIC",
-   "testedAt": "2026-10-31T10:04:51.330Z"
+   "reason": "CPU jammed",
+   "testedAt": "2026-12-27T22:10:00.049Z"
   },
   "Ammonite_2016-10-29_Fossil": {
    "title": "Ammonite",
    "csdb": 151281,
+   "rom1541": 1,
    "id": "Ammonite_2016-10-29_Fossil",
    "group": "Fossil",
-   "rating": 8.96,
+   "rating": 9,
    "onefile": 0,
    "party": "X'2016",
    "year": 2016,
-   "drive": [
-    "AMMONITE -FOSSIL@801"
-   ],
-   "sound": 0,
-   "loud": 0,
-   "moving": 0,
-   "ok": false,
-   "reason": "stayed at BASIC",
-   "testedAt": "2026-10-31T10:04:59.537Z"
+   "drive": [],
+   "sound": 0.203,
+   "loud": 20,
+   "moving": 0.8233,
+   "ok": true,
+   "testedAt": "2026-12-27T22:10:22.182Z"
   },
   "Krestology_100_Percent_1996_Crest_Side_A": {
    "title": "Krestology",
@@ -718,72 +709,70 @@
    "rom1541": 1,
    "id": "Krestology_100_Percent_1996_Crest_Side_A",
    "group": "Crest",
-   "rating": 8.95,
+   "rating": 8.97,
    "onefile": 0,
    "party": "",
    "year": 1996,
    "drive": [],
-   "sound": 0.142,
-   "loud": 20,
-   "moving": 0.972,
+   "sound": 0.103,
+   "loud": 19,
+   "moving": 0.9713,
    "ok": true,
-   "testedAt": "2026-11-13T06:18:40.723Z"
+   "testedAt": "2026-12-27T22:20:22.700Z"
   },
   "Visuality_3_1993-12-29_Visual_Reality_h_Planet64": {
    "title": "Visuality 3",
    "csdb": 2536,
+   "rom1541": 1,
    "id": "Visuality_3_1993-12-29_Visual_Reality_h_Planet64",
    "group": "Visual Reality",
-   "rating": 8.94,
+   "rating": 8.88,
    "onefile": 0,
    "party": "The Party 1992",
    "year": 1993,
-   "drive": [
-    "VISUALITY 3  /VR@801"
-   ],
+   "drive": [],
    "sound": 0,
    "loud": 0,
-   "moving": 0.0006,
+   "moving": 0,
    "ok": false,
-   "reason": "BRK AT $8A9E",
-   "testedAt": "2026-10-31T10:05:47.333Z"
+   "reason": "stayed at BASIC",
+   "testedAt": "2026-12-27T22:12:00.534Z"
   },
   "Spasmolytic_1993-12-29_Censor_Design_Side_A": {
    "title": "Spasmolytic",
    "csdb": 636,
    "id": "Spasmolytic_1993-12-29_Censor_Design_Side_A",
    "group": "Censor Design",
-   "rating": 8.93,
+   "rating": 8.89,
    "onefile": 0,
    "party": "The Party 1993",
    "year": 1993,
    "drive": [
     "->SPASMOLYTIC!<-@801"
    ],
-   "sound": 0.097,
+   "sound": 0.101,
    "loud": 20,
-   "moving": 0.1361,
+   "moving": 0.1423,
    "ok": true,
-   "testedAt": "2026-11-13T03:09:50.481Z"
+   "testedAt": "2026-12-27T22:18:37.215Z"
   },
   "Youthquake_1989_Contex": {
    "title": "Youthquake",
    "csdb": 3202,
+   "rom1541": 1,
    "id": "Youthquake_1989_Contex",
    "group": "Contex",
-   "rating": 8.92,
+   "rating": 8.5,
    "onefile": 0,
    "party": "2000 A.D. Party",
    "year": 1989,
-   "drive": [
-    "YOUTHQUAKE  /CTX@6f8"
-   ],
+   "drive": [],
    "sound": 0,
    "loud": 0,
-   "moving": 0.2645,
+   "moving": 0.2683,
    "ok": false,
    "reason": "no sound",
-   "testedAt": "2026-10-31T10:06:35.335Z"
+   "testedAt": "2026-12-27T22:51:03.515Z"
   },
   "Crest_Light_1992_Crest": {
    "title": "Crest Light",
@@ -797,30 +786,29 @@
    "drive": [
     "CREST......LIGHT@801"
    ],
-   "sound": 0.088,
-   "loud": 19,
-   "moving": 0.0261,
+   "sound": 0.113,
+   "loud": 20,
+   "moving": 0.0265,
    "ok": true,
-   "testedAt": "2026-11-13T03:08:34.918Z"
+   "testedAt": "2026-12-27T22:18:21.779Z"
   },
   "Non_Plus_Ultra_64_Percent_2006-04-15_Singular": {
    "title": "Non Plus Ultra 64%",
    "csdb": 32442,
+   "rom1541": 1,
    "id": "Non_Plus_Ultra_64_Percent_2006-04-15_Singular",
    "group": "Singular",
    "rating": 8.88,
    "onefile": 0,
    "party": "Breakpoint 2006",
    "year": 2006,
-   "drive": [
-    "N+U    /SINGULAR@801"
-   ],
+   "drive": [],
    "sound": 0,
    "loud": 0,
    "moving": 0.0006,
    "ok": false,
-   "reason": "BRK AT $D194",
-   "testedAt": "2026-10-31T10:07:22.919Z"
+   "reason": "stayed at BASIC",
+   "testedAt": "2026-12-27T22:12:11.214Z"
   },
   "Rutig_Banan_1989-11-05_Fairlight": {
    "title": "Rutig Banan",
@@ -834,30 +822,29 @@
    "drive": [
     "RUTIG BANAN!/FLT@801"
    ],
-   "sound": 0.116,
+   "sound": 0.114,
    "loud": 20,
-   "moving": 0.3158,
+   "moving": 0.3262,
    "ok": true,
-   "testedAt": "2026-12-23T11:51:52.444Z"
+   "testedAt": "2026-12-27T22:15:31.392Z"
   },
   "Visuality_2_1992_Visual_Reality": {
    "title": "Visuality II",
    "csdb": 2535,
+   "rom1541": 1,
    "id": "Visuality_2_1992_Visual_Reality",
    "group": "Visual Reality",
-   "rating": 8.86,
+   "rating": 9.02,
    "onefile": 0,
    "party": "Brutal &amp; Hurricane Summer Party 1992",
    "year": 1992,
-   "drive": [
-    "VISUALITY 2  /VR@801"
-   ],
+   "drive": [],
    "sound": 0,
    "loud": 0,
    "moving": 0,
    "ok": false,
    "reason": "blank screen (likely a fast loader)",
-   "testedAt": "2026-10-31T10:08:10.700Z"
+   "testedAt": "2026-12-27T22:09:37.262Z"
   },
   "Verzin_Maar_Iets_Leuks_2010-08-11_Focus": {
    "title": "Verzin maar iets Leuks",
@@ -871,11 +858,11 @@
    "drive": [
     "INDULGER@801"
    ],
-   "sound": 0.128,
-   "loud": 19,
-   "moving": 0.0844,
+   "sound": 0.124,
+   "loud": 20,
+   "moving": 0.0665,
    "ok": true,
-   "testedAt": "2026-11-13T03:13:47.087Z"
+   "testedAt": "2026-12-27T22:21:42.984Z"
   },
   "Zack_is_Back_2010-04-04_Onslaught": {
    "title": "Zak Is Back",
@@ -889,48 +876,46 @@
    "drive": [
     "ZAK IS BACK@801"
    ],
-   "sound": 0.107,
+   "sound": 0.078,
    "loud": 20,
-   "moving": 0.0322,
+   "moving": 0.034,
    "ok": true,
-   "testedAt": "2026-11-13T03:14:54.678Z"
+   "testedAt": "2026-12-27T22:21:51.185Z"
   },
   "c64_atlantis_and_delysid-asoa_2019": {
    "title": "ASOA 2019",
    "csdb": 180604,
+   "rom1541": 1,
    "id": "c64_atlantis_and_delysid-asoa_2019",
    "group": "Delysid, Atlantis",
    "rating": 8.8,
    "onefile": 0,
    "party": "ATWOODS Summer Open-Air 2019",
    "year": 2019,
-   "drive": [
-    "@801"
-   ],
-   "sound": 0,
-   "loud": 0,
-   "moving": 0,
-   "ok": false,
-   "reason": "stayed at BASIC",
-   "testedAt": "2026-10-31T10:09:37.246Z"
+   "drive": [],
+   "sound": 0.22,
+   "loud": 20,
+   "moving": 0.4787,
+   "ok": true,
+   "testedAt": "2026-12-27T22:45:44.767Z"
   },
   "Disappear_2007-04-01_MM": {
    "title": "Disappear",
    "csdb": 47942,
    "id": "Disappear_2007-04-01_MM",
    "group": "M&amp;M",
-   "rating": 8.8,
+   "rating": 8.71,
    "onefile": 1,
    "party": "S:T Lars Meeting III",
    "year": 2007,
    "drive": [
     "DISAPPEAR   /M&M@801"
    ],
-   "sound": 0.063,
+   "sound": 0.049,
    "loud": 20,
-   "moving": 0.9923,
+   "moving": 0.9939,
    "ok": true,
-   "testedAt": "2026-11-13T03:12:28.626Z"
+   "testedAt": "2026-12-27T22:20:10.986Z"
   },
   "Legoland_3_1993-12-29_Fairlight": {
    "title": "Legoland 3",
@@ -944,11 +929,11 @@
    "drive": [
     "LEGOTIMES!  /FLT@801"
    ],
-   "sound": 0.112,
-   "loud": 19,
-   "moving": 0.0342,
+   "sound": 0.134,
+   "loud": 20,
+   "moving": 0.0303,
    "ok": true,
-   "testedAt": "2026-11-13T03:09:52.651Z"
+   "testedAt": "2026-12-27T22:18:31.280Z"
   },
   "VSPIK_1987-10-30_The_Mean_Team": {
    "title": "VSP&IK+",
@@ -969,56 +954,53 @@
   "c64_proxima_aroused_side_1": {
    "title": "Aroused",
    "csdb": 179558,
+   "rom1541": 1,
    "id": "c64_proxima_aroused_side_1",
    "group": "Proxima",
-   "rating": 8.77,
+   "rating": 8.67,
    "onefile": 0,
    "party": "Solskogen 2019",
    "year": 2019,
    "drive": [],
-   "sound": 0,
-   "loud": 0,
-   "ok": false,
-   "reason": "CPU jammed",
-   "testedAt": "2026-10-31T10:11:11.909Z"
+   "sound": 0.176,
+   "loud": 20,
+   "moving": 0.9939,
+   "ok": true,
+   "testedAt": "2026-12-27T22:48:23.175Z"
   },
   "Royal_Scam_The_1991_Pretzel_Logic": {
    "title": "The Royal Scam",
    "csdb": 4157,
+   "rom1541": 1,
    "id": "Royal_Scam_The_1991_Pretzel_Logic",
    "group": "Pretzel Logic",
    "rating": 8.75,
    "onefile": 0,
    "party": "",
    "year": 1991,
-   "drive": [
-    "THE ROYAL SCAM@801"
-   ],
-   "sound": 0.107,
+   "drive": [],
+   "sound": 0.104,
    "loud": 20,
-   "moving": 0,
-   "ok": false,
-   "reason": "blank screen (likely a fast loader)",
-   "testedAt": "2026-10-31T10:11:20.609Z"
+   "moving": 0.1432,
+   "ok": true,
+   "testedAt": "2026-12-27T22:47:16.328Z"
   },
   "Just_Dance_64_2011-11-22_Algorithm": {
    "title": "Just Dance 64",
    "csdb": 102930,
+   "rom1541": 1,
    "id": "Just_Dance_64_2011-11-22_Algorithm",
    "group": "Algotech",
    "rating": 8.75,
    "onefile": 0,
    "party": "",
    "year": 2011,
-   "drive": [
-    "JUST DANCE@801"
-   ],
-   "sound": 0,
-   "loud": 0,
-   "moving": 0.0006,
-   "ok": false,
-   "reason": "BRK AT $080D",
-   "testedAt": "2026-10-31T10:12:02.546Z"
+   "drive": [],
+   "sound": 0.057,
+   "loud": 20,
+   "moving": 0.4176,
+   "ok": true,
+   "testedAt": "2026-12-27T22:46:39.184Z"
   },
   "c64_scarface": {
    "title": "Scarface!",
@@ -1086,30 +1068,29 @@
    "drive": [
     "WATER@801"
    ],
-   "sound": 0.146,
+   "sound": 0.121,
    "loud": 20,
-   "moving": 0.5184,
+   "moving": 0.5214,
    "ok": true,
-   "testedAt": "2026-11-13T03:12:24.533Z"
+   "testedAt": "2026-12-27T22:20:01.664Z"
   },
   "Voodoo_People_1995-12_No_Name": {
    "title": "Voodoo People",
    "csdb": 37,
+   "rom1541": 1,
    "id": "Voodoo_People_1995-12_No_Name",
    "group": "No Name",
-   "rating": 8.73,
+   "rating": 8.5,
    "onefile": 0,
    "party": "The Party 1995",
    "year": 1995,
-   "drive": [
-    "VOODOOPEOPLEB/NN@801"
-   ],
+   "drive": [],
    "sound": 0,
    "loud": 0,
-   "moving": 0,
+   "moving": 0.0006,
    "ok": false,
-   "reason": "blank screen (likely a fast loader)",
-   "testedAt": "2026-10-31T10:13:44.240Z"
+   "reason": "?SYNTAX ERROR IN 1998",
+   "testedAt": "2026-12-27T22:50:54.622Z"
   },
   "Terminus_1990_Drew_Rodger": {
    "title": "Terminus",
@@ -1135,75 +1116,75 @@
    "csdb": 96,
    "id": "One_Year_Camelot_3_1991_Camelot",
    "group": "Camelot",
-   "rating": 8.67,
+   "rating": 8.76,
    "onefile": 0,
    "party": "The Party 1991",
    "year": 1991,
    "drive": [
     "ONE YEAR CAMELOT@801"
    ],
-   "sound": 0.082,
+   "sound": 0.096,
    "loud": 20,
-   "moving": 0.0422,
+   "moving": 0.2115,
    "ok": true,
-   "testedAt": "2026-10-31T10:17:14.710Z"
+   "testedAt": "2026-12-27T22:23:08.141Z"
   },
   "Totally_Stoned_2_1993-05-30_Booze_Design_Side_A": {
    "title": "Totally Stoned 2",
    "csdb": 7580,
+   "rom1541": 1,
+   "parts": [
+    "Totally_Stoned_2_1993-05-30_Booze_Design_Side_A",
+    "Totally_Stoned_2_1993-05-30_Booze_Design_Side_B_Obnoxious_1992-02_Booze_Design"
+   ],
    "id": "Totally_Stoned_2_1993-05-30_Booze_Design_Side_A",
    "group": "Booze Design",
-   "rating": 8.67,
+   "rating": 8.7,
    "onefile": 0,
    "party": "The Computer Crossroad 1993",
    "year": 1993,
-   "drive": [
-    "BOOZE DESIGN@801"
-   ],
+   "drive": [],
    "sound": 0,
    "loud": 0,
    "moving": 0,
    "ok": false,
    "reason": "blank screen (likely a fast loader)",
-   "testedAt": "2026-10-31T10:18:20.670Z"
+   "testedAt": "2026-12-27T22:48:25.730Z"
   },
   "helloFRIEND_2005_Fairlight": {
    "title": "Hello:FRIEND",
    "csdb": 19414,
+   "rom1541": 1,
    "id": "helloFRIEND_2005_Fairlight",
    "group": "Fairlight",
-   "rating": 8.65,
+   "rating": 8.61,
    "onefile": 0,
    "party": "LCP 2005",
    "year": 2005,
-   "drive": [
-    "HELLO FRIEND/FLT@801"
-   ],
-   "sound": 0,
-   "loud": 0,
-   "moving": 0,
-   "ok": false,
-   "reason": "blank screen (likely a fast loader)",
-   "testedAt": "2026-10-31T10:18:03.280Z"
+   "drive": [],
+   "sound": 0.122,
+   "loud": 17,
+   "moving": 0.9939,
+   "ok": true,
+   "testedAt": "2026-12-27T22:49:12.634Z"
   },
   "Place_in_the_Space_1992_Taboo": {
    "title": "Place in the Space",
    "csdb": 3229,
+   "rom1541": 1,
    "id": "Place_in_the_Space_1992_Taboo",
    "group": "Taboo",
-   "rating": 8.64,
+   "rating": 8.69,
    "onefile": 0,
    "party": "Skylight Party December '92",
    "year": 1992,
-   "drive": [
-    "PLACE IN SPACE@801"
-   ],
+   "drive": [],
    "sound": 0,
    "loud": 0,
    "moving": 0,
    "ok": false,
    "reason": "blank screen (likely a fast loader)",
-   "testedAt": "2026-10-31T10:18:51.291Z"
+   "testedAt": "2026-12-27T22:48:21.999Z"
   },
   "Future_Shock_1986_Borderzone": {
    "title": "Future Shock",
@@ -1227,21 +1208,20 @@
   "Coma_Light_11_1993-12-29_Oxyron_Side_A": {
    "title": "Coma Light 11",
    "csdb": 782,
+   "rom1541": 1,
    "id": "Coma_Light_11_1993-12-29_Oxyron_Side_A",
    "group": "Oxyron",
    "rating": 8.6,
    "onefile": 0,
    "party": "The Party 1993",
    "year": 1993,
-   "drive": [
-    "-COMA  LIGHT 11-@31a"
-   ],
+   "drive": [],
    "sound": 0,
    "loud": 0,
-   "moving": 0.0006,
+   "moving": 0.0007,
    "ok": false,
    "reason": "?SYNTAX ERROR",
-   "testedAt": "2026-10-31T10:19:39.286Z"
+   "testedAt": "2026-12-27T22:50:53.250Z"
   },
   "Decline_of_Kali_2007-08-12_K2_Wrath_Designs": {
    "title": "Decline of Kali",
@@ -1255,11 +1235,11 @@
    "drive": [
     "DECLINE OF KALI@801"
    ],
-   "sound": 0.057,
+   "sound": 0.111,
    "loud": 20,
-   "moving": 0.4473,
+   "moving": 0.4537,
    "ok": true,
-   "testedAt": "2026-11-13T03:13:41.310Z"
+   "testedAt": "2026-12-27T22:21:35.022Z"
   },
   "Parapsykolog_1992_Panoramic_Designs": {
    "title": "Parapsykolog",
@@ -1273,83 +1253,83 @@
    "drive": [
     "PARAPSYKOLOG!/PD@801"
    ],
-   "sound": 0.107,
-   "loud": 11,
-   "moving": 0.0021,
+   "sound": 0.077,
+   "loud": 20,
+   "moving": 0.9939,
    "ok": true,
-   "testedAt": "2026-11-13T03:38:10.046Z"
+   "testedAt": "2026-12-27T22:18:23.194Z"
   },
   "Splish_Splash_1998_Padua": {
    "title": "Splish Splash",
    "csdb": 829,
    "id": "Splish_Splash_1998_Padua",
    "group": "Padua",
-   "rating": 8.55,
+   "rating": 8.67,
    "onefile": 1,
    "party": "Mekka &amp; Symposium 1998",
    "year": 1998,
    "drive": [
     "SPLISHSPLASH/PDA@801"
    ],
-   "sound": 0.065,
-   "loud": 20,
-   "moving": 0.1778,
+   "sound": 0.064,
+   "loud": 19,
+   "moving": 0.9879,
    "ok": true,
-   "testedAt": "2026-10-31T10:20:43.087Z"
+   "testedAt": "2026-12-27T22:23:19.970Z"
   },
   "Brutal_III_1990-12_Light": {
    "title": "Brutal III",
    "csdb": 2580,
    "id": "Brutal_III_1990-12_Light",
    "group": "Light",
-   "rating": 8.53,
+   "rating": 8.5,
    "onefile": 0,
    "party": "Dexion X-Mas Conference 90",
    "year": 1990,
    "drive": [
     "-B R U T A L 3!-@801"
    ],
-   "sound": 0.116,
-   "loud": 18,
-   "moving": 0.3115,
+   "sound": 0.119,
+   "loud": 20,
+   "moving": 0.3101,
    "ok": true,
-   "testedAt": "2026-11-13T03:04:39.715Z"
+   "testedAt": "2026-12-27T22:15:34.366Z"
   },
   "Midnite_Movie_1990_Zombie_Boys": {
    "title": "Midnite Movie",
    "csdb": 14538,
    "id": "Midnite_Movie_1990_Zombie_Boys",
    "group": "The Zombie Boys",
-   "rating": 8.5,
+   "rating": 8.33,
    "onefile": 0,
    "party": "",
    "year": 1990,
    "drive": [
     "MIDNITE MOVIE/ZB@801"
    ],
-   "sound": 0.046,
+   "sound": 0.097,
    "loud": 20,
-   "moving": 0.2344,
+   "moving": 0.8098,
    "ok": true,
-   "testedAt": "2026-10-31T10:21:30.774Z"
+   "testedAt": "2026-12-27T22:25:18.710Z"
   },
   "Royal_Touch_1992_Dominators": {
    "title": "Royal Touch",
    "csdb": 11666,
    "id": "Royal_Touch_1992_Dominators",
    "group": "Dominators",
-   "rating": 8.5,
+   "rating": 8.33,
    "onefile": 0,
    "party": "",
    "year": 1992,
    "drive": [
     "ROYAL TOUCH!/DOM@801"
    ],
-   "sound": 0.092,
+   "sound": 0.072,
    "loud": 20,
-   "moving": 0.2576,
+   "moving": 0.2682,
    "ok": true,
-   "testedAt": "2026-10-31T10:22:03.609Z"
+   "testedAt": "2026-12-27T22:23:49.489Z"
   },
   "Demo_of_the_Year_87_1987-12_Various": {
    "title": "Demo of the Year '87",
@@ -1370,21 +1350,20 @@
   "Handjob_Lotion_1990-05-14_Contex_Funeral_Note_19xx_Contex": {
    "title": "Handjob Lotion",
    "csdb": 3216,
+   "rom1541": 1,
    "id": "Handjob_Lotion_1990-05-14_Contex_Funeral_Note_19xx_Contex",
    "group": "Contex",
    "rating": 8.49,
    "onefile": 0,
    "party": "",
    "year": 1990,
-   "drive": [
-    "HANDJOB L. [CTX]@801"
-   ],
+   "drive": [],
    "sound": 0,
    "loud": 0,
-   "moving": 0,
+   "moving": 0.0838,
    "ok": false,
-   "reason": "picture never changed",
-   "testedAt": "2026-10-31T10:22:50.922Z"
+   "reason": "no sound",
+   "testedAt": "2026-12-27T22:51:56.697Z"
   },
   "Hexagone_1991_Babygang_Side_A": {
    "title": "Hexagone",
@@ -1398,30 +1377,28 @@
    "drive": [
     "HEXAGONE   [BYG]@801"
    ],
-   "sound": 0.108,
-   "loud": 19,
-   "moving": 0.0096,
+   "sound": 0.117,
+   "loud": 20,
+   "moving": 0.0088,
    "ok": true,
-   "testedAt": "2026-11-13T03:06:00.119Z"
+   "testedAt": "2026-12-27T22:17:04.609Z"
   },
   "We_Are_Mature_2011-08-07_Fairlight": {
    "title": "We Are Mature",
    "csdb": 101515,
+   "rom1541": 1,
    "id": "We_Are_Mature_2011-08-07_Fairlight",
    "group": "Fairlight",
    "rating": 8.48,
    "onefile": 0,
    "party": "LCP 2011",
    "year": 2011,
-   "drive": [
-    "00.WEAREMATURE@801"
-   ],
-   "sound": 0,
-   "loud": 0,
-   "moving": 0,
-   "ok": false,
-   "reason": "picture never changed",
-   "testedAt": "2026-10-31T10:23:39.523Z"
+   "drive": [],
+   "sound": 0.081,
+   "loud": 20,
+   "moving": 0.0328,
+   "ok": true,
+   "testedAt": "2026-12-27T22:52:34.723Z"
   },
   "Xess_2_Rewind_1987-02-18_XESS": {
    "title": "XESS 2 - Rewind",
@@ -1435,56 +1412,48 @@
    "drive": [
     "XESS 2 REWIND@801"
    ],
-   "sound": 0.008,
-   "loud": 12,
-   "moving": 0.9916,
-   "ok": true,
-   "testedAt": "2026-10-31T10:23:53.836Z"
+   "sound": 0,
+   "loud": 0,
+   "moving": 0.9208,
+   "ok": false,
+   "reason": "no sound",
+   "testedAt": "2026-12-27T22:25:38.825Z"
   },
   "Mortalis_Arisen_100_Percent_2006_64ever_Side_A": {
    "title": "Mortalis Arisen 100%",
    "csdb": 29441,
+   "rom1541": 1,
    "id": "Mortalis_Arisen_100_Percent_2006_64ever_Side_A",
    "group": "64ever",
-   "rating": 8.44,
+   "rating": 8.36,
    "onefile": 0,
    "party": "",
    "year": 2006,
-   "drive": [
-    "MORTALIS ARISEN!@801",
-    "missing:?",
-    "missing:?",
-    "missing:?",
-    "missing:?",
-    "missing:?",
-    "missing:?",
-    "missing:?"
-   ],
+   "drive": [],
    "sound": 0,
    "loud": 0,
-   "moving": 0.0006,
+   "moving": 0,
    "ok": false,
-   "reason": "BRK AT $0810",
-   "testedAt": "2026-10-31T10:24:27.252Z"
+   "reason": "stayed at BASIC",
+   "testedAt": "2026-12-27T22:56:10.561Z"
   },
   "Teen_Dreams_2011-03-06_Noice": {
    "title": "Teen Dreams",
    "csdb": 98486,
+   "rom1541": 1,
    "id": "Teen_Dreams_2011-03-06_Noice",
    "group": "Noice",
    "rating": 8.43,
    "onefile": 0,
    "party": "",
    "year": 2011,
-   "drive": [
-    "TEEN DREAMS /NOC@801"
-   ],
+   "drive": [],
    "sound": 0,
    "loud": 0,
    "moving": 0,
    "ok": false,
    "reason": "picture never changed",
-   "testedAt": "2026-10-31T10:24:42.148Z"
+   "testedAt": "2026-12-27T22:53:23.718Z"
   },
   "I_Love_The_Cube_85_Percent_2011-10-23_Samar_Productions": {
    "title": "I Love the Cube 85%",
@@ -1508,78 +1477,70 @@
   "Courtesty_of_Soviet_1994-12-27_Wrath_Designs_Side_A": {
    "title": "Courtesy of Soviet",
    "csdb": 11655,
+   "rom1541": 1,
    "id": "Courtesty_of_Soviet_1994-12-27_Wrath_Designs_Side_A",
    "group": "Wrath Designs",
    "rating": 8.42,
    "onefile": 0,
    "party": "The Party 1994",
    "year": 1994,
-   "drive": [
-    "COURTESYOFSOVIET@801"
-   ],
-   "sound": 0,
-   "loud": 0,
-   "moving": 0.9943,
-   "ok": false,
-   "reason": "no sound",
-   "testedAt": "2026-10-31T10:25:32.484Z"
+   "drive": [],
+   "sound": 0.089,
+   "loud": 18,
+   "moving": 0.4526,
+   "ok": true,
+   "testedAt": "2026-12-27T22:52:53.627Z"
   },
   "Super_Larsson_Bros_The_19xx_Horizon": {
    "title": "The Super Larsson Bros",
    "csdb": 69191,
+   "rom1541": 1,
    "id": "Super_Larsson_Bros_The_19xx_Horizon",
    "group": "Horizon, Instinct",
    "rating": 8.41,
    "onefile": 0,
    "party": "St LCP 2008",
    "year": 2008,
-   "drive": [
-    "0@801"
-   ],
-   "sound": 0,
-   "loud": 0,
-   "moving": 0.3788,
-   "ok": false,
-   "reason": "stayed at BASIC",
-   "testedAt": "2026-10-31T10:26:04.496Z"
+   "drive": [],
+   "sound": 0.104,
+   "loud": 20,
+   "moving": 0.9824,
+   "ok": true,
+   "testedAt": "2026-12-27T22:53:39.397Z"
   },
   "Naked_Grinder_2011-11-05_Hoaxers": {
    "title": "Naked Grinder",
    "csdb": 102568,
+   "rom1541": 1,
    "id": "Naked_Grinder_2011-11-05_Hoaxers",
    "group": "Hoaxers",
    "rating": 8.4,
    "onefile": 0,
    "party": "Kindergarden 2011",
    "year": 2011,
-   "drive": [
-    "NAKED GRINDER@801"
-   ],
-   "sound": 0,
-   "loud": 0,
-   "moving": 0.9417,
-   "ok": false,
-   "reason": "no sound",
-   "testedAt": "2026-10-31T10:26:19.780Z"
+   "drive": [],
+   "sound": 0.055,
+   "loud": 20,
+   "moving": 0.3836,
+   "ok": true,
+   "testedAt": "2026-12-27T22:54:14.116Z"
   },
   "Smart_Girls_Hate_Booze_2005_Booze_Design": {
    "title": "Smart Girls Hate Booze",
    "csdb": 19418,
+   "rom1541": 1,
    "id": "Smart_Girls_Hate_Booze_2005_Booze_Design",
    "group": "Booze Design",
-   "rating": 8.4,
+   "rating": 8.36,
    "onefile": 0,
    "party": "LCP 2005",
    "year": 2005,
-   "drive": [
-    ". SMART  GIRLS .@801"
-   ],
-   "sound": 0,
-   "loud": 0,
-   "moving": 0,
-   "ok": false,
-   "reason": "blank screen (likely a fast loader)",
-   "testedAt": "2026-10-31T10:26:51.964Z"
+   "drive": [],
+   "sound": 0.075,
+   "loud": 20,
+   "moving": 0.4352,
+   "ok": true,
+   "testedAt": "2026-12-27T22:55:58.485Z"
   },
   "Pure_Genius_1987_Bob_Stevenson_Doug": {
    "title": "Pure Genius",
@@ -1600,40 +1561,38 @@
   "Airpower_1999_Samar": {
    "title": "Air Power",
    "csdb": 4605,
+   "rom1541": 1,
    "id": "Airpower_1999_Samar",
    "group": "Samar Productions",
-   "rating": 8.38,
+   "rating": 8.36,
    "onefile": 0,
    "party": "North Party V3.0",
    "year": 1999,
-   "drive": [
-    "AIR POWER   .EXE@801"
-   ],
+   "drive": [],
    "sound": 0,
    "loud": 0,
-   "moving": 0.0006,
+   "moving": 0,
    "ok": false,
-   "reason": "BRK AT $8AB6",
-   "testedAt": "2026-10-31T10:27:40.691Z"
+   "reason": "stayed at BASIC",
+   "testedAt": "2026-12-27T22:55:22.128Z"
   },
   "quoi_ca_sert_A_2001_Wrath_Designs": {
    "title": "A quoi ca sert?",
    "csdb": 187,
+   "rom1541": 1,
    "id": "quoi_ca_sert_A_2001_Wrath_Designs",
    "group": "Wrath Designs",
-   "rating": 8.36,
+   "rating": 8.33,
    "onefile": 0,
    "party": "Floppy 2001",
    "year": 2001,
-   "drive": [
-    "AQUOI CA SERT/WD@801"
-   ],
+   "drive": [],
    "sound": 0,
    "loud": 0,
    "moving": 0,
    "ok": false,
    "reason": "blank screen (likely a fast loader)",
-   "testedAt": "2026-10-31T10:27:54.788Z"
+   "testedAt": "2026-12-27T22:57:27.106Z"
   },
   "Purple_2008-01-25_Vision": {
    "title": "Purple",
@@ -1647,27 +1606,28 @@
    "drive": [
     "PURPLE-VISION@801"
    ],
-   "sound": 0.126,
+   "sound": 0.139,
    "loud": 20,
-   "moving": 0.1604,
+   "moving": 0.1639,
    "ok": true,
-   "testedAt": "2026-10-31T10:28:34.948Z"
+   "testedAt": "2026-12-27T22:24:36.891Z"
   },
   "Pixels_2016-10-29_F4CG": {
    "title": "Pixels",
    "csdb": 151304,
+   "rom1541": 1,
    "id": "Pixels_2016-10-29_F4CG",
    "group": "Fantastic 4 Cracking Group",
-   "rating": 8.33,
+   "rating": 8.36,
    "onefile": 0,
    "party": "X'2016",
    "year": 2016,
    "drive": [],
-   "sound": 0,
-   "loud": 0,
-   "ok": false,
-   "reason": "CPU jammed",
-   "testedAt": "2026-10-31T10:28:43.707Z"
+   "sound": 0.106,
+   "loud": 20,
+   "moving": 0.9755,
+   "ok": true,
+   "testedAt": "2026-12-27T22:55:05.180Z"
   },
   "Moonbase_Alpha_19xx_-": {
    "title": "Moonbase Alpha",
@@ -1691,21 +1651,20 @@
   "Chase_That_Feeling_2009-10-31_Warriors_of_the_Wasteland": {
    "title": "Chase That Feeling",
    "csdb": 84155,
+   "rom1541": 1,
    "id": "Chase_That_Feeling_2009-10-31_Warriors_of_the_Wasteland",
    "group": "Warriors of the Wasteland",
    "rating": 8.29,
    "onefile": 0,
    "party": "Syntax 2009",
    "year": 2009,
-   "drive": [
-    "CHASETHATFEELING@801"
-   ],
+   "drive": [],
    "sound": 0,
    "loud": 0,
    "moving": 0,
    "ok": false,
    "reason": "stayed at BASIC",
-   "testedAt": "2026-10-31T10:29:31.607Z"
+   "testedAt": "2026-12-27T23:03:42.471Z"
   },
   "Defl0ration_1998_Fraction": {
    "title": "Defloration",
@@ -1748,21 +1707,19 @@
   "64_Seconds_2012-02-12_Houbba_Ruk": {
    "title": "64 Seconds",
    "csdb": 105052,
+   "rom1541": 1,
    "id": "64_Seconds_2012-02-12_Houbba_Ruk",
    "group": "",
    "rating": 8.22,
    "onefile": 0,
    "party": "Datastorm 2012",
    "year": 2012,
-   "drive": [
-    "64 SECONDS@801"
-   ],
-   "sound": 0,
-   "loud": 0,
-   "moving": 0.9943,
-   "ok": false,
-   "reason": "no sound",
-   "testedAt": "2026-10-31T10:30:58.400Z"
+   "drive": [],
+   "sound": 0.135,
+   "loud": 20,
+   "moving": 0.9939,
+   "ok": true,
+   "testedAt": "2026-12-27T23:02:58.056Z"
   },
   "c64_oldblood-hitmen": {
    "title": "Old Blood",
@@ -1786,40 +1743,38 @@
   "Exit_2006_Defiers": {
    "title": "Exit",
    "csdb": 28285,
+   "rom1541": 1,
    "id": "Exit_2006_Defiers",
    "group": "Defiers",
-   "rating": 8.2,
+   "rating": 8,
    "onefile": 0,
    "party": "Sankt Lars Meeting 2006",
    "year": 2006,
-   "drive": [
-    "START@801"
-   ],
-   "sound": 0.158,
-   "loud": 20,
+   "drive": [],
+   "sound": 0,
+   "loud": 0,
    "moving": 0,
    "ok": false,
    "reason": "picture never changed",
-   "testedAt": "2026-10-31T10:31:45.865Z"
+   "testedAt": "2026-12-27T23:08:59.198Z"
   },
   "Masque_The_1994_Oxyron": {
    "title": "The Masque",
    "csdb": 820,
+   "rom1541": 1,
    "id": "Masque_The_1994_Oxyron",
    "group": "Oxyron",
    "rating": 8.2,
    "onefile": 0,
    "party": "The Party 1994",
    "year": 1994,
-   "drive": [
-    "->THE  MASQUE<-@801"
-   ],
+   "drive": [],
    "sound": 0,
    "loud": 0,
-   "moving": 0.123,
+   "moving": 0.1185,
    "ok": false,
    "reason": "no sound",
-   "testedAt": "2026-10-31T10:31:55.256Z"
+   "testedAt": "2026-12-27T23:03:44.019Z"
   },
   "Wonderland_VIII_1991-05-02_Censor_Design": {
    "title": "Wonderland VIII",
@@ -1833,11 +1788,11 @@
    "drive": [
     ">>>WONDERLAND<<<@801"
    ],
-   "sound": 0.107,
-   "loud": 18,
-   "moving": 0.5793,
+   "sound": 0.093,
+   "loud": 20,
+   "moving": 0.5818,
    "ok": true,
-   "testedAt": "2026-11-13T03:07:18.736Z"
+   "testedAt": "2026-12-27T22:59:35.533Z"
   },
   "Kick_Assembler_Easter_Egg_2007_Camelot": {
    "title": "Kick Assembler Easter Egg",
@@ -1853,9 +1808,9 @@
    ],
    "sound": 0.143,
    "loud": 20,
-   "moving": 0.0141,
+   "moving": 0.9935,
    "ok": true,
-   "testedAt": "2026-10-31T10:32:42.587Z"
+   "testedAt": "2026-12-27T22:26:08.919Z"
   },
   "Legoland_2_1992-04-19_Fairlight": {
    "title": "Legoland 2",
@@ -1869,65 +1824,62 @@
    "drive": [
     "FLT/LEGOLAND2@801"
    ],
-   "sound": 0.099,
+   "sound": 0.136,
    "loud": 20,
-   "moving": 0.2405,
+   "moving": 0.2385,
    "ok": true,
-   "testedAt": "2026-10-31T10:33:21.254Z"
+   "testedAt": "2026-12-27T22:26:18.988Z"
   },
   "Anal_Intruder_1991-03-29_Beyond_Force_Side_A_h_The_Sharks": {
    "title": "Anal Intruder",
    "csdb": 663,
+   "rom1541": 1,
    "id": "Anal_Intruder_1991-03-29_Beyond_Force_Side_A_h_The_Sharks",
    "group": "Beyond Force",
-   "rating": 8.11,
+   "rating": 8.25,
    "onefile": 0,
    "party": "Horizon Easterparty 1991",
    "year": 1991,
    "drive": [],
-   "sound": 0,
-   "loud": 0,
-   "ok": false,
-   "reason": "CPU jammed",
-   "testedAt": "2026-10-31T10:34:09.276Z"
+   "sound": 0.097,
+   "loud": 17,
+   "moving": 0.184,
+   "ok": true,
+   "testedAt": "2026-12-27T23:02:56.858Z"
   },
   "Industrial_Breakdown_2003_Booze_Design": {
    "title": "Industrial Breakdown",
    "csdb": 11627,
+   "rom1541": 1,
    "id": "Industrial_Breakdown_2003_Booze_Design",
    "group": "Booze Design",
-   "rating": 8.14,
+   "rating": 8.07,
    "onefile": 0,
    "party": "Floppy 2003",
    "year": 2003,
-   "drive": [
-    "INDUSTR!AL.DEMO.@801"
-   ],
-   "sound": 0,
-   "loud": 0,
-   "moving": 0,
-   "ok": false,
-   "reason": "blank screen (likely a fast loader)",
-   "testedAt": "2026-10-31T10:34:38.050Z"
+   "drive": [],
+   "sound": 0.092,
+   "loud": 19,
+   "moving": 0.9939,
+   "ok": true,
+   "testedAt": "2026-12-27T23:05:32.795Z"
   },
   "3DEH_2009-07-19_Oxyron": {
    "title": "3DEH",
    "csdb": 81191,
+   "rom1541": 1,
    "id": "3DEH_2009-07-19_Oxyron",
    "group": "Oxyron",
    "rating": 8.08,
    "onefile": 0,
    "party": "LCP 2009",
    "year": 2009,
-   "drive": [
-    "LOADER.PRG@801"
-   ],
-   "sound": 0,
-   "loud": 0,
-   "moving": 0,
-   "ok": false,
-   "reason": "stayed at BASIC",
-   "testedAt": "2026-10-31T10:34:56.887Z"
+   "drive": [],
+   "sound": 0.099,
+   "loud": 20,
+   "moving": 0.2086,
+   "ok": true,
+   "testedAt": "2026-12-27T23:05:05.174Z"
   },
   "Achmed_1995-12-29_Judas": {
    "title": "Dansa med Achmed",
@@ -1950,21 +1902,19 @@
   "Stupidity_III_1996-08-17_Wrath_Designs": {
    "title": "Stupidity III",
    "csdb": 192,
+   "rom1541": 1,
    "id": "Stupidity_III_1996-08-17_Wrath_Designs",
    "group": "Wrath Designs",
    "rating": 8.07,
    "onefile": 0,
    "party": "Assembly 1996",
    "year": 1996,
-   "drive": [
-    "STUPIDITY III/WD@801"
-   ],
-   "sound": 0,
-   "loud": 0,
-   "moving": 0,
-   "ok": false,
-   "reason": "picture never changed",
-   "testedAt": "2026-10-31T10:35:44.311Z"
+   "drive": [],
+   "sound": 0.148,
+   "loud": 17,
+   "moving": 0.3389,
+   "ok": true,
+   "testedAt": "2026-12-27T23:04:46.539Z"
   },
   "My_oh_My_1991_Light": {
    "title": "My, Oh My",
@@ -1978,30 +1928,28 @@
    "drive": [
     "-C MY. OH MY! C-@801"
    ],
-   "sound": 0.115,
+   "sound": 0.126,
    "loud": 20,
-   "moving": 0.1167,
+   "moving": 0.1507,
    "ok": true,
-   "testedAt": "2026-10-31T10:36:14.741Z"
+   "testedAt": "2026-12-27T22:26:44.602Z"
   },
   "Hoaxagon_2016-10-29_Hoaxers": {
    "title": "Hoaxagon",
    "csdb": 151282,
+   "rom1541": 1,
    "id": "Hoaxagon_2016-10-29_Hoaxers",
    "group": "Hoaxers",
    "rating": 8,
    "onefile": 0,
    "party": "X'2016",
    "year": 2016,
-   "drive": [
-    "HOAXAGON@801"
-   ],
-   "sound": 0.113,
+   "drive": [],
+   "sound": 0.122,
    "loud": 20,
-   "moving": 0,
-   "ok": false,
-   "reason": "picture never changed",
-   "testedAt": "2026-10-31T10:36:36.171Z"
+   "moving": 0.9939,
+   "ok": true,
+   "testedAt": "2026-12-27T23:06:53.386Z"
   },
   "Origin_of_Nuts_1991-09-30_Traitors": {
    "title": "Origin of Nuts",
@@ -2015,34 +1963,33 @@
    "drive": [
     "ORIGIN OF NUTS@801"
    ],
-   "sound": 0.092,
+   "sound": 0.099,
    "loud": 20,
-   "moving": 0.1759,
+   "moving": 0.1856,
    "ok": true,
-   "testedAt": "2026-10-31T10:37:06.125Z"
+   "testedAt": "2026-12-27T22:27:03.390Z"
   },
   "White_19xx_Dual_Crew": {
    "title": "White",
    "csdb": 87982,
+   "rom1541": 1,
    "id": "White_19xx_Dual_Crew",
    "group": "Dual Crew",
    "rating": 8,
    "onefile": 0,
    "party": "Datastorm 2010",
    "year": 2010,
-   "drive": [
-    "WHITE /DUAL CREW@801"
-   ],
-   "sound": 0,
-   "loud": 0,
-   "moving": 0.7954,
-   "ok": false,
-   "reason": "no sound",
-   "testedAt": "2026-10-31T10:37:26.818Z"
+   "drive": [],
+   "sound": 0.133,
+   "loud": 20,
+   "moving": 0.3357,
+   "ok": true,
+   "testedAt": "2026-12-27T23:05:36.250Z"
   },
   "Patterns_19xx_Panda_Design": {
    "title": "Patterns",
    "csdb": 87980,
+   "rom1541": 1,
    "id": "Patterns_19xx_Panda_Design",
    "group": "Panda Design",
    "rating": 8,
@@ -2050,11 +1997,11 @@
    "party": "Datastorm 2010",
    "year": 2010,
    "drive": [],
-   "sound": 0,
-   "loud": 0,
-   "ok": false,
-   "reason": "CPU jammed",
-   "testedAt": "2026-10-31T10:37:53.856Z"
+   "sound": 0.181,
+   "loud": 20,
+   "moving": 0.5865,
+   "ok": true,
+   "testedAt": "2026-12-27T23:06:32.205Z"
   },
   "Industrial_Dusk_2011-03-20_Artstate": {
    "title": "Industrial Dusk",
@@ -2068,11 +2015,11 @@
    "drive": [
     "INDUSTRIAL_DUSK@801"
    ],
-   "sound": 0.09,
+   "sound": 0.139,
    "loud": 20,
-   "moving": 0.3995,
+   "moving": 0.5238,
    "ok": true,
-   "testedAt": "2026-10-31T10:38:14.863Z"
+   "testedAt": "2026-12-27T22:24:51.404Z"
   },
   "Wonderland_2_1989_Censor_Design": {
    "title": "Wonderland II",
@@ -2086,49 +2033,46 @@
    "drive": [
     "WONDERLAND II/CD@801"
    ],
-   "sound": 0.092,
-   "loud": 18,
-   "moving": 0.4529,
+   "sound": 0.074,
+   "loud": 20,
+   "moving": 0.4965,
    "ok": true,
-   "testedAt": "2026-10-31T10:38:41.422Z"
+   "testedAt": "2026-12-27T22:27:32.861Z"
   },
   "Feedback_2001_Triad": {
    "title": "Feedback",
    "csdb": 45,
+   "rom1541": 1,
    "id": "Feedback_2001_Triad",
    "group": "Triad",
-   "rating": 7.93,
+   "rating": 7.55,
    "onefile": 0,
    "party": "Floppy 2001",
    "year": 2001,
-   "drive": [
-    "TRIAD/  FEEDBACK@801"
-   ],
-   "sound": 0,
-   "loud": 0,
-   "moving": 0,
-   "ok": false,
-   "reason": "blank screen (likely a fast loader)",
-   "testedAt": "2026-10-31T10:39:02.216Z"
+   "drive": [],
+   "sound": 0.067,
+   "loud": 20,
+   "moving": 0.8482,
+   "ok": true,
+   "testedAt": "2026-12-27T23:13:16.489Z"
   },
   "Tristate_2008_Triad": {
    "title": "Tristate",
    "csdb": 69188,
+   "rom1541": 1,
    "id": "Tristate_2008_Triad",
    "group": "Triad",
-   "rating": 7.88,
+   "rating": 7.93,
    "onefile": 0,
    "party": "St LCP 2008",
    "year": 2008,
-   "drive": [
-    "TRIAD/  TRISTATE@801"
-   ],
+   "drive": [],
    "sound": 0,
    "loud": 0,
-   "moving": 0.9943,
+   "moving": 0.9939,
    "ok": false,
    "reason": "no sound",
-   "testedAt": "2026-10-31T10:39:28.992Z"
+   "testedAt": "2026-12-27T23:08:07.247Z"
   },
   "2_Years_Crest_1990-10-20_Crest_h_The_Sharks": {
    "title": "2 Years Crest",
@@ -2167,21 +2111,19 @@
   "25_Years_Atlantis_2016-10-29_Atlantis": {
    "title": "25 Years Atlantis",
    "csdb": 151253,
+   "rom1541": 1,
    "id": "25_Years_Atlantis_2016-10-29_Atlantis",
    "group": "Atlantis",
    "rating": 7.87,
    "onefile": 0,
    "party": "X'2016",
    "year": 2016,
-   "drive": [
-    "25YEARS ATLANTIS@801"
-   ],
-   "sound": 0,
-   "loud": 0,
-   "moving": 0,
-   "ok": false,
-   "reason": "stayed at BASIC",
-   "testedAt": "2026-10-31T10:40:37.672Z"
+   "drive": [],
+   "sound": 0.11,
+   "loud": 20,
+   "moving": 0.8279,
+   "ok": true,
+   "testedAt": "2026-12-27T23:08:18.176Z"
   },
   "Snake_or_Die_1990-04-16_Horizon": {
    "title": "Snake or Die",
@@ -2314,59 +2256,54 @@
   "Sabrina_The_Demo_2007-01-22_Algotech": {
    "title": "Sabrina - The Demo",
    "csdb": 45850,
+   "rom1541": 1,
    "id": "Sabrina_The_Demo_2007-01-22_Algotech",
    "group": "Algotech",
    "rating": 7.75,
    "onefile": 0,
    "party": "",
    "year": 2007,
-   "drive": [
-    "SABRINA DEMO@801"
-   ],
-   "sound": 0.1,
-   "loud": 20,
-   "moving": 0,
-   "ok": false,
-   "reason": "stayed at BASIC",
-   "testedAt": "2026-10-31T10:43:52.716Z"
+   "drive": [],
+   "sound": 0.102,
+   "loud": 19,
+   "moving": 0.1267,
+   "ok": true,
+   "testedAt": "2026-12-27T23:09:57.277Z"
   },
   "Aurora_100_Percent_version_2011-08-28_Level_64": {
    "title": "Aurora 100%",
    "csdb": 101780,
+   "rom1541": 1,
    "id": "Aurora_100_Percent_version_2011-08-28_Level_64",
    "group": "Level 64",
    "rating": 7.75,
    "onefile": 0,
    "party": "Tenerife Go Retro Meeting 08/2011",
    "year": 2011,
-   "drive": [
-    "M@801"
-   ],
+   "drive": [],
    "sound": 0,
    "loud": 0,
    "moving": 0,
    "ok": false,
    "reason": "blank screen (likely a fast loader)",
-   "testedAt": "2026-10-31T10:44:16.028Z"
+   "testedAt": "2026-12-27T23:10:27.873Z"
   },
   "25_Years_2016-10-29_Abyss_Connection_Side_A": {
    "title": "25 Years",
    "csdb": 151250,
+   "rom1541": 1,
    "id": "25_Years_2016-10-29_Abyss_Connection_Side_A",
    "group": "Abyss Connection",
    "rating": 7.75,
    "onefile": 0,
    "party": "X'2016",
    "year": 2016,
-   "drive": [
-    ". .  .  .  .  .@801"
-   ],
-   "sound": 0,
-   "loud": 0,
-   "moving": 0,
-   "ok": false,
-   "reason": "stayed at BASIC",
-   "testedAt": "2026-10-31T10:44:44.643Z"
+   "drive": [],
+   "sound": 0.145,
+   "loud": 20,
+   "moving": 0.9933,
+   "ok": true,
+   "testedAt": "2026-12-27T23:08:45.443Z"
   },
   "Time_Waster_2001_Focus": {
    "title": "Timewaster",
@@ -2389,21 +2326,19 @@
   "Better_2012-06-10_Onslaught_Side_A": {
    "title": "Better",
    "csdb": 109203,
+   "rom1541": 1,
    "id": "Better_2012-06-10_Onslaught_Side_A",
    "group": "Onslaught",
    "rating": 7.72,
    "onefile": 0,
    "party": "Flashback 2012",
    "year": 2012,
-   "drive": [
-    "BETTER      /[O]@801"
-   ],
-   "sound": 0,
-   "loud": 0,
-   "moving": 0,
-   "ok": false,
-   "reason": "blank screen (likely a fast loader)",
-   "testedAt": "2026-10-31T10:45:32.599Z"
+   "drive": [],
+   "sound": 0.12,
+   "loud": 20,
+   "moving": 0.5831,
+   "ok": true,
+   "testedAt": "2026-12-27T23:10:26.665Z"
   },
   "Movie_World_2000_Dragon_Software": {
    "title": "Movie World",
@@ -2536,21 +2471,20 @@
   "20_Years_Abyss_Connection_2011-08-14_Abyss_Connection": {
    "title": "20 Years Abyss Connection",
    "csdb": 101649,
+   "rom1541": 1,
    "id": "20_Years_Abyss_Connection_2011-08-14_Abyss_Connection",
    "group": "Abyss Connection",
    "rating": 7.62,
    "onefile": 0,
    "party": "Evoke 2011",
    "year": 2011,
-   "drive": [
-    "20 YEARS SHOW/AC@801"
-   ],
+   "drive": [],
    "sound": 0,
    "loud": 0,
-   "moving": 0,
+   "moving": 0.9942,
    "ok": false,
-   "reason": "blank screen (likely a fast loader)",
-   "testedAt": "2026-10-31T10:48:43.177Z"
+   "reason": "stayed at BASIC",
+   "testedAt": "2026-12-27T23:11:39.298Z"
   },
   "c64_Legends_Never_Die": {
    "title": "Legends Never Die",
@@ -2573,40 +2507,37 @@
   "7_Years_1995-08-13_Beyond_Force": {
    "title": "7 Years",
    "csdb": 2932,
+   "rom1541": 1,
    "id": "7_Years_1995-08-13_Beyond_Force",
    "group": "Beyond Force",
    "rating": 7.6,
    "onefile": 0,
    "party": "Assembly 1995",
    "year": 1995,
-   "drive": [
-    "7 YEARS / BEYOND@801"
-   ],
-   "sound": 0,
-   "loud": 0,
-   "moving": 0,
-   "ok": false,
-   "reason": "stayed at BASIC",
-   "testedAt": "2026-10-31T10:49:30.372Z"
+   "drive": [],
+   "sound": 0.144,
+   "loud": 20,
+   "moving": 0.091,
+   "ok": true,
+   "testedAt": "2026-12-27T23:12:02.550Z"
   },
   "Reanim8ed_1998_Hitmen_Side_A": {
    "title": "Reanim8ed",
    "csdb": 471,
+   "rom1541": 1,
    "id": "Reanim8ed_1998_Hitmen_Side_A",
    "group": "Hitmen",
-   "rating": 7.59,
+   "rating": 7.6,
    "onefile": 0,
    "party": "Mekka &amp; Symposium 1998",
    "year": 1998,
-   "drive": [
-    "THE DEMO   ?@801"
-   ],
+   "drive": [],
    "sound": 0,
    "loud": 0,
    "moving": 0,
    "ok": false,
    "reason": "blank screen (likely a fast loader)",
-   "testedAt": "2026-10-31T10:49:53.423Z"
+   "testedAt": "2026-12-27T23:12:19.267Z"
   },
   "On_the_Road_Again_2007-07-29_Vision": {
    "title": "On the Road Again",
@@ -2648,21 +2579,20 @@
   "12_Years_Later_2009_Miracles": {
    "title": "12 Years Later",
    "csdb": 81161,
+   "rom1541": 1,
    "id": "12_Years_Later_2009_Miracles",
    "group": "Miracles",
    "rating": 7.57,
    "onefile": 0,
    "party": "LCP 2009",
    "year": 2009,
-   "drive": [
-    "12 YEARS LATER@801"
-   ],
+   "drive": [],
    "sound": 0,
    "loud": 0,
-   "moving": 0.0006,
+   "moving": 0,
    "ok": false,
-   "reason": "BRK AT $F5D0",
-   "testedAt": "2026-10-31T10:51:06.128Z"
+   "reason": "blank screen (likely a fast loader)",
+   "testedAt": "2026-12-27T23:12:48.048Z"
   },
   "1000_Submissions_2010-02-27_Arise": {
    "title": "1ooo Submissions",
@@ -2758,16 +2688,648 @@
    "rom1541": 1,
    "id": "Wonderland_XIII_2016-10-29_Censor_Design_Disk_1_of_3",
    "group": "Censor Design",
-   "rating": 9.46,
+   "rating": 9.48,
    "onefile": 0,
    "party": "X'2016",
    "year": 2016,
    "drive": [],
+   "sound": 0.126,
+   "loud": 20,
+   "moving": 0.831,
+   "ok": true,
+   "testedAt": "2026-12-27T22:29:19.496Z"
+  },
+  "comaland_100": {
+   "title": "Comaland 100%",
+   "csdb": 139278,
+   "rom1541": 1,
+   "id": "comaland_100",
+   "group": "Oxyron, Censor Design",
+   "rating": 9.6,
+   "onefile": 0,
+   "party": "Nordlicht 2015",
+   "year": 2015,
+   "drive": [],
+   "sound": 0.133,
+   "loud": 20,
+   "moving": 0.6974,
+   "ok": true,
+   "testedAt": "2026-12-27T21:56:30.214Z"
+  },
+  "c64_Unboxed_side_1": {
+   "title": "Unboxed",
+   "csdb": 170921,
+   "rom1541": 1,
+   "parts": [
+    "c64_Unboxed_side_1",
+    "c64_Unboxed_side_2",
+    "c64_Unboxed_side_3"
+   ],
+   "id": "c64_Unboxed_side_1",
+   "group": "Bonzai",
+   "rating": 9.56,
+   "onefile": 0,
+   "party": "X'2018",
+   "year": 2018,
+   "drive": [],
+   "sound": 0.095,
+   "loud": 18,
+   "moving": 0.9935,
+   "ok": true,
+   "testedAt": "2026-12-27T21:56:37.418Z"
+  },
+  "Coma_Light_13_1995-04_Oxyron_Side_A": {
+   "title": "Coma Light 13",
+   "csdb": 112378,
+   "rom1541": 1,
+   "id": "Coma_Light_13_1995-04_Oxyron_Side_A",
+   "group": "Oxyron",
+   "rating": 9.64,
+   "onefile": 0,
+   "party": "X'2012",
+   "year": 2012,
+   "drive": [],
+   "sound": 0,
+   "loud": 0,
+   "moving": 0.0007,
+   "ok": false,
+   "reason": "stayed at BASIC",
+   "testedAt": "2026-12-27T21:57:07.617Z"
+  },
+  "c64_Uncensored_1": {
+   "title": "Uncensored",
+   "csdb": 133934,
+   "rom1541": 1,
+   "parts": [
+    "c64_Uncensored_1",
+    "c64_Uncensored_2"
+   ],
+   "id": "c64_Uncensored_1",
+   "group": "Booze Design",
+   "rating": 9.58,
+   "onefile": 0,
+   "party": "X'2014",
+   "year": 2014,
+   "drive": [],
+   "sound": 0,
+   "loud": 0,
+   "ok": false,
+   "reason": "CPU jammed",
+   "testedAt": "2026-12-27T21:57:09.504Z"
+  },
+  "pouet_84940": {
+   "title": "2600 AD",
+   "csdb": 188154,
+   "id": "pouet_84940",
+   "group": "",
+   "rating": 9.35,
+   "onefile": 1,
+   "party": "",
+   "year": 2020,
+   "drive": [],
+   "sound": 0.127,
+   "loud": 16,
+   "moving": 0.5737,
+   "ok": true,
+   "testedAt": "2026-12-27T22:00:18.499Z"
+  },
+  "pouet_84835": {
+   "title": "The Night It Snowed",
+   "csdb": 187535,
+   "id": "pouet_84835",
+   "group": "Genesis Project",
+   "rating": 9.37,
+   "onefile": 1,
+   "party": "Fjälldata 2020",
+   "year": 2020,
+   "drive": [
+    "THENIGHTITSNOWED@801"
+   ],
+   "sound": 0.12,
+   "loud": 19,
+   "moving": 0.498,
+   "ok": true,
+   "testedAt": "2026-12-27T22:00:25.581Z"
+  },
+  "pouet_84916": {
+   "title": "Stacked",
+   "csdb": 187977,
+   "rom1541": 1,
+   "id": "pouet_84916",
+   "group": "Padua",
+   "rating": 9.33,
+   "onefile": 0,
+   "party": "BCC Party #14",
+   "year": 2020,
+   "drive": [],
+   "sound": 0.237,
+   "loud": 18,
+   "moving": 0.3882,
+   "ok": true,
+   "testedAt": "2026-12-27T22:00:29.030Z"
+  },
+  "pouet_84815": {
+   "title": "Remains",
+   "csdb": 187524,
+   "rom1541": 1,
+   "id": "pouet_84815",
+   "group": "Booze Design",
+   "rating": 9.35,
+   "onefile": 0,
+   "party": "Fjälldata 2020",
+   "year": 2020,
+   "drive": [],
+   "sound": 0.092,
+   "loud": 15,
+   "moving": 0.458,
+   "ok": true,
+   "testedAt": "2026-12-27T22:00:32.904Z"
+  },
+  "pouet_85744": {
+   "title": "Coro(l)na Nuthouse",
+   "csdb": 191583,
+   "id": "pouet_85744",
+   "group": "Onslaught",
+   "rating": 9.33,
+   "onefile": 1,
+   "party": "Most Unreadable Scrolltext Scroller Compo (Mibri Edition)",
+   "year": 2020,
+   "drive": [
+    "COROLNA-ONS@801"
+   ],
+   "sound": 0.257,
+   "loud": 20,
+   "moving": 0.8996,
+   "ok": true,
+   "testedAt": "2026-12-27T22:01:55.306Z"
+  },
+  "pouet_84615": {
+   "title": "The Best Compopic Around",
+   "csdb": 186858,
+   "id": "pouet_84615",
+   "group": "Desire",
+   "rating": 9.32,
+   "onefile": 1,
+   "party": "Compopic Competition",
+   "year": 2020,
+   "drive": [],
+   "sound": 0.236,
+   "loud": 19,
+   "moving": 0.0069,
+   "ok": true,
+   "testedAt": "2026-12-27T22:01:59.186Z"
+  },
+  "pouet_84380": {
+   "title": "Merry Xlantis",
+   "csdb": 185356,
+   "id": "pouet_84380",
+   "group": "Atlantis",
+   "rating": 9.31,
+   "onefile": 1,
+   "party": "",
+   "year": 2019,
+   "drive": [],
+   "sound": 0.072,
+   "loud": 18,
+   "moving": 0.9625,
+   "ok": true,
+   "testedAt": "2026-12-27T22:02:06.993Z"
+  },
+  "pouet_84838": {
+   "title": "Jamtland",
+   "csdb": 187541,
+   "id": "pouet_84838",
+   "group": "Genesis Project",
+   "rating": 9.29,
+   "onefile": 1,
+   "party": "Fjälldata 2020",
+   "year": 2020,
+   "drive": [
+    "JAMTLAND     /GP@801"
+   ],
+   "sound": 0.121,
+   "loud": 19,
+   "moving": 0.1207,
+   "ok": true,
+   "testedAt": "2026-12-27T22:02:08.375Z"
+  },
+  "pouet_84368": {
+   "title": "Merry Krampus",
+   "csdb": 185342,
+   "id": "pouet_84368",
+   "group": "Genesis Project",
+   "rating": 9.28,
+   "onefile": 1,
+   "party": "",
+   "year": 2019,
+   "drive": [
+    "MERRY KRAMPUS/GP@801"
+   ],
+   "sound": 0.136,
+   "loud": 20,
+   "moving": 0.0248,
+   "ok": true,
+   "testedAt": "2026-12-27T22:03:45.649Z"
+  },
+  "pouet_85368": {
+   "title": "Vice Tribute",
+   "csdb": 189842,
+   "id": "pouet_85368",
+   "group": "Bonzai",
+   "rating": 9.28,
+   "onefile": 1,
+   "party": "Revision 2020",
+   "year": 2020,
+   "drive": [],
+   "sound": 0.126,
+   "loud": 8,
+   "moving": 0.153,
+   "ok": true,
+   "testedAt": "2026-12-27T22:03:45.705Z"
+  },
+  "pouet_85632": {
+   "title": "Unlayereadibility",
+   "csdb": 191398,
+   "id": "pouet_85632",
+   "group": "Atlantis",
+   "rating": 9.26,
+   "onefile": 1,
+   "party": "Most Unreadable Scrolltext Scroller Compo (Mibri Edition)",
+   "year": 2020,
+   "drive": [],
+   "sound": 0.155,
+   "loud": 18,
+   "moving": 0.285,
+   "ok": true,
+   "testedAt": "2026-12-27T22:03:54.913Z"
+  },
+  "pouet_84832": {
+   "title": "In a Hurry",
+   "csdb": 187525,
+   "rom1541": 1,
+   "id": "pouet_84832",
+   "group": "Padua",
+   "rating": 9.26,
+   "onefile": 0,
+   "party": "Fjälldata 2020",
+   "year": 2020,
+   "drive": [],
+   "sound": 0.106,
+   "loud": 19,
+   "moving": 0.2746,
+   "ok": true,
+   "testedAt": "2026-12-27T22:04:01.716Z"
+  },
+  "pouet_84417": {
+   "title": "Onef1ler",
+   "csdb": 185582,
+   "id": "pouet_84417",
+   "group": "Atlantis",
+   "rating": 9.24,
+   "onefile": 1,
+   "party": "Under Construction 2019",
+   "year": 2019,
+   "drive": [],
+   "sound": 0.174,
+   "loud": 20,
+   "moving": 0.2267,
+   "ok": true,
+   "testedAt": "2026-12-27T22:05:17.346Z"
+  },
+  "pouet_82895": {
+   "title": "Bump Up",
+   "csdb": 181736,
+   "id": "pouet_82895",
+   "group": "Lethargy",
+   "rating": 9.25,
+   "onefile": 1,
+   "party": "Function 2019",
+   "year": 2019,
+   "drive": [
+    "BUMP UP@801"
+   ],
+   "sound": 0.25,
+   "loud": 20,
+   "moving": 0.5074,
+   "ok": true,
+   "testedAt": "2026-12-27T22:05:24.166Z"
+  },
+  "pouet_83625": {
+   "title": "Je t'aime mon Monstre",
+   "csdb": 183414,
+   "id": "pouet_83625",
+   "group": "Atlantis",
+   "rating": 9.17,
+   "onefile": 1,
+   "party": "Syntax 2019",
+   "year": 2019,
+   "drive": [],
+   "sound": 0.111,
+   "loud": 20,
+   "moving": 0.443,
+   "ok": true,
+   "testedAt": "2026-12-27T22:05:28.105Z"
+  },
+  "pouet_84454": {
+   "title": "Gumbo Revised",
+   "csdb": 185647,
+   "id": "pouet_84454",
+   "group": "Camelot",
+   "rating": 9.15,
+   "onefile": 1,
+   "party": "",
+   "year": 2019,
+   "drive": [
+    "GUMBO?VERSION1.1@801"
+   ],
+   "sound": 0.093,
+   "loud": 20,
+   "moving": 0.9942,
+   "ok": true,
+   "testedAt": "2026-12-27T22:05:42.776Z"
+  },
+  "pouet_85031": {
+   "title": "Relapse",
+   "csdb": 188774,
+   "id": "pouet_85031",
+   "group": "Rizing",
+   "rating": 9.12,
+   "onefile": 1,
+   "party": "",
+   "year": 2020,
+   "drive": [
+    "RELAPSE / RIZING@801"
+   ],
+   "sound": 0.131,
+   "loud": 20,
+   "moving": 0.2121,
+   "ok": true,
+   "testedAt": "2026-12-27T22:06:48.017Z"
+  },
+  "pouet_84821": {
+   "title": "Gerposaurus",
+   "csdb": 187537,
+   "rom1541": 1,
+   "id": "pouet_84821",
+   "group": "Latex, Fantastic 4 Cracking Group",
+   "rating": 9.1,
+   "onefile": 0,
+   "party": "Gerp 2020",
+   "year": 2020,
+   "drive": [],
+   "sound": 0.159,
+   "loud": 20,
+   "moving": 0.1706,
+   "ok": true,
+   "testedAt": "2026-12-27T22:07:05.885Z"
+  },
+  "pouet_84933": {
+   "title": "Breakdance",
+   "csdb": 188018,
+   "rom1541": 1,
+   "id": "pouet_84933",
+   "group": "Delysid",
+   "rating": 9,
+   "onefile": 0,
+   "party": "BCC Party #14",
+   "year": 2020,
+   "drive": [],
+   "sound": 0.157,
+   "loud": 19,
+   "moving": 0.5588,
+   "ok": true,
+   "testedAt": "2026-12-27T22:07:11.897Z"
+  },
+  "c64_Mentallic": {
+   "title": "Mentallic",
+   "csdb": 3310,
+   "rom1541": 1,
+   "id": "c64_Mentallic",
+   "group": "Panoramic Designs",
+   "rating": 9.26,
+   "onefile": 0,
+   "party": "Brutal &amp; Hurricane Summer Party 1992",
+   "year": 1992,
+   "drive": [],
+   "sound": 0.128,
+   "loud": 19,
+   "moving": 0.3497,
+   "ok": true,
+   "testedAt": "2026-12-27T22:07:27.778Z"
+  },
+  "pouet_84732": {
+   "title": "EX AC 2020",
+   "csdb": 187131,
+   "id": "pouet_84732",
+   "group": "Abyss Connection",
+   "rating": 9.14,
+   "onefile": 1,
+   "party": "Excess &amp; Abyss Connection Party 2020",
+   "year": 2020,
+   "drive": [],
    "sound": 0.135,
    "loud": 20,
-   "moving": 0.7332,
+   "moving": 0.7442,
    "ok": true,
-   "testedAt": "2026-11-13T06:23:23.420Z"
+   "testedAt": "2026-12-27T22:40:24.726Z"
+  },
+  "pouet_85758": {
+   "title": "HouseScroller",
+   "csdb": 191607,
+   "id": "pouet_85758",
+   "group": "House Designs",
+   "rating": 9.08,
+   "onefile": 1,
+   "party": "Most Unreadable Scrolltext Scroller Compo (Mibri Edition)",
+   "year": 2020,
+   "drive": [],
+   "sound": 0.057,
+   "loud": 20,
+   "moving": 0.0139,
+   "ok": true,
+   "testedAt": "2026-12-27T22:40:48.072Z"
+  },
+  "pouet_85622": {
+   "title": "Undelireadable",
+   "csdb": 191326,
+   "id": "pouet_85622",
+   "group": "Genesis Project",
+   "rating": 9.14,
+   "onefile": 1,
+   "party": "Most Unreadable Scrolltext Scroller Compo (Mibri Edition)",
+   "year": 2020,
+   "drive": [
+    "UNDELIREADABLE@801"
+   ],
+   "sound": 0.075,
+   "loud": 19,
+   "moving": 0.4697,
+   "ok": true,
+   "testedAt": "2026-12-27T22:40:48.434Z"
+  },
+  "pouet_85625": {
+   "title": "Wives Unchained",
+   "csdb": 191325,
+   "id": "pouet_85625",
+   "group": "Lethargy",
+   "rating": 9.06,
+   "onefile": 1,
+   "party": "Most Unreadable Scrolltext Scroller Compo (Mibri Edition)",
+   "year": 2020,
+   "drive": [
+    "LTH-WIVESUNCHAIN@801"
+   ],
+   "sound": 0.111,
+   "loud": 20,
+   "moving": 0.034,
+   "ok": true,
+   "testedAt": "2026-12-27T22:41:38.479Z"
+  },
+  "pouet_85734": {
+   "title": "Cupid Lego Scroll Mibri Live Show Version",
+   "csdb": 191592,
+   "id": "pouet_85734",
+   "group": "Fantastic 4 Cracking Group",
+   "rating": 9,
+   "onefile": 1,
+   "party": "Most Unreadable Scrolltext Scroller Compo (Mibri Edition)",
+   "year": 2020,
+   "drive": [],
+   "sound": 0.103,
+   "loud": 20,
+   "moving": 0.2368,
+   "ok": true,
+   "testedAt": "2026-12-27T22:41:52.516Z"
+  },
+  "pouet_85743": {
+   "title": "Floskel",
+   "csdb": 191584,
+   "id": "pouet_85743",
+   "group": "Proxima",
+   "rating": 8.93,
+   "onefile": 1,
+   "party": "Most Unreadable Scrolltext Scroller Compo (Mibri Edition)",
+   "year": 2020,
+   "drive": [],
+   "sound": 0.074,
+   "loud": 20,
+   "moving": 0.2836,
+   "ok": true,
+   "testedAt": "2026-12-27T22:42:17.612Z"
+  },
+  "pouet_84519": {
+   "title": "But I Wanted to Code",
+   "csdb": 186333,
+   "id": "pouet_84519",
+   "group": "Genesis Project",
+   "rating": 8.95,
+   "onefile": 1,
+   "party": "Tiny PETSCII Compo 2020",
+   "year": 2020,
+   "drive": [],
+   "sound": 0.071,
+   "loud": 20,
+   "moving": 0.0105,
+   "ok": true,
+   "testedAt": "2026-12-27T22:42:19.637Z"
+  },
+  "pouet_85733": {
+   "title": "Fluffer",
+   "csdb": 191582,
+   "id": "pouet_85733",
+   "group": "Bonzai",
+   "rating": 8.83,
+   "onefile": 1,
+   "party": "Most Unreadable Scrolltext Scroller Compo (Mibri Edition)",
+   "year": 2020,
+   "drive": [],
+   "sound": 0.062,
+   "loud": 20,
+   "moving": 0.0141,
+   "ok": true,
+   "testedAt": "2026-12-27T22:43:23.286Z"
+  },
+  "pouet_83230": {
+   "title": "Nine Rings",
+   "csdb": 182363,
+   "id": "pouet_83230",
+   "group": "",
+   "rating": 8.79,
+   "onefile": 1,
+   "party": "Zoo 2019",
+   "year": 2019,
+   "drive": [],
+   "sound": 0.092,
+   "loud": 20,
+   "moving": 0.2741,
+   "ok": true,
+   "testedAt": "2026-12-27T22:43:46.854Z"
+  },
+  "pouet_83208": {
+   "title": "Rebels 1989",
+   "csdb": 182349,
+   "id": "pouet_83208",
+   "group": "Rebels",
+   "rating": 8.71,
+   "onefile": 1,
+   "party": "Zoo 2019",
+   "year": 2019,
+   "drive": [],
+   "sound": 0.083,
+   "loud": 20,
+   "moving": 0.7428,
+   "ok": true,
+   "testedAt": "2026-12-27T22:43:48.264Z"
+  },
+  "pouet_84932": {
+   "title": "Kyfnkacxkn",
+   "csdb": 188016,
+   "rom1541": 1,
+   "id": "pouet_84932",
+   "group": "Delysid",
+   "rating": 8.89,
+   "onefile": 0,
+   "party": "BCC Party #14",
+   "year": 2020,
+   "drive": [],
+   "sound": 0.045,
+   "loud": 20,
+   "moving": 0.3726,
+   "ok": true,
+   "testedAt": "2026-12-27T22:44:02.429Z"
+  },
+  "pouet_85495": {
+   "title": "Gamblers",
+   "csdb": 190503,
+   "id": "pouet_85495",
+   "group": "Atlantis",
+   "rating": 8.67,
+   "onefile": 1,
+   "party": "CSDb C64 Lockdown 2020 Fun Compo",
+   "year": 2020,
+   "drive": [],
+   "sound": 0.117,
+   "loud": 20,
+   "moving": 0.0202,
+   "ok": true,
+   "testedAt": "2026-12-27T22:44:53.053Z"
+  },
+  "pouet_84884": {
+   "title": "Limbo Living",
+   "csdb": 187562,
+   "rom1541": 1,
+   "id": "pouet_84884",
+   "group": "Fossil",
+   "rating": 8.64,
+   "onefile": 0,
+   "party": "Fjälldata 2020",
+   "year": 2020,
+   "drive": [],
+   "sound": 0.14,
+   "loud": 20,
+   "moving": 0.3059,
+   "ok": true,
+   "testedAt": "2026-12-27T22:45:33.049Z"
   }
  },
  "tunes": {

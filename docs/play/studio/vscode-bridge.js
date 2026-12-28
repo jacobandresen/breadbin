@@ -28,8 +28,7 @@ const bytes = (v) => (v instanceof Uint8Array ? v : enc.encode(String(v ?? '')))
 
 const notFound = () => Object.assign(new Error('no such file'), { code: 'FileNotFound' });
 
-/** What VS Code may ask of `studio`, by message type; `state.fromVscode` is set while its own write goes in. */
-function handlers(studio, state) {
+function fsHandlers(studio, state) {
   return {
     stat({ path }) {
       if (path in studio.files) return { dir: false, size: bytes(studio.files[path]).length };
@@ -48,16 +47,10 @@ function handlers(studio, state) {
       const text = dec.decode(data);
       if (studio.files[path] === text) return true;
       state.fromVscode = true;
-      try {
-        studio.applyFiles({ [path]: text });
-      } finally {
-        state.fromVscode = false;
-      }
+      try { studio.applyFiles({ [path]: text }); } finally { state.fromVscode = false; }
       return true;
     },
-    mkdir() {
-      return true; // (a folder is there once a file is in it)
-    },
+    mkdir: () => true,
     delete({ path }) {
       const gone = Object.keys(studio.files).filter((p) => p === path || p.startsWith(`${path}/`));
       if (!gone.length) throw notFound();
@@ -79,22 +72,17 @@ function handlers(studio, state) {
       studio.queueSave(changed);
       return true;
     },
-    async build() {
-      return (await studio.build()).ok;
-    },
-    async run() {
-      await studio.run();
-      return true;
-    },
-    stop() {
-      studio.stop();
-      return true;
-    },
-    /** The file the Studio has open (and the line to show), for the editor's start. */
-    current() {
-      return state.open;
-    },
-    /** The breakpoints: the Studio's ({ path: [lines] }, for the editor's start), or the editor's, set in its margin. */
+  };
+}
+
+/** What VS Code may ask of `studio`, by message type; `state.fromVscode` is set while its own write goes in. */
+function handlers(studio, state) {
+  return {
+    ...fsHandlers(studio, state),
+    build: async () => (await studio.build()).ok,
+    run: async () => (await studio.run(), true),
+    stop: () => (studio.stop(), true),
+    current: () => state.open,
     breakpoints({ files }) {
       if (files) studio.setBreakpoints(files);
       return Object.fromEntries([...studio.breaks].map(([p, l]) => [p, [...l]]));

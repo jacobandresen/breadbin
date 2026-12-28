@@ -82,6 +82,40 @@ async function fetchProgram(item, progress) {
   return item.parts ? releaseParts(item, progress) : archiveFile(item.ia || item.id, progress);
 }
 
+async function prepareLaunch(item, progress) {
+  const { name, bytes, sides } = await fetchProgram(item, progress);
+  const roms = await loadRoms();
+  // a trackmo or a game whose loader runs on the drive gets a real 1541
+  if (item.rom1541 && !roms.floppy) roms.floppy = await freeDrive();
+  const kernal = roms.kernal ? null : await patchedKernal(store.cachedBytes, !!roms.floppy);
+  const basic = kernal && (await patchedBasic(store.cachedBytes));
+  const file = { ...(await prepare(name, bytes, { canMount: !!roms.floppy, prefer: item.run || '' })), boot: item.boot };
+  const all = sides || (file.disks.length > 1 && file.disks.map((d) => ({ name: d, zip: [name, bytes] }))) || [];
+  setDisks(file, all);
+  // the virtual drive also gets the other sides, and turns the disk over itself
+  if (file.vdrive) {
+    file.others = await Promise.all(all.filter((d) => d.name !== file.name).map(async (d) => d.bytes || (await prepare(...d.zip, { prefer: d.name })).bytes));
+  }
+  return { roms, kernal, basic, file };
+}
+
+function configurePlayerUi(kind, item, note) {
+  tools.attach(session);
+  stopGamepads?.();
+  stopGamepads = pollGamepads((m) => session?.send(m), () => port);
+  setPort(port);
+  // a demo is watched, not played: no stick controls, and a note on what to expect
+  $('#emu-port').hidden = $('#emu-pad').hidden = kind !== 'game';
+  $('#emu-space').hidden = kind !== 'demo';
+  if (kind === 'demo') {
+    note.textContent = item.rom1541
+      ? 'A trackmo loads from the emulated 1541 at real-drive speed: the screen can stay dark for a minute while it does.'
+      : 'Sit back: demos run by themselves. SPACE often skips to the next part.';
+  }
+  setPad(settings.pad && kind === 'game');
+  if (item.wip) toast('🚧 Work in progress: this one may not start or play right.');
+}
+
 /** Start `item` (one of breadbin's games, one from a link, or a demo). */
 export async function launch(kind, item) {
   dispatchEvent(new Event('breadbin:launch'));
@@ -94,10 +128,8 @@ export async function launch(kind, item) {
   const bar = h('i');
   const label = h('div', {}, `SEARCHING FOR ${item.title.toUpperCase()}`);
   stage.replaceChildren(h('div.emu-loading', {}, label, h('div.bar', {}, bar)));
-  opener = document.activeElement?.closest?.('.card, .tune, a, button') || opener; // (to give the focus back to on closing)
+  opener = document.activeElement?.closest?.('.card, .tune, a, button') || opener;
   $('#emu').hidden = false;
-  // a game or a demo starts in fullscreen: the click that started it is the gesture the browser
-  // asks for (a link opened cold has none: it starts in the page; ⛶ or Alt+Enter goes full)
   if (!document.fullscreenElement && navigator.userActivation?.isActive !== false) Promise.resolve(goFull?.()).catch(() => {});
   if (!history.state?.emu) history.pushState({ emu: true }, '');
   const progress = (got, total) => {
@@ -105,54 +137,23 @@ export async function launch(kind, item) {
     bar.style.width = total ? `${Math.round((got / total) * 100)}%` : `${Math.min(95, got / 2000)}%`;
   };
   try {
-    const { name, bytes, sides } = await fetchProgram(item, progress);
+    const { roms, kernal, basic, file } = await prepareLaunch(item, progress);
     bar.style.width = '100%';
-    const roms = await loadRoms();
-    // a trackmo or a game whose loader runs on the drive gets a real 1541
-    if (item.rom1541 && !roms.floppy) roms.floppy = await freeDrive();
-    const kernal = roms.kernal ? null : await patchedKernal(store.cachedBytes, !!roms.floppy);
-    const basic = kernal && (await patchedBasic(store.cachedBytes));
-    const file = { ...(await prepare(name, bytes, { canMount: !!roms.floppy, prefer: item.run || '' })), boot: item.boot };
     port = 2;
-    const all = sides || (file.disks.length > 1 && file.disks.map((d) => ({ name: d, zip: [name, bytes] }))) || [];
-    setDisks(file, all);
-    // the virtual drive also gets the other sides, and turns the disk over itself
-    // when a game asks for a file that is on one of them
-    if (file.vdrive) file.others = await Promise.all(all.filter((d) => d.name !== file.name).map(async (d) => d.bytes || (await prepare(...d.zip, { prefer: d.name })).bytes));
-    if (!item.bytes) store.recordPlay({ kind, id: item.id, item }); // a shared program is in its link, not on a shelf
+    if (!item.bytes) store.recordPlay({ kind, id: item.id, item });
     session = emu.run(stage, file, {
-      roms,
-      kernal,
-      basic,
-      port,
-      border: !item.prg, // (a demo may draw in it; our own games are bigger without)
+      roms, kernal, basic, port, border: !item.prg,
       onState: (s) => (status.textContent = s.running ? (s.warping ? 'warp' : 'running') : 'paused'),
       onDrive: (d) => {
         if (d.event === 'load') status.textContent = `loaded ${d.name}`;
         if (d.event === 'missing') note.textContent = `The program asked the drive for "${d.name}", which isn't on this disk.`;
       },
-      // the browser may hold the sound back until a tap (a link opened cold, Safari): say so
       onAudio: (state) => ($('#emu-sound').hidden = state !== 'suspended'),
       onPlayerKey: playerAct,
-      onAlert: (text) => {
-        note.textContent = /jammed/.test(text) ? 'The program crashed the C64 (its CPU jammed), so the emulator restarted it.' : text;
-      },
+      onAlert: (text) => (note.textContent = /jammed/.test(text) ? 'The program crashed the C64 (its CPU jammed), so the emulator restarted it.' : text),
     });
     status.textContent = 'starting…';
-    tools.attach(session);
-    stopGamepads?.();
-    stopGamepads = pollGamepads((m) => session?.send(m), () => port);
-    setPort(port);
-    // a demo is watched, not played: no stick controls, and a note on what to expect
-    $('#emu-port').hidden = $('#emu-pad').hidden = kind !== 'game';
-    $('#emu-space').hidden = kind !== 'demo';
-    if (kind === 'demo') {
-      note.textContent = item.rom1541
-        ? 'A trackmo loads from the emulated 1541 at real-drive speed: the screen can stay dark for a minute while it does.'
-        : 'Sit back: demos run by themselves. SPACE often skips to the next part.';
-    }
-    setPad(settings.pad && kind === 'game'); // a demo is watched: no pad, and no Pad or Port button for one
-    if (item.wip) toast('🚧 Work in progress: this one may not start or play right.');
+    configurePlayerUi(kind, item, note);
   } catch (e) {
     stage.replaceChildren(h('div.emu-error', {}, h('b', {}, '?LOAD ERROR'), loadError(e),
       h('button.key.pill.primary', { onclick: () => launch(kind, item) }, 'Try again')));

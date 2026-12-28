@@ -28,19 +28,26 @@ let nextPort = 6510 + Math.floor(Math.random() * 400);
  * emulator runs in warp (`warp: false` for real speed); `joystick: false` leaves
  * port 2 unplugged.
  */
+function viceArgs({ dos, disk, type, warp, joystick }, port) {
+  const args = ['-default', '-silent', '-sounddev', 'dummy',
+    ...(dos ? ['-drive8type', '1541', '-drive8truedrive'] : ['-drive8type', '0']),
+    '-jamaction', '2', ...(joystick ? ['-joydev2', '1'] : []),
+    '-remotemonitor', '-remotemonitoraddress', `ip4://127.0.0.1:${port}`];
+  if (warp) args.push('-warp');
+  if (disk) args.push('-attach8ro');
+  if (type) args.push('-keybuf', type);
+  return args;
+}
+
 export async function start({ kernal, basic, chargen, dos, disk, tape, type, warp = true, joystick = true } = {}) {
   if (!kernal || !basic || !chargen) throw new Error('vice.mjs: pass free kernal, basic and chargen ROMs (the Open ROMs)');
   const port = nextPort++;
-  // an X server of our own, so xdotool can press keys in VICE's window
   const display = `:${port}`;
   const xvfb = spawn('Xvfb', [display, '-screen', '0', '1024x768x24'], { stdio: 'ignore', detached: true });
-  // joystick port 2 on the numeric keypad: KP_8/2/4/6 and KP_0 for fire
-  const args = ['-default', '-silent', '-sounddev', 'dummy', ...(dos ? ['-drive8type', '1541', '-drive8truedrive'] : ['-drive8type', '0']), '-jamaction', '2', ...(joystick ? ['-joydev2', '1'] : []),
-    '-remotemonitor', '-remotemonitoraddress', `ip4://127.0.0.1:${port}`];
-  if (warp) args.push('-warp');
-  for (const [opt, file] of [['-kernal', kernal], ['-basic', basic], ['-chargen', chargen], ['-dos1541', dos], ['-8', disk], ['-1', tape]]) if (file) args.push(opt, file);
-  if (disk) args.push('-attach8ro');
-  if (type) args.push('-keybuf', type);
+  const args = viceArgs({ dos, disk, tape, type, warp, joystick }, port);
+  for (const [opt, file] of [['-kernal', kernal], ['-basic', basic], ['-chargen', chargen], ['-dos1541', dos], ['-8', disk], ['-1', tape]]) {
+    if (file) args.push(opt, file);
+  }
   await sleep(500);
   const proc = spawn('x64sc', args, { stdio: 'ignore', detached: true, env: { ...process.env, DISPLAY: display } });
   let sock;

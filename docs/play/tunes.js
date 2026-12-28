@@ -109,7 +109,9 @@ function filterBar(tunes) {
   bar = h('div.tune-filter', {},
     search,
     shelf,
-    h('div.tune-chips', { role: 'group', 'aria-label': 'Decades' }, ...['80s', '90s', '00s', '10s', '20s'].filter((e) => eras.has(e)).map((e) => chip(e, eras.get(e).length)), h('output.tune-count', { 'aria-live': 'polite' })),
+    h('div.tune-chips', { role: 'group', 'aria-label': 'Decades' },
+      ...['80s', '90s', '00s', '10s', '20s'].filter((e) => eras.has(e)).map((e) => chip(e, eras.get(e).length)),
+      h('output.tune-count', { 'aria-live': 'polite' })),
     h('p.tune-empty', { hidden: true }, 'No tune matches all of that. ', h('button.key.pill', { type: 'button', onclick: clearFilter }, 'Clear the filters')));
   Object.assign(bar, { search, shelf });
   return bar;
@@ -258,6 +260,32 @@ function updateButtons() {
   $('#btn-share').disabled = !current;
 }
 
+function nowPlayingArtist(t, info, header) {
+  const m = info?.musicians?.[0];
+  if (!m) return t.composer || header.author;
+  const handles = info.musicians.map((x) => x.handle).join(' & ');
+  return `${handles}${m.realName ? ` (${m.realName})` : ''}${m.country ? ` · ${m.country}` : ''}`;
+}
+
+function nowPlayingWhere(t, info) {
+  if (!info) return t.party;
+  const base = [info.event, info.eventPlace].filter(Boolean).join(' · ');
+  return base + (info.compo?.place ? ` · #${info.compo.place} in the ${info.compo.name} compo` : '');
+}
+
+function nowPlayingStats(t, info, header) {
+  const rating = info?.rating || t.rating;
+  const chip = [info?.sidModel || header.model, info?.clock || header.clock].filter(Boolean).join(' ');
+  const count = info?.downloads ? `${fmt.format(info.downloads)} downloads` : header.songs > 1 ? `${header.songs} songs` : '';
+  return [rating ? `★ ${rating.toFixed(2)}` : '', chip, count].filter(Boolean).join(' · ');
+}
+
+function nowPlayingGroup(g) {
+  if (!g) return null;
+  const head = `${g.name}${g.short ? ` (${g.short})` : ''}${g.founded ? ` · since ${g.founded}` : ''}`;
+  return h('p.np-group', {}, head, g.slogan && h('br'), g.slogan && `“${g.slogan}”`);
+}
+
 /** The card above the visualiser: CSDb details when known, else the SID header. */
 function renderNowPlaying(row, info, header) {
   const np = $('#now-playing');
@@ -268,25 +296,15 @@ function renderNowPlaying(row, info, header) {
     return;
   }
   const t = row.tune;
-  const m = info?.musicians?.[0];
-  const artist = m
-    ? `${info.musicians.map((x) => x.handle).join(' & ')}${m.realName ? ` (${m.realName})` : ''}${m.country ? ` · ${m.country}` : ''}`
-    : t.composer || header.author;
-  const where = info ? [info.event, info.eventPlace].filter(Boolean).join(' · ') + (info.compo?.place ? ` · #${info.compo.place} in the ${info.compo.name} compo` : '') : t.party;
-  const stats = [
-    (info?.rating || t.rating) ? `★ ${(info?.rating || t.rating).toFixed(2)}` : '',
-    [info?.sidModel || header.model, info?.clock || header.clock].filter(Boolean).join(' '),
-    info?.downloads ? `${fmt.format(info.downloads)} downloads` : header.songs > 1 ? `${header.songs} songs` : '',
-  ];
-  const g = info?.group;
+  const where = nowPlayingWhere(t, info);
   np.replaceChildren(
     h('div.np-shot', {}, info?.screenshot ? h('img', { src: info.screenshot, alt: '', referrerPolicy: 'no-referrer' }) : sidArt(header)),
     h('div', {},
       h('h2.np-title', {}, pixel(t.name)),
-      h('p.np-artist', {}, artist),
+      h('p.np-artist', {}, nowPlayingArtist(t, info, header)),
       where && h('p.np-meta', {}, where),
-      h('p.np-stats', {}, stats.filter(Boolean).join(' · ')),
-      g && h('p.np-group', {}, `${g.name}${g.short ? ` (${g.short})` : ''}${g.founded ? ` · since ${g.founded}` : ''}`, g.slogan && h('br'), g.slogan && `“${g.slogan}”`)));
+      h('p.np-stats', {}, nowPlayingStats(t, info, header)),
+      nowPlayingGroup(info?.group)));
 
   sub.hidden = header.songs <= 1;
   if (header.songs > 1) {

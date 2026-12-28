@@ -34,6 +34,11 @@ export class SpriteEditor extends Editor {
       onHover: (at) => (this.ui.where.textContent = at ? `x ${at[0] * (this.canvas.multi ? 2 : 1)}, y ${at[1]}` : ''),
     });
 
+    this.buildUi();
+    this.el.addEventListener('keydown', (e) => this.key(e));
+  }
+
+  buildUi() {
     const u = (this.ui = {});
     u.list = h('div.studio-assetitems');
     u.listTools = h('div.studio-listtools', {},
@@ -69,24 +74,29 @@ export class SpriteEditor extends Editor {
     u.animTo = h('input.studio-num', { type: 'number', min: 0, value: 0, onchange: () => this.animate() });
     u.animFps = h('input.studio-num', { type: 'number', min: 1, max: 50, value: 8, onchange: () => this.animate() });
     u.anim = h('canvas.studio-preview.studio-anim', { width: 144, height: 84 });
+    this.el = this.buildLayout(u);
+  }
 
-    this.el = h('div.studio-sprites.studio-editor', { tabIndex: -1 },
+  buildLayout(u) {
+    return h('div.studio-sprites.studio-editor', { tabIndex: -1 },
       h('aside.studio-assetlist', {}, h('div.studio-listhead', {}, 'Sprites', h('span.studio-count')), u.list, u.listTools),
       h('div.studio-canvasarea', {}, h('div.studio-canvasbar', {}, u.tools, u.slots, u.layer), h('div.studio-canvasbox', {}, this.canvas.el, u.where), h('div.studio-canvasfoot', {}, u.ops)),
       h('aside.studio-props', {},
         h('label.studio-field', {}, h('span', {}, 'Name'), u.name), u.const,
         h('div.studio-field', {}, h('span', {}, 'Pixels'), u.mode),
-        h('div.studio-field', { title: 'A bigger figure is several sprites side by side, drawn here as one' }, h('span', {}, 'Size, in sprites'), h('div.studio-animrow', {}, u.across, ' across, ', u.down, ' down')),
+        h('div.studio-field', { title: 'A bigger figure is several sprites side by side, drawn here as one' },
+          h('span', {}, 'Size, in sprites'), h('div.studio-animrow', {}, u.across, ' across, ', u.down, ' down')),
         h('label.studio-check', { title: 'A second drawing over the colours, black and always hires: sharp lines over the double-wide pixels' }, u.outline, ' Black outline over it'),
-        h('label.studio-check', { title: 'Not one of the 64 images the C64 shows from: kept in the program, and put into one of them by bb_spr_load(). For more pictures than 64.' }, u.load, ' Loaded while playing'),
+        h('label.studio-check', { title: 'Not one of the 64 images the C64 shows from: kept in the program, and put into one of them by bb_spr_load(). For more pictures than 64.' },
+          u.load, ' Loaded while playing'),
         h('div.studio-field', {}, h('span', {}, 'Its colour'), u.own),
         h('div.studio-field.studio-mconly', {}, h('span', {}, 'Shared multicolour 2 (all sprites)'), u.mc1),
         h('div.studio-field.studio-mconly', {}, h('span', {}, 'Shared multicolour 3 (all sprites)'), u.mc2),
-        h('label.studio-check', { title: 'The C64 can\'t mirror a sprite: this adds a mirrored copy for walking the other way' }, u.flip, ' Also mirrored, as ', h('code.studio-flipname')),
+        h('label.studio-check', { title: 'The C64 can\'t mirror a sprite: this adds a mirrored copy for walking the other way' },
+          u.flip, ' Also mirrored, as ', h('code.studio-flipname')),
         h('div.studio-field', {}, h('span', {}, 'Real size, 2× and 3×'), u.preview),
         h('div.studio-field', {}, h('span', {}, 'Animation'), u.anim,
           h('div.studio-animrow', {}, 'frames ', u.animFrom, ' to ', u.animTo, ' at ', u.animFps, ' fps'))));
-    this.el.addEventListener('keydown', (e) => this.key(e));
   }
 
   get state() {
@@ -130,8 +140,8 @@ export class SpriteEditor extends Editor {
 
   /** Draw `s`, all of it, at x, y. */
   draw(ctx, s, x, y, scale) {
-    drawRows(ctx, s.rows, x, y, (s.multi ? 2 : 1) * scale, scale, this.colors(s));
-    if (s.outline) drawRows(ctx, s.outline, x, y, scale, scale, OUTLINE);
+    drawRows(ctx, s.rows, [x, y], [(s.multi ? 2 : 1) * scale, scale], this.colors(s));
+    if (s.outline) drawRows(ctx, s.outline, [x, y], [scale, scale], OUTLINE);
   }
 
   colors(s = this.sprite) {
@@ -145,7 +155,7 @@ export class SpriteEditor extends Editor {
 
   item(s, i) {
     const small = thumb(s.rows, { multi: s.multi, colors: this.colors(s), scale: Math.max(...size(s)) > 1 ? 1 : 2 });
-    if (s.outline) drawRows(small.getContext('2d'), s.outline, 0, 0, small.width / (24 * size(s)[0]), small.height / height(s), OUTLINE);
+    if (s.outline) drawRows(small.getContext('2d'), s.outline, [0, 0], [small.width / (24 * size(s)[0]), small.height / height(s)], OUTLINE);
     return h('button.studio-assetitem', { 'aria-selected': String(i === this.index), onclick: () => (this.select(i), this.studio.setPage('work')), title: s.name },
       small,
       h('span.studio-assetname', {}, s.name || `#${i}`), h('span.studio-assetidx', {}, s.flip ? `${i} ⇋` : `${i}`));

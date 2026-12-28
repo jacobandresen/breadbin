@@ -93,19 +93,28 @@ export function instrumentTables(music) {
  * The bytes of pattern `p`: speed, length, then its steps in the player's format (see bbsound.s). A note without an
  * instrument keeps the one before it, as in a tracker.
  */
+function stepBytes(st, ins) {
+  const note = st.release ? null : st.note;
+  if (note == null && !st.release && !st.fx) return { bytes: null, ins };
+  const b = [];
+  let nextIns = ins;
+  if (note != null && (st.ins ?? ins ?? 0) !== ins) b.push(0x60 | ((nextIns = st.ins ?? 0) & 15));
+  if (st.fx) b.push(0x70 | (st.fx & 15), st.param & 255);
+  b.push(st.release ? 0xff : note ?? 0x80);
+  return { bytes: b, ins: nextIns };
+}
+
 export function patternBytes(p) {
   const steps = (p.steps || []).slice(0, MAX_STEPS).map((s) => (typeof s === 'string' ? parseStep(s) : s));
   const out = []; // what each step (or stretch of quiet ones) comes to
   let ins = null, quiet = 0; // steps with nothing new
   const rest = () => { if (quiet) out.push([0x7f + quiet]); quiet = 0; };
   for (const st of steps) {
-    const note = st.release ? null : st.note;
-    if (note == null && !st.release && !st.fx) { quiet++; continue; }
+    const res = stepBytes(st, ins);
+    if (!res.bytes) { quiet++; continue; }
     rest();
-    const b = [];
-    if (note != null && (st.ins ?? ins ?? 0) !== ins) b.push(0x60 | ((ins = st.ins ?? 0) & 15));
-    if (st.fx) b.push(0x70 | (st.fx & 15), st.param & 255);
-    out.push([...b, st.release ? 0xff : note ?? 0x80]);
+    ins = res.ins;
+    out.push(res.bytes);
   }
   rest();
   return [Math.max(1, Math.min(255, p.speed | 0 || 6)), steps.length || 1, ...(out.length ? folded(out) : [0x80])];

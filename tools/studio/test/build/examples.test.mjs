@@ -33,32 +33,36 @@ for (const ex of EXAMPLES.filter((e) => e.lang === 'c')) {
   });
 }
 
+function diffPixels(a, b) {
+  let d = 0;
+  for (let i = 0; i < a.length; i += 4) if (a[i] !== b[i] || a[i + 1] !== b[i + 1] || a[i + 2] !== b[i + 2]) d++;
+  return d;
+}
+
+const HOLD_FRAMES = { orbit: 200, coast: 160, rounds: 160, brawler: 110 };
+
 test('every Blip game boots, starts on FIRE, and plays on breadbin.wasm', { skip: !fs.existsSync(ENGINE) && 'needs docs/play/breadbin.wasm' }, async () => {
   const { w, boot } = await loadC64();
+  const snap = (m) => new Uint8Array(w.memory.buffer, w.bb_machine_frame(m), 384 * 272 * 4).slice();
+  const step = (m, n) => { for (let i = 0; i < n; i++) w.bb_machine_frame(m); };
   for (const ex of EXAMPLES.filter((e) => e.group === 'blip')) {
     const { r } = await buildExample(ex.id);
     const m = boot(r.prg);
-    for (let i = 0; i < 60; i++) w.bb_machine_frame(m);
-    const titleShot = new Uint8Array(w.memory.buffer, w.bb_machine_frame(m), 384 * 272 * 4).slice();
+    step(m, 60);
+    const titleShot = snap(m);
     w.bb_machine_joy(m, 2, 0x10);
-    for (let i = 0; i < 4; i++) w.bb_machine_frame(m);
+    step(m, 4);
     w.bb_machine_joy(m, 2, 0);
-    for (let i = 0; i < 35; i++) w.bb_machine_frame(m);
-    const playShot = new Uint8Array(w.memory.buffer, w.bb_machine_frame(m), 384 * 272 * 4).slice();
-    const holdFrames = ex.id === 'orbit' ? 200 /* its briefing */ : ex.id === 'coast' || ex.id === 'rounds' ? 160 : ex.id === 'brawler' ? 110 : 40;
+    step(m, 35);
+    const playShot = snap(m);
     w.bb_machine_joy(m, 2, 0x08 | 0x01 | 0x10);
-    for (let i = 0; i < holdFrames; i++) w.bb_machine_frame(m);
+    step(m, HOLD_FRAMES[ex.id] || 40);
     w.bb_machine_joy(m, 2, 0x04 | 0x02);
-    for (let i = 0; i < 15; i++) w.bb_machine_frame(m);
-    const moveShot = new Uint8Array(w.memory.buffer, w.bb_machine_frame(m), 384 * 272 * 4).slice();
-    let d1 = 0, d2 = 0;
-    for (let i = 0; i < titleShot.length; i += 4) {
-      if (titleShot[i] !== playShot[i] || titleShot[i + 1] !== playShot[i + 1] || titleShot[i + 2] !== playShot[i + 2]) d1++;
-      if (playShot[i] !== moveShot[i] || playShot[i + 1] !== moveShot[i + 1] || playShot[i + 2] !== moveShot[i + 2]) d2++;
-    }
+    step(m, 15);
+    const moveShot = snap(m);
     assert.equal(w.bb_machine_ended(m), 0, `${ex.id} did not crash`);
-    assert.ok(d1 > 200, `${ex.id} transitioned from title to play (${d1} px)`);
-    assert.ok(d2 > 50, `${ex.id} animated during play (${d2} px)`);
+    assert.ok(diffPixels(titleShot, playShot) > 200, `${ex.id} transitioned from title to play`);
+    assert.ok(diffPixels(playShot, moveShot) > 50, `${ex.id} animated during play`);
   }
 });
 

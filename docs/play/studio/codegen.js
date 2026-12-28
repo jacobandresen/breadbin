@@ -66,12 +66,96 @@ const alignDefines = (pairs) => {
 const nameds = (imgs, prefix, taken) => imgs.flatMap((s, i) => (s.constName ? [[constName(prefix, s.constName, taken), i]] : []));
 const comment = (s) => String(s ?? '').replace(/\*\//g, '* /').replace(/[^\x20-\x7e]/g, '?');
 
+function emitSprites(sprites, taken, h, c) {
+  const imgs = images(sprites);
+  if (imgs.length > 64) throw new Error(`${imgs.length} sprite images: the runtime has room for 64 (at $D000)`);
+  const sprDefs = [...nameds(imgs, 'SPR', taken), ['SPR_COUNT', imgs.length]];
+  h.push('/* assets/sprites.json: sprite images, for bb_spr() */', ...alignDefines(sprDefs), '');
+
+  const data = new Uint8Array(Math.max(1, imgs.length) * 64);
+  imgs.forEach((s, i) => data.set(encodeSprite(s), i * 64));
+  if (imgs.length) {
+    c.push('/* assets/sprites.json: the sprites\' images, 64 bytes each before they are run-length coded:');
+    imgs.forEach((s, i) => c.push(` *   [${i}] ${comment(s.constName || s.name) || '(the one before, more of it)'}`));
+    c.push(' */');
+  }
+  c.push(`const unsigned char bb_sprite_count = ${imgs.length};`);
+  c.push('const unsigned char bb_sprite_rle[] = {', cbytes(rle(data)), '};');
+  c.push('/* assets/sprites.json: each image\'s own colour, and if it is multicolour */');
+  c.push(`const unsigned char bb_sprite_color[${Math.max(1, imgs.length)}] = {${cnums(imgs.map((s) => s.color & 15))}};`);
+  c.push(`const unsigned char bb_sprite_multi[${Math.max(1, imgs.length)}] = {${cnums(imgs.map((s) => (s.multi ? 1 : 0)))}};`);
+  c.push('/* assets/sprites.json: the two colours all sprites share, mc1 and mc2 */');
+  c.push(`const unsigned char bb_sprite_mc[2] = {${sprites.mc1 & 15}, ${sprites.mc2 & 15}};`, '');
+
+  const pics = pictures(sprites);
+  if (!pics.length) return;
+  h.push('/* assets/sprites.json: pictures, for bb_spr_load(): bb_pictures[PIC_...] */', ...alignDefines(nameds(pics, 'PIC', taken)));
+  h.push(`extern const unsigned char bb_pictures[${pics.length}][63];`, '');
+  c.push('/* assets/sprites.json: the images loaded while the game runs ("load"), 63 bytes each */', `const unsigned char bb_pictures[${pics.length}][63] = {`);
+  pics.forEach((s, i) => c.push(`/* [${i}] ${comment(s.name)} */ {`, cbytes(encodeSprite(s).subarray(0, 63)), '},'));
+  c.push('};', '');
+}
+
+function emitTiles(tiles, taken, h, c) {
+  const tileDefs = [];
+  tiles.tiles.forEach((t, i) => {
+    if (i >= FONT && i < COUNT && t && t.name) tileDefs.push([constName('TILE', t.name, taken), i]);
+  });
+  h.push('/* assets/tiles.json: tiles (0..63 are the font, in screen-code order), for bb_set_tile() */', ...alignDefines(tileDefs), '');
+  const flagDefs = (tiles.flags || []).slice(0, 8).map((f, i) => [constName('FLAG', f, taken), `0x${(1 << i).toString(16).padStart(2, '0')}`]);
+  h.push('/* assets/tiles.json: tile flags, for bb_fget() and bb_flags_at() */', ...alignDefines(flagDefs), '');
+  const col = tiles.colors || {};
+  c.push('/* assets/tiles.json: the screen\'s colours, border, background, mc1 and mc2 */');
+  c.push(`const unsigned char bb_screen_colors[4] = {${col.border & 15}, ${col.bg & 15}, ${col.mc1 & 15}, ${col.mc2 & 15}};`);
+  c.push(`const unsigned char bb_multicolor_tiles = ${tiles.tiles.some((t) => t?.multi) ? 1 : 0};`);
+  c.push('/* assets/tiles.json: the 256 tiles\' pixels, 8 bytes each before they are run-length coded */');
+  c.push('const unsigned char bb_charset_rle[] = {', cbytes(rle(encodeCharset(tiles))), '};');
+  c.push('/* assets/tiles.json: each tile\'s colour (+8: multicolour) */');
+  c.push('const unsigned char bb_tile_color[256] = {', cbytes(Uint8Array.from(tileColors(tiles))), '};');
+  c.push(`/* assets/tiles.json: each tile's flags${(tiles.flags || []).length ? `, from bit 0: ${comment(tiles.flags.join(', '))}` : ''} */`);
+  c.push('const unsigned char bb_tile_flags[256] = {', cbytes(Uint8Array.from(tileFlags(tiles))), '};', '');
+  const more = moreTiles(tiles);
+  if (!more.length) return;
+  const defs = more.flatMap((t, i) => (t?.name ? [[constName('MORE', t.name, taken), i]] : []));
+  h.push('/* assets/tiles.json: more tiles than the 256, for bb_tile_load(): bb_more_tiles[MORE_...], bb_more_color[MORE_...] */', ...alignDefines(defs));
+  h.push(`extern const unsigned char bb_more_tiles[${more.length}][8], bb_more_color[${more.length}];`, '');
+  c.push('/* assets/tiles.json: the tiles from 256 on, and their colours */');
+  c.push(`const unsigned char bb_more_tiles[${more.length}][8] = {`, ...more.map((t) => `{${cbytes(encodeTile(t))}},`), '};');
+  c.push(`const unsigned char bb_more_color[${more.length}] = {`, cbytes(Uint8Array.from(more.map(tileColor))), '};', '');
+}
+
+function emitRooms(map, music, taken, h, c) {
+  const rooms = map.rooms || [];
+  h.push('/* assets/map.json: rooms, for bb_room() */', ...alignDefines([...rooms.map((r, i) => [constName('ROOM', r.name, taken), i]), ['ROOM_COUNT', rooms.length]]), '');
+  rooms.forEach((r, i) => {
+    c.push(`/* assets/map.json: room ${i}, "${comment(r.name)}", its 1000 tiles run-length coded */`,
+      `static const unsigned char room${i}[] = {`, cbytes(rle(roomTiles(map, r))), '};');
+  });
+  c.push('/* assets/map.json: all the rooms */', `const unsigned char bb_room_count = ${rooms.length};`);
+  c.push(`const unsigned char *const bb_rooms[${Math.max(1, rooms.length)}] = {${cnums(rooms.map((_, i) => `room${i}`), 8)}};`, '');
+  if (!map.props?.length) return;
+  h.push('/* assets/map.json: the rooms\' own values, by room */');
+  for (const p of map.props) {
+    const text = p.kind === 'text';
+    const values = propValues(map, p, music.songs || []);
+    const type = text ? 'char *const' : Math.max(...values) > 255 ? 'unsigned int' : 'unsigned char';
+    const table = `const ${type} ${propTable(p.name)}[${Math.max(1, rooms.length)}]`;
+    h.push(`extern ${table};`);
+    c.push(`/* assets/map.json: the rooms' value "${comment(p.name)}", by room */`);
+    c.push(`${table} = {${text ? values.map((v) => JSON.stringify(v.replace(/[^\x20-\x7e]/g, '?'))).join(',\n') : cnums(values)}};`);
+  }
+  h.push('');
+  c.push('');
+}
+
 /** { 'gen/assets.h': text, 'gen/assets.c': text, 'gen/music.s': text } from parsed asset JSON. */
 export function generateAssets({ sprites, tiles, map, music }) {
   const taken = new Set();
   const warnings = [];
   tiles.tiles.forEach((t, i) => {
-    if (t?.multi && t.color > 7) warnings.push(`tile ${i}${t.name ? ` (${t.name})` : ''}: a multicolour tile's own colour can only be 0-7; ${t.color} shows as ${t.color & 7}`);
+    if (t?.multi && t.color > 7) {
+      warnings.push(`tile ${i}${t.name ? ` (${t.name})` : ''}: a multicolour tile's own colour can only be 0-7; ${t.color} shows as ${t.color & 7}`);
+    }
   });
   const h = [
     '/* gen/assets.h - written by the Breadbin Studio from the assets/ folder.',
@@ -91,105 +175,14 @@ export function generateAssets({ sprites, tiles, map, music }) {
     ' * assets/music.json (MUSIC) becomes gen/music.s. */',
     '',
   ];
-
-  // sprites
-  const imgs = images(sprites);
-  if (imgs.length > 64) throw new Error(`${imgs.length} sprite images: the runtime has room for 64 (at $D000)`);
-  const sprDefs = nameds(imgs, 'SPR', taken);
-  sprDefs.push(['SPR_COUNT', imgs.length]);
-  h.push('/* assets/sprites.json: sprite images, for bb_spr() */', ...alignDefines(sprDefs), '');
-
-  const data = new Uint8Array(Math.max(1, imgs.length) * 64);
-  imgs.forEach((s, i) => data.set(encodeSprite(s), i * 64));
-  if (imgs.length) {
-    c.push('/* assets/sprites.json: the sprites\' images, 64 bytes each before they are run-length coded:');
-    imgs.forEach((s, i) => c.push(` *   [${i}] ${comment(s.constName || s.name) || '(the one before, more of it)'}`));
-    c.push(' */');
-  }
-  c.push(`const unsigned char bb_sprite_count = ${imgs.length};`);
-  c.push('const unsigned char bb_sprite_rle[] = {', cbytes(rle(data)), '};');
-  const sprCols = cnums(imgs.map((s) => s.color & 15));
-  const sprMulti = cnums(imgs.map((s) => (s.multi ? 1 : 0)));
-  c.push('/* assets/sprites.json: each image\'s own colour, and if it is multicolour */');
-  c.push(`const unsigned char bb_sprite_color[${Math.max(1, imgs.length)}] = {${sprCols}};`);
-  c.push(`const unsigned char bb_sprite_multi[${Math.max(1, imgs.length)}] = {${sprMulti}};`);
-  c.push('/* assets/sprites.json: the two colours all sprites share, mc1 and mc2 */');
-  c.push(`const unsigned char bb_sprite_mc[2] = {${sprites.mc1 & 15}, ${sprites.mc2 & 15}};`, '');
-
-  // the pictures loaded while playing: 63 bytes each, as they are
-  const pics = pictures(sprites);
-  if (pics.length) {
-    h.push('/* assets/sprites.json: pictures, for bb_spr_load(): bb_pictures[PIC_...] */', ...alignDefines(nameds(pics, 'PIC', taken)));
-    h.push(`extern const unsigned char bb_pictures[${pics.length}][63];`, '');
-    c.push('/* assets/sprites.json: the images loaded while the game runs ("load"), 63 bytes each */', `const unsigned char bb_pictures[${pics.length}][63] = {`);
-    pics.forEach((s, i) => c.push(`/* [${i}] ${comment(s.name)} */ {`, cbytes(encodeSprite(s).subarray(0, 63)), '},'));
-    c.push('};', '');
-  }
-
-  // tiles
-  const tileDefs = [];
-  tiles.tiles.forEach((t, i) => {
-    if (i >= FONT && i < COUNT && t && t.name) tileDefs.push([constName('TILE', t.name, taken), i]);
-  });
-  h.push('/* assets/tiles.json: tiles (0..63 are the font, in screen-code order), for bb_set_tile() */', ...alignDefines(tileDefs), '');
-  const flagDefs = (tiles.flags || []).slice(0, 8).map((f, i) => [constName('FLAG', f, taken), `0x${(1 << i).toString(16).padStart(2, '0')}`]);
-  h.push('/* assets/tiles.json: tile flags, for bb_fget() and bb_flags_at() */', ...alignDefines(flagDefs), '');
-  const col = tiles.colors || {};
-  c.push('/* assets/tiles.json: the screen\'s colours, border, background, mc1 and mc2 */');
-  c.push(`const unsigned char bb_screen_colors[4] = {${col.border & 15}, ${col.bg & 15}, ${col.mc1 & 15}, ${col.mc2 & 15}};`);
-  c.push(`const unsigned char bb_multicolor_tiles = ${tiles.tiles.some((t) => t?.multi) ? 1 : 0};`);
-  c.push('/* assets/tiles.json: the 256 tiles\' pixels, 8 bytes each before they are run-length coded */');
-  c.push('const unsigned char bb_charset_rle[] = {', cbytes(rle(encodeCharset(tiles))), '};');
-  c.push('/* assets/tiles.json: each tile\'s colour (+8: multicolour) */');
-  c.push('const unsigned char bb_tile_color[256] = {', cbytes(Uint8Array.from(tileColors(tiles))), '};');
-  c.push(`/* assets/tiles.json: each tile's flags${(tiles.flags || []).length ? `, from bit 0: ${comment(tiles.flags.join(', '))}` : ''} */`);
-  c.push('const unsigned char bb_tile_flags[256] = {', cbytes(Uint8Array.from(tileFlags(tiles))), '};', '');
-  const more = moreTiles(tiles);
-  if (more.length) {
-    const defs = more.flatMap((t, i) => (t?.name ? [[constName('MORE', t.name, taken), i]] : []));
-    h.push('/* assets/tiles.json: more tiles than the 256, for bb_tile_load(): bb_more_tiles[MORE_...], bb_more_color[MORE_...] */', ...alignDefines(defs));
-    h.push(`extern const unsigned char bb_more_tiles[${more.length}][8], bb_more_color[${more.length}];`, '');
-    c.push('/* assets/tiles.json: the tiles from 256 on, and their colours */');
-    c.push(`const unsigned char bb_more_tiles[${more.length}][8] = {`, ...more.map((t) => `{${cbytes(encodeTile(t))}},`), '};');
-    c.push(`const unsigned char bb_more_color[${more.length}] = {`, cbytes(Uint8Array.from(more.map(tileColor))), '};', '');
-  }
-
-  // rooms
-  const rooms = map.rooms || [];
-  const roomDefs = rooms.map((r, i) => [constName('ROOM', r.name, taken), i]);
-  roomDefs.push(['ROOM_COUNT', rooms.length]);
-  h.push('/* assets/map.json: rooms, for bb_room() */', ...alignDefines(roomDefs), '');
-  rooms.forEach((r, i) => {
-    c.push(`/* assets/map.json: room ${i}, "${comment(r.name)}", its 1000 tiles run-length coded */`, `static const unsigned char room${i}[] = {`, cbytes(rle(roomTiles(map, r))), '};');
-  });
-  c.push('/* assets/map.json: all the rooms */');
-  c.push(`const unsigned char bb_room_count = ${rooms.length};`);
-  const roomPtrs = cnums(rooms.map((_, i) => `room${i}`), 8);
-  c.push(`const unsigned char *const bb_rooms[${Math.max(1, rooms.length)}] = {${roomPtrs}};`, '');
-  if (map.props?.length) {
-    h.push('/* assets/map.json: the rooms\' own values, by room */');
-    for (const p of map.props) {
-      const text = p.kind === 'text';
-      const values = propValues(map, p, music.songs || []);
-      const type = text ? 'char *const' : Math.max(...values) > 255 ? 'unsigned int' : 'unsigned char';
-      const table = `const ${type} ${propTable(p.name)}[${Math.max(1, rooms.length)}]`;
-      h.push(`extern ${table};`);
-      c.push(`/* assets/map.json: the rooms' value "${comment(p.name)}", by room */`);
-      c.push(`${table} = {${text ? values.map((v) => JSON.stringify(v.replace(/[^\x20-\x7e]/g, '?'))).join(',\n') : cnums(values)}};`);
-    }
-    h.push('');
-    c.push('');
-  }
-
-  // music
-  const songDefs = (music.songs || []).map((s, i) => [constName('SONG', s.name, taken), i]);
-  h.push('/* assets/music.json: songs, for bb_music() */', ...alignDefines(songDefs), '');
-  const sfxDefs = (music.patterns || []).map((p, i) => [constName('SFX', p.name, taken), i]);
-  h.push('/* assets/music.json: patterns, for bb_sfx() */', ...alignDefines(sfxDefs), '');
+  emitSprites(sprites, taken, h, c);
+  emitTiles(tiles, taken, h, c);
+  emitRooms(map, music, taken, h, c);
+  h.push('/* assets/music.json: songs, for bb_music() */', ...alignDefines((music.songs || []).map((s, i) => [constName('SONG', s.name, taken), i])), '');
+  h.push('/* assets/music.json: patterns, for bb_sfx() */', ...alignDefines((music.patterns || []).map((p, i) => [constName('SFX', p.name, taken), i])), '');
   h.push('#endif /* ASSETS_H */', '');
 
   const out = { 'gen/assets.h': h.join('\n'), 'gen/assets.c': c.join('\n'), 'gen/music.s': musicSource(music) };
-  // (not a file: what the Studio shows as warnings about the assets)
   Object.defineProperty(out, 'warnings', { value: warnings, enumerable: false });
   return out;
 }

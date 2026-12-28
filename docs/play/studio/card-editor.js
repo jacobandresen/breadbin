@@ -96,7 +96,7 @@ export class CardEditor extends Editor {
     if (!s) return rows;
     const k = Number(this.ui.size.value);
     const w = s.rows[0].length * (s.multi ? 2 : 1);
-    return putSprite(rows, this.studio.asset('sprites'), s, x - ((w * k) >> 1), y - ((s.rows.length * k) >> 1), k);
+    return putSprite(rows, this.studio.asset('sprites'), s, [x - ((w * k) >> 1), y - ((s.rows.length * k) >> 1)], k);
   }
 
   /** Paint with colour `v` ('.' see-through); from the stamp or the picker back to the pen. */
