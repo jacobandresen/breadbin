@@ -91,6 +91,11 @@ static unsigned char uon, ubig, ufire_t, uwave_t;
 /* crystals */
 static unsigned int crx[MAX_CRYSTALS], cry[MAX_CRYSTALS], crttl[MAX_CRYSTALS];
 static int crvx[MAX_CRYSTALS], crvy[MAX_CRYSTALS];
+/* Caught since one last faded: each pays 500 more, up to four times, and the
+ * colour of all of them shows it. */
+static unsigned char crystal_run;
+static const unsigned char crystal_ink[4] = {BB_CYAN, BB_LIGHTGREEN, BB_PINK,
+                                             BB_YELLOW};
 
 /* session */
 static unsigned int score, best, next_extra;
@@ -554,7 +559,7 @@ static void start_game(void) {
   next_extra = 1000;
   lives = 3;
   wave = 1;
-  streak = uon = 0;
+  streak = crystal_run = uon = 0;
   memset(bttl, 0, sizeof bttl);
   memset(ettl, 0, sizeof ettl);
   memset(crttl, 0, sizeof crttl);
@@ -569,7 +574,7 @@ static void start_game(void) {
 
 static void kill_ship(void) {
   if (!ship_alive) return;
-  ship_alive = streak = 0;
+  ship_alive = streak = crystal_run = 0;
   bb_spr_hide(SLOT_SHIP);
   bb_sfx(SFX_BOOM);
   --lives;
@@ -720,9 +725,10 @@ static void draw_flying(void) {
 
   i = (unsigned char)bb_frames % MAX_CRYSTALS;
   for (n = MAX_CRYSTALS; n && !crttl[i]; --n) i = i ? i - 1 : MAX_CRYSTALS - 1;
-  if (n && (crttl[i] > 75 || bb_frames & 4))
+  if (n && (crttl[i] > 75 || bb_frames & 4)) {
     bb_spr(SLOT_CRYSTAL, SPR_CRYSTAL, scr_x(crx[i]) - 4, scr_y(cry[i]) - 4);
-  else
+    bb_spr_color(SLOT_CRYSTAL, crystal_ink[crystal_run]);
+  } else
     bb_spr_hide(SLOT_CRYSTAL);
 }
 
@@ -784,13 +790,17 @@ static void drift_crystals(unsigned char frames) {
       crx[i] += crvx[i];
       cry[i] += crvy[i];
     }
-    if (!ship_alive ||
+    if (!crttl[i]) crystal_run = 0;
+    if (!crttl[i] || !ship_alive ||
         !circle_hit(sx, sy, crx[i], cry[i], RAD_SHIP + RAD_CRYSTAL))
       continue;
     crttl[i] = 0;
     bb_sfx(SFX_CRYSTAL);
-    bb_pop(SPR_POINTS, scr_x(sx), scr_y(sy), 500, 1, BB_CYAN);
-    award(50);
+    k = crystal_run + 1;
+    bb_pop(SPR_POINTS, scr_x(sx), scr_y(sy), 500 * k, 1,
+           crystal_ink[crystal_run]);
+    award(50 * k);
+    if (k < 4) crystal_run = k;
   }
 }
 

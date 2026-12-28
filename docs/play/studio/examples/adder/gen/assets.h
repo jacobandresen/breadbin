@@ -7,7 +7,8 @@
 #define SPR_HEAD   0
 #define SPR_YOU    1
 #define SPR_POINTS 2
-#define SPR_COUNT  3
+#define SPR_EGG    3
+#define SPR_COUNT  4
 
 /* assets/tiles.json: tiles (0..63 are the font, in screen-code order), for bb_set_tile() */
 #define TILE_BAR        64
@@ -57,5 +58,6 @@
 #define SFX_HUNT_BASS_3  18
 #define SFX_HUNT_LEAD_4  19
 #define SFX_HUNT_BASS_4  20
+#define SFX_EGG          21
 
 #endif /* ASSETS_H */

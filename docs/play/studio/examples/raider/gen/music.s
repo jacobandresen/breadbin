@@ -23,9 +23,9 @@ bbs_ins_slide:
 bbs_ins_flags:
         .byte $00, $00, $01, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00
 bbs_pat_lo:
-        .lobytes pat0, pat1, pat2, pat3, pat4, pat5, pat6, pat7, pat8, pat9, pat10, pat11, pat12, pat13, pat14, pat15, pat16, pat17, pat18, pat19, pat20, pat21, pat22, pat23, pat24, pat25, pat26, pat27, pat28, pat29, pat30, pat31, pat32, pat33, pat34, pat35, pat36, pat37, pat38, pat39, pat40, pat41, pat42, pat43, pat44, pat45, pat46, pat47, pat48, pat49, pat50, pat51, pat52, pat53, pat54, pat55, pat56, pat57, pat58, pat59, pat60, pat61, pat62, pat63, pat64, pat65, pat66, pat67, pat68, pat69, pat70, pat71, pat72
+        .lobytes pat0, pat1, pat2, pat3, pat4, pat5, pat6, pat7, pat8, pat9, pat10, pat11, pat12, pat13, pat14, pat15, pat16, pat17, pat18, pat19, pat20, pat21, pat22, pat23, pat24, pat25, pat26, pat27, pat28, pat29, pat30, pat31, pat32, pat33, pat34, pat35, pat36, pat37, pat38, pat39, pat40, pat41, pat42, pat43, pat44, pat45, pat46, pat47, pat48, pat49, pat50, pat51, pat52, pat53, pat54, pat55, pat56, pat57, pat58, pat59, pat60, pat61, pat62, pat63, pat64, pat65, pat66, pat67, pat68, pat69, pat70, pat71, pat72, pat73
 bbs_pat_hi:
-        .hibytes pat0, pat1, pat2, pat3, pat4, pat5, pat6, pat7, pat8, pat9, pat10, pat11, pat12, pat13, pat14, pat15, pat16, pat17, pat18, pat19, pat20, pat21, pat22, pat23, pat24, pat25, pat26, pat27, pat28, pat29, pat30, pat31, pat32, pat33, pat34, pat35, pat36, pat37, pat38, pat39, pat40, pat41, pat42, pat43, pat44, pat45, pat46, pat47, pat48, pat49, pat50, pat51, pat52, pat53, pat54, pat55, pat56, pat57, pat58, pat59, pat60, pat61, pat62, pat63, pat64, pat65, pat66, pat67, pat68, pat69, pat70, pat71, pat72
+        .hibytes pat0, pat1, pat2, pat3, pat4, pat5, pat6, pat7, pat8, pat9, pat10, pat11, pat12, pat13, pat14, pat15, pat16, pat17, pat18, pat19, pat20, pat21, pat22, pat23, pat24, pat25, pat26, pat27, pat28, pat29, pat30, pat31, pat32, pat33, pat34, pat35, pat36, pat37, pat38, pat39, pat40, pat41, pat42, pat43, pat44, pat45, pat46, pat47, pat48, pat49, pat50, pat51, pat52, pat53, pat54, pat55, pat56, pat57, pat58, pat59, pat60, pat61, pat62, pat63, pat64, pat65, pat66, pat67, pat68, pat69, pat70, pat71, pat72, pat73
 bbs_song_count:
         .byte 2
 bbs_song_lo:
@@ -195,6 +195,8 @@ pat71:   ; thrash lead 12
         .byte $04, $10, $60, $39, $84, $3e, $88
 pat72:   ; thrash lead 13
         .byte $04, $10, $60, $3e, $39, $35, $3e, $8b
+pat73:   ; medal
+        .byte $03, $08, $66, $43, $48, $4c, $4f, $80, $4c, $4f, $ff
 song0:  ; anthem
         .byte $12, $00, $04, $ff, $ff, $05, $06, $ff, $04, $06, $07, $08, $06, $09, $0a, $0b
         .byte $0c, $0d, $0b, $09, $0e, $0f, $0c, $10, $0f, $09, $04, $06, $0c, $08, $06, $09

@@ -126,6 +126,8 @@ int spec_given(const char *words, double v) {
     draw_shields();
   } else if (IS("next dive")) {
     dive_t = (unsigned short)lround(v * 50.0);
+  } else if (IS("lance is loaded")) {
+    lance = 1;
   } else if (IS("ray came")) {
     ray_used = 1;
   } else if (IS("grace for the cannon")) {
@@ -185,6 +187,10 @@ int spec_when(const char *words, double v) {
         grid[r][c] = (unsigned char)(r == lr && c == lc);
     falive = 1;
     shot_at(fx + lc * ALIEN_DX + ALIEN_W / 2, fy + lr * ALIEN_DY + 8);
+  } else if (IS("shoot up a full column")) {
+    px = (short)(fx << 4);
+    hold_secs(BB_FIRE, 0.02);
+    hold_secs(0, 1.3);
   } else if (IS("shoot saucer")) {
     if (ustate == UFO_OFF) {
       send_ufo();
@@ -285,6 +291,10 @@ int spec_fact(const char *words, double *v) {
     *v = (px / 16.0 + ALIEN_W / 2.0) / FIELD_W;
   else if (IS("speed"))
     *v = (pvx / 16.0 * 50.0) / FIELD_W;
+  else if (IS("lance is loaded"))
+    *v = lance;
+  else if (IS("hits in a row"))
+    *v = streak;
   else if (IS("shots"))
     *v = shot_on ? 1.0 : 0.0;
   else if (IS("shot up"))

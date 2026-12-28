@@ -245,6 +245,8 @@ int spec_when(const char *words, double v) {
     collect_pickup(DR_GUN);
   } else if (IS("catch repair")) {
     collect_pickup(DR_REPAIR);
+  } else if (IS("catch medal")) {
+    collect_pickup(DR_MEDAL);
   } else if (IS("shoot down fighter") || IS("shoot down raider") ||
              IS("shoot down ace")) {
     unsigned char pk = IS("shoot down fighter")  ? PK_FIGHTER
@@ -428,7 +430,9 @@ const char *spec_place(int row, int column) {
 
 int spec_fact(const char *words, double *v) {
   int i;
-  if (IS("lives"))
+  if (IS("medal"))
+    *v = memchr(drkind, DR_MEDAL, MAX_DROPS) != 0;
+  else if (IS("lives"))
     *v = lives;
   else if (IS("health"))
     *v = health;

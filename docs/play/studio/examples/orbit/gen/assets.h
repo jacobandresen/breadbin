@@ -33,7 +33,9 @@
 #define SPR_SHOT      26
 #define SPR_POINTS    27
 #define SPR_FRIEND    28
-#define SPR_COUNT     29
+#define SPR_STAR_FAR  29
+#define SPR_STAR_NEAR 30
+#define SPR_COUNT     31
 
 /* assets/tiles.json: tiles (0..63 are the font, in screen-code order), for bb_set_tile() */
 #define TILE_RULE               64
@@ -231,5 +233,7 @@ extern const unsigned char room_gift[10];
 #define SFX_FAIR_LEAD_6      92
 #define SFX_FAIR_LEAD_7      93
 #define SFX_FAIR_LEAD_8      94
+#define SFX_STAR             95
+#define SFX_CAUGHT           96
 
 #endif /* ASSETS_H */

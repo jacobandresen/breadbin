@@ -6,6 +6,9 @@
  *   up+fire     high kick / punch  motions     three fighter tricks!
  *   2P versus:  port 2 = P1, port 1 = P2 */
 
+#ifdef __CC65__
+#pragma codesize(100) /* small rather than fast: 1 KB of the 46 */
+#endif
 #include <string.h>
 #include "bb.h"
 #include "assets.h"
@@ -102,7 +105,7 @@ enum {
   TRICKS
 };
 
-enum { MODE_LADDER, MODE_VS, MODE_TRAIN };
+enum { MODE_LADDER, MODE_VS, MODE_TRAIN, MODE_SURVIVE, MODES };
 
 enum {
   GS_TITLE,
@@ -269,6 +272,8 @@ static unsigned char first_blow; /* has landed */
 static unsigned char shout_t;    /* a shout is up so long yet */
 static unsigned int points;      /* player 1's, in tens */
 static unsigned char continue_ease;
+static unsigned char beaten; /* in survival */
+static unsigned char shadow; /* the last fight of all: 1 now, 2 it is over */
 static unsigned char
   train_done; /* lessons: a bit for each trick and one for the combo */
 static unsigned int train_end_t;
@@ -297,6 +302,13 @@ static unsigned int recent_dmg[2];
 static unsigned char recent_dec[2], been_dizzy[2];
 static unsigned char web_hits[2];
 
+/* Fighting well fills the spirit gauge up to 100, which pays for a super: the first trick at twice its strength. It is
+ * kept from round to round. */
+#define SPIRIT_FULL 100
+static unsigned char spirit[2], last_blow[2]; /* the last to land, an ATK_ */
+static unsigned char fsuper[2];
+static unsigned char lofted[2]; /* sent up, open to one more on the way down */
+
 /* What runs out by itself */
 static unsigned char timers[16];
 #define buf_t     timers
@@ -313,7 +325,8 @@ static unsigned char pushes[2], push_held[2], push_age[2];
 
 /* Bolts */
 static int fbx[2], fbvx[2];
-static unsigned char fbon[2], fb_web[2], fb_weak[2];
+static unsigned char fbon[2], fb_web[2], fb_weak[2], fb_super[2];
+static unsigned char bolt_hits; /* now: that is never a counter-hit */
 
 /* Giotto's brothers: called, still to come, frames until the next, running now, and how many have come */
 static unsigned char bro_used[2], bro_left[2], bro_wait[2], bro_on[2],
@@ -323,7 +336,8 @@ static int bro_x[2], bro_vx[2];
 static unsigned char fruit_spawned, fruit_on;
 static unsigned int fruit_t;
 
-/* The bonus round's barrels: 5 standing or 10 falling */
+/* The bonus round's barrels: 5 standing or 10 falling; or the 3 parts of a car */
+#define CAR 3
 static unsigned char bonus_n, barrels_left, barrels_broken;
 static unsigned char bar_st[MAX_BARRELS]; /* 1 = there, 2 = still to fall */
 static unsigned char bar_hp[MAX_BARRELS];
@@ -409,7 +423,8 @@ enum {
   W_TIME_UP,
   W_CHAMPION,
   W_PURE,
-  W_SINCE
+  W_SINCE,
+  W_SHADOW
 };
 static const struct {
   unsigned char x, y, ink;
@@ -434,7 +449,8 @@ static const struct {
              {16, 10, BB_YELLOW, "TIME UP"},
              {15, 6, BB_YELLOW, "CHAMPION"},
              {5, 8, BB_WHITE, "THE WHOLE LADDER, NO CONTINUE"},
-             {5, 8, BB_WHITE, "SCORE SINCE THE LAST CONTINUE"}};
+             {5, 8, BB_WHITE, "SCORE SINCE THE LAST CONTINUE"},
+             {14, 8, BB_YELLOW, "YOUR SHADOW"}};
 
 static void say(unsigned char w) {
   bb_text(words[w].x, words[w].y, words[w].text, words[w].ink);
@@ -509,6 +525,32 @@ static void draw_digit(unsigned char x, unsigned char d) {
 static void draw_won(unsigned char x, unsigned char won) {
   bb_set_tile_col(x, 2, won ? TILE_WON : TILE_TO_WIN,
                   won ? BB_YELLOW : BB_BLACK);
+}
+
+static void draw_spirit(unsigned char p) {
+  unsigned char at, x = p ? 30 : 9, on = p ? -1 : 1, has = spirit[p];
+  if (has == SPIRIT_FULL) {
+    bb_text(p ? 25 : 9, 2, "SUPER!", BB_YELLOW);
+    return;
+  }
+  for (at = 17; at <= 6 * 17; at += 17, x += on) /* towards the clock */
+    if (has >= at)
+      bb_set_tile_col(x, 2, TILE_HP, BB_CYAN);
+    else
+      bb_set_tile_col(x, 2, TILE_HP_EMPTY, BB_BLACK);
+}
+
+/* The first opponents up the ladder have no spirit, and neither has the boss, whose first trick is the laser. */
+static void gain_spirit(unsigned char p, unsigned char by) {
+  if (spirit[p] == SPIRIT_FULL || fsuper[p] || fid[p] == F_ZENITH ||
+      (p && mode != MODE_VS && bout < 5))
+    return;
+  spirit[p] += by;
+  if (spirit[p] >= SPIRIT_FULL) {
+    spirit[p] = SPIRIT_FULL;
+    bb_sfx(SFX_SPEC);
+  }
+  draw_spirit(p);
 }
 
 static void draw_hud(void) {
@@ -606,10 +648,12 @@ static void setup_stage(unsigned char stg) {
   if (stg != ROOM_THE_DOCKS) draw_skyline(stg);
   bb_set_tile_col(3, 3, TILE_COIN, BB_YELLOW);
   draw_face(0, 1);
+  draw_spirit(0);
   if (gstate == GS_BONUS) {
     say(W_BONUS);
   } else {
     draw_face(1, 37);
+    draw_spirit(1);
     show_name();
   }
   draw_hud();
@@ -624,7 +668,7 @@ static unsigned char *const fresh[] = {
   fatk_fin,   fbase_dmg,    fhit,       fhit_clean, fflurry_n, air_jkick,
   buf_atk,    blows_landed, last_trick, run_len,    run_seq,   combo_hits,
   recent_dec, been_dizzy,   web_hits,   fbon,       bro_used,  bro_left,
-  bro_wait,   bro_on,       bro_came};
+  bro_wait,   bro_on,       bro_came,   last_blow,  fsuper,    lofted};
 
 static void place_fighters(int x0, int x1) {
   unsigned char i;
@@ -664,6 +708,11 @@ static void clear_sky(unsigned char back) {
   }
 }
 
+static void show_beaten(unsigned char y) {
+  bb_text(15, y, "BEATEN", BB_WHITE);
+  bb_num(22, y, beaten, beaten > 9 ? 2 : 1, BB_WHITE);
+}
+
 static void start_round(void) {
   unsigned char stg = roster[fid[1]].stage;
   place_fighters(STAGE_LEFT + 768, STAGE_RIGHT - 768);
@@ -675,7 +724,11 @@ static void start_round(void) {
   gtimer = BOW_TIME;
   setup_stage(stg);
   clear_sky(0);
-  if (mode == MODE_LADDER) {
+  if (shadow == 1) {
+    say(W_SHADOW);
+  } else if (mode == MODE_SURVIVE) {
+    show_beaten(8);
+  } else if (mode == MODE_LADDER) {
     say(W_OF_13);
     bb_num(19, 8, bout + 1, bout > 8 ? 2 : 1, BB_WHITE);
   }
@@ -689,9 +742,14 @@ static void start_round(void) {
 }
 
 static void start_fight(void) {
-  rounds_won = rounds_lost = 0;
-  if (mode == MODE_LADDER)
+  rounds_won = rounds_lost = spirit[1] = 0;
+  if (mode == MODE_VS) spirit[0] = 0;
+  if (shadow == 1)
+    fid[1] = fid[0];
+  else if (mode == MODE_LADDER)
     fid[1] = ladder[bout];
+  else if (mode == MODE_SURVIVE) /* round and round */
+    fid[1] = ladder[beaten % LADDER_LEN];
   else if (mode == MODE_TRAIN)
     fid[1] = rival();
   start_round();
@@ -699,7 +757,7 @@ static void start_fight(void) {
 
 static void start_ladder(void) {
   points = 0;
-  bout = 0;
+  bout = beaten = shadow = spirit[0] = 0;
   build_ladder(fid[0]);
 }
 
@@ -710,11 +768,12 @@ static void start_bonus(unsigned char n) {
   round_timer = BONUS_TIME;
   place_fighters(STAGE_LEFT + 320, STAGE_RIGHT + 1000);
   for (i = 0; i < n; ++i) {
-    if (n == 5) {
+    bar_x[i] = STAGE_LEFT + 1100 + i * (n == CAR ? 768 : 480);
+    bar_y[i] = FLOOR_SUB + 256;
+    if (n < 10) {
       bar_st[i] = 1;
-      bar_hp[i] = 6; /* 3 light blows or 2 heavy ones */
-      bar_x[i] = STAGE_LEFT + 1100 + i * 480;
-      bar_y[i] = FLOOR_SUB + 256;
+      /* 3 light blows or 2 heavy ones; the car 9 or 6 each */
+      bar_hp[i] = n == CAR ? 18 : 6;
     } else {
       bar_st[i] = 2;
       bar_hp[i] = 1;
@@ -727,15 +786,17 @@ static void start_bonus(unsigned char n) {
 
 /* ── Hits ── */
 
-static void apply_knockback(unsigned char atk, unsigned char def, int by) {
+/* Returns 1 if def is against the wall. */
+static unsigned char apply_knockback(unsigned char atk, unsigned char def,
+                                     int by) {
   int x;
   by = AHEAD(atk, by);
   x = fx[def] += by;
   keep_on_stage(def);
-  if (fx[def] != x) { /* against the wall: the attacker is pushed back */
-    fx[atk] -= by;
-    keep_on_stage(atk);
-  }
+  if (fx[def] == x) return 0;
+  fx[atk] -= by; /* the attacker is pushed back */
+  keep_on_stage(atk);
+  return 1;
 }
 
 static void lose(unsigned char atk, unsigned char def, unsigned int dmg) {
@@ -760,13 +821,18 @@ static unsigned char deal_hit(unsigned char atk, unsigned char def,
                               unsigned char base, unsigned char kind) {
   unsigned int dmg;
   unsigned int strong = base * roster[fid[atk]].str_pct;
+  unsigned char gain, air = lofted[def] && fvy[def] > 0;
 
-  if (invuln_t[def] || fst[def] == ST_DOWN) return 0;
+  if (!air && (invuln_t[def] || fst[def] == ST_DOWN)) return 0;
+  if (fsuper[def] && fst[def] == ST_ATK &&
+      fatk_age[def] < atk_startup[ATK_TRICK1])
+    return 0; /* a super on its way out */
 
   if (!(kind & (HIT_SURE | HIT_LASER))) {
     if (fst[def] == ST_COUNTER) { /* turns the blow and floors the attacker */
       fst[def] = fst[atk] = ST_IDLE;
       ftimer[def] = 0;
+      gain_spirit(def, 25);
       deal_hit(def, atk, 16,
                HIT_KNOCK | HIT_TRICK | HIT_SURE | HIT_HEAVY |
                  (fatk_weak[def] ? HIT_WEAK : 0));
@@ -774,6 +840,7 @@ static unsigned char deal_hit(unsigned char atk, unsigned char def,
     }
     if (parry_t[def]) { /* turns it aside, and the attacker is open */
       parry_t[def] = 0;
+      gain_spirit(def, 25);
       set_state(atk, ST_STUN, 25);
       bb_sfx(SFX_BLOCK);
       return 0;
@@ -797,13 +864,18 @@ static unsigned char deal_hit(unsigned char atk, unsigned char def,
 
   fhit_clean[atk] = 1;
   ++blows_landed[atk];
+  gain = fatk[atk] == last_blow[atk] ? 1 : 8;
+  last_blow[atk] = fatk[atk];
+  if (fatk_fin[atk]) gain += 20;
 
   if (kind & HIT_LASER) {
     dmg = fid[def] == F_DRAKE ? 19 : fhp[def]; /* only Drake lives through it */
   } else {
     if (fid[atk] == F_DRAKE && fid[def] == F_ZENITH) dmg = strong * 5 / 200;
-    if (fst[def] == ST_ATK) { /* a counter-hit */
-      shout(" COUNTER! ");
+    if (!bolt_hits && fst[def] == ST_ATK &&
+        fatk_age[def] <= atk_startup[fatk[def]] + 2) {
+      shout(" COUNTER! "); /* before it was over */
+      gain += 12;
       dmg = fid[atk] == F_DRAKE ? (strong * 3 + 100) / 200 : dmg * 5 / 4;
     }
     if (fhp[atk] * 4 <= roster[fid[atk]].hp) dmg = dmg * 6 / 5; /* rage */
@@ -824,6 +896,11 @@ static unsigned char deal_hit(unsigned char atk, unsigned char def,
   }
   if (!first_blow) shout("FIRST HIT!");
   first_blow = 1;
+  if (air) {
+    shout(" AIR HIT! ");
+    gain += 15;
+    kind |= HIT_KNOCK;
+  }
   if (mode == MODE_TRAIN && def == 1 && fhp[1] < 20) fhp[1] = roster[fid[1]].hp;
 
   ++combo_hits[def];
@@ -834,6 +911,11 @@ static unsigned char deal_hit(unsigned char atk, unsigned char def,
     set_state(def, ST_DOWN, 50);
     invuln_t[def] = 52;
     if (fatk[atk] == ATK_THROW) throw_cd[def] = 125;
+    lofted[def] = 0;
+    if (!air && (fatk[atk] == ATK_UPPER || fatk_kind[atk] == TRK_RISE)) {
+      lofted[def] = 1;
+      fvy[def] = -64;
+    }
   } else {
     if (kind & HIT_HEAVY) stagger_t[def] = 75;
     if (!been_dizzy[def] && recent_dmg[def] >= 50) {
@@ -844,11 +926,17 @@ static unsigned char deal_hit(unsigned char atk, unsigned char def,
       set_state(def, ST_HURT, 14);
     }
   }
-  apply_knockback(atk, def,
-                  kind & HIT_KNOCK               ? 192
-                  : fatk_kind[atk] == TRK_FLURRY ? 16
-                  : kind & HIT_HEAVY             ? 96
-                                                 : 48);
+  if (apply_knockback(atk, def,
+                      kind & HIT_KNOCK               ? 192
+                      : fatk_kind[atk] == TRK_FLURRY ? 16
+                      : kind & HIT_HEAVY             ? 96
+                                                     : 48) &&
+      (fatk[atk] == ATK_THROW || fatk_kind[atk] == TRK_GRAB)) {
+    shout("WALL CRASH");
+    lose(atk, def, 5);
+    gain += 15;
+  }
+  gain_spirit(atk, gain);
 
   spark_x = (fx[def] >> 4) + 24;
   spark_y = (fy[def] >> 4) + 6;
@@ -907,11 +995,18 @@ static void start_trick(unsigned char p, unsigned char slot) {
   unsigned char opp = p ^ 1, trk = roster[fid[p]].trick[slot];
   fatk_kind[p] = trk;
   last_trick[p] = slot + 1;
-  if (trick_cd[p]) fatk_weak[p] = 1;
+  if (trick_cd[p] && !fsuper[p]) fatk_weak[p] = 1;
   trick_cd[p] = 100;
   if (mode == MODE_TRAIN && p == 0) train_done |= 1 << slot;
   bb_sfx(SFX_SPEC);
   fbase_dmg[p] = trk_dmg[trk];
+  if (fsuper[p]) {
+    fbase_dmg[p] *= 2;
+    spirit[p] = 0;
+    draw_spirit(p);
+    shout("  SUPER!  ");
+    flash_t = 8;
+  }
   ftimer[p] = trk_time[trk];
 
   switch (trk) {
@@ -943,7 +1038,8 @@ static void start_attack(unsigned char p, unsigned char atk,
   unsigned char opp = p ^ 1;
 
   fatk[p] = atk;
-  fatk_weak[p] = weak;
+  fsuper[p] = atk == ATK_TRICK1 && spirit[p] == SPIRIT_FULL;
+  fatk_weak[p] = weak && !fsuper[p];
   fatk_kind[p] = TRK_NONE;
   fatk_fin[p] = fatk_age[p] = fhit[p] = fhit_clean[p] = fflurry_n[p] = 0;
   fst[p] = ST_ATK;
@@ -1028,7 +1124,12 @@ static void control_fighter(unsigned char who, unsigned char stick,
       }
     }
     if (--ftimer[p] == 0) {
+      if (fst[p] == ST_ATK && !fhit[p] && spirit[p] < SPIRIT_FULL) {
+        spirit[p] = spirit[p] > 8 ? spirit[p] - 8 : 0; /* it met nothing */
+        draw_spirit(p);
+      }
       fst[p] = ST_IDLE;
+      fsuper[p] = 0;
       fatk[p] = ATK_NONE;
       fatk_kind[p] = TRK_NONE;
       fvx[p] = 0;
@@ -1226,6 +1327,7 @@ static void strike(unsigned char who) {
     fhit[p] = fbon[p] = 1;
     fb_web[p] = fid[p] == F_WEBBER;
     fb_weak[p] = fatk_weak[p];
+    fb_super[p] = fsuper[p];
     fbx[p] = fx[p] + (facing[p] ? -192 : 320);
     fbvx[p] = AHEAD(p, 80);
     return;
@@ -1265,6 +1367,7 @@ static void update_fighter(unsigned char who) {
     if (fy[p] >= FLOOR_SUB) {
       fy[p] = FLOOR_SUB;
       fvy[p] = fvx[p] = 0;
+      lofted[p] = 0;
       if (fid[p] == F_GAMMA && air_jkick[p] && gstate == GS_FIGHT &&
           fy[opp] == FLOOR_SUB)
         deal_hit(p, opp, 4,
@@ -1283,7 +1386,9 @@ static void update_projectiles(void) {
   unsigned char p, opp;
 
   if (fbon[0] && fbon[1] && bb_abs(fbx[0] - fbx[1]) < 256) {
-    fbon[0] = fbon[1] = 0;
+    p = fb_super[0]; /* a super's breaks the other and flies on */
+    fbon[0] = p > fb_super[1];
+    fbon[1] = fb_super[1] > p;
     bb_sfx(SFX_BLOCK);
   }
 
@@ -1294,15 +1399,20 @@ static void update_projectiles(void) {
       if (fbx[p] < STAGE_LEFT - 256 || fbx[p] > STAGE_RIGHT + 256) fbon[p] = 0;
       /* (its two pictures' mirror images are in between) */
       effect(SPR_FIREBALL + (bb_frames >> 1 & 2) + (fbvx[p] < 0),
-             (fbx[p] >> 4) + 24, FLOOR_Y - 8, fb_web[p] ? BB_WHITE : BB_YELLOW);
+             (fbx[p] >> 4) + 24, FLOOR_Y - 8,
+             fb_super[p] ? BB_CYAN
+             : fb_web[p] ? BB_WHITE
+                         : BB_YELLOW);
       if (bb_abs(fbx[p] - fx[opp]) < 320 && fy[opp] > FLOOR_SUB - 320) {
         fbon[p] = 0;
-        if (deal_hit(p, opp, 16,
+        bolt_hits = 1;
+        if (deal_hit(p, opp, fb_super[p] ? 32 : 16,
                      fb_weak[p] ? HIT_TRICK | HIT_WEAK : HIT_TRICK) &&
             fb_web[p]) {
           web_t[opp] = 250;
           web_hits[opp] = 0;
         }
+        bolt_hits = 0;
       }
     }
 
@@ -1371,6 +1481,14 @@ static void update_bonus(void) {
       bar_y[i] = 48 * 16;
       bar_vy[i] = 0;
       bar_drop_t = 75;
+    }
+    if (bonus_n == CAR) { /* what is wrecked sags, and is dark */
+      effect(SPR_CAR_BACK + i, (bar_x[i] >> 4) + 12,
+             (bar_y[i] >> 4) + (bar_st[i] ? 1 : 7),
+             !bar_st[i]       ? BB_DARKGREY
+             : bar_hp[i] < 10 ? BB_ORANGE
+                              : BB_CYAN);
+      continue;
     }
     if (bar_st[i] != 1) continue;
     if (bar_y[i] < FLOOR_SUB + 256) {
@@ -1462,6 +1580,8 @@ static unsigned char take_pose(unsigned char who, unsigned char pose,
   unsigned char p = who, k = half[p], img, turn, big;
   const FighterDef *f = &roster[fid[p]];
   const unsigned char *from, *table;
+  unsigned char ink = BB_BLACK;
+  if (k) ink = p && fid[0] == fid[1] ? BB_DARKGREY : f->col; /* a shadow */
   if (k == 0) {
     if (pose == in_pose[p] && left == in_left[p] && fid[p] == in_id[p])
       return 0;
@@ -1474,8 +1594,8 @@ static unsigned char take_pose(unsigned char who, unsigned char pose,
   if (turn && WIDE(new_pose[p])) ++img;
   table = turn ? mirror[k >> 1] : 0;
   if (k && fid[p] == F_GAMMA) table = giant[turn];
-  bb_spr_load(img, from, table, k ? f->col : BB_BLACK);
-  bb_spr_load(img ^ 1, from + 63, table, k ? f->col : BB_BLACK);
+  bb_spr_load(img, from, table, ink);
+  bb_spr_load(img ^ 1, from + 63, table, ink);
   half[p] = k ^ 2;
   if (k == 0) return 1;
   bank[p] ^= 4;
@@ -1493,7 +1613,8 @@ static unsigned char take_pose(unsigned char who, unsigned char pose,
 /* Draw a fighter; `outline` has a bit for each half of it. */
 static void place_fighter(unsigned char who, unsigned char outline) {
   unsigned char k, p = who, wide = WIDE(in_pose[p]), slot = p * 2,
-                   img = SPR_P1_OVER + p * 8 + bank[p];
+                   img = SPR_P1_OVER + p * 8 + bank[p],
+                   under_it = gstate == GS_BONUS ? 2 : 4; /* its colours */
   const FighterDef *f = &roster[fid[p]];
   unsigned char big = f->size_pct > 75, w = big ? 48 : 24, h = big ? 42 : 21;
   int dx = pose_dx[f->body][in_pose[p]], x = (fx[p] >> 4) + 24,
@@ -1509,10 +1630,11 @@ static void place_fighter(unsigned char who, unsigned char outline) {
       if (!big) bb_spr_size(slot, 0, 0); /* (effects are big) */
       bb_spr(slot, img, x, y);
     }
-    slot += 4;
+    slot += under_it;
     img += 2;
+    if (!big || under_it == 2) bb_spr_size(slot, big, big);
     bb_spr(slot, img, x, y);
-    slot -= 3;
+    slot -= under_it - 1;
     --img;
     if (wide)
       x += w;
@@ -1523,7 +1645,8 @@ static void place_fighter(unsigned char who, unsigned char outline) {
 
 static void draw_fighters(void) {
   static const unsigned char lent[2][4] = {
-    {3, 1, 2, 0}, {2, 3, 6, 7}}; /* to effects; the second in the bonus round */
+    {3, 1, 2, 0},  /* to effects */
+    {4, 5, 6, 7}}; /* in the bonus round, all behind the fighter */
   const unsigned char *slots = lent[gstate == GS_BONUS];
   unsigned char p, i, s, taken = 0, loaded = 0;
 
@@ -1600,7 +1723,7 @@ static void finish_round(void) {
 /* The ladder is won: the champion at home, fist in the air, and the last one beaten bows. */
 static void crown(void) {
   gstate = GS_CHAMPION;
-  gtimer = 100; /* until fire counts */
+  gtimer = 200; /* until fire counts, or the shadow comes */
   place_fighters(STAGE_LEFT + 1100, STAGE_RIGHT - 1100);
   fhp[1] = 1;
   fst[1] = ST_CROUCH;
@@ -1609,11 +1732,39 @@ static void crown(void) {
   say(continue_ease ? W_SINCE : W_PURE);
 }
 
+static void game_over(void) {
+  gstate = GS_GAMEOVER;
+  say(W_GAME_OVER);
+  say(W_PRESS_FIRE);
+  if (mode == MODE_SURVIVE) show_beaten(12);
+}
+
+/* One round each, on one bar: a round won gives a tenth of it back, and more for being quick. */
+static void next_survivor(void) {
+  unsigned int full = roster[fid[0]].hp,
+               left = fhp[0] + full / 10 + round_timer / 100;
+  if (rounds_won <= rounds_lost) {
+    game_over();
+    return;
+  }
+  if (beaten < 99) ++beaten;
+  points += beaten * 50;
+  if (bout < LADDER_LEN - 1) ++bout;
+  start_fight();
+  fhp[0] = left < full ? left : full;
+  draw_hud();
+}
+
 static void next_round(void) {
-  if (rounds_won < 2 && rounds_lost < 2) {
+  if (mode == MODE_SURVIVE) {
+    next_survivor();
+  } else if (rounds_won < 2 && rounds_lost < 2) {
     start_round();
   } else if (mode == MODE_VS) {
     gstate = GS_GAMEOVER;
+  } else if (shadow == 1) { /* champion whoever wins */
+    shadow = 2;
+    crown();
   } else if (rounds_won < rounds_lost) {
     gstate = GS_CONTINUE;
     gtimer = CONT_TIME;
@@ -1625,6 +1776,8 @@ static void next_round(void) {
     start_bonus(5);
   } else if (bout == 5) {
     start_bonus(10);
+  } else if (bout == 8) {
+    start_bonus(CAR);
   } else {
     ++bout;
     start_fight();
@@ -1639,7 +1792,7 @@ static void show_title(void) {
   unsigned char k, x, y, q, a, b;
   const unsigned char *from;
   show_room(ROOM_ARENA, ROOM_THE_DOCKS);
-  for (y = 14; y < 19; ++y)
+  for (y = 14; y < 21; ++y)
     for (x = 9; x < 31; ++x) bb_set_tile(x, y, 32);
   for (k = 0; k < 7; ++k) {
     from = (const unsigned char *)bb_tile_picture(name[k] & 31);
@@ -1687,10 +1840,11 @@ static void title_fighters(void) {
 }
 
 static void step_title(void) {
-  static const char names[3][11] = {"1P LADDER ", "2P VERSUS ", " TRAINING "};
+  static const char names[MODES][11] = {"1P LADDER ", "2P VERSUS ",
+                                        " TRAINING ", " SURVIVAL "};
   unsigned char i;
   if (bb_btnp(BB_UP | BB_DOWN)) {
-    mode = (mode + (bb_btnp(BB_UP) ? 2 : 1)) % 3;
+    mode = (mode + (bb_btnp(BB_UP) ? MODES - 1 : 1)) % MODES;
     bb_sfx(SFX_HIT);
   }
   if (bb_btnp(BB_LEFT | BB_RIGHT)) {
@@ -1698,7 +1852,7 @@ static void step_title(void) {
     bb_sfx(SFX_BLOCK);
   }
   fid[1] = rival();
-  for (i = 0; i < 3; ++i)
+  for (i = 0; i < MODES; ++i)
     bb_text(15, 14 + i * 2, names[i], mode == i ? BB_YELLOW : BB_WHITE);
   bb_text(15, 22, bb_frames & 32 ? "PRESS FIRE" : "          ", BB_WHITE);
   title_fighters();
@@ -1706,6 +1860,8 @@ static void step_title(void) {
   bb_player_one();
   continue_ease = train_done = 0;
   train_end_t = 0;
+  if (mode == MODE_SURVIVE && fid[0] == F_ZENITH) /* he is met, not chosen */
+    fid[0] = beside(F_ZENITH, 1);
   start_ladder();
   if (mode == MODE_VS)
     enter_select();
@@ -1820,9 +1976,7 @@ int main(void) {
         if (continue_ease < 3) ++continue_ease;
         start_fight();
       } else if (waited()) {
-        gstate = GS_GAMEOVER;
-        say(W_GAME_OVER);
-        say(W_PRESS_FIRE);
+        game_over();
       }
       break;
     case GS_CHALLENGER:
@@ -1830,8 +1984,16 @@ int main(void) {
       mode = MODE_VS;
       enter_select();
       break;
+    case GS_CHAMPION:
+      draw_fighters();
+      if (!shadow && !continue_ease) { /* one more to come */
+        if (!waited()) break;
+        shadow = 1;
+        start_fight();
+        break;
+      }
+      /* fall through */
     default: /* game over, champion */
-      if (gstate == GS_CHAMPION) draw_fighters();
       if (waited() && bb_btnp(BB_FIRE)) enter_title();
     }
   }

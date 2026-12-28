@@ -28,6 +28,9 @@
 #define MAX_HAZ     4
 #define STARS       8
 
+#define STAR_FALL   135 /* frames to the rim, */
+#define STAR_GONE   265 /* and until it goes */
+
 #define CANNON_MAX  240
 #define CANNON_MIN  80
 #define GATE_HALF   4806u  /* ~0.88 hours in 0..65535 */
@@ -178,6 +181,10 @@ static int by_r[3];
 
 /* Dive & Retreat timers */
 static unsigned int dive_t, retreat_t;
+
+/* The shooting star that every third whole swirl in a row brings: frames since it left the middle (0: none), and where to */
+static unsigned int star_t, star_ang;
+static int star_r;
 
 /* Bonus flight */
 static unsigned char bn_flight, bn_cleared, bn_kills;
@@ -557,6 +564,7 @@ static void clear_entities(void) {
   memset(b_on, 0, sizeof b_on);
   memset(h_kind, H_OFF, sizeof h_kind);
   memset(by_on, 0, sizeof by_on);
+  star_t = 0;
   memset(sw_alive, 0, sizeof sw_alive);
   memset(sw_settled, 0, sizeof sw_settled);
 }
@@ -764,6 +772,14 @@ static void settled(unsigned char sw) {
   hud_dirty = 1;
 }
 
+/* It falls to the far side of the ring from the ship, by turns to the left and to the right. */
+static void send_star(void) {
+  star_t = 1;
+  star_ang = p_ang[0] + (swirl_streak & 1 ? 23990u : 41546u);
+  call_out("CATCH A STAR");
+  bb_sfx(SFX_STAR);
+}
+
 static void kill_foe(unsigned char i) {
   unsigned char sw = f_swirl[i], in = f_st[i] < F_SETTLED;
   boom(f_ang[i], f_r[i]);
@@ -793,6 +809,7 @@ static void kill_foe(unsigned char i) {
   ++whole_swirls_got;
   call_out("WHOLE SWIRL ");
   add_score(current_run() * 500);
+  if (swirl_streak % 3 == 0) send_star();
 }
 
 static void kill_buoy(unsigned char i) {
@@ -831,7 +848,7 @@ static void update_ship(unsigned char p, unsigned char j) {
     if (j != p_last_dir[p]) p_orbit[p] = dist < 2048; /* there: go round */
     dir = 1;
     if (!p_orbit[p]) {
-      if (dist <= ship_speed) {
+      if (dist <= (unsigned int)ship_speed) {
         p_ang[p] = target;
         v = dir = 0;
       } else if ((unsigned short)(target - p_ang[p]) > 32768u) {
@@ -1219,6 +1236,7 @@ static void update_foes(void) {
 
   if (sw_spawned < 4) return;
   if (!active) {
+    if (star_t) return; /* time to fetch it */
     gstate = wave % 3 ? ST_WAVE_CLEAR : ST_STOP_INTRO;
     state_t = wave % 3 ? 45 : 160;
   } else if (!entering) {
@@ -1299,6 +1317,24 @@ static void update_bolts_hazards_buoys(void) {
   }
 }
 
+/* It is quicker the further out it is, rests on the rim, and is caught there: that fills the cannon. A run that has ended
+ * since pays as the first three. */
+static void move_star(void) {
+  unsigned int q = star_t * star_t >> 4;
+  unsigned char p;
+  star_r = star_t < STAR_FALL ? q - (q >> 4) - (q >> 5) : 1024;
+  if (++star_t > STAR_GONE) star_t = 0;
+  if (star_r < 940 || dead_t) return;
+  for (p = 0; p <= two_player; ++p) {
+    if (ang_dist(star_ang, p_ang[p]) > 1773) continue;
+    star_t = 0;
+    p_cannon[p] = CANNON_MAX;
+    blast(2000 * bb_clamp(swirl_streak / 3, 1, 4), star_ang, 1024);
+    bb_sfx(SFX_CAUGHT);
+    return;
+  }
+}
+
 /* ---- rendering ---- */
 
 /* What the five sprites from SLOT_FOE on show: explosions first, then all else in turn, going on each frame where the
@@ -1332,6 +1368,15 @@ static void show_others(void) {
                    : SPR_BOOM_3,
            boom_x[i] - 24, boom_y[i] - 21);
     bb_spr_size(slot, 1, 1);
+    ++slot;
+  }
+  if (star_t && (star_t < STAR_GONE - 40 || bb_frames & 4)) {
+    r = rad_px(star_r);
+    a = star_ang >> 8;
+    bb_spr(slot, r < 40 ? SPR_STAR_FAR : SPR_STAR_NEAR, rx_of(a, r) - 12,
+           ry_of(a, r) - 10);
+    bb_spr_size(slot, 0, 0);
+    if (bb_frames & 8) bb_spr_color(slot, BB_WHITE);
     ++slot;
   }
   odd ^= 1; /* the points take turns with the rest */
@@ -1517,6 +1562,7 @@ static void play(void) {
   if (sw_spawned < 4 && --sw_timer == 0) spawn_next_swirl();
   if (!turn) update_foes();
   update_bolts_hazards_buoys();
+  if (star_t) move_star();
 }
 
 static void next_stop(void) {

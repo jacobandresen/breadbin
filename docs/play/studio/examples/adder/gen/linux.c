@@ -299,9 +299,14 @@ static const BbStep pat_s_20[32] = {
   {46, 1, 0, 0}, {34, 1, 0, 0}, {46, 1, 0, 0}, {34, 1, 0, 0}, {46, 1, 0, 0},
   {34, 1, 0, 0}, {46, 1, 0, 0},
 };
+/* Pattern [21] egg */
+static const BbStep pat_s_21[6] = {
+  {61, 4, 0, 0}, {68, 4, 0, 0},  {73, 4, 0, 0},
+  {77, 4, 0, 0}, {255, 4, 0, 0}, {0, 4, 0, 0},
+};
 
-const uint8_t bb_m_pat_n = 21;
-const BbPat bb_m_pats[21] = {
+const uint8_t bb_m_pat_n = 22;
+const BbPat bb_m_pats[22] = {
   {2, 5, pat_s_0},    {2, 6, pat_s_1},    {3, 6, pat_s_2},
   {16, 32, pat_s_3},  {16, 32, pat_s_4},  {16, 32, pat_s_5},
   {16, 32, pat_s_6},  {16, 32, pat_s_7},  {16, 32, pat_s_8},
@@ -309,6 +314,7 @@ const BbPat bb_m_pats[21] = {
   {11, 32, pat_s_12}, {11, 32, pat_s_13}, {11, 32, pat_s_14},
   {11, 32, pat_s_15}, {11, 32, pat_s_16}, {11, 32, pat_s_17},
   {11, 32, pat_s_18}, {11, 32, pat_s_19}, {11, 32, pat_s_20},
+  {2, 6, pat_s_21},
 };
 
 /* Song [0] coil */

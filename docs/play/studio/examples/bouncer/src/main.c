@@ -5,6 +5,7 @@
  *
  * The rules are blip's (blip-spec's bouncer.spec). Break every brick to clear the level: steel takes two hits, a bomb
  * takes its neighbours along. Bricks broken before the ball is back on the bat pay up to five times. Prizes fall:
+ * In the lane behind the wall a bell glides to and fro: each ring before the ball is back on the bat pays more.
  *   W a wide bat   N a narrow one   S a slower ball   M three balls   F fire: through the bricks   L a life
  *
  * The ball's way is an angle and a speed on a field of 480 x 512 units; the field is the screen below
@@ -34,12 +35,16 @@
 #define ROWS   6
 #define BRICKS (COLS * ROWS)
 /* the wall is as wide as the screen: a brick is four cells */
-#define WALL_CY  3
-#define NONE     0xff
+#define WALL_CY   3
+#define NONE      0xff
 
-#define BAT_W    53 /* widths in pixels */
-#define BAT_WIDE 87
-#define BAT_THIN 31
+#define BAT_W     53 /* widths in pixels */
+#define BAT_WIDE  87
+#define BAT_THIN  31
+
+#define BELL_LIVE 240 /* the three tiles the bell is made in, wherever it is */
+#define BELL_STILL                                                             \
+  33 /* rung, it can ring again when this is left of a second */
 
 /* times in frames, 50 a second; speeds in units a second,*/
 #define PACE_0       240
@@ -77,6 +82,13 @@ unsigned char prize_speed = 14;
 
 static unsigned char brick[BRICKS];
 static unsigned char bricks, chain;
+
+/* The bell: its way there and back (65536ths), its left edge, frames since it rang (down from 50), and its rings since the
+ * ball was on the bat. */
+static unsigned int bell_way;
+static int bell_x;
+static unsigned char bell_cx, bell_t, rings;
+static unsigned char bells[8][24]; /* its picture, moved on by 0..7 pixels */
 
 /* A ball: where it is in 64ths of a pixel, its way (256ths of a 256th of a turn, 0 up, clockwise) and speed, the same
  * as steps a frame, its curve (how much the way turns in four frames) and how much it has curved since the bat. */
@@ -227,6 +239,10 @@ static void build_wall(void) {
   bb_music((unsigned char)((level - 1) % 3));
 }
 
+static void add_score(unsigned int tens) {
+  score = score > 65535u - tens ? 65535u : score + tens;
+}
+
 static void drop_prize(unsigned char i) {
   unsigned char k;
   if (bb_rnd() >= 77) return; /* three in ten */
@@ -246,7 +262,7 @@ static unsigned int take_brick(unsigned char i) {
   since_break = 0;
   if (chain < 5) ++chain;
   tens = (unsigned int)(ROWS - i / COLS) * level * chain;
-  score = score > 65535u - tens ? 65535u : score + tens;
+  add_score(tens);
   pace += PACE_BRICK;
   if (pace > PACE_MAX) pace = PACE_MAX;
   drop_prize(i);
@@ -290,6 +306,53 @@ static unsigned char brick_at(int x, int y) {
   if (r >= ROWS || (unsigned int)x >= 320) return NONE;
   c = r * COLS + (unsigned char)(x >> 5);
   return brick[c] == GONE ? NONE : c;
+}
+
+/* ── the bell ─────────────────────────────────────────────────────────── */
+
+static void make_bells(void) {
+  unsigned char k, y;
+  const unsigned char *from = bb_tile_picture(TILE_BELL);
+  unsigned int both;
+  for (y = 0; y < 8; ++y) {
+    both = (unsigned int)from[y] << 8 | from[y + 8];
+    for (k = 0; k < 8; ++k) {
+      bells[k][y] = both >> 8 >> k;
+      bells[k][y + 8] = both >> k;
+      bells[k][y + 16] = both << 8 >> k;
+    }
+  }
+}
+
+/* It glides from side to side in eight seconds, along the row over the wall; rung, it shakes and flashes. */
+static void draw_bell(void) {
+  unsigned char i, x;
+  signed char s;
+  if (bell_t) --bell_t;
+  bell_way += 167;
+  s = bb_sin(bell_way >> 8);
+  bell_x = 155 + s + (s >> 4);
+  for (i = 0; i < 3; ++i) bb_set_tile(bell_cx + i, 2, FLOOR(bell_cx + i, 2));
+  x = bell_x + (bell_t & 2);
+  bell_cx = (bell_x + (bell_t & 2)) >> 3;
+  memcpy((unsigned char *)bb_tile_picture(BELL_LIVE), bells[x & 7], 24);
+  for (i = 0; i < 3; ++i)
+    bb_set_tile_col(bell_cx + i, 2, BELL_LIVE + i,
+                    bell_t & 4 ? BB_WHITE : BB_YELLOW);
+}
+
+/* A ball whose middle is at x, up in the lane, rings it. */
+static void ring_bell(int x) {
+  unsigned int tens;
+  x -= bell_x + 5;
+  if (bell_t > BELL_STILL || x > 11 || x < -11) return;
+  bell_t = 50;
+  if (rings < 5) ++rings;
+  tens = 25 * level * rings;
+  add_score(tens);
+  bb_pop(SPR_POINTS, bell_x + 5, 38, tens * 10, rings, BB_YELLOW);
+  bb_score(3, 0, score, 1, BB_WHITE);
+  bb_sfx(SFX_BELL);
 }
 
 /* ── the ball ─────────────────────────────────────────────────────────── */
@@ -411,7 +474,7 @@ static void off_the_bat(unsigned char i) {
   curved[i] = 0;
   charged[i] = dash_t > 0;
   if (dash_t) smash_t = 40;
-  chain = 0;
+  chain = rings = 0;
   speed[i] = active_pace();
   /* 64ths; the bat's end is 66 degrees */
   a = bb_clamp(a * (1500 / batw) / 4, -3000, 3000);
@@ -457,6 +520,7 @@ static void move_ball(unsigned char i) {
         : NONE;
   if (n == NONE || hit_brick(i, n, 0x8000u - way[i])) bally[i] = to;
   y = bally[i] >> 6;
+  if (y < TOP_WALL + 6) ring_bell(x + BALL / 2);
   if (stepy[i] > 0 && y + BALL >= BAT_TOP && y < BAT_TOP + 4 &&
       x + BALL > batx && x < batx + batw)
     off_the_bat(i);
@@ -671,7 +735,7 @@ static void start_game(void) {
 /* The ball waits on the bat for fire or up, and goes up 35 to 43 degrees to either side. */
 static void launch(void) {
   unsigned int a = 6450u + bb_rnd() * 5;
-  chain = 0;
+  chain = rings = 0;
   move_bat();
   ballx[0] = (batx + batw / 2 - BALL / 2) << 6;
   bally[0] = (BAT_TOP - BALL - 1) << 6;
@@ -774,12 +838,14 @@ static void offer(void) {
 
 int main(void) {
   bb_init();
+  make_bells();
   wall_colours();
   bb_music(SONG_BOUNCE);
   title();
   start_game();
   for (;;) {
     bb_frame();
+    draw_bell(); /* ahead of the beam */
     if (pause) --pause;
     if (state == PLAY)
       play();

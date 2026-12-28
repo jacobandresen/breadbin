@@ -216,6 +216,8 @@ int spec_given(const char *words, double v) {
     put_shot(SH_ROCK, v, -55);
   } else if (IS("seconds gone")) {
     room_timer = (unsigned int)lround(v * 50.0);
+  } else if (IS("letters")) {
+    letters = (unsigned char)v;
   } else if (IS("hearts")) {
     phearts[0] = (unsigned char)v;
   } else if (IS("score")) {
@@ -262,9 +264,9 @@ int spec_when(const char *words, double v) {
     for (i = 0; i < MAX_SWEETS; ++i) sw_on[i] = 0;
     idx = MAX_BUBBLES;
     for (i = 0; i < n; ++i) {
-      unsigned char b =
-        bubble_spawn_float(8 * TILE + i * (TILE >> 1), 12 * TILE,
-                           IS("pop caught") ? E_WALK : E_NONE);
+      unsigned char b = bubble_spawn_float(
+        (px[0] < 13 * TILE ? 8 : 18) * TILE + i * (TILE >> 1), 12 * TILE,
+        IS("pop caught") ? E_WALK : E_NONE);
       if (idx == MAX_BUBBLES) idx = b;
     }
     if (idx < MAX_BUBBLES) bubble_pop(idx, 0);
@@ -272,6 +274,11 @@ int spec_when(const char *words, double v) {
     for (i = 0; i < MAX_SWEETS; ++i) sw_on[i] = 0;
     sweet_add(px[0], py[0], (unsigned char)n);
     sw_vy[0] = 0;
+    frames(1);
+  } else if (IS("catch letter")) {
+    letter_add(px[0]);
+    let_home = px[0];
+    let_y = py[0];
     frames(1);
   } else if (IS("it wants to leap")) {
     for (i = 0; i < MAX_ENEMIES; ++i) {
@@ -398,7 +405,11 @@ const char *spec_place(int row, int column) {
 int spec_fact(const char *words, double *v) {
   int i, n;
 
-  if (IS("hearts")) {
+  if (IS("letters")) {
+    *v = letters;
+  } else if (IS("letters afloat")) {
+    *v = let_on != 0;
+  } else if (IS("hearts")) {
     *v = phearts[0];
   } else if (IS("hat")) {
     *v = phat[0] ? 1.0 : 0.0;

@@ -29,7 +29,8 @@
 #define SPR_MOTOR       22
 #define SPR_CRATE       23
 #define SPR_ARROW       24
-#define SPR_COUNT       25
+#define SPR_MEDAL       25
+#define SPR_COUNT       26
 
 /* assets/tiles.json: tiles (0..63 are the font, in screen-code order), for bb_set_tile() */
 #define TILE_SWELL        64
@@ -175,5 +176,6 @@ extern const unsigned char room_curtains[9];
 #define SFX_THRASH_LEAD_11  70
 #define SFX_THRASH_LEAD_12  71
 #define SFX_THRASH_LEAD_13  72
+#define SFX_MEDAL           73
 
 #endif /* ASSETS_H */

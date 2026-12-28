@@ -214,6 +214,10 @@ int spec_when(const char *words, double v) {
         shoot_target(p_ang[0], r);
       }
     }
+  } else if (IS("catch star")) {
+    star_t = STAR_FALL;
+    star_ang = p_ang[0];
+    frames(1);
   } else if (IS("foe glows")) {
     clear_entities();
     sw_spawned = 0;
@@ -385,6 +389,10 @@ int spec_fact(const char *words, double *v) {
     *v = n;
   } else if (IS("seconds between its foes"))
     *v = 6.0 / 50.0;
+  else if (IS("star"))
+    *v = star_t != 0;
+  else if (IS("hours to the star"))
+    *v = ang_dist(star_ang, p_ang[0]) / (65536.0 / 12.0);
   else if (IS("run"))
     *v = current_run();
   else if (IS("diving")) {

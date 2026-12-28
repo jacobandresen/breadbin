@@ -64,7 +64,10 @@ static void bubble_pop(unsigned char i, unsigned char p) {
     }
   }
   if (all) show_points(first_x, first_y, all, BB_YELLOW);
-  if (caught > 1) call_chain(caught);
+  if (caught > 1) {
+    call_chain(caught);
+    letter_add(first_x);
+  }
   if (empty) add_score(p, empty);
   bb_sfx(SFX_POP);
 }

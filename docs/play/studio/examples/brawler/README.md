@@ -1,6 +1,6 @@
 # Brawler
 
-One-on-one martial arts fighter with 6 fighters, specials, ladder, training and 2P versus..
+One-on-one martial arts: 14 fighters, tricks and supers, a ladder, survival, training and 2P versus.
 
 Made with the Breadbin Studio: open it in the Studio tab of
 https://jacobandresen.github.io/breadbin/play/#studio, or build it here with
@@ -20,7 +20,9 @@ https://jacobandresen.github.io/breadbin/play/#studio, or build it here with
 ## Playing
 
 Back guards high, down+back guards low, fire punches, down+fire kicks low,
-up+fire kicks high, forward+fire throws a fireball. Choose 1P Ladder, 2P Versus or Training.
+up+fire kicks high; down, forward and fire is the first trick. A blow unlike the last
+fills the gauge under your health: full, that trick is a super, at double strength.
+Choose 1P Ladder, 2P Versus, Training or Survival.
 
 ## Stages
 

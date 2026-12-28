@@ -76,6 +76,9 @@ extern unsigned char max_fall;
 #define IN_WATER(cell)    ((cell) == C_WATER || (cell) == C_WTOP)
 #define BUB_EMPTY_LIFE    100 /* short, as sprites are */
 #define SWEET_LIFE        450
+#define LETTER_AT         600 /* when the room's own letter comes */
+#define LETTER_FLOOR      (22 * TILE)
+#define TREAT_INVUL       200
 #define TRAP_SHAKE_FRAMES 32
 #define TRAP_OPEN_FRAMES  125
 #define PIN_CYCLE         225
@@ -128,6 +131,7 @@ void add_score(unsigned char p, unsigned int tens);
 void show_points(int x, int y, unsigned int tens,
                  unsigned char color); /* they rise from there */
 void draw_hud(void);
+void hearts_for_all(void);
 void call_chain(unsigned char n); /* so many went in one pop */
 void call_out(const char *s);     /* nine letters in the bar */
 
@@ -180,6 +184,9 @@ extern unsigned char sw_on[MAX_SWEETS], sw_tier[MAX_SWEETS];
 extern int sw_x[MAX_SWEETS], sw_y[MAX_SWEETS];
 extern unsigned char sh_on[MAX_SHOTS];
 extern int sh_x[MAX_SHOTS], sh_y[MAX_SHOTS];
+extern unsigned char let_on, letters, treat; /* which floats, how many had */
+extern unsigned char let_rest;
+extern int let_x, let_y;
 extern unsigned char skull_on;
 extern int skull_x, skull_y;
 void enemies_clear(void);
@@ -187,6 +194,7 @@ unsigned char enemy_add(unsigned char kind, int x, int y);
 unsigned char enemies_left(void);
 void enemy_caught(unsigned char i);
 void sweet_add(int x, int y, unsigned char tier);
+void letter_add(int from);
 unsigned char shot_stopped(void);
 void enemies_update(void);
 

@@ -233,16 +233,16 @@ int spec_when(const char *words, double v) {
     saucer_shoots(IS("large saucer shoots") ? 1 : 0);
   } else if (IS("saucer comes"))
     spawn_saucer();
-  else if (IS("fly through crystal")) {
-    for (k = 0; k < MAX_CRYSTALS; ++k) {
-      if (crttl[k]) continue;
-      crx[k] = sx;
-      cry[k] = sy;
+  else if (IS("fly through crystal") || IS("crystal fades")) {
+    while (n--) {
+      for (k = 0; crttl[k]; ++k)
+        if (k == MAX_CRYSTALS - 1) broken("no room for a crystal");
+      crx[k] = IS("crystal fades") ? 4000 : sx;
+      cry[k] = IS("crystal fades") ? 4000 : sy;
       crvx[k] = crvy[k] = 0;
-      crttl[k] = 50;
-      break;
+      crttl[k] = IS("crystal fades") ? 1 : 50;
+      frames(1);
     }
-    frames(1);
   } else if (IS("safe jump")) {
     for (k = 0; k < 100; ++k) {
       tap(1, BB_DOWN);
