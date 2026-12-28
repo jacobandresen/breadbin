@@ -1195,8 +1195,39 @@
         "1....1.."
       ]
     },
-    null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null,
-    null,
+    {
+      "flags": 0,
+      "name": "bell",
+      "multi": false,
+      "color": 7,
+      "rows": [
+        "....11..",
+        "...1111.",
+        "..111111",
+        "..111111",
+        "..111111",
+        ".1111111",
+        "11111111",
+        ".....11."
+      ]
+    },
+    {
+      "flags": 0,
+      "name": "bell right",
+      "multi": false,
+      "color": 7,
+      "rows": [
+        "........",
+        "........",
+        "........",
+        "........",
+        "........",
+        "1.......",
+        "11......",
+        "........"
+      ]
+    },
+    null, null, null, null, null, null, null, null, null, null, null, null, null, null, null,
     {
       "name": "line",
       "multi": false,

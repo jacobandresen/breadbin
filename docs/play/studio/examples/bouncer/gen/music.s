@@ -23,9 +23,9 @@ bbs_ins_slide:
 bbs_ins_flags:
         .byte $00, $00, $01, $00, $00, $00
 bbs_pat_lo:
-        .lobytes pat0, pat1, pat2, pat3, pat4, pat5, pat6, pat7, pat8, pat9, pat10, pat11, pat12, pat13, pat14, pat15, pat16, pat17, pat18, pat19, pat20, pat21, pat22, pat23, pat24, pat25, pat26, pat27, pat28, pat29, pat30, pat31, pat32
+        .lobytes pat0, pat1, pat2, pat3, pat4, pat5, pat6, pat7, pat8, pat9, pat10, pat11, pat12, pat13, pat14, pat15, pat16, pat17, pat18, pat19, pat20, pat21, pat22, pat23, pat24, pat25, pat26, pat27, pat28, pat29, pat30, pat31, pat32, pat33
 bbs_pat_hi:
-        .hibytes pat0, pat1, pat2, pat3, pat4, pat5, pat6, pat7, pat8, pat9, pat10, pat11, pat12, pat13, pat14, pat15, pat16, pat17, pat18, pat19, pat20, pat21, pat22, pat23, pat24, pat25, pat26, pat27, pat28, pat29, pat30, pat31, pat32
+        .hibytes pat0, pat1, pat2, pat3, pat4, pat5, pat6, pat7, pat8, pat9, pat10, pat11, pat12, pat13, pat14, pat15, pat16, pat17, pat18, pat19, pat20, pat21, pat22, pat23, pat24, pat25, pat26, pat27, pat28, pat29, pat30, pat31, pat32, pat33
 bbs_song_count:
         .byte 3
 bbs_song_lo:
@@ -128,6 +128,8 @@ pat31:   ; ricochet lead 4
 pat32:   ; ricochet bass 4
         .byte $0b, $20, $61, $1d, $24, $29, $24, $1d, $24, $29, $24, $26, $2d, $32, $2d, $75
         .byte $05, $24, $2b, $30, $2b, $75, $05, $1d, $24, $29, $24, $75, $05
+pat33:   ; bell
+        .byte $01, $0c, $63, $4f, $82, $56, $83, $ff, $81
 song0:  ; bounce
         .byte $04, $00, $07, $08, $09, $0a, $0b, $09, $0c, $0d, $09, $0e, $0f, $09
 song1:  ; rebound

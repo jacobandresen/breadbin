@@ -23,9 +23,9 @@ bbs_ins_slide:
 bbs_ins_flags:
         .byte $00, $00, $01, $00, $00, $00
 bbs_pat_lo:
-        .lobytes pat0, pat1, pat2, pat3, pat4, pat5, pat6, pat7, pat8, pat9, pat10, pat11, pat12, pat13, pat14, pat15, pat16, pat17, pat18, pat19, pat20
+        .lobytes pat0, pat1, pat2, pat3, pat4, pat5, pat6, pat7, pat8, pat9, pat10, pat11, pat12, pat13, pat14, pat15, pat16, pat17, pat18, pat19, pat20, pat21
 bbs_pat_hi:
-        .hibytes pat0, pat1, pat2, pat3, pat4, pat5, pat6, pat7, pat8, pat9, pat10, pat11, pat12, pat13, pat14, pat15, pat16, pat17, pat18, pat19, pat20
+        .hibytes pat0, pat1, pat2, pat3, pat4, pat5, pat6, pat7, pat8, pat9, pat10, pat11, pat12, pat13, pat14, pat15, pat16, pat17, pat18, pat19, pat20, pat21
 bbs_song_count:
         .byte 2
 bbs_song_lo:
@@ -93,6 +93,8 @@ pat19:   ; hunt lead 4
 pat20:   ; hunt bass 4
         .byte $0b, $20, $61, $1d, $29, $1d, $29, $76, $03, $1f, $2b, $77, $03, $26, $32, $26
         .byte $32, $1c, $28, $1c, $28, $21, $2d, $77, $03
+pat21:   ; egg
+        .byte $02, $06, $64, $3c, $43, $48, $4c, $ff, $80
 song0:  ; coil
         .byte $04, $00, $03, $04, $05, $06, $07, $05, $08, $09, $05, $0a, $0b, $05
 song1:  ; hunt

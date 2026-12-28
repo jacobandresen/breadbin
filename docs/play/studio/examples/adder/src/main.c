@@ -6,7 +6,7 @@
  *
  * The rules are blip's (blip-spec's adder.spec). A viper never stops, and its whole way stays behind it as a body with
  * gaps in it. A wall or a body puts it out, and pays whoever's body it was 100. Through a gap: 50 a round, once. The
- * last one in has 250. A person who outlasts a rival keeps the life. */
+ * last one in has 250. An egg lies in the open: the first there has 100 a round, and more for each. A person who outlasts a rival keeps the life. */
 
 #include <string.h>
 #include "bb.h"
@@ -15,7 +15,7 @@
 #include "bbgame.h"
 
 #define VIPERS      6
-#define SLOT_YOU    6 /* the sprite after theirs */
+#define SLOT_YOU    6 /* the sprite after theirs; and then the egg's */
 #define SLOT_POINTS 7
 #define GAPS        128
 #define NONE        0xff
@@ -33,6 +33,8 @@
 #define START_LEN   21 /* the body it starts with */
 #define GAP_EVERY   125
 #define GAP_FRAMES  13
+#define EGG_FRAMES  120 /* from the round's start, or the last egg */
+#define EGG_ROUND   3   /* the rivals go for it from this round on */
 #define WAIT_FRAMES 100
 #define OVER_FRAMES 100
 
@@ -62,7 +64,9 @@ static int gap_x[GAPS], gap_y[GAPS];
 static signed char gap_dx[GAPS], gap_dy[GAPS];
 static unsigned char gap_paid[GAPS], gap_of[GAPS], gaps, gap_n;
 static unsigned char gap_in[1000];
-static unsigned char target[VIPERS], candidate; /* the gap a rival is after */
+static unsigned char target[VIPERS], candidate;   /* the gap a rival is after */
+static unsigned char egg, egg_wait, eggs[VIPERS]; /* eaten this round */
+static int egg_x, egg_y, egg_odds;
 
 /* ── what is shown ────────────────────────────────────────────────────── */
 
@@ -247,8 +251,10 @@ static void start_round(void) {
     put_viper(i, x - 16 + (bb_rnd() & 31), (p < 3 ? 52 : 140) + (bb_rnd() & 15),
               a - 8 + (bb_rnd() & 15));
   }
-  wait = 0;
-  tag = 100;
+  memset(eggs, 0, sizeof eggs);
+  egg = wait = 0;
+  egg_wait = EGG_FRAMES;
+  tag = 100; /* gone before the egg comes */
   hud();
 }
 
@@ -325,6 +331,52 @@ static void through_gap(unsigned char i, int ox, int oy, int nx, int ny) {
   if (person[i]) bb_sfx(SFX_GAP);
 }
 
+/* ── the egg ──────────────────────────────────────────────────────────── */
+
+/* How far x, y is from viper i, across and down together. */
+static int head_far(unsigned char i, int x, int y) {
+  return bb_abs((int)(vx[i] >> 7) - x) + bb_abs((int)(vy[i] >> 7) - y);
+}
+
+/* Once its wait is over, one place is tried a frame: with room all round, far from every head, and about as near to a
+ * person as to a rival (less so the longer it takes). */
+static void lay_egg(void) {
+  unsigned char i;
+  int x, y, off, mine = 999, theirs = 999;
+  if (egg || --egg_wait) return;
+  egg_wait = 1;
+  egg_odds += 8;
+  x = PIT_L + 27 + bb_rnd();
+  y = PIT_T + 27 + (bb_rnd() & 127);
+  for (i = 0; i < vipers; ++i) {
+    if (!alive[i]) continue;
+    off = head_far(i, x, y);
+    if (off < 70) return;
+    if (person[i]) {
+      if (off < mine) mine = off;
+    } else if (off < theirs)
+      theirs = off;
+  }
+  if (mine > theirs + egg_odds) return;
+  for (i = 0; i < 8; ++i)
+    if (bb_ray(x, y, i << 5, 16) < 16) return;
+  egg = 1;
+  egg_x = x;
+  egg_y = y;
+  egg_odds = 0;
+  bb_spr(SLOT_YOU, SPR_EGG, x - 12, y - 10);
+}
+
+static void eat_egg(unsigned char i) {
+  unsigned int points = 100 * round_no * ++eggs[i];
+  egg = 0;
+  egg_wait = EGG_FRAMES;
+  bb_spr_hide(SLOT_YOU);
+  pay(i, points);
+  bb_pop(SPR_POINTS, egg_x, egg_y, points, 1, colours[i]);
+  if (person[i]) bb_sfx(SFX_EGG);
+}
+
 /* ── the rivals ───────────────────────────────────────────────────────── */
 
 /* How far gap g's middle is from x, y: across and down together. */
@@ -335,11 +387,30 @@ static int gap_far(unsigned char g, int x, int y) {
   return (dx < 0 ? -dx : dx) + (dy < 0 ? -dy : dy);
 }
 
-/* Which side the gap rival i is after lies on: -1 left, 1 right, 0 ahead or none. It takes the nearest it hears of,
- * one more of them each time. */
-static signed char gap_side(unsigned char i, int x, int y) {
-  unsigned char g = candidate, t = target[i], a = way[i] >> 8;
-  int across;
+/* Which side of rival i's way a place dx, dy from it lies on: -1 left, 1 right, 0 ahead; sideways, in 32nds of a pixel,
+ * is how far. */
+static int sideways;
+static signed char side_of(unsigned char i, int dx, int dy) {
+  unsigned char a = way[i] >> 8;
+  sideways = (bb_cos(a) >> 2) * dy - (bb_sin(a) >> 2) * dx;
+  return sideways > 400 ? 1 : sideways < -400 ? -1 : 0;
+}
+
+/* Which side what rival i is after lies on: the egg, or a gap. It takes the nearest gap it hears of, one more of them
+ * each time. */
+static signed char goal_side(unsigned char i, int x, int y) {
+  unsigned char g = candidate, t = target[i];
+  signed char side;
+  int dx, dy;
+  if (egg && round_no >= EGG_ROUND) {
+    dx = egg_x - x;
+    dy = egg_y - y;
+    side = side_of(i, dx, dy);
+    /* not one inside its own turning circle, 16 pixels wide each way: it would go round it for ever */
+    if (bb_abs(dx) + bb_abs(dy) > 45 ||
+        dx * dx + dy * dy + 143 > bb_abs(sideways))
+      return side;
+  }
   if (gaps) {
     if (++candidate >= gaps) candidate = 0;
     if (!gap_paid[g] && gap_of[g] != i) {
@@ -349,17 +420,15 @@ static signed char gap_side(unsigned char i, int x, int y) {
     }
   }
   if (t == NONE || gap_paid[t]) return 0;
-  across =
-    (bb_cos(a) >> 2) * (gap_y[t] - y) - (bb_sin(a) >> 2) * (gap_x[t] - x);
-  return across > 400 ? 1 : across < -400 ? -1 : 0;
+  return side_of(i, gap_x[t] - x, gap_y[t] - y);
 }
 
-/* Rival i decides how to turn: to the freer side when something is in the way, else toward a gap. */
+/* Rival i decides how to turn: to the freer side when something is in the way, else toward the egg or a gap. */
 static void think(unsigned char i) {
   int x = (int)(vx[i] >> 7), y = (int)(vy[i] >> 7);
   unsigned char a = way[i] >> 8, look = looks[round_no > 2 ? 2 : round_no - 1],
                 l, r;
-  signed char side = gap_side(i, x, y);
+  signed char side = goal_side(i, x, y);
   if (bb_ray(x, y, a, look) == look) {
     turning[i] =
       side && bb_ray(x, y, a + (side < 0 ? -40 : 40), look) == look ? side : 0;
@@ -422,6 +491,9 @@ static void move(unsigned char i) {
       return;
     }
     if (gaps) through_gap(i, ox, oy, nx, ny);
+    if (egg && (unsigned int)(nx - egg_x + 8) < 17 &&
+        (unsigned int)(ny - egg_y + 8) < 17)
+      eat_egg(i);
     if (!gap_left[i]) body(i, ox, oy);
   }
   if (gap_left[i] && --gap_left[i] == 0) end_gap(i, nx, ny);
@@ -487,6 +559,7 @@ static void end_round(void) {
     bb_sfx(SFX_WIN);
   }
   wait = WAIT_FRAMES;
+  bb_spr_hide(SLOT_YOU);
   plate(5, 9 + vipers * 2);
   say(15, 6, won ? " YOU  WIN " : "ROUND LOST", won ? BB_YELLOW : BB_RED);
   if (!won && kept_life) say(15, 7, "LIFE KEPT", BB_GREEN);
@@ -547,7 +620,9 @@ static void play(void) {
     else
       bb_spr_hide(SLOT_YOU);
   }
+  lay_egg();
   if (!lives[0] && !(person[1] && lives[1])) {
+    bb_spr_hide(SLOT_YOU);
     plate(9, 18);
     say(15, 10, "GAME  OVER", BB_RED);
     say(16, 12, "ROUND   ", BB_LIGHTGREY);

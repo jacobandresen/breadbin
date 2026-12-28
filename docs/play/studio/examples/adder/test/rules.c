@@ -134,7 +134,14 @@ int spec_when(const char *words, double v) {
     run(0);
   } else if (IS("rival goes through gap"))
     hit_body(rival, 0, 1);
-  else if (IS("hit wall"))
+  else if (IS("eat egg")) {
+    clear(0, 0);
+    put_at(0, MID_X - RUN - 8, MID_Y, 90);
+    egg = 1;
+    egg_x = MID_X;
+    egg_y = MID_Y;
+    run(0);
+  } else if (IS("hit wall"))
     hit_wall(0);
   else if (IS("hit own body"))
     hit_own(0);
@@ -224,6 +231,10 @@ int spec_fact(const char *words, double *v) {
     *v = gaps;
   else if (IS("gap length"))
     *v = hypot(gap_dx[0], gap_dy[0]) / WIDE;
+  else if (IS("egg"))
+    *v = egg;
+  else if (IS("egg from you"))
+    *v = hypot(egg_x - vx[0] / 128.0, egg_y - vy[0] / 128.0) / WIDE;
   else if (IS("nearest head"))
     *v = nearest(0);
   else if (IS("nearest wall"))

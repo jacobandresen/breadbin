@@ -183,6 +183,12 @@ int spec_when(const char *words, double v) {
     dash_t = DASH_FRAMES;
     dash_left = 0;
     land(0, 0);
+  } else if (IS("ring bell")) {
+    while (n--) {
+      bell_t = 0;
+      ball(bell_x + 5, TOP_WALL + BALL / 2 + 2, 0);
+      frames(1);
+    }
   } else if (IS("strike row")) {
     for (i = (n - 1) * COLS; i < n * COLS && brick[i] != PLAIN; ++i);
     if (i == n * COLS) broken("the row has no plain brick");

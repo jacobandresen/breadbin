@@ -24,6 +24,12 @@ int sh_x[MAX_SHOTS], sh_y[MAX_SHOTS];
 static int sh_vx[MAX_SHOTS], sh_vy[MAX_SHOTS];
 static unsigned char sh_time[MAX_SHOTS];
 
+/* The letters of BLIP come in their order, one at a time, each in a bubble that
+ * sinks to the floor and waits there. */
+unsigned char let_on, letters, treat, let_rest;
+int let_x, let_y;
+static int let_home;
+
 unsigned char skull_on;
 int skull_x, skull_y;
 static unsigned int skull_age, room_timer, party_t;
@@ -41,7 +47,7 @@ void enemies_clear(void) {
   memset(ekind, E_NONE, sizeof ekind);
   memset(sw_on, 0, sizeof sw_on);
   memset(sh_on, SH_NONE, sizeof sh_on);
-  enemy_cap = sw_cnt = sh_cnt = skull_on = 0;
+  enemy_cap = sw_cnt = sh_cnt = skull_on = let_on = treat = 0;
   room_timer = 0;
   party_t = 400;
 }
@@ -434,6 +440,61 @@ static void update_sweets(void) {
   }
 }
 
+/* The next letter, in the other half of the room. */
+void letter_add(int from) {
+  if (let_on) return;
+  let_on = letters + 1;
+  let_home = ((bb_rnd() & 7) + (from < 13 * TILE ? 14 : 3)) << TSHIFT;
+  let_y = TILE;
+  let_rest = 250;
+  bb_sfx(SFX_LETTER);
+}
+
+/* All four: every monster turns into a sweet, and a heart for everyone. */
+static void whole_word(void) {
+  unsigned char i;
+  letters = room_timer = 0;
+  treat = 1;
+  add_score(p, 1000);
+  hearts_for_all();
+  pinvul[0] = pinvul[1] = TREAT_INVUL;
+  memset(sh_on, SH_NONE, sizeof sh_on);
+  sh_cnt = skull_on = 0;
+  for (i = 0; i < enemy_cap; ++i) {
+    if (!ekind[i]) continue;
+    ekind[i] = E_NONE;
+    sweet_add(ex[i], ey[i], 2);
+  }
+  for (i = 0; i < bub_cap; ++i) {
+    if (bstate[i] != B_CAUGHT) continue;
+    bstate[i] = B_NONE;
+    sweet_add(bx[i], by[i], 2);
+  }
+  bb_sfx(SFX_WORD);
+}
+
+static void update_letter(void) {
+  if (let_y < LETTER_FLOOR) {
+    let_y += 18; /* 12 s for all of the room */
+  } else if (!--let_rest) {
+    let_on = 0;
+    return;
+  }
+  bx_ = let_x = let_home + bb_sin(tick) * 2;
+  by_ = let_y;
+  p = body_dragon();
+  if (p == NOBODY) return;
+  let_on = 0;
+  ++letters;
+  add_score(p, 200);
+  show_points(let_x, let_y, letters == 4 ? 1200 : 200, BB_YELLOW);
+  if (letters == 4)
+    whole_word();
+  else
+    bb_sfx(SFX_YUM);
+  draw_hud();
+}
+
 static void update_shots(void) {
   unsigned char i;
   for (i = 0; i < MAX_SHOTS; ++i) {
@@ -482,6 +543,8 @@ static void update_skull(void) {
 void enemies_update(void) {
   update_monsters();
   if (sw_cnt) update_sweets();
+  if (room_timer == LETTER_AT) letter_add(px[!pactive[0]]);
+  if (let_on) update_letter();
   if (sh_cnt) update_shots();
   if (skull_on)
     update_skull();

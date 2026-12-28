@@ -3,8 +3,9 @@
  *
  *   joystick left/right  move cannon       fire  shoot
  *
- * Hits in a row raise the score multiplier (up to x8). Watch for saucers
- * that stop to charge a death ray, and lone divers breaking formation. */
+ * Hits in a row raise the score multiplier (up to x8), and every tenth loads
+ * a lance that takes a whole column. Watch for saucers that stop to charge a
+ * death ray, and lone divers breaking formation. */
 
 #include "bb.h"
 #include "assets.h"
@@ -76,6 +77,8 @@ static unsigned char grace_t, dead_t;
 /* player shot: logical 1/16 px */
 static int shotx, shoty;
 static unsigned char shot_on;
+static unsigned char lance, /* loaded: the next shot goes through a column */
+  lancing;                  /* 1 and what it has hit; 0: an ordinary shot */
 
 /* enemy bombs (0..3 alien/boss, 4 saucer): logical 1/16 px */
 static int bx[NBOMBS], by[NBOMBS];
@@ -133,9 +136,12 @@ static void hud(void) {
     bb_score(19, 0, wave, 0, BB_LIGHTGREY);
   }
   bb_hearts(35, lives, 0, 4, BB_RED);
+  bb_text(8, 24,
+          lance ? "LANCE READY! PICK A COLUMN" : "   IN A ROW               ",
+          BB_YELLOW);
+  if (lance) return;
   bb_num(8, 24, streak, 2, BB_YELLOW);
   if (streak < 10) bb_set_tile(8, 24, 32);
-  bb_text(11, 24, "IN A ROW", BB_YELLOW);
   bb_text(21, 24, "X", BB_LIGHTGREEN);
   bb_num(22, 24, m, 1, BB_LIGHTGREEN);
   if (m < 8) {
@@ -467,7 +473,7 @@ static void start_wave(void) {
   pvx = 0;
   still_t = ubomb_t = 0;
   fdrop_next = fanim = grace_t = shot_on = ustate = ray_used = 0;
-  dpick_on = don = boss_on = boss_done = bosshp = streak = 0;
+  dpick_on = don = boss_on = boss_done = bosshp = streak = lance = 0;
   clear_bombs();
   bomb_t = wave == 1 ? 175 : 100;
   utimer = next_ufo_frames();
@@ -653,8 +659,20 @@ static unsigned char shot_in(int x, int y, unsigned char w, unsigned char h) {
 }
 
 static void end_shot(void) {
-  shot_on = 0;
+  shot_on = lancing = 0;
   bb_spr_hide(SLOT_SHOT);
+}
+
+/* One more hit in a row, and what it counts: a lance is worth once more for
+ * each it has hit. The count goes round the nineties, for its two digits. */
+static unsigned char count_hit(void) {
+  unsigned char times = streak_mult();
+  if (++streak % 10 == 0) {
+    lance = 1;
+    bb_sfx(SFX_CHARGE);
+  }
+  if (streak == 100) streak = 90;
+  return lancing ? times * lancing++ : times;
 }
 
 /* It hit something worth this much, `times` over. */
@@ -662,8 +680,8 @@ static void score_hit(unsigned int pts10, unsigned char times) {
   pts10 *= times;
   bb_pop(SPR_POINTS, to_sx(shotx) + 2, to_sy(shot_top << 4) + 6, pts10 * 10,
          times, times > 1 ? BB_YELLOW : BB_WHITE);
-  end_shot();
-  bb_sfx(SFX_BOOM);
+  if (!lancing) end_shot();
+  if (!lance) bb_sfx(SFX_BOOM);
   add_score(pts10);
 }
 
@@ -690,6 +708,7 @@ static void update_boss(void) {
     boss_fire_t = boss_volley_frames();
   }
   if (!shot_in(x, y, BOSS_W, BOSS_H)) return;
+  end_shot();
   score_hit(1, 1);
   if (--bosshp) return;
   boss_on = 0;
@@ -801,6 +820,7 @@ static void update_ufo(void) {
   bb_spr(SLOT_SAUCER, SPR_SAUCER, to_sx(ux), to_sy(UFO_Y << 4));
   if (ustate != UFO_FIRE && shot_in(ux >> 4, UFO_Y, UFO_W, UFO_H)) {
     bon[UFO_BOMB] = 0;
+    end_shot();
     score_hit((1 + bb_rnd() % 6) * 5, 1);
     ufo_gone();
   }
@@ -828,6 +848,7 @@ static void move_cannon(void) {
     pvx = 0;
   }
   bb_spr(SLOT_CANNON, SPR_CANNON, to_sx(px) + 4, 174);
+  if (lance && bb_frames & 8) bb_spr_color(SLOT_CANNON, BB_YELLOW);
 }
 
 /* Hold to fire, one shot at a time. */
@@ -837,7 +858,11 @@ static void move_shot(void) {
     shot_on = 1;
     shotx = px + ((ALIEN_W / 2 - 4) << 4);
     shoty = (FIELD_H - 28) << 4;
-    bb_sfx(SFX_SHOOT);
+    lancing = lance;
+    lance = 0;
+    bb_spr_size(SLOT_SHOT, 0, lancing);
+    bb_sfx(lancing ? SFX_BEAM : SFX_SHOOT);
+    if (lancing) hud();
   }
   shot_x = shotx >> 4;
   shot_low = (shoty >> 4) + 16;
@@ -865,8 +890,7 @@ static void shoot_fleet(void) {
     for (c = 0, ax = fx; c < acols; ++c, ax += ALIEN_DX) {
       if (!grid[r][c] || !shot_in(ax, ay, ALIEN_W, ALIEN_H)) continue;
       remove_alien(r, c, 1);
-      m = streak_mult();
-      if (streak < 24) ++streak;
+      m = count_hit();
       score_hit((3 - row_kind[r]) * wave, m);
       return;
     }
@@ -930,12 +954,13 @@ static void update_play(void) {
   if (burst_t && !--burst_t && ustate != UFO_FIRE) bb_spr_hide(SLOT_RAY);
   if (falive && !boss_on && bomb_t && --bomb_t == 0) drop_bomb();
 
-  if (shot_on && hit_shields(shot_x, shot_top, shot_x + 8, shot_low, 1))
+  if (shot_on && !lancing &&
+      hit_shields(shot_x, shot_top, shot_x + 8, shot_low, 1))
     end_shot();
   if (shot_on) shoot_fleet();
   if (don && shot_in(dx >> 4, dy >> 4, ALIEN_W, ALIEN_H)) {
     diver_gone();
-    if (streak < 24) ++streak;
+    count_hit();
     score_hit((3 - dkind) * wave, 2);
   }
   if (fy + arows * ALIEN_DY > SHIELD_Y) plow_shields();
@@ -952,11 +977,12 @@ static void update_play(void) {
 
   if (shot_on) {
     if (shoty < 0) { /* a miss */
+      if (lancing < 2) streak = 0;
       end_shot();
-      streak = 0;
       hud();
     } else {
       bb_spr(SLOT_SHOT, SPR_LASER, to_sx(shotx), to_sy(shoty));
+      if (lancing) bb_spr_color(SLOT_SHOT, BB_YELLOW);
     }
   }
   if (falive || boss_on || don) return;

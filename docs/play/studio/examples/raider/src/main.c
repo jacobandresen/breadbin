@@ -31,7 +31,7 @@
 
 enum { ST_TITLE, ST_TAKEOFF, ST_PLAY, ST_CONTINUE, ST_WON };
 enum { PK_NONE, PK_FIGHTER, PK_RAIDER, PK_ACE };
-enum { DR_NONE, DR_CRATE, DR_GUN, DR_REPAIR, DR_BOAT, DR_RAFT };
+enum { DR_NONE, DR_CRATE, DR_GUN, DR_REPAIR, DR_BOAT, DR_RAFT, DR_MEDAL };
 enum { TK_GUN = 1, TK_LASER };
 
 /* What a plane is up to (epflags). */
@@ -853,10 +853,13 @@ static void collect_pickup(unsigned char kind) {
     score += guns * 30;
   } else if (kind == DR_REPAIR) {
     health = health > 3 ? 5 : health + 2;
+  } else if (kind == DR_MEDAL) {
+    score += 100u * level * m * m;
+    call_out(" MEDAL! ");
   } else { /* a raft */
     score += m * m * 150;
   }
-  bb_sfx(SFX_PICKUP);
+  bb_sfx(kind == DR_MEDAL ? SFX_MEDAL : SFX_PICKUP);
   hud();
 }
 
@@ -882,7 +885,11 @@ static void kill_plane(unsigned char i, unsigned char chain) {
   if (was & F_DUEL) pts += m * 600;
   epchain[i] = ++chain;
   if (chain > 1) pts += chain * chain * 100;
-  ++streak;
+  if (++streak % 15 == 0) { /* comes down on the far side */
+    spawn_drop(DR_MEDAL, px[0] < SKY / 2 ? SKY - 600 : 600, 100);
+    call_out("A MEDAL!");
+    bb_sfx(SFX_MEDAL);
+  }
   ++level_kills;
   if (fid && form_alive[fid] && --form_alive[fid] == 0 && form_orig[fid] > 1) {
     pts += m * form_orig[fid] * 50; /* the whole formation */
@@ -1591,7 +1598,7 @@ static void update_world(void) {
   for (i = 0; i < drop_cap; ++i) {
     kind = drkind[i];
     if (!kind) continue;
-    dry[i] += 36;
+    dry[i] += kind == DR_MEDAL ? 20 : 36; /* 8 s to fly to a medal */
     if (dry[i] > SKY + 100) {
       drkind[i] = DR_NONE;
     } else if (kind != DR_BOAT && !respawn_t && NEAR(dry[i], py[0], 200) &&
@@ -1689,7 +1696,7 @@ static unsigned char shots_next;
 
 /* The ships move each frame; the rest and the shots take a frame each. */
 static void render_sprites(void) {
-  static unsigned char i, slot, last, next, left;
+  static unsigned char i, slot, last, next, next_drop, left;
   static int x, y;
   if (!respawn_t &&
       (!hurt_t ||
@@ -1734,15 +1741,18 @@ static void render_sprites(void) {
     bb_spr(slot++, SPR_ARROW, sky_to_sx(bandit_x), 160);
   if (beam_on) /* its motor */
     put(slot++, SPR_MOTOR, beam_mx, beam_y8 >> 3);
-  for (i = 0; i < MAX_DROPS; ++i) {
-    if (!drkind[i]) continue;
-    put(slot, SPR_CRATE, drx[i], dry[i]);
-    if (drkind[i] == DR_GUN)
+  /* Two of the drops, in turn where there are more. */
+  for (i = MAX_DROPS, left = 2; i && left && slot < last; --i) {
+    next_drop = (next_drop + 1) & (MAX_DROPS - 1);
+    if (!drkind[next_drop]) continue;
+    put(slot, drkind[next_drop] == DR_MEDAL ? SPR_MEDAL : SPR_CRATE,
+        drx[next_drop], dry[next_drop]);
+    if (drkind[next_drop] == DR_GUN)
       bb_spr_color(slot, BB_CYAN);
-    else if (drkind[i] == DR_CRATE)
+    else if (drkind[next_drop] == DR_CRATE)
       bb_spr_color(slot, BB_LIGHTGREEN);
     ++slot;
-    break;
+    --left;
   }
   /* The planes: where there are too many, they take turns. */
   for (left = plane_cap; left && slot < last; --left) {

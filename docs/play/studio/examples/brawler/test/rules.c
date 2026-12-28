@@ -331,7 +331,7 @@ int spec_given(const char *words, double v) {
     fst[1] = ST_ATK;
     fatk[1] = ATK_HKICK;
     ftimer[1] = 40;
-    fatk_age[1] = 2;
+    fatk_age[1] = 0;
     fhit[1] = 1; /* won't interrupt P1 */
   } else if (IS("health")) {
     fhp[0] = (unsigned int)n;
@@ -374,6 +374,19 @@ int spec_given(const char *words, double v) {
     gstate = GS_FIGHT;
     gtimer = 0;
     place_default();
+  } else if (IS("spirit")) {
+    spirit[0] = (unsigned char)n;
+  } else if (IS("last blow was a low punch")) {
+    last_blow[0] = ATK_LPUNCH;
+  } else if (IS("last blow was a low kick")) {
+    last_blow[0] = ATK_LKICK;
+  } else if (IS("survival")) {
+    mode = MODE_SURVIVE;
+    start_ladder();
+    start_fight();
+    gstate = GS_FIGHT;
+    gtimer = 0;
+    place_default();
   } else if (IS("two players")) {
     mode = MODE_VS;
     enter_select();
@@ -400,10 +413,19 @@ int spec_when(const char *words, double v) {
     do_attack_bits(BB_DOWN | BTN_KICK);
   } else if (IS("uppercut")) {
     do_attack_bits(BB_UP | (facing[0] ? BB_LEFT : BB_RIGHT) | BTN_PUNCH);
+  } else if (IS("uppercut and a low kick on the way down")) {
+    int k;
+    blows_landed[0] = 0;
+    hold(1, BB_UP | BB_RIGHT | BTN_PUNCH);
+    for (k = 0; k < 90 && blows_landed[0] < 2; ++k) {
+      keep_ai_quiet();
+      frames(1);
+      hold(1, fst[0] == ST_IDLE && fvy[1] > 0 ? BTN_KICK : 0);
+    }
   } else if (IS("throw")) {
     /* Move into throw range if currently at default melee distance */
     if (bb_abs(fx[0] - fx[1]) > throw_reach) {
-      fx[1] = fx[0] + 240;
+      fx[0] = fx[1] - 240;
     }
     do_attack_bits(BTN_PUNCH);
   } else if (IS("jump punch")) {
@@ -665,6 +687,16 @@ int spec_fact(const char *words, double *v) {
   int i, m;
   if (IS("other health"))
     *v = fhp[1];
+  else if (IS("spirit"))
+    *v = spirit[0];
+  else if (IS("fighting own shadow"))
+    *v = (shadow == 1 && fid[1] == fid[0] && gstate != GS_CHAMPION);
+  else if (IS("has beaten"))
+    *v = beaten;
+  else if (IS("fighting next"))
+    *v = (gstate == GS_BOW || gstate == GS_FIGHT);
+  else if (IS("parts of the car"))
+    *v = (gstate == GS_BONUS && bonus_n == CAR) ? bonus_n : 0;
   else if (IS("fighting"))
     *v = (gstate == GS_FIGHT);
   else if (IS("seconds left"))

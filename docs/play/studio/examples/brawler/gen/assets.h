@@ -28,7 +28,10 @@
 #define SPR_STAR_2          21
 #define SPR_BARREL          22
 #define SPR_APPLE           23
-#define SPR_COUNT           24
+#define SPR_CAR_BACK        24
+#define SPR_CAR_MIDDLE      25
+#define SPR_CAR_FRONT       26
+#define SPR_COUNT           27
 
 /* assets/sprites.json: pictures, for bb_spr_load(): bb_pictures[PIC_...] */
 #define PIC_GI_STAND    0

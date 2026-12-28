@@ -6,6 +6,7 @@
 #include "bubbler.h"
 #include "bbpop.h"
 #include "bbgame.h"
+#include <string.h>
 
 /* Studio Tuning knobs (512 sub-units per tile, 50 Hz) */
 int jump = -298;
@@ -35,7 +36,8 @@ void add_score(unsigned char p, unsigned int tens) {
 void draw_hud(void) {
   bb_score(3, 0, pscore[0], 1, BB_LIGHTGREEN);
   bb_hearts(10, phearts[0], 0, 5, BB_RED);
-  bb_text(27, 0, phat[0] ? "HAT" : "   ", BB_PINK);
+  bb_text(27, 0, "BLIP", BB_GREY);
+  memset(BB_COLOR + 27, BB_YELLOW, letters);
   if (!pactive[1]) return;
   bb_text(32, 0, "P2", BB_CYAN);
   bb_hearts(35, phearts[1], 0, 4, BB_CYAN);
@@ -120,7 +122,7 @@ static void start_round(void) {
 
 /* One dragon, on this round. */
 static void start_game(void) {
-  pactive[1] = 0;
+  pactive[1] = letters = 0;
   player_init(0);
   start_round();
 }
@@ -204,6 +206,8 @@ static void __fastcall__ render_bubbles(unsigned char state) {
  * what can be won, and last the empty bubbles; monsters take turns if they
  * must. All but the dragons are so slow that every other frame will do. */
 static void render_sprites(void) {
+  static const unsigned char letter_ink[4] = {BB_WHITE, BB_YELLOW,
+                                              BB_LIGHTGREEN, BB_CYAN};
   static unsigned char odd;
   unsigned char i, n, kind, blink = tick & 4;
   slot = 0;
@@ -216,6 +220,12 @@ static void render_sprites(void) {
     by_ = skull_y;
     put_sprite(SPR_GHOST);
     tint(blink ? BB_WHITE : BB_RED);
+  }
+  if (let_on && (let_rest > 75 || blink)) {
+    bx_ = let_x;
+    by_ = let_y;
+    put_sprite(SPR_LETTER_B - 1 + let_on);
+    tint(letter_ink[let_on - 1]);
   }
   for (i = 0; sh_cnt && i < MAX_SHOTS && slot < 8; ++i) {
     if (!sh_on[i]) continue;
@@ -284,16 +294,23 @@ static void title_dance(void) {
   }
 }
 
-/* The room is empty: a heart each, and a pause. */
-static void clear_room(void) {
+void hearts_for_all(void) {
   unsigned char p;
   for (p = 0; p < 2; ++p)
     if (pactive[p] && phearts[p] < 7) ++phearts[p];
+}
+
+/* The room is empty: a heart each, and a pause. */
+static void clear_room(void) {
+  hearts_for_all();
   clear_timer = CLEAR_FRAMES;
   gstate = ST_CLEAR;
   bb_sfx(SFX_CLEAR);
   draw_hud();
-  bb_text(17, 11, "CLEAR!", BB_WHITE);
+  if (treat)
+    bb_text(12, 11, "SWEETS FOR ALL!", BB_WHITE);
+  else
+    bb_text(17, 11, "CLEAR!", BB_WHITE);
   call_out("+1 LIFE! ");
 }
 

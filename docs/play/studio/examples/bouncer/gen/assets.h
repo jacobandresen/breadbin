@@ -29,6 +29,8 @@
 #define TILE_CRACKED            71
 #define TILE_BOMB               72
 #define TILE_BOMB_RIGHT         73
+#define TILE_BELL               74
+#define TILE_BELL_RIGHT         75
 #define TILE_LINE               91
 #define TILE_COIN               92
 #define TILE_HEART              93
@@ -99,5 +101,6 @@
 #define SFX_RICOCHET_BASS_3 30
 #define SFX_RICOCHET_LEAD_4 31
 #define SFX_RICOCHET_BASS_4 32
+#define SFX_BELL            33
 
 #endif /* ASSETS_H */

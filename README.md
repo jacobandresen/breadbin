@@ -20,7 +20,7 @@ Edge of Disgrace, Comaland 100% and Unboxed, running on a free 1541 DOS — grou
 by rating, decade, format, demoparty and scene group. Click a card and it starts, or
 click a picture below.
 
-[![The Demos shelf: handpicked greats and trackmos on the free 1541](docs/images/shots/demos.png)](https://jacobandresen.github.io/breadbin/play/#demos)
+[![The Demos shelf: the hall of fame and scene classics, with a bar to group them](docs/images/shots/demos.png)](https://jacobandresen.github.io/breadbin/play/#demos)
 
 A game starts full screen. On a phone the player grows an arcade stick and a
 big red button.
@@ -42,29 +42,17 @@ did it:
 Hülsbeck, Follin and friends, and CSDb's top rated scene music. Each one
 playtested in breadbin's own SID player.
 
-**✦ Demo** turns the Tunes tab into a demo that follows the music, full screen
-and on Radio: it hears the beat in the SID's notes and drums, and cuts on the
-phrase between 22 effects, most a salute to a top demo on CSDb (Next Level,
-The Lab, Coma Light 13, Edge of Disgrace, Mojo, 13:37, The Hat, The Violators,
-Breadbin of Horror, Codeboys & Endians, Comaland, Deus Ex Machina), with vector
-bobs, and an end part where the credits roll, Zoner3d's portrait turned meme
-gif, unicorns dragging a sled of servers through the snow, a voxel landscape flight
-for Future Crew's Second Reality, two photos pixelised on the beat
-(orange juice is cool; beer is better), and a modern VS Code that warps back
-into a 1985 C64 assembler, which types the border-raster loop and runs it,
-and the Earth: a globe that dives into Copenhagen, unrolls into WGS 84 and
-warps into Web Mercator (Tissot's circles, Greenland as big as Africa), then
-dives home and pulls back out of a 1702 monitor on a breadbin.
-Demo mode was released at the Septima offices in Copenhagen, late 2026. Share it
-as [#tunes/demo](https://jacobandresen.github.io/breadbin/play/#tunes/demo).
+While a tune plays, a visualiser moves to it in the C64's own colours: a twister, filled
+vectors or a char plasma, each a salute to a top demo (Comaland, Edge of Disgrace,
+Deus Ex Machina). **Radio** keeps the tunes coming.
 
-[![The Tunes tab: the all-time greats and the SID player](docs/images/shots/tunes.png)](https://jacobandresen.github.io/breadbin/play/#tunes)
+[![The Tunes tab: 834 tunes to filter, and the SID player](docs/images/shots/tunes.png)](https://jacobandresen.github.io/breadbin/play/#tunes)
 
 ## Make
 
 The **Studio** tab is Breadbin Studio, a game studio for the C64. Write C, paint sprites and
 tiles, lay out rooms, compose for the SID, and press **▶ Run**: the game
-starts on the C64 beside the code, built in a third of a second.
+starts on the C64 beside the code, built in under a second.
 
 [![The Studio: Bubbler's C in the code editor, the game running beside it](docs/images/shots/studio.png)](https://jacobandresen.github.io/breadbin/play/#studio)
 
@@ -81,7 +69,8 @@ starts on the C64 beside the code, built in a third of a second.
 - **All 14 Blip games ready to play and hack**: Bubbler, Bouncer, Rally,
   Serpent, Adder, Defender, Meteors, Kubo, Warlock, Raider, Rounds, Orbit,
   Brawler and Coast — at 50 frames a second, with local 2-player support where
-  it fits — plus **Pixels**, a tour of lines, circles and blits.
+  it fits — plus **Pixels**, a tour of lines, circles and blits. They keep the same written rules
+  as the Blip arcade's own versions ([blip-spec](https://github.com/jacobandresen/blip-spec) v1.1.0).
 - **Peek, poke and pixels**: a 320x200 bitmap with blits thirty times faster
   than plotting.
 - **Tune it while it plays**: sliders under the C64 change the game's

@@ -41,7 +41,11 @@
 #define SPR_DONUT                34
 #define SPR_CUPCAKE              35
 #define SPR_POINTS               36
-#define SPR_COUNT                37
+#define SPR_LETTER_B             37
+#define SPR_LETTER_L             38
+#define SPR_LETTER_I             39
+#define SPR_LETTER_P             40
+#define SPR_COUNT                41
 
 /* assets/tiles.json: tiles (0..63 are the font, in screen-code order), for bb_set_tile() */
 #define TILE_WALL         64
@@ -185,5 +189,7 @@ extern const unsigned char room_tune[15];
 #define SFX_HURRY_BASS_3    67
 #define SFX_HURRY_LEAD_4    68
 #define SFX_HURRY_BASS_4    69
+#define SFX_LETTER          70
+#define SFX_WORD            71
 
 #endif /* ASSETS_H */
