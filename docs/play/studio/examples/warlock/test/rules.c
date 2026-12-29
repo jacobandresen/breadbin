@@ -347,10 +347,34 @@ const char *spec_place(int row, int column) {
   return "nothing";
 }
 
+/* How far the wizard has to walk to the nearest monster or stone, or to the way down once it is open: a share of all the squares. */
+static double left_to_do(void) {
+  static unsigned char walls[MAP_W * MAP_H], steps[MAP_W * MAP_H];
+  static ai_word queue[MAP_W * MAP_H];
+  AiMap m = {MAP_W * MAP_H, MAP_W, walls, steps, queue, 0, 0};
+  int i, least = MAP_W * MAP_H;
+  for (i = 0; i < MAP_W * MAP_H; ++i)
+    walls[i] = grid[i / MAP_W][i % MAP_W] == C_WALL;
+  ai_map_clear(&m);
+  ai_map_goal(&m, (ai_word)(wty[0] * MAP_W + wtx[0]));
+  ai_map_flood(&m, m.cells);
+  for (i = 0; i < MAP_W * MAP_H; ++i)
+    if ((grid[i / MAP_W][i % MAP_W] == C_STONE ||
+         (way_down_open() && i == exit_y * MAP_W + exit_x)) &&
+        steps[i] < least)
+      least = steps[i];
+  for (i = 0; i < MAX_MON; ++i)
+    if (mkind[i] && steps[mty[i] * MAP_W + mtx[i]] < least)
+      least = steps[mty[i] * MAP_W + mtx[i]];
+  return least / (double)(MAP_W * MAP_H);
+}
+
 int spec_fact(const char *words, double *v) {
   int i, n;
   if (IS("chamber"))
     *v = chamber;
+  else if (IS("what is left to do, share away"))
+    *v = left_to_do();
   else if (IS("lives"))
     *v = wlives[0];
   else if (IS("score"))

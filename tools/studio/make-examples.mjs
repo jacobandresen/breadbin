@@ -13,14 +13,14 @@ import { fileURLToPath } from 'node:url';
 import { parseStep, WAVES } from '../../docs/play/studio/assets/music.js';
 import { pretty, ASSET_PATHS } from '../../docs/play/studio/project.js';
 import { CARD_PATH, cardOf } from '../../docs/play/studio/assets/card.js';
-import { generateAssets, drawsPixels, usesMath } from '../../docs/play/studio/codegen.js';
+import { generateAssets, drawsPixels, usedParts } from '../../docs/play/studio/codegen.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const OUT = path.join(here, '../../docs/play/studio/examples');
 const LISTS = path.join(OUT, 'files.json'); // every example's files, for the Studio in a browser, which can't list a folder
 const only = process.argv.slice(2);
 
-const MAKEFILE = (name, usesPixels = false, math = false) => `# Builds ${name} with a native cc65 (https://cc65.github.io), the same way
+const MAKEFILE = (name, usesPixels = false, parts = []) => `# Builds ${name} with a native cc65 (https://cc65.github.io), the same way
 # the Breadbin Studio builds it in the browser:
 #
 #   make            # -> game.prg; run it with x64sc game.prg, or any C64 emulator
@@ -32,16 +32,16 @@ const MAKEFILE = (name, usesPixels = false, math = false) => `# Builds ${name} w
 CL65   ?= $(shell command -v cl65 2>/dev/null || echo ../../../../../target/cc65/bin/cl65)
 CC65_H ?= $(abspath $(dir $(CL65))/..)
 RT      = $(if $(wildcard gen/bb.c),gen,../../runtime)
-RT_SRCS = $(if $(wildcard gen/bb.c),,$(RT)/bb.c $(RT)/bbfast.s $(RT)/bbirq.s $(RT)/bbsound.s${usesPixels ? ' $(RT)/bbpixel.c $(RT)/bbdraw.s' : ''}${math ? ' $(RT)/bbmath.c' : ''})
+RT_SRCS = $(if $(wildcard gen/bb.c),,$(RT)/bb.c $(RT)/bbfast.s $(RT)/bbirq.s $(RT)/bbsound.s${usesPixels ? ' $(RT)/bbpixel.c $(RT)/bbdraw.s' : ''}${parts.map((part) => ` $(RT)/${part}`).join('')})
 
 # (sorted: the order the Studio links them in, so both make the same program)
 SOURCES = $(sort $(filter-out gen/linux.c,$(wildcard src/*.c src/*.s gen/*.c gen/*.s))) $(RT_SRCS)
 
 game.prg: $(SOURCES) $(wildcard src/*.h gen/*.h $(RT)/*.h)
-\tCC65_HOME=$(CC65_H) $(CL65) -t c64 -Oirs -Cl -I src -I gen -I $(RT) -Wl -D,__HIMEM__=0xC000,-D,__STACKSIZE__=0x400 -m game.map -o $@ $(SOURCES) && rm -f src/*.o gen/*.o $(RT)/*.o
+\tCC65_HOME=$(CC65_H) $(CL65) -t c64 -Oirs -Cl -I src -I gen -I $(RT) -I $(RT)/ai -Wl -D,__HIMEM__=0xC000,-D,__STACKSIZE__=0x400 -m game.map -o $@ $(SOURCES) && rm -f src/*.o gen/*.o $(RT)/*.o $(RT)/ai/*.o
 
 clean:
-\trm -f game.prg game.map src/*.o gen/*.o $(RT)/*.o
+\trm -f game.prg game.map src/*.o gen/*.o $(RT)/*.o $(RT)/ai/*.o
 
 .PHONY: clean
 `;
@@ -174,7 +174,7 @@ async function project(id, name, about, extra = '', nativeGen = true) {
   for (const f of fs.readdirSync(src).filter((x) => /\.(c|h|s)$/.test(x)).sort()) {
     files[`src/${f}`] = fs.readFileSync(path.join(src, f), 'utf8');
   }
-  files.Makefile = MAKEFILE(name, drawsPixels(files), usesMath(files));
+  files.Makefile = MAKEFILE(name, drawsPixels(files), usedParts(files));
   for (const [k, v] of Object.entries(assets)) files[`assets/${k}.json`] = `${pretty(v)}\n`;
   if (fs.existsSync(path.join(dir, CARD_PATH))) files[CARD_PATH] = fs.readFileSync(path.join(dir, CARD_PATH));
 

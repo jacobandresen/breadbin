@@ -236,19 +236,7 @@ function startProgram(frame, script, { file, disk, roms, kernal, port }) {
   frame.focus();
 }
 
-/**
- * Start `file` ({ name, bytes, vdrive?, boot?, others? }; null: nothing yet,
- * reload() brings the program once `started`) in a new vc64web frame inside `host`. With `vdrive` the D64 is served by breadbin's
- * virtual drive instead of being mounted, starting with the file named `boot`
- * (else the first), with the release's `others` disks (drive.js). `roms`
- * optionally carries the user's own { kernal, basic, charset, floppy }; without them, `kernal` and `basic` are the patched Open ROMs. `port` is
- * the joystick port (1 or 2) the controls drive, `border` whether the
- * C64's border shows. With `onHotkey(key)`, Ctrl+Enter, Ctrl+S, F1 and
- * Escape pressed while the C64 has the keyboard come to the page instead
- * ('run', 'save', 'help', 'escape'); with
- * `onPlayerKey(key)` only Escape and Alt+Enter do ('escape', 'fullscreen').
- * Returns { frame, send(), stop(), reload() }.
- */
+/** Set the frame's C64 up (its sound, keys and, unless the user has their own, breadbin's KERNAL), then `start()`. */
 function bootFrame(frame, script, { roms, kernal, basic, onHotkey, onPlayerKey }, start) {
   const keys = onHotkey ? hotkeys(studioKey) : onPlayerKey && hotkeys(playerKey);
   for (const s of [NO_MENU, SID_QUALITY, AUDIO_SESSION, SOUND_STATE, AWAKE, keys]) if (s) script(s);
@@ -260,13 +248,50 @@ function bootFrame(frame, script, { roms, kernal, basic, onHotkey, onPlayerKey }
   setTimeout(start, 4000);
 }
 
-export function run(host, file, { roms = {}, kernal = null, basic = null, port = 2, border = true, onState, onDrive, onAlert, onAudio, onHotkey, onPlayerKey } = {}) {
+/**
+ * The C64's sound waits for a tap, a browser's rule: `onSilent(true)` once it has waited a second (every start is silent
+ * for a moment), `onSilent(false)` at a tap, and not again until it has played and stopped (a phone call).
+ */
+function soundWait(frame, onSilent) {
+  let [silent, tapped, wait] = [false, false, 0];
+  const runs = (on) => {
+    silent = !on;
+    if (on) tapped = false;
+    if (silent && !tapped) return (wait ||= setTimeout(() => onSilent?.(true), 1000));
+    clearTimeout(wait);
+    wait = 0;
+    onSilent?.(false);
+  };
+  const tap = (e) => {
+    if (!silent || !e.isTrusted) return; // (vc64web clicks its own buttons as it starts)
+    frame.contentWindow?.unlock_WebAudio?.();
+    tapped = true;
+    runs(false);
+  };
+  const off = onGesture(tap);
+  return { runs, tap, stop: () => (clearTimeout(wait), off()) };
+}
+
+/**
+ * Start `file` ({ name, bytes, vdrive?, boot?, others? }; null: nothing yet,
+ * reload() brings the program once `started`) in a new vc64web frame inside `host`. With `vdrive` the D64 is served by breadbin's
+ * virtual drive instead of being mounted, starting with the file named `boot`
+ * (else the first), with the release's `others` disks (drive.js). `roms`
+ * optionally carries the user's own { kernal, basic, charset, floppy }; without them, `kernal` and `basic` are the patched Open ROMs. `port` is
+ * the joystick port (1 or 2) the controls drive, `border` whether the
+ * C64's border shows. With `onHotkey(key)`, Ctrl+Enter, Ctrl+S, F1 and
+ * Escape pressed while the C64 has the keyboard come to the page instead
+ * ('run', 'save', 'help', 'escape'); with
+ * `onPlayerKey(key)` only Escape and Alt+Enter do ('escape', 'fullscreen').
+ * `onSilent(waits)` says whether the sound waits for a tap. Returns { frame, send(), stop(), reload() }.
+ */
+export function run(host, file, { roms = {}, kernal = null, basic = null, port = 2, border = true, onState, onDrive, onAlert, onSilent, onHotkey, onPlayerKey } = {}) {
   const disk = file && !file.vdrive && /\.(d64|g64)$/i.test(file.name);
   const frame = makeFrame(host, { roms, disk, port, border });
   const script = (s) => frame.contentWindow?.postMessage({ cmd: 'script', script: s }, ORIGIN);
   const bridge = makeBridge(frame, script);
-  let [sent, loading, poll, silent, asked, booted, started] = [false, false, 0, false, false, false, false];
-  const offGesture = onGesture(() => silent && frame.contentWindow?.unlock_WebAudio?.());
+  let [sent, loading, poll, asked, booted, started] = [false, false, 0, false, false, false];
+  const sound = soundWait(frame, onSilent);
 
   const start = () => !started && frame.contentWindow && ((started = true), startProgram(frame, script, { file, disk, roms, kernal, port }));
   const boot = () => !booted && sent && ((booted = true), bootFrame(frame, script, { roms, kernal, basic, onHotkey, onPlayerKey }, start));
@@ -286,13 +311,14 @@ export function run(host, file, { roms = {}, kernal = null, basic = null, port =
     breadbin_call: bridge.onCall,
     breadbin_loaded: () => (loading = false),
     breadbin_hotkey: (d) => (onHotkey || onPlayerKey)?.(d.key),
-    render_current_audio_state: (d) => ((silent = d.value !== 'running'), onAudio?.(d.value)),
+    render_current_audio_state: (d) => sound.runs(d.value === 'running'),
     render_run_state: (d) => (onState?.({ running: d.value, warping: d.is_warping }), d.value && !sent && inject()),
   };
   const onMessage = (ev) => ev.origin === ORIGIN && ev.source === frame.contentWindow && on[ev.data?.msg]?.(ev.data);
   addEventListener('message', onMessage);
   frame.addEventListener('load', () => {
     frame.contentWindow.alert = (text) => onAlert?.(String(text));
+    onGesture(sound.tap, frame.contentWindow);
     clearInterval(poll);
     poll = setInterval(() => frame.contentWindow?.postMessage('poll_state', ORIGIN), 400);
   });
@@ -310,7 +336,7 @@ export function run(host, file, { roms = {}, kernal = null, basic = null, port =
     },
     stop() {
       clearInterval(poll);
-      offGesture();
+      sound.stop();
       removeEventListener('message', onMessage);
       frame.remove();
     },

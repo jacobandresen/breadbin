@@ -734,6 +734,14 @@ void bb_spr(unsigned char n, unsigned char img, int x, int y) {
 void bb_spr_hide(unsigned char n) {
   if (n < 8) sprs[n].on = 0;
 }
+#ifdef BB_TEST
+/* Where sprite `n` is; 0 when it is hidden. */
+int bb_test_spr(int n, int *x, int *y) {
+  *x = sprs[n].x;
+  *y = sprs[n].y;
+  return sprs[n].on;
+}
+#endif
 void bb_spr_all_hide(void) {
   int i;
   for (i = 0; i < 8; ++i) sprs[i].on = 0;

@@ -30,10 +30,10 @@ tools/studio/node_modules/.bin/eslint --max-warnings=-1 docs/play tools >/dev/nu
   exit 1
 }
 
-step "no direct references to blip in the games (only blip-spec), as breadbin's rule says"
+step "no direct references to blip in the games (only blip-spec and blip-ai), as breadbin's rule says"
 # a sound called "blip", the "blip" example group and <blip-deck> are not references
 if grep -rnIE '\bblip\b' docs/play/studio/examples docs/play/studio/runtime docs/play/studio/test/*.c docs/play/studio/test/*.h tools/studio/make-examples.mjs README.md \
-     --exclude-dir=node_modules --exclude-dir=gen | grep -vE 'blip-(spec|deck)|blip-input|name: .blip.|group: .blip.|name": "blip"|BLIP'; then
+     --exclude-dir=node_modules --exclude-dir=gen | grep -vE 'blip-(spec|deck|ai)|blip-input|name: .blip.|group: .blip.|name": "blip"|BLIP'; then
   echo "^ direct references to blip: say blip-spec"
   exit 1
 fi

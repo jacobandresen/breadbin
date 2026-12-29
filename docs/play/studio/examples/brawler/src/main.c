@@ -235,7 +235,7 @@ static const FighterDef roster[ROSTER] = {
   {"RYUKA ", BODY_GI, BB_WHITE, 100, 17, 80, 100, 100, 100, ROOM_THE_ISLAND, {TRK_BOLT, TRK_RISE, TRK_COUNTER}, COMBO3(CB_P, CB_P, CB_K)},
   {"BRUTUS", BODY_BARE, BB_PURPLE, 120, 13, 70, 128, 88, 100, ROOM_THE_DOCKS, {TRK_CHARGE, TRK_GRAB, TRK_QUAKE}, COMBO3(CB_K, CB_P, CB_P)},
   {"KESTRL", BODY_SUIT, BB_CYAN, 108, 23, 89, 96, 112, 100, ROOM_AIR_BASE, {TRK_LEAP, TRK_FLURRY, TRK_SLIDE}, COMBO3(CB_K, CB_K, CB_K)},
-  {"GIOTTO", BODY_SUIT, BB_GREEN, 88, 31, 104, 100, 56, 50, ROOM_BATH_HOUSE, {TRK_BOLT, TRK_BROTHERS, TRK_SLIDE}, COMBO3(CB_P, CB_K, CB_K)},
+  {"GIOTTO", BODY_SUIT, BB_GREEN, 96, 31, 104, 120, 56, 50, ROOM_BATH_HOUSE, {TRK_BOLT, TRK_BROTHERS, TRK_SLIDE}, COMBO3(CB_P, CB_K, CB_K)},
   {"WEBBER", BODY_SUIT, BB_LIGHTBLUE, 90, 43, 96, 92, 108, 100, ROOM_ROOFTOP, {TRK_BOLT, TRK_FLURRY, TRK_STEP}, COMBO3(CB_K, CB_P, CB_K)},
   {"GAMMA ", BODY_BARE, BB_GREEN, 92, 12, 72, 145, 123, 150, ROOM_RIVER_VLG, {TRK_CHARGE, TRK_GRAB, TRK_QUAKE}, COMBO3(CB_P, CB_P, CB_P)},
   {"ZENITH", BODY_SUIT, BB_PURPLE, 200, 45, 80, 300, 100, 100, ROOM_FORTRESS, {TRK_LASER, TRK_QUAKE, TRK_STEP}, 0},
@@ -282,7 +282,7 @@ static unsigned char p_confirm[2];
 /* The fighters: player 1, then player 2 or the computer */
 static int fx[2], fy[2], fvx[2], fvy[2];
 static unsigned char fid[2];
-static unsigned int fhp[2];
+static unsigned char fhp[2];
 static unsigned char facing[2];         /* 1 = left */
 static unsigned char fst[2], ftimer[2]; /* ST_, and until it ends */
 static unsigned char fatk[2], fatk_kind[2],
@@ -345,6 +345,9 @@ static int bar_x[MAX_BARRELS], bar_y[MAX_BARRELS], bar_vy[MAX_BARRELS];
 static unsigned char bar_drop_t;
 
 static unsigned char ai_timer, ai_joy, ai_press;
+/* How often you began each blow (ATK_) lately; and how well the opponent, from the third fight on, knew the last one
+ * before it came: up to 248, for one that comes every time */
+static unsigned char habits[ATK_TRICK3 + 1], expected;
 
 static unsigned char spark_t, flash_t;
 static int spark_x, spark_y;
@@ -473,9 +476,17 @@ static unsigned char ai_think_frames(unsigned char fight) {
   return 26 - fight * 11 / 12 + continue_ease * 2;
 }
 
-static unsigned char ai_guard_pct(unsigned char fight) {
-  signed char g = 22 + fight * 11 / 2 - continue_ease * 6;
-  return g < 10 ? 10 : g;
+/* How sharp the opponent is, in a hundredth: from -45 in the first fight to 80 in the last. Below zero it stands and
+ * hesitates that often. */
+static signed char ai_sharp(void) {
+  return bout * 125 / 12 - 45 - continue_ease * 12;
+}
+
+/* How often it guards a blow, in a hundred: quick ones much less than those that hurt, and more the better it knows the
+ * blow. */
+static unsigned char ai_guard_pct(unsigned char hurts) {
+  signed char sharp = ai_sharp();
+  return (hurts ? 55 + sharp * 2 / 5 : 22 + sharp / 5) + (expected >> 2);
 }
 
 /* The stage of fight i */
@@ -541,7 +552,8 @@ static void draw_spirit(unsigned char p) {
 }
 
 /* The first opponents up the ladder have no spirit, and neither has the boss, whose first trick is the laser. */
-static void gain_spirit(unsigned char p, unsigned char by) {
+static void gain_spirit(unsigned char who, unsigned char by) {
+  unsigned char p = who;
   if (spirit[p] == SPIRIT_FULL || fsuper[p] || fid[p] == F_ZENITH ||
       (p && mode != MODE_VS && bout < 5))
     return;
@@ -718,7 +730,8 @@ static void start_round(void) {
   place_fighters(STAGE_LEFT + 768, STAGE_RIGHT - 768);
   round_timer = ROUND_TIME;
   first_blow = shout_t = fruit_spawned = fruit_on = 0;
-  ai_joy = ai_press = 0;
+  ai_joy = ai_press = expected = 0;
+  memset(habits, 0, sizeof habits);
   ai_timer = ai_think_frames(bout);
   gstate = GS_BOW;
   gtimer = BOW_TIME;
@@ -787,11 +800,10 @@ static void start_bonus(unsigned char n) {
 /* ── Hits ── */
 
 /* Returns 1 if def is against the wall. */
-static unsigned char apply_knockback(unsigned char atk, unsigned char def,
-                                     int by) {
-  int x;
-  by = AHEAD(atk, by);
-  x = fx[def] += by;
+static unsigned char apply_knockback(unsigned char atk, unsigned char on,
+                                     int push) {
+  unsigned char def = on;
+  int by = AHEAD(atk, push), x = fx[def] += by;
   keep_on_stage(def);
   if (fx[def] == x) return 0;
   fx[atk] -= by; /* the attacker is pushed back */
@@ -816,9 +828,10 @@ static void set_state(unsigned char p, unsigned char st, unsigned char frames) {
   ftimer[p] = frames;
 }
 
-/* A blow of a kind (HIT_) reaches def. Returns 1 if it lands. */
-static unsigned char deal_hit(unsigned char atk, unsigned char def,
-                              unsigned char base, unsigned char kind) {
+/* A blow of a kind (HIT_) by `by` reaches `on`. Returns 1 if it lands. */
+static unsigned char deal_hit(unsigned char by, unsigned char on,
+                              unsigned char base, unsigned char how) {
+  unsigned char atk = by, def = on, kind = how;
   unsigned int dmg;
   unsigned int strong = base * roster[fid[atk]].str_pct;
   unsigned char gain, air = lofted[def] && fvy[def] > 0;
@@ -954,7 +967,8 @@ enum { PUSH_NONE, PUSH_DOWN, PUSH_FWD, PUSH_BACK };
 #define PUSHES(a, b, c) ((a) << 4 | (b) << 2 | (c))
 #define PUSH_GAP        16
 
-static void record_stick(unsigned char p, unsigned char joy) {
+static void record_stick(unsigned char who, unsigned char stick) {
+  unsigned char p = who, joy = stick;
   unsigned char push = joy & FWD(p) ? PUSH_FWD : joy & BACK(p) ? PUSH_BACK : 0;
   if (push_age[p] < 255) ++push_age[p];
   if (joy & BB_UP) {
@@ -991,8 +1005,8 @@ static unsigned char trick_asked(unsigned char p) {
   return trick;
 }
 
-static void start_trick(unsigned char p, unsigned char slot) {
-  unsigned char opp = p ^ 1, trk = roster[fid[p]].trick[slot];
+static void start_trick(unsigned char who, unsigned char slot) {
+  unsigned char p = who, opp = p ^ 1, trk = roster[fid[p]].trick[slot];
   fatk_kind[p] = trk;
   last_trick[p] = slot + 1;
   if (trick_cd[p] && !fsuper[p]) fatk_weak[p] = 1;
@@ -1033,10 +1047,14 @@ static void start_trick(unsigned char p, unsigned char slot) {
   }
 }
 
-static void start_attack(unsigned char p, unsigned char atk,
+static void start_attack(unsigned char who, unsigned char blow,
                          unsigned char weak) {
-  unsigned char opp = p ^ 1;
+  unsigned char p = who, opp = p ^ 1, atk = blow;
 
+  if (p == 0) {
+    expected = bout > 1 ? habits[atk] : 0;
+    ai_notice(habits, sizeof habits, atk);
+  }
   fatk[p] = atk;
   fsuper[p] = atk == ATK_TRICK1 && spirit[p] == SPIRIT_FULL;
   fatk_weak[p] = weak && !fsuper[p];
@@ -1079,9 +1097,9 @@ static void start_attack(unsigned char p, unsigned char atk,
   ftimer[p] = atk_startup[atk] + 2 + atk_recovery[atk];
 }
 
-static unsigned char pick_attack(unsigned char p, unsigned char joy,
+static unsigned char pick_attack(unsigned char p, unsigned char stick,
                                  unsigned char jp) {
-  unsigned char kick = jp & BTN_KICK, fwd = joy & FWD(p), trick;
+  unsigned char joy = stick, kick = jp & BTN_KICK, fwd = joy & FWD(p), trick;
   if (!(jp & BTN_BOTH)) return ATK_NONE;
 
   if ((joy & BTN_BOTH) == BTN_BOTH) return ATK_TRICK1; /* (a weak one) */
@@ -1173,25 +1191,25 @@ static void control_fighter(unsigned char who, unsigned char stick,
   }
 }
 
-/* In reach: how often each fighter picks each of these, in a hundred (a quick punch from close by is a throw). What is
- * left over is guard. The buttons, and the stick with them (BB_RIGHT stands for forwards). */
+/* In reach: how often each fighter picks each of these, in a hundred (a quick punch from close by is a throw). The
+ * buttons, and the stick with them (BB_RIGHT stands for forwards). */
 /* clang-format off */
-static const unsigned char mixes[ROSTER][8] = {
-  /* quick punch and kick, sweep, high kick, hard punch, uppercut, trick, jump */
-  {24, 13, 18, 14, 0, 6, 12, 0},   /* Ryuka */
-  {36, 0, 14, 10, 14, 0, 8, 0},    /* Brutus */
-  {12, 22, 12, 20, 0, 0, 12, 5},   /* Kestrel */
-  {22, 16, 14, 12, 0, 0, 14, 6},   /* Giotto */
-  {22, 14, 14, 10, 0, 0, 14, 7},   /* Webber */
-  {26, 0, 18, 14, 20, 0, 8, 0},    /* Gamma */
-  {34, 0, 16, 0, 20, 0, 10, 0},    /* Zenith */
-  {24, 0, 18, 16, 12, 0, 12, 0},   /* Jade */
-  {25, 0, 12, 16, 16, 0, 14, 0},   /* Regent */
-  {27, 22, 10, 16, 0, 0, 10, 0},   /* Kite */
-  {26, 0, 16, 14, 16, 0, 10, 0},   /* Aurelia */
-  {34, 0, 9, 0, 20, 10, 9, 0},     /* Mack */
-  {18, 10, 8, 11, 10, 7, 9, 3},    /* Drake */
-  {17, 14, 5, 22, 8, 0, 14, 0}};   /* Lancer */
+static const unsigned char mixes[ROSTER][9] = {
+  /* quick punch and kick, sweep, high kick, hard punch, uppercut, trick, jump, guard */
+  {24, 13, 18, 14, 0, 6, 12, 0, 13},   /* Ryuka */
+  {36, 0, 14, 10, 14, 0, 8, 0, 18},    /* Brutus */
+  {12, 22, 12, 20, 0, 0, 12, 5, 17},   /* Kestrel */
+  {22, 16, 14, 12, 0, 0, 14, 6, 16},   /* Giotto */
+  {22, 14, 14, 10, 0, 0, 14, 7, 19},   /* Webber */
+  {26, 0, 18, 14, 20, 0, 8, 0, 14},    /* Gamma */
+  {34, 0, 16, 0, 20, 0, 10, 0, 20},    /* Zenith */
+  {24, 0, 18, 16, 12, 0, 12, 0, 18},   /* Jade */
+  {25, 0, 12, 16, 16, 0, 14, 0, 17},   /* Regent */
+  {27, 22, 10, 16, 0, 0, 10, 0, 15},   /* Kite */
+  {26, 0, 16, 14, 16, 0, 10, 0, 18},   /* Aurelia */
+  {34, 0, 9, 0, 20, 10, 9, 0, 18},     /* Mack */
+  {18, 10, 8, 11, 10, 7, 9, 3, 24},    /* Drake */
+  {17, 14, 5, 22, 8, 0, 14, 0, 20}};   /* Lancer */
 /* clang-format on */
 static const unsigned char mix_button[9] = {BTN_PUNCH, BTN_KICK,  BTN_KICK,
                                             BTN_KICK,  BTN_PUNCH, BTN_PUNCH,
@@ -1203,8 +1221,9 @@ static unsigned char pct(void) {
   return bb_rnd() % 100;
 }
 
-/* The opponent thinks a few times a second, and at once when a blow is coming. As in Blip, how sharp it is, in a
- * hundredth, goes from -45 in the first fight to 80 in the last: below zero it stands and hesitates that often. */
+/* The opponent thinks a few times a second, and at once when a blow is coming: if the next thought is near, and sooner
+ * the better it knows the blow. (Of 200 rounds in fight 7, quick punches alone won 96 in a hundred before it knew any,
+ * and 59 now; a mix of blows and guarding, 55 and 51.) */
 static void ai_step(void) {
   unsigned char jp = ai_press, i, stick = 0, cross = 0, struck;
   signed char sharp, r;
@@ -1214,10 +1233,10 @@ static void ai_step(void) {
   struck = fst[0] == ST_ATK && dist < theirs;
   if (mode == MODE_TRAIN) {
     ai_joy = jp = 0;
-  } else if (!ai_timer || (struck && ai_timer < 6)) {
+  } else if (!ai_timer || (struck && ai_timer < 6 + (expected >> 4))) {
     ai_timer = ai_think_frames(bout);
     jp = 0;
-    sharp = bout * 125 / 12 - 45 - continue_ease * 12;
+    sharp = ai_sharp();
     r = pct();
     if (fy[1] < FLOOR_SUB) {
       jp = BTN_KICK;
@@ -1234,10 +1253,8 @@ static void ai_step(void) {
       else
         stick = BB_LEFT;
     } else if (struck) {
-      /* quick blows are guarded much less than those that hurt */
-      if (pct() < (kind_of(0) & (HIT_HEAVY | HIT_KNOCK | HIT_TRICK)
-                     ? ai_guard_pct(bout)
-                     : 22 + sharp / 5))
+      if (pct() <
+          ai_guard_pct(kind_of(0) & (HIT_HEAVY | HIT_KNOCK | HIT_TRICK)))
         stick = kind_of(0) & HIT_LOW ? BB_LEFT | BB_DOWN : BB_LEFT;
       else if (dist <= mine)
         jp = BTN_PUNCH;
@@ -1254,9 +1271,7 @@ static void ai_step(void) {
       stick = fst[0] == ST_LGUARD ? BB_UP : BB_DOWN;
       if (dist <= throw_reach) jp = BTN_PUNCH, stick = 0;
     } else {
-      r = pct();
-      for (i = 0; i < 8 && (r -= mixes[fid[1]][i]) >= 0; ++i) {
-      }
+      i = ai_draw(mixes[fid[1]], 9, bb_rnd());
       stick = mix_stick[i];
       jp = mix_button[i];
     }

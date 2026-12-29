@@ -60,12 +60,13 @@ test('Bubbler: title, a round, running, jumping and blowing a bubble', { skip, t
   assert.ok(up[1] < moved[1] - 4, `jumped: ${moved} -> ${up}`);
   const ground = await page.evaluate(() => window.breadbinStudio.lastBuild.labels._pground);
   await c.until(async () => (await c.peek(ground))[0] === 1, 5000);
-  // fire blows a bubble (sprite 1, while it flies)
-  const picture = Number(/#define SPR_BUBBLE\s+(\d+)/.exec(await page.evaluate(() => window.breadbinStudio.files['gen/assets.h']))[1]);
+  // fire blows a bubble: it flies, or has caught the monster beside the dragon before anybody looked
+  const assets = await page.evaluate(() => window.breadbinStudio.files['gen/assets.h']);
+  const pictures = ['BUBBLE', 'TRAPPED'].map((n) => 64 + Number(new RegExp(`#define SPR_${n}\\s+(\\d+)`).exec(assets)[1]));
   await c.joy('PRESS_FIRE');
   await c.until(async () => {
     const shown = await c.peek(0xc3f8, 8);
-    return shown.includes(64 + picture);
+    return pictures.some((p) => shown.includes(p));
   }, 3000);
   await c.joy('RELEASE_FIRE');
   // and the monsters (sprites 2-7) move by themselves

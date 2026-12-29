@@ -2,7 +2,7 @@
  *
  *   rules ../../blip-spec/serpent.spec
  *
- * Reads the spec as blip-spec's README describes, calls the game's test/rules.c for each step, and fails
+ * Reads the spec as blip-spec's FORMAT.md describes, calls the game's test/rules.c for each step, and fails
  * listing each rule the game breaks. A word the game does not know fails its rule. */
 #include <math.h>
 #include <signal.h>
@@ -10,8 +10,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/wait.h>
-#include <ucontext.h>
 #include <unistd.h>
+#include "stage.h"
 
 #define SEEDS     3  /* each case is played this many times */
 #define SECONDS   20 /* a case that takes longer hangs */
@@ -19,12 +19,14 @@
 #define MAX_CASES 32
 #define MAX_ROWS  64 /* of a map */
 #define MAX_WIDE  128
+#define MAX_LINES 2000 /* of a spec with what it shares */
+#define MAX_WHERE 8    /* shared words a game says in its own way */
 
-short game_main(void); /* 16-bit ints: see game.h */
 void spec_start(void);
 int spec_given(const char *words, double v);
 int spec_when(const char *words, double v);
 int spec_fact(const char *words, double *v);
+void spec_wait(double secs);
 /* Optional: what is at a place of the scene's map (see spec.h). */
 __attribute__((weak)) const char *spec_place(int row, int column) {
   (void)row;
@@ -50,40 +52,8 @@ static char
 static int map_n;
 static char key[128][32];
 
-/* ── the game, as a coroutine: frames() lets it run to its next bb_frame() ── */
-
-unsigned char
-  bb_test_pad[2]; /* the sticks, as bb_linux.c reads them in a test */
-unsigned int bb_test_seed;
-
-static ucontext_t test_ctx, game_ctx;
-static char stack[1 << 20];
 static int out; /* the pipe a case reports through */
 
-static void game(void) {
-  game_main();
-}
-void bb_test_frame(void) {
-  swapcontext(&game_ctx, &test_ctx);
-}
-
-void frames(int n) {
-  while (n-- > 0) swapcontext(&test_ctx, &game_ctx);
-}
-
-/* Optional: a game whose play must be kept going through a long wait takes it itself. */
-__attribute__((weak)) void spec_wait(double secs) {
-  frames((int)lround(secs * 50));
-}
-void hold(int p, int bits) {
-  bb_test_pad[p - 1] = (unsigned char)bits;
-}
-void tap(int p, int bits) {
-  hold(p, bits);
-  frames(1);
-  hold(p, 0);
-  frames(1);
-}
 void broken(const char *why) {
   if (write(out, why, strlen(why)) < 0) _exit(2);
   _exit(1);
@@ -124,18 +94,31 @@ static void look(void) {
     }
 }
 
+/* Is the game's own value one the spec names, and does the game take `v`? */
+static void try_number(const Step *s, double v) {
+  char why[200];
+  const char *words = s->words[0];
+  double is = tuned(words);
+  int i, named = 0;
+  for (i = 0; i < s->n; ++i) named |= holds(is, "~", s->v[i]);
+  if (!named) {
+    snprintf(why, sizeof why, "%s is %g, which the spec does not name", words,
+             is);
+    broken(why);
+  }
+  tune(words, v);
+  is = tuned(words);
+  if (holds(is, "~", v)) return;
+  snprintf(why, sizeof why, "%s made %g is %g", words, v, is);
+  broken(why);
+}
+
 static void play(int c, int seed) {
   char why[400];
   double is;
   int i, known;
   alarm(SECONDS);
-  bb_test_seed = (unsigned)seed * 7919u;
-  getcontext(&game_ctx);
-  game_ctx.uc_stack.ss_sp = stack;
-  game_ctx.uc_stack.ss_size = sizeof stack;
-  game_ctx.uc_link = &test_ctx;
-  makecontext(&game_ctx, game, 0);
-  frames(1);
+  power_on((unsigned)seed * 7919u);
   spec_start();
   for (i = 0; i < step_n; ++i) {
     const Step *s = &steps[i];
@@ -147,6 +130,10 @@ static void play(int c, int seed) {
     }
     if (!strcmp(s->verb, "wait")) {
       spec_wait(v);
+      continue;
+    }
+    if (!strcmp(s->verb, "tune")) {
+      try_number(s, v);
       continue;
     }
     if (!strcmp(s->verb, "given"))
@@ -181,7 +168,7 @@ static void finish_rule(void) {
   for (i = 0; i < step_n; ++i) {
     if (steps[i].n > cases) cases = steps[i].n;
     if (steps[i].words_n > cases) cases = steps[i].words_n;
-    checks |= !strcmp(steps[i].verb, "then");
+    checks |= !strcmp(steps[i].verb, "then") || !strcmp(steps[i].verb, "tune");
   }
   for (i = 0; i < step_n; ++i) {
     if (steps[i].n != 1 && steps[i].n != cases) checks = 0;
@@ -303,16 +290,125 @@ static void read_step(int line, const char *verb, char *rest) {
   }
 }
 
-int main(int argc, char **argv) {
-  FILE *f = argc > 1 ? fopen(argv[1], "r") : NULL;
-  char buf[512], *s, *rest;
-  int line = 0;
+/* The spec's lines, the shared rules in place of their "shares". */
+static struct {
+  int at; /* its line in its own file */
+  char text[512];
+} lines[MAX_LINES];
+static int line_n;
+
+/* What a shared file's words are in the game: a word, or some steps. */
+typedef struct {
+  char shared[96], own[256];
+} Where;
+
+static const char *own_word(const Where *w, int n, const char *word) {
+  while (n--)
+    if (!strcmp(w[n].shared, word)) return w[n].own;
+  return word;
+}
+
+static void add_line(int at, const char *text) {
+  if (line_n == MAX_LINES) fail(at, "the spec is too long");
+  lines[line_n].at = at;
+  snprintf(lines[line_n++].text, sizeof lines[0].text, "%s", text);
+}
+
+/* A step of a shared file, said in the game's words. */
+static void add_reworded(int at, char *s, const Where *w, int n) {
+  static const char *const ops[] = {
+    " = ", " != ", " < ", " <= ", " > ", " >= ", " ~ "};
+  char out[512], *verb = s, *words, *value = NULL, *next, op[5] = "";
+  const char *own;
+  size_t i;
+  if (!(words = strchr(s, ' '))) {
+    add_line(at, s);
+    return;
+  }
+  *words++ = 0;
+  for (i = 0; i < sizeof ops / sizeof *ops && !value; ++i)
+    if ((value = strstr(words, ops[i]))) {
+      strcpy(op, ops[i]);
+      *value = 0;
+      value += strlen(op);
+    }
+  own = own_word(w, n, trim(words));
+  if (!strncmp(own, "given ", 6) || !strncmp(own, "when ", 5)) {
+    snprintf(out, sizeof out, "%s", own);
+    for (s = out; s; s = next) {
+      if ((next = strchr(s, ';'))) *next++ = 0;
+      add_line(at, trim(s));
+    }
+    return;
+  }
+  i = (size_t)snprintf(out, sizeof out, "%s %s%s", verb, own, op);
+  for (; value; value = next) {
+    if ((next = strchr(value, '|'))) *next++ = 0;
+    i += (size_t)snprintf(out + i, sizeof out - i, "%s%s",
+                          own_word(w, n, trim(value)), next ? " | " : "");
+  }
+  add_line(at, out);
+}
+
+/* Add a file's lines; `spec` is where shared/ stands beside, `w` a shared file's words in the game. */
+static void read_file(const char *name, const char *spec, const Where *w,
+                      int n) {
+  FILE *f = fopen(name, "r");
+  char buf[512], shares[128] = "", path[512], *s, *is;
+  Where where[MAX_WHERE];
+  int at = 0, where_n = 0, more;
   if (!f) {
+    printf("  cannot read %s\n", name);
+    exit(1);
+  }
+  do {
+    more = fgets(buf, sizeof buf, f) != NULL;
+    ++at;
+    if (!more) *buf = 0;
+    s = trim(buf);
+    if (*s != '|' && (is = strchr(s, '#')) && strncmp(s, "key ", 4)) *is = 0;
+    s = trim(s);
+    if (*shares && !strncmp(s, "where ", 6) && (is = strstr(s, " is "))) {
+      if (where_n == MAX_WHERE) fail(at, "too many \"where\"");
+      *is = 0;
+      snprintf(where[where_n].shared, sizeof where[0].shared, "%s",
+               trim(s + 6));
+      snprintf(where[where_n++].own, sizeof where[0].own, "%s", trim(is + 4));
+      continue;
+    }
+    if (*shares) {
+      snprintf(path, sizeof path, "%.*sshared/%s.spec",
+               (int)(strrchr(spec, '/') ? strrchr(spec, '/') + 1 - spec : 0),
+               spec, shares);
+      read_file(path, spec, where, where_n);
+      *shares = 0;
+      where_n = 0;
+    }
+    if (!strncmp(s, "shares ", 7)) {
+      snprintf(shares, sizeof shares, "%s", trim(s + 7));
+      for (s = shares; *s; ++s)
+        if (*s == ' ') *s = '-';
+    } else if (w && (!strncmp(s, "given ", 6) || !strncmp(s, "when ", 5) ||
+                     !strncmp(s, "then ", 5)))
+      add_reworded(at, s, w, n);
+    else
+      add_line(at, s);
+  } while (more);
+  fclose(f);
+}
+
+int main(int argc, char **argv) {
+  char *buf, *s, *rest;
+  double is;
+  int i, line;
+  if (argc < 2) {
     fprintf(stderr, "usage: rules <game>.spec\n");
     return 2;
   }
-  while (fgets(buf, sizeof buf, f)) {
-    ++line;
+  read_file(argv[1], argv[1], NULL, 0);
+  for (i = 0; i < line_n; ++i) {
+    buf = lines[i].text;
+    line = lines[i].at;
     if (*(s = trim(buf)) == '|') {
       if (!rule_line || map_n == MAX_ROWS)
         fail(line, "a map before the first scene, or too high");
@@ -338,7 +434,14 @@ int main(int argc, char **argv) {
       rest = trim(rest);
     } else
       rest = s + strlen(s);
-    if (!*s || !strcmp(s, "game")) continue;
+    if (!*s || !strcmp(s, "game") || !strcmp(s, "cute")) continue;
+    /* what players go by: the game has to know it, too */
+    if (!strcmp(s, "goal") || !strcmp(s, "toward") || !strcmp(s, "risk") ||
+        !strcmp(s, "over")) {
+      if ((s = strstr(rest, " rises"))) *s = 0;
+      if (!spec_fact(rest, &is)) fail(line, "a fact the game does not know");
+      continue;
+    }
     if (!strcmp(s, "key")) {
       if (!*rest || rest[1] != ' ')
         fail(line, "a key is a character and what it means");
@@ -348,6 +451,12 @@ int main(int argc, char **argv) {
       rule_line = line;
       step_n = map_n = 0;
       snprintf(rule, sizeof rule, "%s", rest);
+    } else if (!strcmp(s, "tune")) {
+      finish_rule();
+      rule_line = line;
+      step_n = map_n = 0;
+      snprintf(rule, sizeof rule, "tune %s", rest);
+      read_step(line, s, rest);
     } else if (!strcmp(s, "given") || !strcmp(s, "when") ||
                !strcmp(s, "wait") || !strcmp(s, "then")) {
       if (!rule_line) fail(line, "a step before the first rule");
@@ -356,7 +465,6 @@ int main(int argc, char **argv) {
       fail(line, "not a step");
   }
   finish_rule();
-  fclose(f);
   printf("%s %s: %d of %d rules kept\n", bad_rules || !rules ? "FAIL" : "ok  ",
          argv[1], rules - bad_rules, rules);
   return bad_rules || !rules;

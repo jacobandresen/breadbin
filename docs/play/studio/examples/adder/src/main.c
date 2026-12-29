@@ -31,10 +31,8 @@
 
 /* a viper goes a pixel a frame; times in frames, 50 a second */
 #define START_LEN   21 /* the body it starts with */
-#define GAP_EVERY   125
 #define GAP_FRAMES  13
-#define EGG_FRAMES  120 /* from the round's start, or the last egg */
-#define EGG_ROUND   3   /* the rivals go for it from this round on */
+#define EGG_ROUND   3 /* the rivals go for it from this round on */
 #define WAIT_FRAMES 100
 #define OVER_FRAMES 100
 
@@ -43,11 +41,13 @@ enum { TITLE, PLAY, OVER };
 /* the game's feel: tune it while it plays (the Studio's Tuning sliders, or drag the value) */
 /* 65536ths of a turn a frame: half a turn a second */
 unsigned int turn_speed = 668;
+unsigned char gap_frames = 125; /* from one gap in a body to the next */
+unsigned char egg_frames = 120; /* from the round's start, or the last egg */
 
 static const unsigned char colours[VIPERS] = {
   BB_LIGHTGREEN, BB_CYAN, BB_LIGHTBLUE, BB_ORANGE, BB_YELLOW, BB_PINK};
-/* How far the rivals see: less in a person's first rounds. */
-static const unsigned char looks[3] = {18, 26, 44};
+/* How far the rivals see: less in a person's first rounds. That is how good they are: six of them alone last 3.6, 5.0 and 6.3 seconds each. */
+static const unsigned char looks[3] = {16, 20, 32};
 
 /* The vipers, a person's first: where (128ths of a pixel), which way (0 right, clockwise), how it is being turned. */
 static unsigned int vx[VIPERS], vy[VIPERS], way[VIPERS], score[VIPERS];
@@ -146,7 +146,7 @@ static void put_viper(unsigned char i, int x, int y, unsigned char a) {
   vy[i] = by = ((unsigned int)y << 7) + 64;
   way[i] = (unsigned int)a << 8;
   turning[i] = 0;
-  gap_wait[i] = GAP_EVERY;
+  gap_wait[i] = gap_frames;
   gap_left[i] = 0;
   target[i] = NONE;
   for (k = 0; k < START_LEN; ++k) {
@@ -253,7 +253,7 @@ static void start_round(void) {
   }
   memset(eggs, 0, sizeof eggs);
   egg = wait = 0;
-  egg_wait = EGG_FRAMES;
+  egg_wait = egg_frames;
   tag = 100; /* gone before the egg comes */
   hud();
 }
@@ -370,7 +370,7 @@ static void lay_egg(void) {
 static void eat_egg(unsigned char i) {
   unsigned int points = 100 * round_no * ++eggs[i];
   egg = 0;
-  egg_wait = EGG_FRAMES;
+  egg_wait = egg_frames;
   bb_spr_hide(SLOT_YOU);
   pay(i, points);
   bb_pop(SPR_POINTS, egg_x, egg_y, points, 1, colours[i]);
@@ -387,29 +387,22 @@ static int gap_far(unsigned char g, int x, int y) {
   return (dx < 0 ? -dx : dx) + (dy < 0 ? -dy : dy);
 }
 
-/* Which side of rival i's way a place dx, dy from it lies on: -1 left, 1 right, 0 ahead; sideways, in 32nds of a pixel,
- * is how far. */
-static int sideways;
-static signed char side_of(unsigned char i, int dx, int dy) {
-  unsigned char a = way[i] >> 8;
-  sideways = (bb_cos(a) >> 2) * dy - (bb_sin(a) >> 2) * dx;
-  return sideways > 400 ? 1 : sideways < -400 ? -1 : 0;
-}
+/* The ways a rival weighs: straight on, and two to each side. */
+#define WAYS     5
+#define WAY_STEP 24
 
-/* Which side what rival i is after lies on: the egg, or a gap. It takes the nearest gap it hears of, one more of them
- * each time. */
-static signed char goal_side(unsigned char i, int x, int y) {
-  unsigned char g = candidate, t = target[i];
-  signed char side;
+/* The way rival i wants to go: to the egg, or a gap. It takes the nearest gap it hears of, one more of them each time. */
+static unsigned char wanted(unsigned char i, int x, int y) {
+  unsigned char g = candidate, t = target[i], a = way[i] >> 8, to;
+  signed char s;
   int dx, dy;
   if (egg && round_no >= EGG_ROUND) {
     dx = egg_x - x;
     dy = egg_y - y;
-    side = side_of(i, dx, dy);
+    to = ai_way(dx, dy);
     /* not one inside its own turning circle, 16 pixels wide each way: it would go round it for ever */
-    if (bb_abs(dx) + bb_abs(dy) > 45 ||
-        dx * dx + dy * dy + 143 > bb_abs(sideways))
-      return side;
+    s = bb_sin(to - a) / 4;
+    if (bb_abs(dx) + bb_abs(dy) > 45 || dx * dx + dy * dy > s * s) return to;
   }
   if (gaps) {
     if (++candidate >= gaps) candidate = 0;
@@ -419,29 +412,29 @@ static signed char goal_side(unsigned char i, int x, int y) {
       target[i] = t;
     }
   }
-  if (t == NONE || gap_paid[t]) return 0;
-  return side_of(i, gap_x[t] - x, gap_y[t] - y);
+  return t == NONE || gap_paid[t] ? a : ai_way(gap_x[t] - x, gap_y[t] - y);
 }
 
-/* Rival i decides how to turn: to the freer side when something is in the way, else toward the egg or a gap. */
+static int eye_x, eye_y; /* the rival who thinks */
+static unsigned char eye_way, sight;
+
+/* How far it is clear to one side of it. */
+static unsigned char seen(unsigned char side, void *none) {
+  (void)none;
+  return bb_ray(eye_x, eye_y, eye_way + (side - WAYS / 2) * WAY_STEP, sight);
+}
+
+/* Rival i decides how to turn: toward what it wants, if that way is clear as far as it looks. */
 static void think(unsigned char i) {
-  int x = (int)(vx[i] >> 7), y = (int)(vy[i] >> 7);
-  unsigned char a = way[i] >> 8, look = looks[round_no > 2 ? 2 : round_no - 1],
-                l, r;
-  signed char side = goal_side(i, x, y);
-  if (bb_ray(x, y, a, look) == look) {
-    turning[i] =
-      side && bb_ray(x, y, a + (side < 0 ? -40 : 40), look) == look ? side : 0;
-    return;
-  }
-  l = bb_ray(x, y, a - 40, look);
-  r = bb_ray(x, y, a + 40, look);
-  if (l > r)
-    turning[i] = -1;
-  else if (r > l)
-    turning[i] = 1;
-  else if (!turning[i])
-    turning[i] = side ? side : (i & 1) ? 1 : -1;
+  signed char off;
+  unsigned char k;
+  eye_x = (int)(vx[i] >> 7), eye_y = (int)(vy[i] >> 7);
+  eye_way = way[i] >> 8, sight = looks[round_no > 2 ? 2 : round_no - 1];
+  off = (signed char)(wanted(i, eye_x, eye_y) - eye_way) /
+        (WAY_STEP / 2); /* in half steps */
+  off = off < -3 ? 0 : off > 3 ? 4 : (off + 5) >> 1;
+  k = ai_steer(WAYS, off, sight, seen, 0);
+  turning[i] = k < WAYS / 2 ? -1 : k > WAYS / 2;
 }
 
 /* ── the round ────────────────────────────────────────────────────────── */
@@ -471,7 +464,7 @@ static void move(unsigned char i) {
   vy[i] = at += bb_sin(a);
   ny = (int)(at >> 7);
   if (--gap_wait[i] == 0) {
-    gap_wait[i] = GAP_EVERY;
+    gap_wait[i] = gap_frames;
     gap_left[i] = GAP_FRAMES;
     from_x[i] = ox;
     from_y[i] = oy;

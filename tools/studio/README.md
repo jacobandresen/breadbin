@@ -579,7 +579,7 @@ docs/play/studio/
   examples.js       the examples (and the ACME intros, fetched); resource.js: the Studio's own files
   tar.js            .tar.gz reading: the cc65 sysroot travels as one
   assets/           the formats: sprites.js tiles.js map.js music.js font.js palette.js card.js, image.js (PNG import), png.js
-  runtime/          bb.h bb.c bbfast.s bbirq.s bbsound.s: what every game links; bbpixel.c bbdraw.s: the pixels; bbmath.c: square root, angle, long numbers; bbpop.h: points that rise; bbgame.h: the score, lives, best score and PRESS FIRE of most games
+  runtime/          bb.h bb.c bbfast.s bbirq.s bbsound.s: what every game links; bbpixel.c bbdraw.s: the pixels; bbmath.c: square root, angle, long numbers; bbpop.h: points that rise; bbgame.h: the score, lives, best score and PRESS FIRE of most games; ai/: a release of blip-ai, unaltered (there: make give)
   examples/         the example projects (their gen/ and lists: tools/studio/make-examples.mjs)
   cc65/             cc65.wasm, ca65.wasm, ld65.wasm and the sysroot (built by tools/studio/cc65.sh)
 ```

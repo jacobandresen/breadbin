@@ -105,8 +105,12 @@ static unsigned int reveals_cast;
 static unsigned char sc_showing, sc_idx, sc_order[5], sc_done[5];
 static unsigned int sc_t;
 
-static unsigned char bfs_q[MAP_W * MAP_H];
-static unsigned char bfs_dist[MAP_W * MAP_H];
+#define NOWHERE 255
+static unsigned char way_walls[MAP_W * MAP_H], way_steps[MAP_W * MAP_H];
+static ai_word way_queue[MAP_W * MAP_H];
+static AiMap way = {MAP_W * MAP_H, MAP_W, way_walls, way_steps,
+                    way_queue,     0,     0};
+static unsigned char way_goal, way_shut; /* what the map was made for */
 
 static unsigned char is_mirrored(unsigned char ch) {
   return (ch - 1) / CHAMBERS & 1;
@@ -848,6 +852,7 @@ static void start_chamber(void) {
   warlock_circle = warlock_phase = 0;
   warlock_wards = idx == CHAMBERS ? 4 : 0;
   warlock_t = 90;
+  way_goal = NOWHERE;
   chamber_wait = 50;
   spoken = (chamber > CHAMBERS ? room_says_below : room_says)[idx];
   taunt_t = 200;
@@ -1155,39 +1160,21 @@ static void break_warlock_ward(void) {
   show_progress();
 }
 
-/* The way a monster goes to its goal: distances from there spread over the
- * cellar until they reach it. 4: nowhere. */
+/* The way a monster goes to its goal, or NOWHERE. The hunters share one map, made again only when the goal or the gates
+ * change: 4 frames' work, where a search for each step of each took up to 23. */
 static unsigned char way_to(unsigned char i) {
-  unsigned char head = 0, tail = 1, idx, x, y, d, next;
-  unsigned char best_d = 4, best_dist = 255, tx = mtx[i], ty = mty[i];
-
-  memset(bfs_dist, 255, sizeof bfs_dist);
-  idx = mdesty[i] * MAP_W + mdestx[i];
-  bfs_dist[idx] = 0;
-  bfs_q[0] = idx;
-  while (head < tail) {
-    idx = bfs_q[head++];
-    x = idx % MAP_W;
-    y = idx / MAP_W;
-    if (x == tx && y == ty) break;
-    for (d = 0; d < 4; ++d) {
-      if (!look(x, y, d)) continue;
-      next = ny * MAP_W + nx;
-      if (bfs_dist[next] != 255) continue;
-      bfs_dist[next] = bfs_dist[idx] + 1;
-      bfs_q[tail++] = next;
-    }
+  unsigned char goal = mdesty[i] * MAP_W + mdestx[i], shut = gate_cd != 0, c;
+  const unsigned char *at = grid[0];
+  if (goal != way_goal || shut != way_shut) {
+    way_goal = goal;
+    way_shut = shut;
+    for (c = 0; c < MAP_W * MAP_H; ++c, ++at)
+      way_walls[c] = *at == C_WALL || (shut && *at == C_GATE);
+    ai_map_clear(&way);
+    ai_map_goal(&way, goal);
+    ai_map_flood(&way, way.cells);
   }
-
-  for (d = 0; d < 4; ++d) {
-    if (!look(tx, ty, d) || mon_at(nx, ny, i)) continue;
-    next = bfs_dist[ny * MAP_W + nx];
-    if (next < best_dist) {
-      best_dist = next;
-      best_d = d;
-    }
-  }
-  return best_d;
+  return ai_map_to(&way, mty[i] * MAP_W + mtx[i]) - AI_UP;
 }
 
 /* A monster takes a step, if nothing is in the way. */
@@ -1244,7 +1231,7 @@ static unsigned char pounces(unsigned char i) {
   } else if (!--mstep[i]) {
     mstep[i] = 10;
     p = way_to(i);
-    if (p < 4) mon_step(i, p);
+    if (p != NOWHERE) mon_step(i, p);
   }
   return 1;
 }
@@ -1266,7 +1253,7 @@ static void update_monsters(void) {
     if (malert[i]) { /* a called hound runs there, and stays */
       if (mtx[i] == mdestx[i] && mty[i] == mdesty[i]) continue;
       dir = way_to(i);
-      if (dir < 4) mon_step(i, dir);
+      if (dir != NOWHERE) mon_step(i, dir);
       continue;
     }
     if (mon_step(i, mdir[i])) continue; /* straight on if it can, or any way */

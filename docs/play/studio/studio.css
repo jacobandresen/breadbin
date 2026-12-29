@@ -456,18 +456,17 @@
 .view.studio[data-codefull] .studio-main { flex: 1; grid-template-columns: minmax(0, 1fr); min-height: 0; }
 .view.studio[data-codefull] .studio-work { height: auto; }
 
-/* the C64 full screen: the picture as big as it goes, 4:3, on black */
+/* under the C64's picture, never over it: the sound's hint, the hitboxes, full screen */
+.studio-screenfoot { display: flex; justify-content: flex-end; gap: 6px; .emu-sound { margin: 6px auto 0; } }
 .studio-fullbtn {
-  position: absolute; top: 14px; right: 14px; z-index: 3; width: 34px; height: 30px; border: 0; border-radius: var(--radius); cursor: pointer;
-  background: rgb(from var(--bg) r g b / 0.75); color: var(--text); font-size: 16px; line-height: 1;
-  opacity: 0; transition: opacity 150ms, background 120ms; backdrop-filter: blur(4px);
+  width: 34px; height: 30px; margin-top: 6px; border: 0; border-radius: var(--radius); cursor: pointer;
+  background: var(--bg-deep); color: var(--text); font-size: 16px; line-height: 1; transition: background 120ms;
 }
-.studio-screen:hover .studio-fullbtn, .studio-fullbtn:focus-visible { opacity: 1; }
 .studio-fullbtn:hover { background: var(--raised-hi); color: var(--highlight); }
-@media (pointer: coarse) { .studio-fullbtn { opacity: 1; } }
-.studio-screen:fullscreen { display: grid; place-items: center; padding: 0; border-radius: 0; background: #000; }
-.studio-screen:fullscreen .studio-stage { width: min(100vw, calc(100vh * 4 / 3)); border-radius: 0; box-shadow: none; }
-.studio-screen:fullscreen .studio-fullbtn { opacity: 0.6; }
+/* the C64 full screen: the picture as big as it goes, 4:3, on black; its buttons at the side */
+.studio-screen:fullscreen { display: grid; grid-template-columns: 1fr auto 1fr; place-items: center; padding: 0; border-radius: 0; background: #000; }
+.studio-screen:fullscreen .studio-stage { grid-column: 2; width: min(100vw - 88px, 100vh * 4 / 3); border-radius: 0; box-shadow: none; }
+.studio-screen:fullscreen .studio-screenfoot { flex-direction: column-reverse; align-self: end; padding-bottom: 6px; .emu-sound { white-space: normal; width: auto; } }
 
 /* the control deck under the C64: the player's key row and <blip-deck>, in the C64 frame's own plum casing */
 .studio-deck { flex: none; }
@@ -477,7 +476,6 @@
   box-shadow: inset 0 1px 0 rgb(from var(--glint) r g b / 0.1), 0 2px 0 var(--edge), 0 14px 30px rgb(from var(--shade) r g b / 0.35);
   touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
 }
-.studio-screen .emu-sound { bottom: 18px; }
 .studio-padbtn { padding: 6px 11px; }
 
 /* the debugger's bar, under the C64: pause/run, the steps, where the CPU stopped and its registers */
@@ -547,8 +545,8 @@
 .studio-dbtn.again:not(:disabled) { color: var(--code-yellow); }
 .studio-dbtn.replay:not(:disabled) { color: var(--code-aqua); }
 /* the hitbox overlay (hitbox.js): a canvas over the C64's picture, and its ▢ button beside ⛶ */
-.studio-boxbtn { right: 54px; }
-.studio-boxbtn[aria-pressed="true"] { opacity: 1; color: var(--code-yellow); }
+.studio-boxbtn { order: -1; }
+.studio-boxbtn[aria-pressed="true"] { color: var(--code-yellow); }
 .studio-hitbox { position: absolute; pointer-events: none; z-index: 2; }
 .studio-hitbox[hidden] { display: none; }
 .studio-cpu { margin: 0 0 10px; }
@@ -603,6 +601,7 @@
 :root:has(.studio[data-phone]:not([hidden])) {
   --border: 8px;
   overscroll-behavior: none;
+  &:has(.studio[data-view="game"]) .toast { top: var(--in-top); } /* (over the keys, not the C64's picture) */
   .case { display: none; } /* (the ← key goes back to it) */
   .toast { bottom: auto; top: calc(var(--in-top) + 52px); width: max-content; } /* (clear of the keys, and of the phone's keyboard) */
 }
@@ -815,7 +814,7 @@
   .studio-stage { box-shadow: none; }
   &[data-page="work"] .studio-side > :not(.studio-screen, .studio-deck), &[data-page="setup"] .studio-side > :is(.studio-deck, .studio-sidebar, .studio-meter, .emu-tools),
   &[data-page="list"] .studio-side > :not(.studio-sidebar, .studio-meter, .emu-tools) { display: none; }
-  &[data-page="setup"] .studio-boxbtn { display: grid; place-content: center; top: 0; right: 0; width: var(--tap); background: var(--c64-glow); color: var(--c64-blue); &[aria-pressed="true"] { background: var(--c64-white); } }
+  &[data-page="setup"] .studio-boxbtn { display: grid; place-content: center; margin: 0; width: var(--tap); background: var(--c64-glow); color: var(--c64-blue); &[aria-pressed="true"] { background: var(--c64-white); } }
   &[data-page="work"] .studio-side { overflow: hidden; }
   .studio-deck { flex: 1; min-height: 0; }
   .studio-deck .pad { height: 100%; grid-template-rows: auto 1fr; gap: 0; padding: 0; background: none; box-shadow: none; }
@@ -858,7 +857,7 @@
     .studio-notepad { align-content: start; }
     /* the picture in the middle, the stick and FIRE at its sides, the keys over them */
     &[data-page="work"] .studio-side { position: relative; align-items: center; }
-    &[data-page="work"] .studio-side > .studio-screen { width: min(100% - 268px, (var(--seen-height, 100dvh) - 66px) * 4 / 3); }
+    &[data-page="work"] .studio-side > .studio-screen { --foot: 0px; width: min(100% - 268px, (var(--seen-height, 100dvh) - 66px - var(--foot)) * 4 / 3); &:has(.emu-sound:not([hidden])) { --foot: 48px; } }
     .studio-deck { position: absolute; inset: 0; width: auto; }
     .studio-deck, .studio-deck .pad { pointer-events: none; }
     .studio-deck blip-deck { position: absolute; inset: 0; --blip-deck-cap: 56px; }
