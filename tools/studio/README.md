@@ -115,7 +115,7 @@ again there), in a second or two. Edit and continue, for a C64. Games made
 on the Studio's runtime only; a game that reads the keyboard or the clock
 can take another path on the way.
 
-**▢** over the C64 draws the **hitboxes**: each sprite's box with its slot
+**▢** over the C64 draws the **collision boxes**: each sprite's box with its slot
 number, and the boxes the game tests with `bb_overlap()` (the runtime keeps
 the last eight calls' boxes), red where they overlap.
 
@@ -481,7 +481,7 @@ takes a square of the running game's screen, **⇧ PNG** of any picture, and
 project without a card shows.
 
 The card is the icon of the web page Share & export makes, and **⇩ PNG** saves it
-at 512×512. On Linux it is the native game's window icon, and
+at 512×512. On Linux and macOS it is the native game's window icon, and
 
     make -C docs/play/studio install-kubo      # uninstall-kubo takes it out again
 
@@ -573,7 +573,7 @@ docs/play/studio/
   tuning.js         the Tuning panel: knobs, the settings the code never changes
   graphs.js         a variable over time, under the C64
   tape.js           the joystick tape: Keep my place, ▷ replay
-  hitbox.js         the ▢ overlay: sprites' and bb_overlap's boxes
+  boxes.js          the ▢ overlay: sprites' and bb_overlap's boxes
   lessons.js        the guided lessons
   sfx.js            made-up sound effects (🎲 in MUSIC)
   examples.js       the examples (and the ACME intros, fetched); resource.js: the Studio's own files

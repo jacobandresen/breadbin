@@ -47,7 +47,7 @@ export function helpSheet(api, onPick) {
     h('div.studio-help-notes', {},
       h('p.studio-small', {}, h('b', {}, 'Keys: '), 'Ctrl+Enter run · Ctrl+S save · Alt+1…6 modes · F1 commands'),
       h('p.studio-small', {}, h('b', {}, 'Debug: '), 'F9 breakpoint · F6 pause/run · F10 over · F11 into · Shift+F11 out · Shift+F6 slow-mo'),
-      h('p.studio-small', {}, h('b', {}, 'Replay: '), 'Shift+F8 mark (◉) · F8 retry (↺) · Alt+F8 replay (▷) · ▢ hitboxes · 🔧 monitor'),
+      h('p.studio-small', {}, h('b', {}, 'Replay: '), 'Shift+F8 mark (◉) · F8 retry (↺) · Alt+F8 replay (▷) · ▢ boxes · 🔧 monitor'),
       h('p.studio-small', {}, h('b', {}, 'Tuning: '), 'Globals initialised to a number get live sliders; click any variable to graph it.'),
       h('p.studio-small', {}, h('b', {}, 'Share: '), '⇪ Share exports a link, standalone HTML page, or C64 .prg.')),
   );

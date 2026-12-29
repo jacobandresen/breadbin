@@ -577,26 +577,26 @@ test('Keep my place: Run plays what you did again with the new build; ▷ replay
   assert.deepEqual(page.errors, []);
 });
 
-test('the hitbox overlay: ▢ draws the sprites\' boxes over the C64; the frame meter', { skip, timeout: 120000 }, async () => {
+test('the boxes overlay: ▢ draws the sprites\' boxes over the C64; the frame meter', { skip, timeout: 120000 }, async () => {
   const { page, c } = await openBuilt();
   await title(c);
   await page.click('.studio-boxbtn');
   assert.equal(await page.$eval('.studio-boxbtn', (b) => b.getAttribute('aria-pressed')), 'true');
   // the title's sprite: a box drawn (some pixels of the canvas painted), the canvas over the frame
   await page.waitForFunction(() => {
-    const cv = document.querySelector('.studio-hitbox');
+    const cv = document.querySelector('.studio-boxes');
     if (!cv || cv.hidden || !cv.width) return false;
     const d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data;
     for (let i = 3; i < d.length; i += 4) if (d[i]) return true;
     return false;
   }, { timeout: 10000 });
-  const [cv, fr] = await page.evaluate(() => [document.querySelector('.studio-hitbox'), document.querySelector('.studio-stage iframe')].map((e) => {
+  const [cv, fr] = await page.evaluate(() => [document.querySelector('.studio-boxes'), document.querySelector('.studio-stage iframe')].map((e) => {
     const r = e.getBoundingClientRect();
     return [Math.round(r.x), Math.round(r.y), Math.round(r.width)];
   }));
   assert.deepEqual(cv, fr, 'the overlay lies on the C64\'s picture');
   await page.click('.studio-boxbtn');
-  assert.ok(await page.$eval('.studio-hitbox', (e) => e.hidden));
+  assert.ok(await page.$eval('.studio-boxes', (e) => e.hidden));
   // the frame meter: Bubbler's title takes some of a frame, well under all of it
   await page.waitForFunction(() => /^\d+% of a frame/.test(document.querySelector('.studio-cpu:not([hidden]) .studio-meter-text')?.textContent || ''), { timeout: 10000 });
   const pct = Number((await page.$eval('.studio-cpu .studio-meter-text', (e) => e.textContent)).match(/^(\d+)%/)[1]);

@@ -1,8 +1,8 @@
-// The hitbox overlay's boxes (hitbox.js): sprites from the VIC's registers,
+// The collision-boxes overlay (boxes.js): sprites from the VIC's registers,
 // the game's bb_overlap tests from the runtime's ring (bbfast.s).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { boxes } from '../../../../docs/play/studio/hitbox.js';
+import { boxes } from '../../../../docs/play/studio/boxes.js';
 
 test('sprite boxes: on ones only, the 9th x bit, double width and height', () => {
   const vic = new Uint8Array(0x2f);

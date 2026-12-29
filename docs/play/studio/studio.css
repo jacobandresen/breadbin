@@ -456,7 +456,7 @@
 .view.studio[data-codefull] .studio-main { flex: 1; grid-template-columns: minmax(0, 1fr); min-height: 0; }
 .view.studio[data-codefull] .studio-work { height: auto; }
 
-/* under the C64's picture, never over it: the sound's hint, the hitboxes, full screen */
+/* under the C64's picture, never over it: the sound's hint, the collision boxes, full screen */
 .studio-screenfoot { display: flex; justify-content: flex-end; gap: 6px; .emu-sound { margin: 6px auto 0; } }
 .studio-fullbtn {
   width: 34px; height: 30px; margin-top: 6px; border: 0; border-radius: var(--radius); cursor: pointer;
@@ -544,11 +544,11 @@
 .studio-dbtn.mark { color: var(--code-red); }
 .studio-dbtn.again:not(:disabled) { color: var(--code-yellow); }
 .studio-dbtn.replay:not(:disabled) { color: var(--code-aqua); }
-/* the hitbox overlay (hitbox.js): a canvas over the C64's picture, and its ▢ button beside ⛶ */
+/* the collision-boxes overlay (boxes.js): a canvas over the C64's picture, and its ▢ button beside ⛶ */
 .studio-boxbtn { order: -1; }
 .studio-boxbtn[aria-pressed="true"] { color: var(--code-yellow); }
-.studio-hitbox { position: absolute; pointer-events: none; z-index: 2; }
-.studio-hitbox[hidden] { display: none; }
+.studio-boxes { position: absolute; pointer-events: none; z-index: 2; }
+.studio-boxes[hidden] { display: none; }
 .studio-cpu { margin: 0 0 10px; }
 .studio-cpu[hidden] { display: none; }
 /* a lesson (lessons.js): its card at the top of the C64's column, and the list in Projects */
