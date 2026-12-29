@@ -1063,8 +1063,10 @@ static void hz_velocity(const Hazard *h) {
     if (kind == HZ_DOG) { /* to the bike, on its side of the street */
       d =
         right ? (bike_x > 1064 ? bike_x : 1064) : (bike_x < 856 ? bike_x : 856);
-      if (d != h->x) vx = d > h->x ? 9 : -9;
-      if (bike_d != h->d) vd = bike_d > h->d ? 10 : -10;
+      vx = bb_by_ai(7, 9, 11);
+      vd = bb_by_ai(8, 10, 12);
+      if (d <= h->x) vx = d < h->x ? -vx : 0;
+      if (bike_d <= h->d) vd = bike_d < h->d ? -vd : 0;
     }
   }
 }
@@ -1923,6 +1925,7 @@ int main(void) {
     case ST_TITLE:
       bb_text(16, 14, "PLAYER 2", BB_WHITE);
       bb_text(16, 16, "HOLD FIRE", BB_WHITE);
+      bb_ai_choice(24);
       bb_text(15, 22, bb_frames & 32 ? "PRESS FIRE" : "          ", BB_WHITE);
       if (bb_btnp(BB_FIRE)) {
         bb_player_one();

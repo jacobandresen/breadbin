@@ -43,10 +43,10 @@ function runGame(prg, mode, scriptFn, frames = 160, id = '', syms = null, port =
   // Start game with FIRE
   hold(m, FIRE, 4, port);
   run(m, 30);
-  // In Brawler 2P Versus, confirm both fighters on the select screen
-  if (mode === '2p' && id === 'brawler') {
-    hold(m, FIRE, 4, port, 1);
-    run(m, 115); // past 2.1s round bow
+  // In Brawler, confirm the fighter on the select screen, or both
+  if (id === 'brawler') {
+    hold(m, FIRE, 4, port, ...(mode === '2p' ? [1] : []));
+    run(m, mode === '2p' ? 115 : 30); // past 2.1s round bow
   }
   // In Raider, carrier take-off takes 4.4s holding fire before flight controls unlock
   if (mode === '2p' && id === 'raider') hold(m, FIRE, 280, port);
@@ -332,7 +332,9 @@ const BOTS = {
 
   brawler(prg, syms) {
     let x0 = -1, moved = 0;
-    const err = runClosedLoop(prg, syms, 260, (f, p) => {
+    const err = runClosedLoop(prg, syms, 294, (n, p) => {
+      if (n < 4) return FIRE; // this fighter
+      const f = n - 34;
       if (f < 85) return 0; // wait past 2.1s round-start bow
       const s = p.sprite(5);
       if (s.en) {

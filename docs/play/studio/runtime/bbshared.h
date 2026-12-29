@@ -71,6 +71,7 @@ int __fastcall__ bb_clamp(int v, int lo, int hi) {
 /* ── the joysticks ─────────────────────────────────────────────────────── */
 
 unsigned char bb_joy_now, bb_joy_was;
+unsigned char bb_ai_level = BB_SHARP;
 unsigned char bb_joy1_now, bb_joy1_was;
 unsigned char bb_joy2_now, bb_joy2_was;
 /* 1: player 1 has the other stick (port 1; W A S D) */

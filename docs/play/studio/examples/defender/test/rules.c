@@ -321,7 +321,17 @@ int spec_fact(const char *words, double *v) {
     *v = first_bomb / 50.0;
   else if (IS("seconds between bombs"))
     *v = next_bomb_frames() / 50.0;
-  else if (IS("bomb speed"))
+  else if (IS("bombs from above you in a hundred")) {
+    int above = 0;
+    for (i = 0; i < TRIES; ++i) {
+      clear_bombs();
+      drop_bomb();
+      above += abs((bx[0] >> 4) + 4 - (px >> 4) - ALIEN_W / 2) <= ALIEN_DX / 2;
+    }
+    clear_bombs();
+    bomb_t = NEVER;
+    *v = 100.0 * above / TRIES;
+  } else if (IS("bomb speed"))
     *v = (double)bomb_spd_px / FIELD_W;
   else if (IS("saucer"))
     *v = ustate != UFO_OFF;

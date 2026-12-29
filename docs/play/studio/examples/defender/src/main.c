@@ -382,6 +382,7 @@ static void draw_shields(void) {
     for (c = 0; c < 4; ++c) draw_shield(s, c);
 }
 
+/* A CHILL crew takes a third longer about it. */
 static unsigned int next_bomb_frames(void) {
   /* the soonest and the latest, in 1/100 s, and how much sooner each wave */
   static const unsigned char rate[5][4] = {{60, 4, 200, 15},
@@ -395,7 +396,8 @@ static unsigned int next_bomb_frames(void) {
     lo = (of[0] - lv * of[1] + 1) >> 1;
     hi = (of[2] - lv * of[3]) >> 1;
   }
-  return lo + bb_rnd() % (hi - lo + 1);
+  lo += bb_rnd() % (hi - lo + 1);
+  return bb_ai_level ? lo : lo + lo / 3u;
 }
 
 static unsigned int next_ufo_frames(void) {
@@ -596,12 +598,21 @@ static unsigned char lowest(unsigned char c) {
   return r;
 }
 
+/* From any column; a WICKED crew lets every other bomb go from the one nearest above the cannon. */
 static void drop_bomb(void) {
-  unsigned char c;
+  unsigned char c, k;
+  int off, least = 32767;
   bomb_t = next_bomb_frames();
   if (!falive) return;
   do c = bb_rnd() % acols;
   while (!lowest(c));
+  if (bb_ai_level == BB_WICKED && bb_rnd() & 1)
+    for (k = 0; k < acols; ++k) {
+      off = bb_abs(fx + k * ALIEN_DX - (px >> 4));
+      if (!lowest(k) || off >= least) continue;
+      least = off;
+      c = k;
+    }
   add_bomb(fx + c * ALIEN_DX + ALIEN_W / 2 - 4,
            fy + (lowest(c) - 1) * ALIEN_DY + ALIEN_H);
 }
@@ -1020,6 +1031,7 @@ int main(void) {
     if (dead_t && state != ST_PLAY) --dead_t;
     switch (state) {
     case ST_TITLE:
+      bb_ai_choice(16);
       bb_press_fire(18, BB_YELLOW);
       bb_spr(SLOT_SAUCER, SPR_SAUCER, (int)(bb_frames % 360u) - 24, 10);
       if (bb_btnp(BB_FIRE)) start_game();
@@ -1041,7 +1053,9 @@ int main(void) {
       if (!dead_t) start_wave();
       break;
     default: /* ST_OVER */
-      if (!dead_t && bb_btnp(BB_FIRE)) start_game();
+      if (dead_t) break;
+      if (bb_btnp(BB_FIRE)) start_game();
+      if (bb_btnp(BB_LEFT | BB_RIGHT)) show_title(); /* another level of AI */
     }
   }
 }

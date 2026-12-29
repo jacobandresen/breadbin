@@ -16,6 +16,8 @@
 /* Two seconds here, or less when the C64's eight sprites run out: every bubble there is can be seen. */
 const char *const own_way = "An empty bubble lasts nine seconds";
 
+#define TRIES 1000
+
 static int move_start_x;
 static int jump_start_y, jump_min_y;
 static int bub_ref_idx, bub_ref_x, bub_ref_y;
@@ -120,6 +122,27 @@ static unsigned char spawn_ahead(unsigned char kind, double tiles) {
     calm(idx);
   }
   return idx;
+}
+
+/* How often a monster that goes away from the dragon turns to it when it makes up its mind, in a hundred. */
+static double toward(unsigned char kind) {
+  int i, turned = 0;
+  p = 0;
+  mi = spawn_ahead(kind, 8);
+  bx_ = ex[mi];
+  by_ = ey[mi];
+  for (i = 0; i < TRIES; ++i) {
+    edir[mi] = 1;
+    etime[mi] = 250;
+    eact[mi] = ACT_CROUCH;
+    if (kind == E_HOP)
+      act_now();
+    else
+      leaps(0);
+    turned += edir[mi] < 0;
+  }
+  enemies_clear();
+  return 100.0 * turned / TRIES;
 }
 
 int spec_given(const char *words, double v) {
@@ -529,6 +552,10 @@ int spec_fact(const char *words, double *v) {
         : 0.0;
   } else if (IS("pace")) {
     *v = (double)round_pace(round_no) / 100.0;
+  } else if (IS("leaps toward the dragon in a hundred")) {
+    *v = toward(E_HOP);
+  } else if (IS("walks turned toward the dragon in a hundred")) {
+    *v = toward(E_WALK);
   } else if (IS("a catch lasts")) {
     *v = (double)catch_frames / 50.0;
   } else if (IS("won")) {

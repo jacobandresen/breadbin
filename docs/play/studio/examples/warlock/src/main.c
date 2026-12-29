@@ -685,10 +685,11 @@ static unsigned char look(unsigned char tx, unsigned char ty,
   return !cell_blocked_walk(nx, ny);
 }
 
-/* Frames to a step: up to a quarter fewer, the fewer monsters are left. */
+/* Frames to a step: up to a quarter fewer, the fewer monsters are left, and a quarter more for CHILL ones. */
 static unsigned char mon_step_interval(unsigned char i) {
   static const unsigned char frames[4] = {0, 25, 22, 27};
   unsigned char base = malert[i] ? 13 : frames[mkind[i] & 3], part = base >> 2;
+  if (!bb_ai_level) base += part;
   if (mon_left >= mon_init) return base;
   return base - part + part * mon_left / mon_init;
 }
@@ -1236,6 +1237,22 @@ static unsigned char pounces(unsigned char i) {
   return 1;
 }
 
+/* The way a wall turns a monster: any, or for a WICKED one the way nearest a wizard. */
+static unsigned char turn_of(unsigned char i) {
+  unsigned char p, dir, off, best = 255, way = bb_rnd() & 3;
+  if (bb_ai_level != BB_WICKED) return way;
+  for (dir = 0; dir < 4; ++dir) {
+    if (!look(mtx[i], mty[i], dir) || mon_at(nx, ny, i)) continue;
+    for (p = 0; p < 2; ++p) {
+      off = gap(wtx[p], nx) + gap(wty[p], ny);
+      if (!UP(p) || off >= best) continue;
+      best = off;
+      way = dir;
+    }
+  }
+  return way;
+}
+
 static void update_monsters(void) {
   unsigned char i, tries, dir;
   for (i = 0; i < MAX_MON; ++i) {
@@ -1256,8 +1273,9 @@ static void update_monsters(void) {
       if (dir != NOWHERE) mon_step(i, dir);
       continue;
     }
-    if (mon_step(i, mdir[i])) continue; /* straight on if it can, or any way */
-    for (dir = bb_rnd(), tries = 0; tries < 4 && !mon_step(i, dir & 3); ++tries)
+    if (mon_step(i, mdir[i])) continue; /* straight on if it can */
+    for (dir = turn_of(i), tries = 0; tries < 4 && !mon_step(i, dir & 3);
+         ++tries)
       ++dir;
   }
 }
@@ -1693,7 +1711,8 @@ static void title_screen(void) {
   two_player = 0; /* (one may have joined the last game) */
   for (;;) {
     bb_frame();
-    bb_press_fire(14, BB_WHITE);
+    bb_ai_choice(13);
+    bb_press_fire(15, BB_WHITE);
     flicker();
     t = bb_frames << 1; /* the bolt's way from the staff to the imp */
     slot = 0;

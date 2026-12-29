@@ -356,7 +356,10 @@ int spec_fact(const char *words, double *v) {
     *v = state == ST_CANAL;
   else if (IS("it moves") || IS("it chases"))
     *v = (haz_n > 0 && hazards[0].phase == PH_GO);
-  else if (IS("it sprays"))
+  else if (IS("it runs")) {
+    hz_velocity(&hazards[0]);
+    *v = abs(vd) * 50 / 4.0 / LOT_PX;
+  } else if (IS("it sprays"))
     *v = (haz_n > 0 && hazards[0].phase == PH_GO);
   else if (IS("green"))
     *v = light_is_green();

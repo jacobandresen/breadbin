@@ -131,11 +131,11 @@ int spec_given(const char *words, double v) {
     }
   } else if (IS("ship cannot be hurt")) {
     invuln_t = 60000u;
-  } else if (IS("bolt ahead")) {
+  } else if (IS("bolt ahead") || IS("bolt an hour aside")) {
     for (i = 0; i < MAX_BOLTS; ++i) {
       if (!b_on[i]) {
         b_on[i] = 1;
-        b_ang[i] = p_ang[0];
+        b_ang[i] = p_ang[0] + (IS("bolt ahead") ? 0 : 65536 / 12);
         b_r[i] = (int)lround(v * 1024.0);
         break;
       }

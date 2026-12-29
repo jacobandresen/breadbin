@@ -41,8 +41,8 @@
 
 /* tuning knobs: drag these in the Studio's Tuning panel while the game plays (32nds of a unit a frame) */
 unsigned char pad_speed = 192;
-/* the computer's bat; half of it while the ball goes away */
-unsigned char ai_speed = 93;
+/* the computer's bat at each level of AI; half of it while the ball goes away */
+unsigned char ai_speed[] = {93, 106, 131};
 
 /* The ball's speed after so many returns: 275 units a second, 15 more each, up to 450. */
 #define RETURNS_MAX 12
@@ -55,7 +55,7 @@ static int ly, ry;           /* tops of the bats */
 static int lv, rv;           /* how far they moved this frame */
 static int bx, by, bvx, bvy; /* the ball, and its way a frame */
 static int
-  ai_err; /* how far off its middle the computer means to meet the ball */
+  ai_off; /* how far off its middle the computer means to meet the ball */
 static unsigned char returns; /* since the serve */
 static unsigned char lscore, rscore;
 static unsigned char two_player;
@@ -127,6 +127,7 @@ static void title(void) {
             two_player ? BB_GREY : BB_LIGHTGREEN);
     bb_text(13, 15, two_player ? "> 2P LOCAL " : "  2P LOCAL ",
             two_player ? BB_LIGHTGREEN : BB_GREY);
+    bb_ai_choice(11);
     bb_press_fire(21, BB_WHITE);
     if (bb_btnp(BB_FIRE)) break;
   }
@@ -148,10 +149,31 @@ static void move_pads(void) {
   rv = ry - r0;
 }
 
-/* The computer goes for a ball that comes to it, and back to the middle while it goes away. */
+/* Where the ball will be when it gets to the computer's bat, off the rails and all. */
+static int arrival(void) {
+  int y = by + (U(RPAD_X - BALL_SZ) - bx) / bvx * bvy;
+  if (y < 0) return -y;
+  return y > U(COURT_H - BALL_SZ) ? 2 * U(COURT_H - BALL_SZ) - y : y;
+}
+
+/* Where on its bat the computer means to take the ball. The WICKED one sends it away from the player: a bat above the ball sends it
+ * down. */
+static void choose_spot(void) {
+  if (bb_ai_level < BB_WICKED)
+    ai_off = U((int)(bb_rnd() % 51) - 25);
+  else {
+    ai_off = U(11 + bb_rnd() % 22);
+    if (ly < PAD_MID) ai_off = -ai_off;
+  }
+}
+
+/* The computer goes for a ball that comes to it, and back to the middle while it goes away. The CHILL one only follows it. */
 static void move_cpu(void) {
-  int step = bvx > 0 ? ai_speed : ai_speed / 2, r0 = ry;
-  int to = bvx > 0 ? by + U(BALL_SZ / 2 - PAD_H / 2) + ai_err : PAD_MID;
+  int step = ai_speed[bb_ai_level], to = PAD_MID, r0 = ry;
+  if (bvx <= 0)
+    step /= 2;
+  else
+    to = (bb_ai_level ? arrival() : by) + U(BALL_SZ / 2 - PAD_H / 2) + ai_off;
   ry = bb_clamp(ry + bb_clamp(to - ry, -step, step), PAD_TOP, PAD_BOT);
   rv = ry - r0;
 }
@@ -269,7 +291,7 @@ static void play(void) {
   if (bvx < 0 && meets(U(LPAD_X), ly)) {
     bx = U(LPAD_X + PAD_W);
     bounce_pad(ly, lv, 0);
-    ai_err = (int)(bb_rnd() % 51 - 25) * 32;
+    choose_spot();
     light(LPAD_X * 2 / 3 - 16, BB_BLUE);
     bb_sfx(SFX_HIT_L);
   } else if (bvx > 0 && meets(U(RPAD_X), ry)) {
@@ -305,6 +327,7 @@ int main(void) {
       say_point(pause_t & 8);
       if (!pause_t) state = SERVE;
     } else if (!pause_t) {
+      if (!two_player) bb_ai_choice(18);
       if (bb_btnp(BB_FIRE))
         start_match();
       else if (bb_btnp(BB_UP | BB_DOWN)) { /* another number of players */

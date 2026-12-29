@@ -11,6 +11,7 @@
 #endif
 #include <string.h>
 #include "bb.h"
+#include "bbgame.h"
 #include "assets.h"
 
 /* The fighters: three bodies in 11 poses, in SPRITES: "gi stand" to "suit jump", in this order. They are loaded
@@ -472,14 +473,15 @@ static unsigned char beside(unsigned char id, unsigned char by) {
   return (id + by) % ROSTER;
 }
 
+/* The level of AI changes the climb, not the first fight: that one stays easy. */
 static unsigned char ai_think_frames(unsigned char fight) {
-  return 26 - fight * 11 / 12 + continue_ease * 2;
+  return 26 - fight * bb_by_ai(8, 11, 14) / 12 + continue_ease * 2;
 }
 
-/* How sharp the opponent is, in a hundredth: from -45 in the first fight to 80 in the last. Below zero it stands and
+/* How sharp the opponent is, in a hundredth: from -45 in the first fight to 80 in the last (45 CHILL, 110 WICKED). Below zero it stands and
  * hesitates that often. */
 static signed char ai_sharp(void) {
-  return bout * 125 / 12 - 45 - continue_ease * 12;
+  return bout * bb_by_ai(90, 125, 155) / 12 - 45 - continue_ease * 12;
 }
 
 /* How often it guards a blow, in a hundred: quick ones much less than those that hurt, and more the better it knows the
@@ -1807,7 +1809,7 @@ static void show_title(void) {
   unsigned char k, x, y, q, a, b;
   const unsigned char *from;
   show_room(ROOM_ARENA, ROOM_THE_DOCKS);
-  for (y = 14; y < 21; ++y)
+  for (y = 12; y < 21; ++y)
     for (x = 9; x < 31; ++x) bb_set_tile(x, y, 32);
   for (k = 0; k < 7; ++k) {
     from = (const unsigned char *)bb_tile_picture(name[k] & 31);
@@ -1862,10 +1864,7 @@ static void step_title(void) {
     mode = (mode + (bb_btnp(BB_UP) ? MODES - 1 : 1)) % MODES;
     bb_sfx(SFX_HIT);
   }
-  if (bb_btnp(BB_LEFT | BB_RIGHT)) {
-    fid[0] = beside(fid[0], bb_btnp(BB_LEFT) ? ROSTER - 1 : 1);
-    bb_sfx(SFX_BLOCK);
-  }
+  bb_ai_choice(12);
   fid[1] = rival();
   for (i = 0; i < MODES; ++i)
     bb_text(15, 14 + i * 2, names[i], mode == i ? BB_YELLOW : BB_WHITE);
@@ -1875,13 +1874,7 @@ static void step_title(void) {
   bb_player_one();
   continue_ease = train_done = 0;
   train_end_t = 0;
-  if (mode == MODE_SURVIVE && fid[0] == F_ZENITH) /* he is met, not chosen */
-    fid[0] = beside(F_ZENITH, 1);
-  start_ladder();
-  if (mode == MODE_VS)
-    enter_select();
-  else
-    start_fight();
+  enter_select();
 }
 
 /* The stick of player p, and what of it is new */
@@ -1898,10 +1891,16 @@ static void choose(unsigned char p) {
 
 static void step_select(void) {
   choose(0);
-  choose(1);
+  if (mode == MODE_VS)
+    choose(1);
+  else
+    fid[1] = rival();
   title_fighters();
-  if (!p_confirm[0] || !p_confirm[1]) return;
+  if (!p_confirm[0] || (mode == MODE_VS && !p_confirm[1])) return;
   if (fid[1] == fid[0]) fid[1] = beside(fid[1], 1); /* two cannot be the same */
+  if (mode == MODE_SURVIVE && fid[0] == F_ZENITH)   /* he is met, not chosen */
+    fid[0] = beside(F_ZENITH, 1);
+  start_ladder();
   start_fight();
 }
 

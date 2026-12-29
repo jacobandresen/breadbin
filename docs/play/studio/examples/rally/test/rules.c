@@ -32,6 +32,18 @@ static void hit(double at, int way) {
   hold(1, 0);
 }
 
+/* The computer returns a flat ball that comes to it from mid-court. */
+static void computer_hits(void) {
+  int n;
+  ry = PAD_MID;
+  ball(COURT_W / 2, MIDDLE, speeds[0]);
+  choose_spot();
+  for (n = 0; bvx > 0; ++n) {
+    if (n > 100) broken("the computer does not return the ball");
+    frames(1);
+  }
+}
+
 static void miss(int left) {
   int n;
   ly = ry = PAD_TOP;
@@ -55,6 +67,8 @@ int spec_given(const char *words, double v) {
     lscore = (unsigned char)v;
   else if (IS("right score"))
     rscore = (unsigned char)v;
+  else if (IS("left bat"))
+    ly = (short)((COURT_H * v - PAD_H / 2) * 32);
   else if (IS("right bat"))
     ry = (short)((COURT_H * v - PAD_H / 2) * 32);
   else if (IS("ball at"))
@@ -88,6 +102,8 @@ int spec_when(const char *words, double v) {
     hit(0, BB_UP);
   else if (IS("hit going down"))
     hit(0, BB_DOWN);
+  else if (IS("computer hits"))
+    computer_hits();
   else if (IS("left misses"))
     miss(1);
   else if (IS("right misses"))
@@ -125,7 +141,7 @@ int spec_fact(const char *words, double *v) {
   else if (IS("ball goes"))
     *v = bvx > 0 ? 2 : 4;
   else if (IS("computer aims off"))
-    *v = abs(ai_err) / 32.0 / PAD_H;
+    *v = abs(ai_off) / 32.0 / PAD_H;
   else
     return 0;
   return 1;

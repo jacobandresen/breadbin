@@ -87,6 +87,17 @@ extern unsigned char bb_joy1_now, bb_joy1_was;
 /* Player 2's joystick bits of this frame and of the one before. */
 extern unsigned char bb_joy2_now, bb_joy2_was;
 
+/* ── the level of AI ──────────────────────────────────────────────────── */
+
+/* How well whoever plays against you thinks: the player's choice on the title screen (bbgame.h's bb_ai_choice). */
+#define BB_CHILL  0
+#define BB_SHARP  1
+#define BB_WICKED 2
+extern unsigned char bb_ai_level;
+/* What a number of the game is at that level. */
+#define bb_by_ai(chill, sharp, wicked)                                         \
+  (bb_ai_level == BB_SHARP ? (sharp) : bb_ai_level ? (wicked) : (chill))
+
 /* ── the frame ────────────────────────────────────────────────────────── */
 
 /* Set up the screen, tiles, sprites and the music interrupt. Call first. */

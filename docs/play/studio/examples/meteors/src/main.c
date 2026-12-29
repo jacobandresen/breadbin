@@ -165,8 +165,9 @@ static unsigned char wave_pace_pct(unsigned char w) {
   return w < 2 ? 65 : w == 2 ? 85 : 100;
 }
 
-/* How hard the saucers of a wave are, 0 to 6. */
+/* How keen the saucers of a wave are, 0 to 6: the CHILL ones are as two waves before, the WICKED ones as three on. */
 static unsigned char saucer_level(unsigned char w) {
+  w = bb_by_ai(w > 2 ? w - 2 : 1, w, w + 3);
   return w > 7 ? 6 : w ? w - 1 : 0;
 }
 
@@ -618,11 +619,11 @@ static void spawn_saucer(void) {
 
 /* A large saucer aims badly, a small one well. */
 static void saucer_fire(void) {
-  unsigned char i, a;
+  unsigned char i, a, off = ubig ? bb_by_ai(24, 13, 6) : 1;
   for (i = 0; i < MAX_ESHOTS; ++i) {
     if (ettl[i]) continue;
     a = bb_atan2((int)(((long)sy - uy) >> 2), (int)(((long)sx - ux) >> 2));
-    a += ubig ? bb_rnd() % 27 - 13 : bb_rnd() % 3 - 1;
+    a += bb_rnd() % (2 * off + 1) - off;
     ex[i] = ux;
     ey[i] = uy;
     evx[i] = scale127(bb_cos(a), ESHOT_SPEED);
@@ -984,14 +985,22 @@ static void update_dead(void) {
   if (!respawn_t && clear_at(32768u, 32768u, SAFE_RAD - 3855)) respawn_ship();
 }
 
+static void init_title(void);
+
 static void update_over(void) {
   if (over_t)
     --over_t;
   else if (bb_btnp(BB_FIRE))
     start_game();
+  else if (bb_btnp(BB_LEFT | BB_RIGHT)) /* another level of AI */
+    init_title();
 }
 
 static void init_title(void) {
+  state = STATE_TITLE;
+  bb_spr_all_hide();
+  bb_splits_clear();
+  bb_textmode();
   bb_colors(BB_BLACK, BB_BLACK, BB_DARKGREY, BB_LIGHTGREY);
   bb_room(ROOM_TITLE);
   bb_music(SONG_DRIFT);
@@ -999,6 +1008,7 @@ static void init_title(void) {
 }
 
 static void update_title(void) {
+  bb_ai_choice(23);
   bb_press_fire(22, BB_WHITE);
   bb_spr(SLOT_SHIP, SPR_SHIP_0 + ((bb_frames >> 2) & 15), 148, 84);
   if (bb_btnp(BB_FIRE)) start_game();

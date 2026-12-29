@@ -228,7 +228,8 @@ static unsigned int wave_pace(unsigned char w) {
 }
 
 static unsigned int wave_dive_frames(unsigned char w) {
-  return 125 - ((w - 1) * 55 + 11) / 23;
+  unsigned char t = 125 - ((w - 1) * 55 + 11) / 23;
+  return t + bb_by_ai(t / 3, 0, -(t >> 2));
 }
 
 static unsigned char wave_max_divers(unsigned char w) {
@@ -1280,11 +1281,24 @@ static void update_hazard(unsigned char i) {
   h_kind[i] = H_OFF;
 }
 
+/* A WICKED bolt bends toward the nearest ship, a radian a second. */
+#define BEND 209
+static void bend(unsigned char i) {
+  unsigned int a = b_ang[i];
+  unsigned char p = two_player && ang_dist(a, p_ang[1]) < ang_dist(a, p_ang[0]);
+  if ((unsigned short)(p_ang[p] - a) < 0x8000u)
+    a += BEND;
+  else
+    a -= BEND;
+  b_ang[i] = a;
+}
+
 static void update_bolts_hazards_buoys(void) {
   unsigned char i;
   for (i = 0; i < MAX_BOLTS; ++i) {
     if (!b_on[i]) continue;
     b_r[i] += RUSH(0, b_r[i]);
+    if (bb_ai_level == BB_WICKED) bend(i);
     if (b_r[i] < 980) continue;
     at_rim(b_ang[i], 2400);
     b_on[i] = 0;
@@ -1530,6 +1544,7 @@ static void run_title(void) {
   two_player = 0; /* (one may have joined the last game) */
   for (;;) {
     bb_frame();
+    bb_ai_choice(11);
     bb_press_fire(22, BB_WHITE);
     bb_spr(SLOT_P1, SPR_SHIP_0 + ((unsigned char)(bb_frames >> 2) & 15), 148,
            142);
@@ -1700,6 +1715,7 @@ int main(void) {
         break;
       case ST_GAMEOVER:
         if (!state_t && bb_btnp(BB_FIRE)) start_new_game();
+        if (!state_t && bb_btnp(BB_LEFT | BB_RIGHT)) gstate = ST_TITLE;
         break;
       default:
         at_home();

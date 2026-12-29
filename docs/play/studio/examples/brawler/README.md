@@ -22,7 +22,8 @@ https://jacobandresen.github.io/breadbin/play/#studio, or build it here with
 Back guards high, down+back guards low, fire punches, down+fire kicks low,
 up+fire kicks high; down, forward and fire is the first trick. A blow unlike the last
 fills the gauge under your health: full, that trick is a super, at double strength.
-Choose 1P Ladder, 2P Versus, Training or Survival.
+On the title screen up and down choose 1P Ladder, 2P Versus, Training or Survival, left and
+right the AI: CHILL, SHARP or WICKED. The first opponent is easy on all three.
 
 ## Stages
 
