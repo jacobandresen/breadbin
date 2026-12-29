@@ -2,7 +2,8 @@ name: Pages
 
 # Publishes docs/ (the landing page and the browser version in docs/play) to
 # GitHub Pages, with the Rust engine, the ACME assembler and the Studio's cc65
-# built to WebAssembly on the way, and the Studio's tests run.
+# built to WebAssembly on the way, and the Studio's tests run. A pull request
+# is built and tested the same, and not published.
 
 on:
   push:
@@ -15,6 +16,7 @@ on:
       - "tools/vscode.sh"
       - "tools/vscode-ext/**"
       - ".github/workflows/pages.yml"
+  pull_request:
   workflow_dispatch:
 
 permissions:
@@ -23,7 +25,7 @@ permissions:
   id-token: write
 
 concurrency:
-  group: pages
+  group: pages-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -85,13 +87,16 @@ jobs:
         run: node tools/stamp.mjs docs ${{ github.sha }}
 
       - uses: actions/configure-pages@v5
+        if: github.event_name != 'pull_request'
 
       - uses: actions/upload-pages-artifact@v3
+        if: github.event_name != 'pull_request'
         with:
           path: docs
 
   deploy:
     needs: build
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     environment:
       name: github-pages

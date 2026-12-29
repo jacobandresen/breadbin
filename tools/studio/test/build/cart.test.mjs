@@ -34,6 +34,6 @@ test('Bubbler fits in a link of a sensible length', async () => {
   const files = await exampleFiles({ id: 'bubbler' });
   const r = await (await Toolchain.load()).build({ ...files, ...(await generate(files)) });
   const id = await packCart(r.prg, 'Bubbler');
-  // (a guard, no hard limit; Node 24 packs some 4% looser than Node 26 does)
-  assert.ok(id.length < 25500, `${id.length} characters for a ${r.prg.length}-byte program`);
+  // (a guard, no hard limit: 24,730 characters on one machine and 25,724 on GitHub's, whose zlib packs looser)
+  assert.ok(id.length < 27000, `${id.length} characters for a ${r.prg.length}-byte program`);
 });
