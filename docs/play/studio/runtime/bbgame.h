@@ -17,6 +17,22 @@ static void bb_press_fire(unsigned char cy, unsigned char color) {
   bb_text(14, cy, bb_frames & 32 ? "PRESS  FIRE" : "           ", color);
 }
 
+/* The level of AI on a title screen's row `cy` (cells 13 to 25); left and right on the stick choose. Call it every frame, there and
+ * where a game that is over waits for another. */
+static void bb_ai_choice(unsigned char cy) {
+  static const char names[] = "CHILL \0SHARP \0WICKED"; /* 7 bytes each */
+  static unsigned char half; /* a frame: the whole took two fifths of one */
+  if (bb_btnp(BB_LEFT) && bb_ai_level) --bb_ai_level;
+  if (bb_btnp(BB_RIGHT) && bb_ai_level < BB_WICKED) ++bb_ai_level;
+  half ^= 1;
+  if (half)
+    bb_text(18, cy, names + bb_ai_level * 7, BB_YELLOW);
+  else {
+    bb_text(13, cy, "AI <", BB_WHITE);
+    bb_text(25, cy, ">", BB_WHITE);
+  }
+}
+
 /* `s` in the middle of the leftmost `wide` cells of row `cy`. */
 static void bb_middle(unsigned char wide, unsigned char cy, const char *s,
                       unsigned char color) {

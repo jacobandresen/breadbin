@@ -183,9 +183,11 @@ test('the debugger: a breakpoint stops Bubbler on its line; step over, into, out
   // out: back in main(), on the line after the call
   s = await stop('out');
   assert.equal(s.where, `main() src/main.c:${loop + 1}`);
-  // run on: the breakpoint, and once more, a frame later
-  s = await stop('cont');
-  assert.equal(s.where, `main() src/main.c:${blink}`);
+  // run on: the breakpoint; again: a game that is late goes straight on; and once more, a frame later
+  for (let i = 0; i < 2; i++) {
+    s = await stop('cont');
+    assert.equal(s.where, `main() src/main.c:${blink}`);
+  }
   const frames = await st(() => window.breadbinStudio.session.peek([[window.breadbinStudio.lastBuild.labels._bb_frames, 1]]));
   s = await stop('cont');
   assert.equal(s.where, `main() src/main.c:${blink}`);
@@ -502,6 +504,7 @@ test('the player\'s Tools: the cheat finder finds the lives, freezes them, finds
   await friend.goto(link, { waitUntil: 'domcontentloaded' });
   const c = await c64(friend, '#emu-stage');
   await firstRound(c);
+  await friend.waitForSelector('#emu-tools', { visible: true });
   await friend.click('#emu-tools');
   await friend.waitForSelector('.emu-tools:not([hidden])');
   const button = (text) => friend.evaluateHandle((t) => [...document.querySelectorAll('.emu-tools button')].find((b) => b.textContent === t), text);

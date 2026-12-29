@@ -480,6 +480,8 @@ int spec_fact(const char *words, double *v) {
     *v = stat_pincers;
   else if (IS("pairs from behind come"))
     *v = stat_behind_pair;
+  else if (IS("a fighter's guns rest"))
+    *v = gun_rest(PK_FIGHTER) / 50.0;
   else if (IS("dodges in ten"))
     *v = stat_dodges;
   else if (IS("flying"))

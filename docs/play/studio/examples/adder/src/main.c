@@ -379,6 +379,11 @@ static void eat_egg(unsigned char i) {
 
 /* ── the rivals ───────────────────────────────────────────────────────── */
 
+/* The round whose rivals a person meets: the CHILL ones are a round behind, the WICKED ones two ahead. */
+static unsigned char wits(void) {
+  return bb_by_ai(round_no > 1 ? round_no - 1 : 1, round_no, round_no + 2);
+}
+
 /* How far gap g's middle is from x, y: across and down together. */
 static int gap_far(unsigned char g, int x, int y) {
   static int dx, dy;
@@ -396,7 +401,7 @@ static unsigned char wanted(unsigned char i, int x, int y) {
   unsigned char g = candidate, t = target[i], a = way[i] >> 8, to;
   signed char s;
   int dx, dy;
-  if (egg && round_no >= EGG_ROUND) {
+  if (egg && wits() >= EGG_ROUND) {
     dx = egg_x - x;
     dy = egg_y - y;
     to = ai_way(dx, dy);
@@ -429,7 +434,7 @@ static void think(unsigned char i) {
   signed char off;
   unsigned char k;
   eye_x = (int)(vx[i] >> 7), eye_y = (int)(vy[i] >> 7);
-  eye_way = way[i] >> 8, sight = looks[round_no > 2 ? 2 : round_no - 1];
+  eye_way = way[i] >> 8, sight = looks[wits() > 2 ? 2 : wits() - 1];
   off = (signed char)(wanted(i, eye_x, eye_y) - eye_way) /
         (WAY_STEP / 2); /* in half steps */
   off = off < -3 ? 0 : off > 3 ? 4 : (off + 5) >> 1;
@@ -633,9 +638,13 @@ static void play(void) {
 }
 
 static void title(void) {
+  bb_spr_all_hide();
+  bb_splits_clear();
+  bb_textmode();
   bb_room(ROOM_TITLE);
   for (;;) {
     bb_frame();
+    bb_ai_choice(23);
     bb_press_fire(21, BB_WHITE);
     if (bb_btnp(BB_FIRE)) break;
   }
@@ -654,6 +663,7 @@ int main(void) {
       do play();
       while (state == PLAY && bb_again());
     } else if (!wait) {
+      if (bb_btnp1(BB_LEFT | BB_RIGHT)) title(); /* another level of AI */
       if (bb_btnp1(BB_FIRE)) start_game();
     } else if (--wait == 0)
       say(14, 16, "PRESS  FIRE", BB_WHITE);

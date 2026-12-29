@@ -19,8 +19,8 @@ https://jacobandresen.github.io/breadbin/play/#studio, or build it here with
 
 ## Playing
 
-Pick a radio station on the title screen. Left and right steer, up is gas,
-down brakes, fire fires nitrous. Keep left or right at forks to choose your route.
+On the title screen up and down tune the radio, left and right choose the AI: CHILL, SHARP
+or WICKED. Left and right steer, up is gas, down brakes, fire fires nitrous. Keep left or right at forks to choose your route.
 
 ## Stages
 

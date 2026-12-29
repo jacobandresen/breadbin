@@ -69,7 +69,8 @@ void spec_start(void) {
   ease_before_think = 0;
   ease_before_guard = 0;
 
-  /* From title, press FIRE to start 1P ladder (Ryuka vs Brutus) */
+  /* From the title, FIRE for the 1P ladder and FIRE for Ryuka (vs Brutus) */
+  tap(1, BB_FIRE);
   tap(1, BB_FIRE);
   /* Skip the bow into active fighting */
   gstate = GS_FIGHT;

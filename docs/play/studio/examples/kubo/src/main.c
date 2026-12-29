@@ -857,11 +857,23 @@ static void hop_way(unsigned char k, unsigned char d, unsigned char frames_) {
   fvy[k] = d < DOWN_LEFT ? -dy : dy;
 }
 
-/* The die makes up its mind as it lands: a cube below, or over the edge when there is none. */
+/* The die makes up its mind as it lands: a cube below, or over the edge when there is none. Of two cubes a WICKED one
+ * takes the side of the nearest hero, a CHILL one the other. */
 static void plan_die(void) {
   unsigned char c = f_cell[DIE], l = cube[(unsigned char)(c + way[DOWN_LEFT])],
-                r = cube[(unsigned char)(c + way[DOWN_RIGHT])];
-  die_way = DOWN_LEFT + (!l == !r ? bb_rnd() & 1 : r != 0);
+                r = cube[(unsigned char)(c + way[DOWN_RIGHT])], hero = cell[0];
+  signed char side;
+  if (!PLAYING(0) ||
+      (PLAYING(1) && hops_apart(cell[1], c) < hops_apart(hero, c)))
+    hero = cell[1];
+  side = col_of[hero] - col_of[c];
+  if (!l != !r)
+    side = r ? 1 : -1;
+  else if (!side || bb_ai_level == BB_SHARP)
+    side = (bb_rnd() & 1) - 1;
+  else if (!bb_ai_level)
+    side = -side;
+  die_way = side < 0 ? DOWN_LEFT : DOWN_RIGHT;
 }
 
 static void move_foe(unsigned char k) {
@@ -1013,7 +1025,7 @@ static void load_stage(void) {
     ++lap;
   }
   st = ROOM_FIRST_LIGHT + i;
-  pace = 20 + 3 * lap;
+  pace = 20 + 3 * (lap + bb_by_ai(-1, 0, 1));
   /* beat[COMET] is the shadow's when it hurries: a comet keeps its own step on every lap */
   for (k = 0; k < KINDS; ++k) beat[k] = beats[k] * 20u / pace;
   bb_spr_all_hide();
@@ -1346,7 +1358,8 @@ int main(void) {
     any = bb_btnp(BB_FIRE) != 0;
     switch (state) {
     case TITLE:
-      bb_press_fire(19, BB_WHITE);
+      bb_ai_choice(20);
+      bb_press_fire(18, BB_WHITE);
       title_tour();
       if (any) new_game();
       break;
@@ -1402,7 +1415,9 @@ int main(void) {
       }
       break;
     case OVER:
-      if (any && state_t >= OVER_ON) new_game();
+      if (state_t < OVER_ON) break;
+      if (any) new_game();
+      if (bb_btnp(BB_LEFT | BB_RIGHT)) title(); /* another level of AI */
       break;
     }
     if (state != TITLE) {

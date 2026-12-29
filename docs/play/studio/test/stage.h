@@ -4,6 +4,8 @@
 
 /* Switch the machine on: the game from its start to its first frame, its chances following from `seed`. */
 void power_on(unsigned int seed);
+/* Makes the level of AI the one of this name (chill, sharp, wicked); 0 if there is none. BLIP_AI_LEVEL names the one a game starts with. */
+int ai_named(const char *name);
 /* Run `n` frames with the sticks as they are. */
 void frames(int n);
 /* Hold player `p`'s (1 or 2) stick at BB_ bits, until told otherwise. */

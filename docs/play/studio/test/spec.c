@@ -119,6 +119,9 @@ static void play(int c, int seed) {
   int i, known;
   alarm(SECONDS);
   power_on((unsigned)seed * 7919u);
+  /* the level of AI is chosen before the game starts */
+  for (i = 0; i < step_n; ++i)
+    ai_named(steps[i].words[steps[i].words_n > 1 ? c : 0]);
   spec_start();
   for (i = 0; i < step_n; ++i) {
     const Step *s = &steps[i];
@@ -137,7 +140,7 @@ static void play(int c, int seed) {
       continue;
     }
     if (!strcmp(s->verb, "given"))
-      known = spec_given(words, v);
+      known = ai_named(words) || spec_given(words, v);
     else if (!strcmp(s->verb, "when"))
       known = spec_when(words, v);
     else

@@ -25,7 +25,7 @@ static unsigned char round_step(unsigned char r) {
 }
 
 unsigned char round_pace(unsigned char r) {
-  return 80 + 4 * round_step(r);
+  return (80 + 4 * round_step(r)) * bb_by_ai(17, 20, 24) / 20u;
 }
 
 void add_score(unsigned char p, unsigned int tens) {
@@ -363,6 +363,7 @@ int main(void) {
     bb_frame();
     switch (gstate) {
     case ST_TITLE:
+      bb_ai_choice(23);
       bb_press_fire(18, BB_LIGHTGREEN);
       title_dance();
       if (!bb_btnp(BB_FIRE)) break;

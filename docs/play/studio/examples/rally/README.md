@@ -20,4 +20,5 @@ https://jacobandresen.github.io/breadbin/play/#studio, or build it here with
 ## Playing
 
 Up and down move your bat, fire serves. Choose 1P vs CPU or 2P local on
-the title screen (P1 on joystick port 2, P2 on port 1).
+the title screen (P1 on joystick port 2, P2 on port 1), and with left and right how good
+the CPU is: CHILL, SHARP or WICKED.

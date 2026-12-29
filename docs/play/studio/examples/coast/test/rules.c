@@ -403,6 +403,8 @@ int spec_fact(const char *words, double *v) {
     *v = (t_flags[0] & TF_SIGNAL) != 0;
   else if (IS("it moves over"))
     *v = (t_flags[0] & TF_MOVING) != 0;
+  else if (IS("it keeps to its lane for"))
+    *v = t_think[0] / 50.0;
   else if (IS("its lane"))
     *v = t_x[0] < -128 ? 1 : t_x[0] > 128 ? 3 : 2;
   else if (IS("points for a metre"))

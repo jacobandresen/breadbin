@@ -1,8 +1,10 @@
 /* stage.c - the game as a coroutine: its real main loop runs, one bb_frame() at a time, with the sticks as the test holds
  * them. For the rule runner (spec.c) and the players (play.c). */
 #include <math.h>
+#include <stdlib.h>
 #include <string.h>
 #include <ucontext.h>
+#include "bb.h"
 #include "stage.h"
 
 short game_main(void); /* 16-bit ints: see game.h */
@@ -21,7 +23,17 @@ void bb_test_frame(void) {
   swapcontext(&game_ctx, &test_ctx);
 }
 
+int ai_named(const char *name) {
+  static const char *const names[] = {"chill", "sharp", "wicked"};
+  unsigned char i;
+  for (i = 0; i < 3; ++i)
+    if (!strcmp(names[i], name)) bb_ai_level = i;
+  return !strcmp(names[bb_ai_level], name);
+}
+
 void power_on(unsigned int seed) {
+  const char *level = getenv("BLIP_AI_LEVEL");
+  if (level && !ai_named(level)) broken(level);
   bb_test_seed = seed;
   getcontext(&game_ctx);
   game_ctx.uc_stack.ss_sp = stack;

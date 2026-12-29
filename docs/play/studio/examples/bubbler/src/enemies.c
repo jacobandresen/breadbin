@@ -198,7 +198,7 @@ static void act_now(void) {
   if (act == ACT_CROUCH) {
     evy[mi] = jump;
     if (ekind[mi] == E_HOP) { /* mostly to the dragon, high if that is above */
-      face(bb_rnd() < 192);
+      face(bb_rnd() < bb_by_ai(128, 192, 243));
       if (by_ - py[p] < TILE && bb_rnd() > 76) evy[mi] = -190;
     }
     eground[mi] = 0;
@@ -239,7 +239,7 @@ static unsigned char leaps(unsigned char clever) {
   if (++etime[mi] < (eangry[mi] ? 75 : 100)) return 0;
   etime[mi] = bb_rnd() & 63;
   if (by_ - py[p] < TILE * 5 / 4) {
-    if (!clever && bb_rnd() < 38) face(1);
+    if (!clever && bb_rnd() < bb_by_ai(13, 38, 154)) face(1);
     return 0;
   }
   if (!clever) {

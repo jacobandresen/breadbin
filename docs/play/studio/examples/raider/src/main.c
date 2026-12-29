@@ -938,10 +938,11 @@ static void fire_volley(void) {
   n = GUN_ROUNDS[guns - 1];
   fire_cd = GUN_CD[guns - 1];
 
-  for (i = 0; i < MAX_PLANES; ++i) { /* aces see half of it coming */
+  for (i = 0; i < MAX_PLANES;
+       ++i) { /* aces see some of it coming, half on SHARP */
     if (pkind[i] != PK_ACE || epflags[i] & F_BURNS) continue;
     epflags[i] &= ~F_DODGES;
-    if (bb_rnd() >= 141) continue;
+    if (bb_rnd() >= bb_by_ai(77, 141, 205)) continue;
     epflags[i] |= F_DODGES;
     if (eprest[i] || !NEAR(px[0], epx[i], 300)) continue;
     eprest[i] = 38;
@@ -1314,6 +1315,12 @@ static unsigned char way_to(unsigned char i, unsigned char p) {
   return 64 - bb_atan2(py[p] - epy[i], px[p] - epx[i]);
 }
 
+/* Frames until a plane's guns may fire again. */
+static unsigned char gun_rest(unsigned char kind) {
+  return ((kind == PK_ACE ? 40 : 60) + (bb_rnd() & 63)) * bb_by_ai(11, 8, 6) /
+         (7 + level);
+}
+
 /* A plane fires bursts from both its guns, straight on, when the player is in front of it and it flies down. */
 static void fire_plane(unsigned char i) {
   static unsigned char a;
@@ -1334,8 +1341,7 @@ static void fire_plane(unsigned char i) {
     epburst[i] = 3 + ((level - 1) >> 1);
     return;
   }
-  epfire_t[i] =
-    ((pkind[i] == PK_ACE ? 40 : 60) + (bb_rnd() & 63)) * 8 / (7 + level);
+  epfire_t[i] = gun_rest(pkind[i]);
 }
 
 /* The next leg of its plan. */
@@ -1827,7 +1833,8 @@ static void title(void) {
   two_player = 0; /* (one may have joined the last game) */
   for (;;) {
     bb_frame();
-    bb_press_fire(17, BB_WHITE);
+    bb_ai_choice(17);
+    bb_press_fire(19, BB_WHITE);
     bb_spr(SLOT_P1, SPR_FIGHTER, 236, 76);
     if (bb_btnp(BB_FIRE)) break;
   }

@@ -35,9 +35,7 @@ unsigned char min_ms = 70;    /* the quickest step */
 unsigned char level_ms = 10;  /* a step is this much quicker each level */
 unsigned char streak_steps =
   22; /* a run of quick apples is lost after this many steps */
-unsigned char hop_frames = 28;   /* the golden mouse hops this often, */
-unsigned char mouse_sees = 5;    /* from a head this many cells off */
-unsigned int mouse_frames = 300; /* and is gone after this long */
+unsigned int mouse_frames = 300; /* the golden mouse is gone after this long */
 unsigned char apples_a_level = 5;
 
 #define START_LEN     4
@@ -271,10 +269,9 @@ static void read_stick(void) {
 }
 
 static void set_speed(void) {
-  unsigned int quicker = (unsigned int)(level - 1) * level_ms;
-  step_ms = quicker > (unsigned int)(start_ms - min_ms)
-              ? min_ms
-              : (unsigned char)(start_ms - quicker);
+  /* WICKED steps as two levels on, CHILL as two levels before */
+  int ms = start_ms - (level - 1 + bb_by_ai(-2, 0, 2)) * level_ms;
+  step_ms = ms < min_ms ? min_ms : ms;
 }
 
 /* The day passes as the levels go by: morning, a golden afternoon from level 4,
@@ -383,12 +380,13 @@ static void start_game(void) {
   level_music();
 }
 
-/* The mouse hops to the free cell beside it farthest from a head it sees. */
+/* The mouse hops to the free cell beside it farthest from a head it sees: the better its AI, the farther off it sees one
+ * and the sooner it hops again. */
 static void move_mouse(void) {
   unsigned char hx = sx[head_i], hy = sy[head_i];
   unsigned char d, d_best = 4, away = dist(mx, my, hx, hy), nx, ny, n;
-  if (hop < hop_frames) ++hop;
-  if (hop < hop_frames || away > mouse_sees) return;
+  if (hop < 255) ++hop;
+  if (hop < bb_by_ai(35, 28, 21) || away > bb_by_ai(3, 5, 7)) return;
   hop = 0;
   for (d = 0; d < 4; ++d) {
     nx = mx + dx[d];
@@ -597,7 +595,8 @@ static void title(void) {
   for (;;) {
     bb_frame();
     parade();
-    bb_press_fire(15, BB_LIGHTGREEN);
+    bb_ai_choice(14);
+    bb_press_fire(16, BB_LIGHTGREEN);
     if (bb_btnp(BB_FIRE)) break;
   }
 }
@@ -629,7 +628,8 @@ int main(void) {
       if (state == CRASHED) pop_snake();
     } else if (state == CRASHED)
       start_life();
-    else if (bb_btnp(BB_FIRE)) {
+    else if (bb_btnp(BB_FIRE | BB_LEFT | BB_RIGHT)) {
+      if (!bb_btnp(BB_FIRE)) title(); /* another level of AI */
       start_game();
     }
   }

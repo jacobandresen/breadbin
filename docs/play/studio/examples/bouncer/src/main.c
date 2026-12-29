@@ -47,8 +47,9 @@
   33 /* rung, it can ring again when this is left of a second */
 
 /* times in frames, 50 a second; speeds in units a second,*/
-#define PACE_0       240
-#define PACE_MAX     420
+/* the ball is the only opponent, so its pace is the level of AI: at the serve, and at most */
+#define PACE_0       bb_by_ai(210, 240, 270)
+#define PACE_MAX     bb_by_ai(360, 420, 465)
 #define PACE_BRICK   7
 #define PACE_RELIEF  60
 #define FLIGHT_MAX   546
@@ -816,6 +817,7 @@ static void title(void) {
     ballx[0] = (batx + BAT_W / 2 - BALL / 2) << 6;
     bally[0] = (BAT_TOP - 20 + (bb_sin(a << 1) >> 4)) << 6;
     draw();
+    bb_ai_choice(12);
     bb_press_fire(14, BB_YELLOW);
   } while (!bb_btnp(BB_FIRE));
 }

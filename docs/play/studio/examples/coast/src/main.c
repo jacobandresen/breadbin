@@ -179,6 +179,10 @@ static int t_z[MAX_TRAF], t_zrem[MAX_TRAF], t_x[MAX_TRAF], t_target_x[MAX_TRAF],
   t_spd[MAX_TRAF], t_cruise[MAX_TRAF], /* its speed when the road is free */
   t_want[MAX_TRAF];                    /* and with others ahead */
 static unsigned int t_think[MAX_TRAF]; /* frames to its next lane change */
+/* The better their AI, the sooner they weave. */
+static unsigned int lane_rest(unsigned int frames_) {
+  return frames_ * bb_by_ai(3, 2, 1) >> 1;
+}
 
 /* Road pickups */
 static unsigned char pk_on[MAX_PICKUP];
@@ -713,7 +717,7 @@ static void spawn_traffic_car(unsigned char kind, int z_q, int x_pos,
     t_z[i] = z_q;
     t_x[i] = t_target_x[i] = x_pos;
     t_spd[i] = t_cruise[i] = t_want[i] = spd16;
-    t_think[i] = 60 + bb_rnd();
+    t_think[i] = lane_rest(60 + bb_rnd());
     t_zrem[i] = 0;
     t_flags[i] = t_sig[i] = 0;
     return;
@@ -839,7 +843,7 @@ static void drive_car(unsigned char i) {
     else if (!(t_flags[i] & TF_MOVING) && lane_free(i, t_target_x[i]))
       t_flags[i] |= TF_MOVING;
   } else if (!--t_think[i]) {
-    t_think[i] = 125;
+    t_think[i] = lane_rest(125);
     gap = x > CAR_HALF_W ? 0 : LANE_UNIT;
     if (free_road || !lane_free(i, gap)) return;
     t_target_x[i] = gap;
@@ -855,7 +859,7 @@ static void drive_car(unsigned char i) {
   } else {
     x += gap;
     t_flags[i] &= (unsigned char)~(TF_SIGNAL | TF_MOVING);
-    t_think[i] = 150 + bb_rnd();
+    t_think[i] = lane_rest(150 + bb_rnd());
   }
   t_x[i] = x;
 }
@@ -1223,7 +1227,7 @@ static void step_driving(void) {
 static void title(void) {
   start_trip(STATE_TITLE);
   bb_music(SONG_POSTCARD);
-  bb_text(4, 22, "LEFT RIGHT: RADIO  FIRE: DRIVE", BB_LIGHTGREY);
+  bb_text(4, 22, "UP DOWN: RADIO     FIRE: DRIVE", BB_LIGHTGREY);
   bb_text(4, 23, "UP: GAS  DOWN: BRAKE  FIRE: N2O", BB_LIGHTGREY);
   if (best) {
     bb_text(14, 0, "HI", BB_YELLOW);
@@ -1234,8 +1238,9 @@ static void title(void) {
     draw_road();
     draw_sprites();
     if (bb_frames & 1) ++dist_m;
-    if (bb_btnp(BB_LEFT | BB_RIGHT)) {
-      station = (station + (bb_btnp(BB_LEFT) ? 4 : 1)) % 5;
+    bb_ai_choice(5);
+    if (bb_btnp(BB_UP | BB_DOWN)) {
+      station = (station + (bb_btnp(BB_UP) ? 4 : 1)) % 5;
       bb_music(station);
     }
     bb_text(15, 6, stations[station], BB_YELLOW);
