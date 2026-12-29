@@ -460,20 +460,18 @@ dialog[open] { animation: rise 160ms ease-out; }
 @media (max-width: 900px) { #emu-share .label, #emu-tools .label, #emu-full .label { display: none; } }
 .emu-title { font-size: 14px; letter-spacing: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .emu-status { margin-left: auto; font-size: 13px; color: var(--text-dim); min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } /* one line: a status that wraps moves the buttons */
-.emu-stage { flex: 1; min-height: 0; display: grid; place-items: center; padding: 18px; }
+.emu-stage { flex: 1; min-height: 0; display: grid; place-items: center; padding: 18px; container-type: size; }
+/* the screen is as big as its stage leaves room for, whatever is round it (the bar, the note, the Tools, the stick) */
 .emu-frame {
   --shape: calc(4 / 3); /* the C64's picture: with its border, then without */
   &.borderless { --shape: 1.5; }
-  width: min(100%, (100vh - 150px) * var(--shape)); width: min(100%, (100dvh - 150px) * var(--shape)); aspect-ratio: var(--shape); max-height: 100%;
+  width: min(100cqw - 2 * var(--gutter, 0px), 100cqh * var(--shape)); aspect-ratio: var(--shape);
   border: 0; border-radius: var(--radius); background: #000;
   /* a plum bezel with a crust edge, the screen's glow warming the room */
   box-shadow:
     0 0 0 10px var(--raised), 0 0 0 11px rgb(from var(--glint) r g b / 0.06), 0 0 0 13px var(--edge),
     0 0 90px rgb(from var(--accent) r g b / 0.16), 0 24px 60px rgb(from var(--shade) r g b / 0.8);
 }
-/* at a desk, the screen is as big as its stage leaves room for, whatever a look puts round it (the bar, the note, the Tools) */
-.emu:not(.touch) .emu-stage { container-type: size; }
-.emu:not(.touch) .emu-frame { width: min(100cqw, 100cqh * var(--shape)); }
 .emu-loading { text-align: center; font: 13px/2 var(--pixel-font); color: var(--text-dim); }
 .emu-loading .bar { width: 260px; height: 10px; margin: 10px auto; border-radius: 3px; background: var(--edge); overflow: hidden; }
 .emu-loading .bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--accent-deep), var(--accent), var(--highlight)); box-shadow: 0 0 12px rgb(from var(--accent) r g b / 0.6); transition: width 150ms; }
@@ -481,28 +479,28 @@ dialog[open] { animation: rise 160ms ease-out; }
 .emu-error { color: var(--text); max-width: 520px; text-align: center; font-size: 14px; }
 .emu-error b { display: block; font: 14px var(--pixel-font); color: var(--danger); margin-bottom: 8px; }
 .emu-error button { margin-top: 16px; }
-/* at the foot of the screen, letting the tap through; any tap starts the sound (emu.js) */
+/* under the screen, never over it (the screen makes room); any tap starts the sound (emu.js) */
 .emu-sound {
-  position: absolute; bottom: 48px; left: 50%; transform: translateX(-50%); z-index: 2; margin: 0; white-space: nowrap;
+  flex: none; width: max-content; margin: 8px auto; white-space: nowrap;
   padding: 7px 12px; border-radius: 999px; pointer-events: none;
   font: 700 12px var(--ui-font); color: var(--on-danger); background: var(--highlight);
   box-shadow: 0 4px 14px rgb(from var(--shade) r g b / 0.5);
   animation: nudge 1.6s ease-in-out infinite;
 }
-@keyframes nudge { 50% { transform: translateX(-50%) translateY(3px); } }
+@keyframes nudge { 50% { transform: translateY(3px); } }
 @media (prefers-reduced-motion: reduce) { .emu-sound { animation: none; } }
 
-/* Fullscreen is the game and nothing else. The bar shows at the start, then when the mouse is at the top
-   (a finger can't hover: there it stays, with the way back). */
+/* Fullscreen is the game and nothing else. The bar shows at the start, then when the mouse is at the top, and the game
+   makes room for it (a finger can't hover: there it stays, with the way back). */
 @media not (pointer: coarse) { .emu:fullscreen:not(.touch) {
   background: #000;
-  .emu-bar { position: absolute; inset: 0 0 auto; z-index: 3; opacity: 0; transition: opacity 200ms; animation: bar-first 4s; }
-  .emu-bar:is(:hover, :has(:focus-visible)) { opacity: 1; }
+  .emu-bar { animation: bar-first 4s; }
+  .emu-bar:not(:hover, :has(:focus-visible)) { position: absolute; inset: 0 0 auto; z-index: 3; height: 4px; padding: 0; overflow: hidden; opacity: 0; }
   .emu-stage { padding: 0; }
   .emu-frame { border-radius: 0; box-shadow: none; }
   .emu-note { display: none; }
 } }
-@keyframes bar-first { 0%, 85% { opacity: 1; } }
+@keyframes bar-first { 0%, 99% { position: static; height: 48px; padding: 4px 14px; opacity: 1; } }
 
 /* ── Touch pad: a stick and fire button beside the screen ────────── */
 
@@ -520,7 +518,7 @@ dialog[open] { animation: rise 160ms ease-out; }
 }
 .emu.touch .emu-stage { padding: 4px; }
 .emu.touch .emu-note { display: none; }
-.emu.touch .emu-sound { position: static; align-self: center; transform: none; animation: none; margin-top: 10px; } /* (between the screen and the stick, over neither) */
+.emu.touch .emu-sound { animation: none; }
 .pad-keys { display: grid; grid-template-columns: repeat(6, 1fr); gap: 5px; }
 .pad-key:nth-child(7) { grid-column: span 2; } /* RUN/STOP is the widest: two cells, so the eleven keys make two even rows of six */
 .key.pill.pad-key { font-size: 9px; padding: 8px 9px 10px; touch-action: none; }
@@ -528,18 +526,23 @@ dialog[open] { animation: rise 160ms ease-out; }
 /* The stick and FIRE are the <blip-deck> control deck: it draws itself, and only needs a place. */
 .emu.touch .pad blip-deck { align-self: end; --blip-deck-cap: clamp(40px, min(22vw, (100dvh - 75vw - var(--over, 140px)) / 2.9), 96px); }
 .emu.touch .pad:has(.pad-key) { --over: 240px; }
-/* Landscape phones: the screen in the middle, stick left, fire right. */
+/* Held sideways, a phone or a tablet: the screen in the middle, stick left, fire right. */
+@media (orientation: landscape) {
+  /* The deck lies over the whole screen with its stick and FIRE in the gutters (layout="landscape"), so the pad holds
+     only the key row, under the screen. A gutter is 1.85 caps, room for the stick and for the way back over it, clear of a phone's notch. */
+  .emu.touch {
+    --blip-deck-cap: clamp(60px, 8.5vh, 88px);
+    --gutter: calc(max(10px, env(safe-area-inset-left), env(safe-area-inset-right)) + 1.85 * var(--blip-deck-cap));
+  }
+  .pad-keys { grid-template-columns: repeat(12, 1fr); }
+  .emu.touch .emu-stage { padding: 6px; }
+  .emu.touch .emu-frame { box-shadow: 0 0 0 6px var(--raised), 0 0 0 8px var(--edge); }
+  .emu.touch .pad { padding: 6px 10px 8px; }
+  .emu.touch .pad blip-deck { position: fixed; inset: 0; z-index: 5; --blip-deck-cap: inherit; }
+}
+@media (orientation: landscape) and (min-width: 901px) { .emu.touch:has(.emu-tools:not([hidden])) .pad blip-deck { right: 360px; } } /* (the Tools beside the game) */
 @media (orientation: landscape) and (max-height: 600px) {
   .emu.touch .emu-bar { padding: 6px 12px 9px; }
-  .emu.touch .emu-sound { position: absolute; transform: translateX(-50%); }
-  .pad-keys { grid-template-columns: repeat(12, 1fr); }
-  /* dvh: the height Safari leaves between its toolbars; the keys get a row under the screen */
-  .emu.touch .emu-stage { flex: 1; padding: 6px; align-items: start; }
-  .emu.touch .emu-frame { width: calc((100vh - 140px) * var(--shape)); width: calc((100dvh - 140px) * var(--shape)); box-shadow: 0 0 0 6px var(--raised), 0 0 0 8px var(--edge); }
-  /* Sideways the deck lies over the whole screen with its stick and FIRE in the gutters (layout="landscape"),
-     so the pad holds only the key row: given the upright pad's 200px it squeezed the stage. */
-  .emu.touch .pad { flex: none; min-height: 0; padding: 6px 10px 8px; }
-  .emu.touch .pad blip-deck { position: fixed; inset: 0; z-index: 5; align-self: stretch; --blip-deck-cap: 60px; }
   /* fullscreen (or an iPhone, which has none): the game as high as the screen; the way back and the way out in the corners beside it */
   .emu:is(:fullscreen, .always-full) {
     background: #000;
@@ -547,9 +550,9 @@ dialog[open] { animation: rise 160ms ease-out; }
     .emu-bar > :not(#emu-close, #emu-space, #emu-full), .pad-keys, .emu-note { display: none; }
     #emu-space { position: absolute; right: 0; top: calc(100dvh - 44px); }
     .emu-bar .key { pointer-events: auto; }
-    .emu-stage { padding: 0; align-items: center; }
-    .emu-frame { width: min(100dvh * var(--shape), 100vw - 230px); max-height: none; border-radius: 0; box-shadow: none; }
-    .pad { padding: 0; }
+    .emu-stage { padding: 0; }
+    .emu-frame { border-radius: 0; box-shadow: none; }
+    .pad { padding: 0; gap: 0; }
   }
 }
 
@@ -584,6 +587,7 @@ dialog[open] { animation: rise 160ms ease-out; }
   transition: opacity 200ms ease, transform 200ms ease;
 }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
+:root:has(.emu:not([hidden])) .toast { top: 4px; bottom: auto; width: max-content; } /* (over the player's bar, not its game) */
 
 /* ── Small screens ───────────────────────────────────────────────── */
 
@@ -657,13 +661,13 @@ button, a, label, select, .card, .tune { -webkit-tap-highlight-color: transparen
   .emu-tools { width: auto; max-height: 50vh; box-shadow: inset 0 2px 0 var(--accent-deep); }
   /* (over the stick: the game whole, for a search goes on while you play, the Tools scrolling in what is left) */
   .emu.touch .emu-tools { flex: 1 1 0; min-height: 120px; max-height: none; }
-  .emu.touch .emu-stage:has(+ .emu-tools:not([hidden])) { flex: none; }
+  .emu.touch .emu-stage:has(+ .emu-tools:not([hidden])) { flex: none; container-type: inline-size; }
 }
 /* a phone with no room for both: the stick is back when the Tools close (a search waits); sideways, they are beside the game */
-@media (max-height: 700px) { .emu.touch:has(.emu-tools:not([hidden])) .pad { display: none; } }
+@media (max-height: 700px), (orientation: landscape) and (max-width: 900px) { .emu.touch:has(.emu-tools:not([hidden])) .pad { display: none; } }
 @media (orientation: landscape) and (max-height: 600px) {
   .emu-main { flex-direction: row; }
-  .emu.touch .emu-stage:has(+ .emu-tools:not([hidden])) { flex: 1 1 auto; }
+  .emu.touch .emu-stage:has(+ .emu-tools:not([hidden])) { flex: 1 1 auto; container-type: size; --gutter: 0px; }
   .emu .emu-tools, .emu.touch .emu-tools { flex: none; width: 50%; max-height: none; }
 }
 .tools-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; font: 13px var(--pixel-font); letter-spacing: 1px; }
@@ -721,7 +725,7 @@ button, a, label, select, .card, .tune { -webkit-tap-highlight-color: transparen
   & .emu { inset: var(--in-top) var(--in-right) var(--in-bottom) var(--in-left); }
   /* an iPhone held sideways: the game to the edges, the way back beside the notch */
   @media (orientation: landscape) and (max-height: 600px) {
-    & .emu.always-full { inset: 0; .emu-bar { padding-left: env(safe-area-inset-left); } }
+    & .emu.always-full { inset: 0; .emu-bar { padding-left: calc(env(safe-area-inset-left) - 6px); } } /* (6px into the inset, which is wider than the notch: clear of the picture) */
   }
 }
 }

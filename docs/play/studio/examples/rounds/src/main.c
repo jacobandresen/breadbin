@@ -1960,7 +1960,7 @@ int main(void) {
         if (state_t == 40 && bb_btnp(BB_FIRE))
           begin_ride();
         else if (!--cont_t)
-          bb_text(15, 16, "PRESS FIRE", BB_WHITE);
+          show_title();
       } else if (state_t == 40 && bb_btnp(BB_FIRE)) {
         show_title();
       }

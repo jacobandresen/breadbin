@@ -7,7 +7,7 @@
 //   gen/music.s    the instruments, patterns and songs for the player
 //   gen/bb.h ...   the runtime (bb.h, bb.c, bbfast.s, bbirq.s, bbsound.s; the points
 //                  that rise, bbpop.h, and the screens' common parts, bbgame.h, for a game that includes them; and the pixels,
-//                  bbpixel.c and bbdraw.s, and square root and angle, bbmath.c, for a project that calls them)
+//                  bbpixel.c and bbdraw.s, and square root and angle, bbmath.c, and the parts of blip-ai, ai_*.c, for a project that calls them)
 //
 // gen/ is output, like a build folder: the editors are where assets change.
 // It is written to the project folder too, so `make` with a native cc65
@@ -19,19 +19,32 @@ import { roomTiles, rle, propTable, propValues } from './assets/map.js';
 import { musicSource } from './assets/music.js';
 import { resourceText } from './resource.js';
 
-const RUNTIME = ['bb.h', 'bbshared.h', 'bbdigits.h', 'bbpop.h', 'bbgame.h', 'bb.c', 'bbfast.s', 'bbirq.s', 'bbsound.s'];
+const RUNTIME = ['bb.h', 'bbshared.h', 'bbdigits.h', 'bbpop.h', 'bbgame.h', 'ai/ai.h', 'bb.c', 'bbfast.s', 'bbirq.s', 'bbsound.s'];
 /** The pixel code: in gen/ for a project that draws pixels, else empty stand-ins (see generate). */
 export const PIXELS = ['bbpixel.c', 'bbdraw.s'];
-/** What calculates in 32 bits (square root, angle, long numbers), the same way. */
-const MATH = 'bbmath.c';
-const MATH_CALLS = /\bbb_(isqrt|atan2|num32)\b/;
+/** Single files that come only with a project that calls them: what calculates in 32 bits, and the parts of blip-ai
+ * (runtime/ai/ is a release of it, unaltered; those that throw its dice need them). */
+const PARTS = {
+  'bbmath.c': /\bbb_(isqrt|num32)\b/,
+  'ai/ai_dice.c': /\bai_(dice|plan|learn|pick|tune_\w+)\b/,
+  'ai/ai_way.c': /\b(ai_way|bb_atan2)\b/,
+  'ai/ai_steer.c': /\bai_steer\b/,
+  'ai/ai_map.c': /\bai_map_\w+/,
+  'ai/ai_plan.c': /\bai_plan\b/,
+  'ai/ai_learn.c': /\bai_(learn|pick)\b/,
+  'ai/ai_draw.c': /\bai_draw\b/,
+  'ai/ai_notice.c': /\bai_notice\b/,
+  'ai/ai_tune.c': /\bai_tune_\w+/,
+};
+/** Where a runtime file goes in a project: gen/ has no folders. */
+const inGen = (file) => `gen/${file.replace('ai/', '')}`;
 const PIXEL_CALLS = /\bbb_(bitmap|textmode|plot|pget|ray|line|rect|fill|circle|disc|ink|btext|bnum|blit|grab|pen)\b/;
 
 /** Does the project's code (not gen/) use the pixel functions? */
 const calls = (files, names) => Object.entries(files).some(([p, t]) => /\.(c|h)$/.test(p) && !/^gen\//.test(p) && typeof t === 'string' && names.test(t));
 export const drawsPixels = (files) => calls(files, PIXEL_CALLS);
-/** Does it call any of bbmath.c? */
-export const usesMath = (files) => calls(files, MATH_CALLS);
+/** Which of PARTS it calls. */
+export const usedParts = (files) => Object.keys(PARTS).filter((part) => calls(files, PARTS[part]));
 export { ASSET_PATHS as ASSET_FILES } from './project.js';
 import { ASSET_PATHS as ASSET_FILES } from './project.js';
 
@@ -216,8 +229,8 @@ export function assetBytes({ sprites, tiles }) {
 
 let runtime = null;
 /** The runtime library's files, as gen/<name>. */
-async function runtimeFiles(pixels, math) {
-  runtime ??= Promise.all([...RUNTIME, ...PIXELS, MATH].map(async (f) => [`gen/${f}`, await resourceText(`runtime/${f}`)])).then(Object.fromEntries);
+async function runtimeFiles(pixels, parts) {
+  runtime ??= Promise.all([...RUNTIME, ...PIXELS, ...Object.keys(PARTS)].map(async (f) => [inGen(f), await resourceText(`runtime/${f}`)])).then(Object.fromEntries);
   const out = { ...await runtime };
   // what a project doesn't call is left out (the pixels are 4 KB of program), and
   // gen/ still holds the same files (a native make builds alike)
@@ -225,7 +238,7 @@ async function runtimeFiles(pixels, math) {
     out['gen/bbpixel.c'] = '/* gen/bbpixel.c - empty: this project calls none of the pixel functions\n * (bb_bitmap, bb_plot, bb_blit...), so the Studio leaves their code out. */\ntypedef int bb_no_pixels;\n';
     out['gen/bbdraw.s'] = '; gen/bbdraw.s - empty: this project calls none of the pixel functions, so the\n; Studio leaves their code out (see gen/bbpixel.c).\n';
   }
-  if (!math) out['gen/bbmath.c'] = '/* gen/bbmath.c - empty: this project calls none of bb_isqrt, bb_atan2 and bb_num32. */\ntypedef int bb_no_math;\n';
+  for (const part of Object.keys(PARTS)) if (!parts.includes(part)) out[inGen(part)] = `/* ${inGen(part)} - empty: this project calls nothing in it. */\ntypedef int no_${part.replace(/^ai\/|\.c$/g, '')};\n`;
   return out;
 }
 
@@ -247,7 +260,7 @@ function readAssets(files) {
 /** Everything gen/ holds for the project `files`. */
 export async function generate(files) {
   const assets = generateAssets(readAssets(files));
-  const out = { ...(await runtimeFiles(drawsPixels(files), usesMath(files))), ...assets };
+  const out = { ...(await runtimeFiles(drawsPixels(files), usedParts(files))), ...assets };
   Object.defineProperty(out, 'warnings', { value: assets.warnings, enumerable: false });
   return out;
 }

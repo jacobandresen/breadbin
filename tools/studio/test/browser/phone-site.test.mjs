@@ -22,7 +22,7 @@ const small = (page) => page.evaluate(() => {
   return out;
 });
 
-for (const [what, tap] of [['the C64', '.emu-frame'], ['FIRE', 'blip-deck']]) {
+for (const [what, tap] of [['the C64', '.emu-frame'], ['FIRE', 'blip-deck'], ['the words', '.emu-sound']]) {
   test(`"Tap for sound" goes away at a tap on ${what}, with the sound on`, { skip: offline, timeout: 90000 }, async () => {
     const page = await phone({ allow: EMULATOR });
     // (puppeteer's evaluate counts as a tap: until the real one, the page tells about the popup itself)
@@ -39,8 +39,13 @@ for (const [what, tap] of [['the C64', '.emu-frame'], ['FIRE', 'blip-deck']]) {
     const c = await c64(page, '#emu-stage');
     const r = await page.$eval(`#emu ${tap}`, (e) => e.getBoundingClientRect().toJSON());
     await page.touchscreen.tap(r.left + r.width * 0.8, r.top + r.height / 2);
-    await page.waitForFunction(() => document.querySelector('#emu-sound').hidden, { timeout: 5000 });
+    await page.waitForFunction(() => document.querySelector('#emu-sound').hidden, { timeout: 500 });
+    await sleep(2500);
+    assert.ok(await page.$eval('#emu-sound', (e) => e.hidden), 'and stays away');
     assert.equal(await c.frame.evaluate('audioContext.state'), 'running');
+    // the sound stopped from outside (a phone call): it asks again
+    await c.frame.evaluate('audioContext.suspend()');
+    await page.waitForFunction(() => !document.querySelector('#emu-sound').hidden, { timeout: 5000 });
     assert.deepEqual(await small(page), []);
     assert.deepEqual(page.errors, []);
   });

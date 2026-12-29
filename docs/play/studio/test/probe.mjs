@@ -1,42 +1,6 @@
-// blip-playtests.mjs - bridges Blip's Rust PLAYTHROUGHS (crates/*/src/bot.rs)
-// to Breadbin's C64 emulator (breadbin.wasm) via VIC-II hardware registers,
-// C64 Screen RAM ($C000-$C3E7), and cc65 linker maps (game.map).
-//
-// Zero changes to /opt/Projects/blip (read-only) and zero overhead in C64 .prgs.
+// What a C64 game in the emulator (breadbin.wasm) shows without being asked: its sprites, its screen, and its variables by the names in the linker's game.map.
 
 import fs from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-
-const _here = path.dirname(fileURLToPath(import.meta.url));
-const _siblingBlip = path.resolve(_here, '../../../../../blip');
-const DEFAULT_BLIP_ROOT = process.env.BLIP_ROOT || (fs.existsSync(_siblingBlip) ? _siblingBlip : '/opt/Projects/blip');
-
-/** Parse Blip's `pub const PLAYTHROUGHS: &[Playthrough]` from crates/<game>/src/bot.rs. */
-export function loadBlipPlaythroughs(game, blipRoot = DEFAULT_BLIP_ROOT) {
-  const botPath = path.join(blipRoot, 'crates', game, 'src', 'bot.rs');
-  if (!fs.existsSync(botPath)) return [];
-  const src = fs.readFileSync(botPath, 'utf8');
-  const start = src.indexOf('pub const PLAYTHROUGHS');
-  if (start < 0) return [];
-  const end = src.indexOf('];', start);
-  const block = end > start ? src.slice(start, end) : src.slice(start);
-  const out = [];
-  const entryRe = /Playthrough\s*\{([\s\S]*?)\}/g;
-  for (const m of block.matchAll(entryRe)) {
-    const body = m[1];
-    const name = /name:\s*"([^"]+)"/.exec(body)?.[1];
-    if (!name) continue;
-    const seconds = Number(/seconds:\s*([\d.]+)/.exec(body)?.[1] || 60);
-    const goals = [];
-    for (const g of body.matchAll(/(AtLeast|AtMost|Ends)\(\s*"([^"]+)"(?:,\s*([^)]+))?\)/g)) {
-      const val = g[3] ? Number(g[3].trim()) : null;
-      goals.push({ kind: g[1], metric: g[2], value: Number.isFinite(val) ? val : g[3]?.trim() || null });
-    }
-    out.push({ name, seconds, goals });
-  }
-  return out;
-}
 
 /** Parse cc65 ld65 `game.map` export addresses into `{ _sym: addr }`. */
 export function loadSymbols(mapPath) {

@@ -12,11 +12,11 @@
 #   make look-<game>   # one game: its assets and program made again, its score and its sheet target/graphics/<game>.png
 #   make rules         # play every game's rules (<game>.spec in the blip-spec repository) on its C code
 #   make rules-<game>  # one game's
+#   make players-<game> # the program blip-spec's players play the game through (test/players.mjs)
 #   make clean         # remove built binaries and object files
 
 GAMES = bubbler bouncer rally serpent adder defender meteors kubo warlock raider rounds orbit brawler coast
 PIXEL_GAMES = adder meteors orbit
-MATH_GAMES  = meteors raider
 
 BLIP      ?= ../../../../blip
 BLIP_SPEC ?= ../../../../blip-spec
@@ -33,24 +33,40 @@ RULES  := ../../../target/specs
 
 RT_BASE  = runtime/bb.c runtime/bbfast.s runtime/bbirq.s runtime/bbsound.s
 RT_PIXEL = $(RT_BASE) runtime/bbpixel.c runtime/bbdraw.s
+# made into a library, of which a game gets the files it calls
+PARTS = bbmath.c $(notdir $(wildcard runtime/ai/*.c))
 
-.PHONY: $(addprefix look-,bubbler bouncer rally serpent adder defender meteors kubo warlock raider rounds orbit brawler coast) all c64 linux test-linux playtest graphics rules clean $(GAMES) $(addprefix rules-,$(GAMES)) $(addprefix linux-,$(GAMES)) $(addprefix run-,$(GAMES)) $(addprefix install-,$(GAMES)) $(addprefix uninstall-,$(GAMES))
+.PHONY: $(addprefix look-,bubbler bouncer rally serpent adder defender meteors kubo warlock raider rounds orbit brawler coast) all c64 linux test-linux playtest graphics rules clean $(GAMES) $(addprefix build-,$(GAMES)) $(addprefix rules-,$(GAMES)) $(addprefix players-,$(GAMES)) $(addprefix linux-,$(GAMES)) $(addprefix run-,$(GAMES)) $(addprefix install-,$(GAMES)) $(addprefix uninstall-,$(GAMES))
 
 all: c64
 c64: $(GAMES)
 
-$(GAMES):
-	@RT_SRCS="$(if $(filter $@,$(PIXEL_GAMES)),$(RT_PIXEL),$(RT_BASE)) $(if $(filter $@,$(MATH_GAMES)),runtime/bbmath.c)"; \
-	C64_SRCS=$$(ls examples/$@/src/*.c examples/$@/src/*.s examples/$@/gen/*.s examples/$@/gen/*.c 2>/dev/null | grep -v 'linux\.c$$' | sort); \
-	rm -rf $(OBJ)/$@ && mkdir -p $(OBJ)/$@ && cp examples/$@/src/*.[chs] examples/$@/gen/*.[chs] runtime/*.[chs] $(OBJ)/$@ 2>/dev/null; \
-	OUT=$$PWD/examples/$@; cd $(OBJ)/$@ && CC65_HOME=$(CC65_H) $(CL65ABS) -t c64 -Oirs -Cl \
-	  -Wl -D,__HIMEM__=0xC000,-D,__STACKSIZE__=0x400 -m $$OUT/game.map -o $$OUT/game.prg $$(basename -a $$C64_SRCS $$RT_SRCS)
-	@echo "C64   examples/$@/game.prg ($$(wc -c < examples/$@/game.prg) bytes)"
+# The shared rules a game's spec names.
+shared_specs = $(patsubst %,$(BLIP_SPEC)/shared/%.spec,$(shell sed -n 's/^shares *//p' $(BLIP_SPEC)/$1.spec 2>/dev/null | sed 's/ *\#.*//; s/ /-/g'))
+# What a game is made of; a program is built again when one of them is newer.
+RUNTIME = $(wildcard runtime/*.[chs] runtime/ai/*.[ch])
+AI = -I runtime/ai $(wildcard runtime/ai/*.c)
+game_src = $(wildcard examples/$1/src/*.[chs] examples/$1/gen/*.[chs])
+
+$(GAMES): %: examples/%/game.prg
+
+.SECONDEXPANSION:
+$(patsubst %,examples/%/game.prg,$(GAMES)): examples/%/game.prg: $$(call game_src,$$*) $(RUNTIME) Makefile
+	@$(MAKE) -s build-$*
+
+$(addprefix build-,$(GAMES)): build-%:
+	@RT_SRCS="$(if $(filter $*,$(PIXEL_GAMES)),$(RT_PIXEL),$(RT_BASE))"; \
+	C64_SRCS=$$(ls examples/$*/src/*.c examples/$*/src/*.s examples/$*/gen/*.s examples/$*/gen/*.c 2>/dev/null | grep -v 'linux\.c$$' | sort); \
+	rm -rf $(OBJ)/$* && mkdir -p $(OBJ)/$* && cp examples/$*/src/*.[chs] examples/$*/gen/*.[chs] $(RUNTIME) $(OBJ)/$* 2>/dev/null; \
+	OUT=$$PWD/examples/$*; export CC65_HOME=$(CC65_H); cd $(OBJ)/$* && $(CL65ABS) -t c64 -Oirs -Cl -c $(PARTS) && $(CC65_H)/bin/ar65 r parts.lib $(PARTS:.c=.o) && \
+	$(CL65ABS) -t c64 -Oirs -Cl \
+	  -Wl -D,__HIMEM__=0xC000,-D,__STACKSIZE__=0x400 -m $$OUT/game.map -o $$OUT/game.prg $$(basename -a $$C64_SRCS $$RT_SRCS) parts.lib
+	@echo "C64   examples/$*/game.prg ($$(wc -c < examples/$*/game.prg) bytes)"
 
 linux: $(addprefix linux-,$(GAMES))
 
 $(addprefix linux-,$(GAMES)): linux-%:
-	@$(CC) -O2 -Wall -Wextra -Wno-unused-parameter -Wno-unused-function -I examples/$*/src -I examples/$*/gen -I runtime \
+	@$(CC) -O2 -Wall -Wextra -Wno-unused-parameter -Wno-unused-function -I examples/$*/src -I examples/$*/gen -I runtime $(AI) \
 	  $(SDL_CF) -o examples/$*/game-linux examples/$*/src/*.c examples/$*/gen/assets.c examples/$*/gen/linux.c runtime/bb_linux.c $(SDL_LD) -lm
 	@echo "Linux examples/$*/game-linux"
 
@@ -81,18 +97,33 @@ $(addprefix look-,$(GAMES)): look-%:
 	@$(MAKE) -s $*
 	@BLIP=$(BLIP) python3 test/graphics.py $*
 
-# Every game that has its rules connected is played, also after one that breaks a rule; the others are named.
+# Every game that has its rules connected is played, also after one that breaks a rule; the others are named. A game that
+# kept its rules is played again only when its code, its rules.c, the runner, the runtime or its spec is newer (all: make -B rules).
 RULED = $(patsubst examples/%/test/rules.c,%,$(wildcard examples/*/test/rules.c))
 rules:
 	@$(MAKE) -s -k $(addprefix rules-,$(RULED))
-	@echo "not connected to a spec yet: $(filter-out $(RULED),$(GAMES))"
+	@echo "rules: every other game is as it was when it kept them$(if $(filter-out $(RULED),$(GAMES)),; not connected to a spec: $(filter-out $(RULED),$(GAMES)))"
 
-$(addprefix rules-,$(GAMES)): rules-%:
+# A game under test, for this computer: its code, its rules.c and the stage it runs on.
+STAGE = test/stage.c test/stage.h test/spec.h
+stage_src = $(call game_src,$1) examples/$1/test/rules.c $(RUNTIME) $(STAGE)
+staged = $(CC) -std=gnu11 -O1 -g -Wall -Wextra -Wno-unused-parameter -Wno-unused-function -funsigned-char -DBB_TEST \
+  -I test -I runtime $(AI) -I examples/$1/src -I examples/$1/gen $(SDL_CF) test/stage.c examples/$1/test/rules.c \
+  examples/$1/gen/assets.c examples/$1/gen/linux.c runtime/bb_linux.c
+
+$(addprefix players-,$(GAMES)): players-%: $(RULES)/%-play
+$(patsubst %,$(RULES)/%-play,$(GAMES)): $(RULES)/%-play: $$(call stage_src,$$*) test/play.c
 	@mkdir -p $(RULES)
-	@$(CC) -std=gnu11 -O1 -g -Wall -Wextra -Wno-unused-parameter -Wno-unused-function -funsigned-char -DBB_TEST \
-	  -I test -I runtime -I examples/$*/src -I examples/$*/gen $(SDL_CF) -o $(RULES)/$* \
-	  test/spec.c examples/$*/test/rules.c examples/$*/gen/assets.c examples/$*/gen/linux.c runtime/bb_linux.c $(SDL_LD) -lm
+	@$(call staged,$*) test/play.c -o $@ $(SDL_LD) -lm
+
+$(addprefix rules-,$(GAMES)): rules-%: $(RULES)/%.kept
+
+$(patsubst %,$(RULES)/%.kept,$(GAMES)): $(RULES)/%.kept: $$(call stage_src,$$*) test/spec.c \
+  $(BLIP_SPEC)/%.spec $$(call shared_specs,$$*)
+	@mkdir -p $(RULES)
+	@$(call staged,$*) test/spec.c -o $(RULES)/$* $(SDL_LD) -lm
 	@$(RULES)/$* $(BLIP_SPEC)/$*.spec
+	@touch $@
 
 clean:
 	@for g in $(GAMES); do rm -f examples/$$g/game.prg examples/$$g/game.map examples/$$g/game-linux examples/$$g/src/*.o examples/$$g/gen/*.o; done

@@ -30,6 +30,8 @@
 #ifndef BB_H
 #define BB_H
 
+#include "ai.h" /* what opponents think with (blip-ai): ai_way, ai_steer, ai_plan... */
+
 #ifndef __CC65__
 #define __fastcall__
 #endif
@@ -362,7 +364,7 @@ int __fastcall__ bb_sinr(unsigned char a, unsigned char r);
 /* `r` (0..255) times the cosine of angle `a`. */
 #define bb_cosr(a, r) bb_sinr((unsigned char)((a) + 64), r)
 /* Angle of vector (`dx`, `dy`) in 256ths of a turn: 0 right, 64 down, 128 left, 192 up. */
-unsigned char __fastcall__ bb_atan2(int dy, int dx);
+#define bb_atan2(dy, dx) ai_way(dx, dy)
 /* Absolute value of signed integer `x`. */
 int __fastcall__ bb_abs(int x);
 /* Clamp signed integer `v` to the inclusive range `lo`..`hi`. */

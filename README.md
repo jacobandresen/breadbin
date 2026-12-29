@@ -70,7 +70,7 @@ starts on the C64 beside the code, built in under a second.
   Serpent, Adder, Defender, Meteors, Kubo, Warlock, Raider, Rounds, Orbit,
   Brawler and Coast — at 50 frames a second, with local 2-player support where
   it fits — plus **Pixels**, a tour of lines, circles and blits. They keep the same written rules
-  as the Blip arcade's own versions ([blip-spec](https://github.com/jacobandresen/blip-spec) v1.1.0).
+  as the Blip arcade's own versions ([blip-spec](https://github.com/jacobandresen/blip-spec) v1.2.0).
 - **Peek, poke and pixels**: a 320x200 bitmap with blits thirty times faster
   than plotting.
 - **Tune it while it plays**: sliders under the C64 change the game's
@@ -166,6 +166,8 @@ Breadbin runs on free software, each under its own licence:
   code editor (MIT), as [breadbin's fork](https://github.com/jacobandresen/vscode).
 - [blip-spec](https://github.com/jacobandresen/blip-spec): the rules of the
   Blip games, which the C64 versions are tested against, game by game.
+- [blip-ai](https://github.com/jacobandresen/blip-ai): how the games' opponents
+  find their way, steer and choose (MIT), as released, in the Studio's runtime.
 - [blip-deck](https://github.com/jacobandresen/blip-deck): the touch pad's
   arcade stick and FIRE button (MIT), loaded from jsDelivr at a pinned tag.
 - [Noto Emoji](https://fonts.google.com/noto/specimen/Noto+Emoji) from Google

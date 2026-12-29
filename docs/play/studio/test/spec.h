@@ -5,7 +5,7 @@
  *   #include "spec.h"
  *   #include "game.h"      // the game's src/main.c, its ints 16 bits as on the C64
  *
- * and answers for the words of blip-spec's <game>.spec (its format: that repository's README). Each case runs in a process of its
+ * and answers for the words of blip-spec's <game>.spec (its format: that repository's FORMAT.md). Each case runs in a process of its
  * own, on a game fresh from bb_init(); the real main loop runs, one bb_frame() at a time. */
 #ifndef SPEC_H
 #define SPEC_H
@@ -14,20 +14,10 @@
 #include <string.h>
 #include "bb.h"
 #include "assets.h"
+#include "stage.h" /* frames(), hold(), tap(), broken() */
 
 /* Is this step's phrase `s`? */
 #define IS(s) (!strcmp(words, s))
-
-/* ── for rules.c to use ── */
-
-/* Run `n` frames with the sticks as they are. */
-void frames(int n);
-/* Hold player `p`'s (1 or 2) stick at BB_ bits, until told otherwise. */
-void hold(int p, int bits);
-/* Press and let go: player `p`'s stick at `bits` for one frame, then centred for one. */
-void tap(int p, int bits);
-/* The rule cannot go on (a step that never came): fails it, with the reason. */
-void broken(const char *why);
 
 /* ── for rules.c to write ── */
 

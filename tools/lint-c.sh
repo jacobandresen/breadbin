@@ -12,8 +12,9 @@ if ! command -v clang-format >/dev/null 2>&1; then
 fi
 
 echo "lint-c: checking C formatting & 80-col line width (clang-format)"
+# (runtime/ai/ is blip-ai's, in its own layout)
 clang-format --dry-run --Werror \
-  "$STUDIO"/runtime/*.c "$STUDIO"/runtime/*.h \
+  "$STUDIO"/runtime/bb*.c "$STUDIO"/runtime/*bb*.h \
   "$STUDIO"/test/*.c "$STUDIO"/test/*.h \
   "$STUDIO"/examples/*/test/*.c \
   "$STUDIO"/examples/*/gen/*.c "$STUDIO"/examples/*/gen/*.h \
@@ -28,10 +29,10 @@ echo "lint-c: running modern C readability checks (clang-tidy)"
 for dir in "$STUDIO"/examples/*/; do
   [ -d "$dir/gen" ] || continue
   clang-tidy --quiet "$dir"/gen/assets.c "$dir"/gen/linux.c \
-    -- -std=c99 -I"$STUDIO/runtime" -I"$dir/gen" -I"$dir/src"
+    -- -std=c99 -I"$STUDIO/runtime" -I"$STUDIO/runtime/ai" -I"$dir/gen" -I"$dir/src"
   srcs=("$dir"/src/*.c)
   clang-tidy --quiet "${srcs[@]}" \
-    -- -std=c99 -I"$STUDIO/runtime" -I"$dir/gen" -I"$dir/src"
+    -- -std=c99 -I"$STUDIO/runtime" -I"$STUDIO/runtime/ai" -I"$dir/gen" -I"$dir/src"
 done
 
 echo "lint-c: ok"

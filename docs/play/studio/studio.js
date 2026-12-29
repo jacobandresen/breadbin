@@ -64,6 +64,8 @@ const SAVE_DELAY = 400;
 const TOUCH = matchMedia('(pointer: coarse)').matches;
 /** Small enough that the Studio is a phone's (studio.css's .studio[data-phone]): narrow, or a phone on its side. */
 const PHONE = matchMedia('(max-width: 900px), (pointer: coarse) and (max-height: 500px)');
+/** A phone on its side, where the Studio's deck is beside the C64 (studio.css says the same). */
+const PHONE_SIDEWAYS = '(orientation: landscape) and (max-height: 500px) and (min-width: 560px)';
 const POLL = 1500;
 const SPEEDS = [100, 50, 25]; // slow motion's steps, in percent
 
@@ -377,9 +379,9 @@ export class Studio {
     u.side = h('aside.studio-side', {},
       this.lessonCard.el,
       // Safari starts the C64's sound only after a tap inside it: the note says so, and lets the tap through
-      (u.screen = h('div.studio-screen', {}, u.stage, (u.sound = h('p.emu-sound', { hidden: true }, '🔇 Tap for sound')),
+      (u.screen = h('div.studio-screen', {}, u.stage, h('div.studio-screenfoot', {}, (u.sound = h('p.emu-sound', { hidden: true }, '🔇 Tap for sound')),
         h('button.studio-fullbtn', { onclick: () => this.fullscreen(), title: 'The C64 full screen (Alt+Enter; Esc to come back)', 'aria-label': 'Full screen' }, '⛶'),
-        (u.boxes = h('button.studio-fullbtn.studio-boxbtn', { onclick: () => this.setBoxes(!this.hitbox.on), title: 'Hitboxes: each sprite\'s box, and the boxes the game tests with bb_overlap (red where they overlap)', 'aria-label': 'Hitboxes', 'aria-pressed': 'false' }, '▢')),
+        (u.boxes = h('button.studio-fullbtn.studio-boxbtn', { onclick: () => this.setBoxes(!this.hitbox.on), title: 'Hitboxes: each sprite\'s box, and the boxes the game tests with bb_overlap (red where they overlap)', 'aria-label': 'Hitboxes', 'aria-pressed': 'false' }, '▢'))),
         this.hitbox.canvas)),
       u.debug,
       this.graphs.el,
@@ -445,7 +447,8 @@ export class Studio {
     const show = on && !!this.session;
     this.ui.deck.hidden = !show;
     if (show && !this.pad) {
-      this.pad = createPad(this.ui.deck, (m) => this.session?.send(m), { port: 2 });    } else if (!show && this.pad) {
+      this.pad = createPad(this.ui.deck, (m) => this.session?.send(m), { port: 2, sideways: PHONE_SIDEWAYS });
+    } else if (!show && this.pad) {
       this.pad.destroy();
       this.pad = null;
     }
@@ -1043,7 +1046,7 @@ export class Studio {
     }
     this.session?.stop();
     this.session = emu.run(this.ui.stage, null, {
-      onAudio: (state) => (this.ui.sound.hidden = state !== 'suspended'),
+      onSilent: (waits) => (this.ui.sound.hidden = !waits),
       kernal: await patchedKernal(store.cachedBytes),
       basic: await patchedBasic(store.cachedBytes),
       onHotkey: (key) => this.act(key),

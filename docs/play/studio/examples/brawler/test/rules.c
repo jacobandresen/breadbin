@@ -570,7 +570,7 @@ int spec_when(const char *words, double v) {
       gtimer = 0;
     }
     ease_before_think = ai_think_frames(bout);
-    ease_before_guard = ai_guard_pct(bout);
+    ease_before_guard = ai_guard_pct(1);
     rounds_lost = 1;
     fhp[0] = 0;
     step_n(115); /* finish round + 2.2s banner -> GS_CONTINUE */
@@ -778,14 +778,15 @@ int spec_fact(const char *words, double *v) {
   } else if (IS("other thinks again after")) {
     *v = ai_think_frames(bout) / 50.0;
   } else if (IS("heavy blows guarded in a hundred")) {
-    *v = ai_guard_pct(bout);
+    m = ai_sharp();
+    *v = ai_guard_pct(1) * (m < 0 ? 100 + m : 100) / 100.0; /* it hesitates */
   } else if (IS("fight"))
     *v = bout + 1;
   else if (IS("asks to go on"))
     *v = (gstate == GS_CONTINUE);
   else if (IS("opponent is easier")) {
     *v = (ai_think_frames(bout) > ease_before_think &&
-          ai_guard_pct(bout) < ease_before_guard);
+          ai_guard_pct(1) < ease_before_guard);
   } else if (IS("game is over"))
     *v = (gstate == GS_GAMEOVER);
   else if (IS("is champion"))

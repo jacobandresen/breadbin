@@ -11,6 +11,11 @@
 
 static int rival = 1, start_x, start_y;
 
+const Tuned spec_tuned[] = {TUNED("turns a second", turn_speed, 65536 / 50.0),
+                            TUNED("seconds between gaps", gap_frames, 50),
+                            TUNED("seconds to an egg", egg_frames, 50),
+                            {0}};
+
 void spec_start(void) {
   tap(1, BB_FIRE);
 }
@@ -234,7 +239,7 @@ int spec_fact(const char *words, double *v) {
   else if (IS("egg"))
     *v = egg;
   else if (IS("egg from you"))
-    *v = hypot(egg_x - vx[0] / 128.0, egg_y - vy[0] / 128.0) / WIDE;
+    *v = egg ? hypot(egg_x - vx[0] / 128.0, egg_y - vy[0] / 128.0) / WIDE : 1;
   else if (IS("nearest head"))
     *v = nearest(0);
   else if (IS("nearest wall"))

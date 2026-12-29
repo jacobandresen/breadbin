@@ -10,15 +10,15 @@
 CL65   ?= $(shell command -v cl65 2>/dev/null || echo ../../../../../target/cc65/bin/cl65)
 CC65_H ?= $(abspath $(dir $(CL65))/..)
 RT      = $(if $(wildcard gen/bb.c),gen,../../runtime)
-RT_SRCS = $(if $(wildcard gen/bb.c),,$(RT)/bb.c $(RT)/bbfast.s $(RT)/bbirq.s $(RT)/bbsound.s $(RT)/bbmath.c)
+RT_SRCS = $(if $(wildcard gen/bb.c),,$(RT)/bb.c $(RT)/bbfast.s $(RT)/bbirq.s $(RT)/bbsound.s $(RT)/ai/ai_way.c)
 
 # (sorted: the order the Studio links them in, so both make the same program)
 SOURCES = $(sort $(filter-out gen/linux.c,$(wildcard src/*.c src/*.s gen/*.c gen/*.s))) $(RT_SRCS)
 
 game.prg: $(SOURCES) $(wildcard src/*.h gen/*.h $(RT)/*.h)
-	CC65_HOME=$(CC65_H) $(CL65) -t c64 -Oirs -Cl -I src -I gen -I $(RT) -Wl -D,__HIMEM__=0xC000,-D,__STACKSIZE__=0x400 -m game.map -o $@ $(SOURCES) && rm -f src/*.o gen/*.o $(RT)/*.o
+	CC65_HOME=$(CC65_H) $(CL65) -t c64 -Oirs -Cl -I src -I gen -I $(RT) -I $(RT)/ai -Wl -D,__HIMEM__=0xC000,-D,__STACKSIZE__=0x400 -m game.map -o $@ $(SOURCES) && rm -f src/*.o gen/*.o $(RT)/*.o $(RT)/ai/*.o
 
 clean:
-	rm -f game.prg game.map src/*.o gen/*.o $(RT)/*.o
+	rm -f game.prg game.map src/*.o gen/*.o $(RT)/*.o $(RT)/ai/*.o
 
 .PHONY: clean

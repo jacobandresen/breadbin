@@ -10,6 +10,12 @@ import { tinyPrg, tinyD64 } from './fixtures.mjs';
 const offline = !(await online()) && 'the Open ROMs (on the internet) are not reachable';
 const { server, browser } = await setup();
 
+/** Press a key of the player's bar: in fullscreen the mouse at the top brings it. */
+const bar = async (page, key) => {
+  await page.mouse.move(700, 1);
+  await page.click(key);
+};
+
 for (const tab of ['games', 'demos']) {
   test(`a card in ${tab} starts in fullscreen; closing the player leaves it`, { timeout: 60000 }, async () => {
     const ctx = await browser.createBrowserContext();
@@ -29,7 +35,7 @@ for (const tab of ['games', 'demos']) {
       }
     }
     await page.waitForFunction(() => document.fullscreenElement?.id === 'emu', { timeout: 5000 });
-    await page.click('#emu-close');
+    await bar(page, '#emu-close');
     await page.waitForFunction(() => !document.fullscreenElement, { timeout: 5000 });
     await ctx.close();
   });
@@ -59,35 +65,35 @@ test('the player bar: Port, Pad, Tools, Share, ⛶ and close each do their part'
   // Port: 2 and 1, in turn
   const port = () => page.$eval('#emu-port', (b) => b.textContent);
   const p0 = await port();
-  await page.click('#emu-port');
+  await bar(page, '#emu-port');
   assert.notEqual(await port(), p0, 'Port changes');
-  await page.click('#emu-port');
+  await bar(page, '#emu-port');
   assert.equal(await port(), p0, 'and back');
   // one file: no Disk button
   assert.ok(await page.$eval('#emu-disk', (b) => b.hidden), 'no other sides, no Disk button');
   // Pad: the on-screen joystick, on and off
   const pad = () => page.$eval('#emu-pad', (b) => b.getAttribute('aria-pressed'));
   const pad0 = await pad();
-  await page.click('#emu-pad');
+  await bar(page, '#emu-pad');
   assert.notEqual(await pad(), pad0);
   assert.equal(await page.$eval('#emu', (e) => e.classList.contains('touch')), pad0 !== 'true');
-  await page.click('#emu-pad');
+  await bar(page, '#emu-pad');
   // Tools: the drawer beside the C64
-  await page.click('#emu-tools');
+  await bar(page, '#emu-tools');
   assert.equal(await page.$eval('#emu-tools', (b) => b.getAttribute('aria-pressed')), 'true');
-  await page.click('#emu-tools');
+  await bar(page, '#emu-tools');
   assert.equal(await page.$eval('#emu-tools', (b) => b.getAttribute('aria-pressed')), 'false');
   // ⛶ leaves fullscreen and goes back in
-  await page.click('#emu-full');
+  await bar(page, '#emu-full');
   await page.waitForFunction(() => !document.fullscreenElement);
-  await page.click('#emu-full');
+  await bar(page, '#emu-full');
   await page.waitForFunction(() => document.fullscreenElement?.id === 'emu');
   // Share: a link to this game
-  await page.click('#emu-share');
+  await bar(page, '#emu-share');
   await page.waitForFunction(() => window.__copied || document.querySelector('dialog[open]'), { timeout: 5000 });
   // close: the shelf again, out of fullscreen
   await page.keyboard.press('Escape').catch(() => {});
-  await page.click('#emu-close');
+  await bar(page, '#emu-close');
   await page.waitForFunction(() => document.querySelector('#emu').hidden && !document.fullscreenElement);
   assert.deepEqual(page.errors, []);
 });
@@ -113,9 +119,9 @@ test('a demo on two disks: the Disk button shows 1/2 and turns the disk over', {
   await (await page.waitForSelector('#demos .card:not(.skeleton)', { visible: true })).click();
   await page.waitForFunction(() => !document.querySelector('#emu-disk').hidden, { timeout: 30000 });
   assert.match(await page.$eval('#emu-disk', (b) => b.textContent), /Disk 1\/2/);
-  await page.click('#emu-disk');
+  await bar(page, '#emu-disk');
   await page.waitForFunction(() => /Disk 2\/2/.test(document.querySelector('#emu-disk').textContent));
-  await page.click('#emu-disk');
+  await bar(page, '#emu-disk');
   await page.waitForFunction(() => /Disk 1\/2/.test(document.querySelector('#emu-disk').textContent));
   assert.deepEqual(page.errors, []);
 });
@@ -137,7 +143,7 @@ test('Esc closes the player when it isn\'t fullscreen (in fullscreen, Esc leaves
   const page = await gamesTab();
   await (await defender(page)).click();
   await page.waitForFunction(() => document.fullscreenElement?.id === 'emu');
-  await page.click('#emu-full');
+  await bar(page, '#emu-full');
   await page.waitForFunction(() => !document.fullscreenElement);
   await page.focus('#emu-close');
   await page.evaluate(() => document.activeElement.blur());
@@ -158,7 +164,7 @@ test('Esc goes back to the games while the game has the keys, and so does ← Ga
   await page.waitForFunction(() => !document.fullscreenElement);
   await altEnter();
   await page.waitForFunction(() => document.fullscreenElement?.id === 'emu');
-  await page.click('#emu-full');
+  await bar(page, '#emu-full');
   await page.waitForFunction(() => !document.fullscreenElement && document.activeElement.matches('.emu-bar *, body, .emu-frame'));
   await page.focus('.emu-frame');
   await page.keyboard.press('Escape');

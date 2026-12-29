@@ -66,6 +66,11 @@ void spec_start(void) {
   clear_way();
 }
 
+const Tuned spec_tuned[] = {TUNED("quick steps", streak_steps, 1),
+                            TUNED("mouse stays", mouse_frames, 50),
+                            TUNED("meals a level", apples_a_level, 1),
+                            {0}};
+
 int spec_given(const char *words, double v) {
   if (IS("level")) {
     level = (unsigned char)v;
@@ -75,12 +80,12 @@ int spec_given(const char *words, double v) {
   else if (IS("length"))
     lay((int)v);
   else if (IS("mouse")) {
-    mttl = MOUSE_FRAMES;
+    mttl = mouse_frames;
     mx = LEFT;
     my = TOP + TALL - 1;
     hop = 0;
   } else if (IS("mouse ahead")) {
-    mttl = MOUSE_FRAMES;
+    mttl = mouse_frames;
     hop = 0;
     mx = put_x = (unsigned char)ahead_x((int)v);
     my = put_y = (unsigned char)ahead_y((int)v);
@@ -117,7 +122,7 @@ int spec_when(const char *words, double v) {
   else if (IS("turn"))
     turn(n);
   else if (IS("catch mouse")) {
-    mttl = MOUSE_FRAMES;
+    mttl = mouse_frames;
     hop = 0;
     mx = (unsigned char)ahead_x(1);
     my = (unsigned char)ahead_y(1);
@@ -202,6 +207,8 @@ int spec_fact(const char *words, double *v) {
     *v = mttl > 0;
   else if (IS("mouse hops"))
     *v = dist(mx, my, put_x, put_y);
+  else if (IS("food share away"))
+    *v = dist(fx, fy, sx[head_i], sy[head_i]) / (double)(WIDE + TALL);
   else if (IS("mouse share away"))
     *v = dist(mx, my, sx[head_i], sy[head_i]) / (double)(WIDE + TALL);
   else if (IS("shears"))

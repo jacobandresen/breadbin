@@ -35,13 +35,13 @@ unsigned char min_ms = 70;    /* the quickest step */
 unsigned char level_ms = 10;  /* a step is this much quicker each level */
 unsigned char streak_steps =
   22; /* a run of quick apples is lost after this many steps */
-unsigned char hop_frames = 28; /* the golden mouse hops this often, */
-unsigned char mouse_sees = 5;  /* from a head this many cells off */
+unsigned char hop_frames = 28;   /* the golden mouse hops this often, */
+unsigned char mouse_sees = 5;    /* from a head this many cells off */
+unsigned int mouse_frames = 300; /* and is gone after this long */
+unsigned char apples_a_level = 5;
 
 #define START_LEN     4
-#define APPLES_LEVEL  5
 #define MOUSE_EVERY   3
-#define MOUSE_FRAMES  300
 #define SHEARS_FROM   25
 #define SHEARS_CUT    4
 #define SHEARS_FRAMES 350
@@ -471,10 +471,10 @@ static void eat(void) {
     find_free((WIDE + TALL) / 3);
     mx = find_x;
     my = find_y;
-    mttl = MOUSE_FRAMES;
+    mttl = mouse_frames;
     hop = 0;
   }
-  if (eaten == APPLES_LEVEL) {
+  if (eaten == apples_a_level) {
     eaten = 0;
     if (level < 99) ++level;
     set_speed();

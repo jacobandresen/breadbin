@@ -126,7 +126,9 @@ int spec_given(const char *words, double v) {
     level = (unsigned char)n;
     build_wall();
     serve();
-  } else if (IS("lives"))
+  } else if (IS("score"))
+    score = (unsigned int)(n / 10);
+  else if (IS("lives"))
     lives = (unsigned char)n;
   else if (IS("full wall")) {
     memset(brick, PLAIN, BRICKS);

@@ -1,13 +1,12 @@
-// playtest.mjs - automated C64 gameplay playtester for all 14 Blip games on breadbin.wasm.
-// Inspired by blip's bot_bench / fun_report: verifies boot, start, live control response
-// (active vs idle), motion activity, C64 colour richness, SID audio loudness, and 2P port 1.
+// playtest.mjs - plays every game on the emulator (breadbin.wasm): that it boots and starts, heeds the controls (played
+// against left alone), moves, is colourful, is heard, keeps its speed, and has room for a second player in port 1.
 //
 //   node docs/play/studio/test/playtest.mjs [game ...]
 
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { loadBlipPlaythroughs, loadSymbols, C64Probe } from './blip-playtests.mjs';
+import { loadSymbols, C64Probe } from './probe.mjs';
 import { loadC64 } from './machine.mjs';
 import { SCRIPTS, UP, DOWN, LEFT, RIGHT, FIRE } from './sticks.mjs';
 
@@ -166,8 +165,8 @@ function runClosedLoop(prg, syms, frames, stepFn, settle = 60) {
   return err || (ended ? 'machine ended unexpectedly' : null);
 }
 
-// Blip-shared closed-loop C64 playthrough verifiers (mirroring /opt/Projects/blip/crates/*/src/bot.rs)
-const BLIP_VERIFIERS = {
+/** Bots that play by what they see, and whether they got anywhere. */
+const BOTS = {
   defender(prg, syms) {
     let startAliens = 0;
     let minAliens = 999;
@@ -411,13 +410,12 @@ const filter = process.argv.slice(2);
 const list = filter.length ? GAMES.filter((g) => filter.includes(g)) : GAMES;
 let failed = 0;
 
-console.log('GAME       STATUS  FPS  CPU%  LATE  TITLE->PLAY  CTRL_DIFF  MOTION  COLS  SID_ACT  2P_PORT1  BLIP_PT  BOT_GOAL');
-console.log('---------  ------  ---  ----  ----  -----------  ---------  ------  ----  -------  --------  -------  --------');
+console.log('GAME       STATUS  FPS  CPU%  LATE  TITLE->PLAY  CTRL_DIFF  MOTION  COLS  SID_ACT  2P_PORT1  BOT_GOAL');
+console.log('---------  ------  ---  ----  ----  -----------  ---------  ------  ----  -------  --------  --------');
 
 for (const id of list) {
   const prg = fs.readFileSync(path.join(here, '../examples', id, 'game.prg'));
   const syms = loadSymbols(path.join(here, '../examples', id, 'game.map'));
-  const blipPts = loadBlipPlaythroughs(id);
   const activeFramesN = id === 'coast' ? 280 : 160;
   const active = runGame(prg, '1p', SCRIPTS[id], activeFramesN, id, syms);
   const idle = runGame(prg, '1p', () => 0, activeFramesN, id, syms);
@@ -447,16 +445,15 @@ for (const id of list) {
     p2Str = `${p2Diff}px`;
   }
 
-  const botRes = BLIP_VERIFIERS[id] ? BLIP_VERIFIERS[id](prg, syms) : { info: '-' };
+  const botRes = BOTS[id] ? BOTS[id](prg, syms) : { info: '-' };
   const extraErr = botRes.err || (phantom > 100 ? `another game with the joystick in port 1 (${phantom}px)` : null) || (uninvited > 100 ? `another game after a push at the title or a key (${uninvited}px)` : null) || (active.fps < 38 ? `slow 6502 (${active.fps}fps, ${active.lateCount} late)` : null);
   const ok = !active.ended && active.titleToPlay > 200 && ctrlDiff > 0 && active.activeFrames > 5 && active.colors >= 3 && active.audioPeak > 100 && p2Ok && !extraErr;
   if (!ok) failed++;
   const motion = `${Math.round((active.activeFrames / active.totalChecks) * 100)}%`;
-  const ptStr = blipPts.length ? `${blipPts.length} specs` : '-';
   const sidAct = `${active.audioPct}%`;
   const cpuStr = `${active.cpuPct}%`;
   console.log(
-    `${id.padEnd(10)} ${ok ? 'PASS  ' : 'FAIL  '}  ${String(active.fps).padStart(3)}  ${cpuStr.padStart(4)}  ${String(active.lateCount).padStart(4)}  ${String(active.titleToPlay).padStart(11)}  ${String(ctrlDiff).padStart(9)}  ${motion.padStart(6)}  ${String(active.colors).padStart(4)}  ${sidAct.padStart(7)}  ${p2Str.padStart(8)}  ${ptStr.padStart(7)}  ${extraErr ? `FAIL: ${extraErr}` : botRes.info}`,
+    `${id.padEnd(10)} ${ok ? 'PASS  ' : 'FAIL  '}  ${String(active.fps).padStart(3)}  ${cpuStr.padStart(4)}  ${String(active.lateCount).padStart(4)}  ${String(active.titleToPlay).padStart(11)}  ${String(ctrlDiff).padStart(9)}  ${motion.padStart(6)}  ${String(active.colors).padStart(4)}  ${sidAct.padStart(7)}  ${p2Str.padStart(8)}  ${extraErr ? `FAIL: ${extraErr}` : botRes.info}`,
   );
 }
 

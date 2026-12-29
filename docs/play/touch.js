@@ -44,14 +44,12 @@ const KEYS = [
   ['1', [7, 0]],
 ];
 
-/** Sideways on a phone: the deck's controls go to the gutters beside the screen. */
-const LANDSCAPE = matchMedia('(orientation: landscape) and (max-height: 600px)');
-
 /**
  * Build the pad inside `root`: the keys (unless `keys` is false), and a <blip-deck> for the stick and FIRE.
+ * While the media query `sideways` holds, the deck's controls go to the gutters beside the screen.
  * `send(message)` posts to the emulator frame. Returns { el, setPort(n), destroy() }.
  */
-export function createPad(root, send, { port = 2, keys: some = true } = {}) {
+export function createPad(root, send, { port = 2, keys: some = true, sideways = '(orientation: landscape)' } = {}) {
   const el = document.createElement('div');
   el.className = 'pad';
   el.innerHTML = '<div class="pad-keys"></div><blip-deck buttons=\'["FIRE"]\'></blip-deck>';
@@ -92,9 +90,10 @@ export function createPad(root, send, { port = 2, keys: some = true } = {}) {
     sent = now;
     if (down) buzz(4);
   });
-  const layout = () => deck.setAttribute('layout', LANDSCAPE.matches ? 'landscape' : 'upright');
+  const beside = matchMedia(sideways);
+  const layout = () => deck.setAttribute('layout', beside.matches ? 'landscape' : 'upright');
   layout();
-  LANDSCAPE.addEventListener('change', layout);
+  beside.addEventListener('change', layout);
 
   const setPort = (n) => {
     deck.release(); // its releases go to the old port
@@ -106,7 +105,7 @@ export function createPad(root, send, { port = 2, keys: some = true } = {}) {
     setPort,
     destroy: () => {
       deck.release();
-      LANDSCAPE.removeEventListener('change', layout);
+      beside.removeEventListener('change', layout);
       el.remove();
     },
   };

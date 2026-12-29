@@ -56,6 +56,19 @@ static void put_shot(unsigned char kind, double x, int vx) {
   shot_add(kind, vx, 0);
 }
 
+/* How far off the nearest monster is, loose or in a bubble; 1 is a room's width and height. */
+static double nearest_monster(void) {
+  int i, off, least = 50 * TILE;
+  for (i = 0; i < MAX_ENEMIES; ++i)
+    if (ekind[i] && (off = abs(ex[i] - px[0]) + abs(ey[i] - py[0])) < least)
+      least = off;
+  for (i = 0; i < MAX_BUBBLES; ++i)
+    if (bstate[i] == B_CAUGHT &&
+        (off = abs(bx[i] - px[0]) + abs(by[i] - py[0])) < least)
+      least = off;
+  return least / (50.0 * TILE);
+}
+
 /* The way the first dragon slides: it is on a slope of that kind. */
 static int slid(void) {
   bx_ = px[0];
@@ -415,6 +428,8 @@ int spec_fact(const char *words, double *v) {
     *v = phat[0] ? 1.0 : 0.0;
   } else if (IS("score")) {
     *v = (double)pscore[0] * 10.0;
+  } else if (IS("nearest monster, share away")) {
+    *v = nearest_monster();
   } else if (IS("round")) {
     *v = round_no;
   } else if (IS("went")) {

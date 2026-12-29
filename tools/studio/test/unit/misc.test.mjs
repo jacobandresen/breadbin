@@ -106,13 +106,15 @@ test('a plain cc65 project: no project.json, main.c anywhere, no assets', async 
 });
 
 test('the pixel code comes only with projects that draw pixels', async () => {
-  const { drawsPixels, usesMath, PIXELS } = await import('../../../../docs/play/studio/codegen.js');
+  const { drawsPixels, usedParts, PIXELS } = await import('../../../../docs/play/studio/codegen.js');
   assert.deepEqual(PIXELS, ['bbpixel.c', 'bbdraw.s']);
   assert.equal(drawsPixels({ 'src/main.c': 'bb_spr(0, 1, 2, 3);' }), false);
   assert.equal(drawsPixels({ 'src/main.c': 'bb_bitmap(1, 0); bb_line(0, 0, 9, 9);' }), true);
   assert.equal(drawsPixels({ 'src/draw.h': '#define X bb_blit' }), true);
   assert.equal(drawsPixels({ 'gen/bb.h': 'void bb_plot(int x, int y);', 'src/a.c': '' }), false, 'gen/ (bb.h itself) does not count');
   assert.equal(drawsPixels({ 'src/a.c': 'int bb_platform;' }), false, 'whole names only');
-  assert.equal(usesMath({ 'src/a.c': 'a = bb_atan2(y, x);' }), true);
-  assert.equal(usesMath({ 'src/a.c': 'a = bb_abs(x);' }), false);
+  assert.deepEqual(usedParts({ 'src/a.c': 'a = bb_atan2(y, x);' }), ['ai/ai_way.c']);
+  assert.deepEqual(usedParts({ 'src/a.c': 'ai_map_clear(&way);' }), ['ai/ai_map.c']);
+  assert.deepEqual(usedParts({ 'src/a.c': 'move = ai_plan(&p, worth, 0);' }), ['ai/ai_dice.c', 'ai/ai_plan.c'], 'the planner throws dice');
+  assert.deepEqual(usedParts({ 'src/a.c': 'a = bb_abs(x);' }), []);
 });
