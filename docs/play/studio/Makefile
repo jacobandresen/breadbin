@@ -2,11 +2,12 @@
 #
 #   make               # build all 14 C64 .prg files (cc65)
 #   make <game>        # build examples/<game>/game.prg
-#   make linux         # build all 14 native Linux executables (SDL2, no emulator!)
-#   make linux-<game>  # build examples/<game>/game-linux
-#   make run-<game>    # build and play <game> natively on Linux
-#   make install-<game>   # <game> among your desktop's applications, its card as the icon (uninstall-<game> takes it out)
-#   make test-linux    # headless smoke-test all 14 native Linux builds
+#   make native        # build all 14 native executables for this OS (SDL2, no emulator!)
+#   make mac           # build all 14 native macOS executables (examples/<game>/game-mac)
+#   make linux         # build all 14 native Linux executables (examples/<game>/game-linux)
+#   make run-<game>    # build and play <game> natively on Linux or macOS
+#   make install-<game>   # <game> among your desktop's applications (~/Applications on macOS, XDG on Linux; uninstall-<game> takes it out)
+#   make test-native   # headless smoke-test all 14 native builds (test-mac / test-linux also work)
 #   make playtest      # run automated C64 playtester across all 14 games
 #   make graphics      # how far each game's pictures are from Blip's, as numbers
 #   make look-<game>   # one game: its assets and program made again, its score and its sheet target/graphics/<game>.png
@@ -21,11 +22,23 @@ PIXEL_GAMES = adder meteors orbit
 BLIP      ?= ../../../../blip
 BLIP_SPEC ?= ../../../../blip-spec
 
+UNAME_S    := $(shell uname -s)
+NATIVE_BIN := $(if $(filter Darwin,$(UNAME_S)),game-mac,game-linux)
+NATIVE_TAG := $(if $(filter Darwin,$(UNAME_S)),macOS,Linux)
 CL65   ?= $(shell command -v cl65 || echo ../../../target/cc65/bin/cl65)
 CC65_H ?= $(abspath $(dir $(CL65))/..)
 CC     ?= gcc
-SDL_CF := $(shell pkg-config --cflags sdl2 2>/dev/null)
-SDL_LD := $(shell pkg-config --libs sdl2 2>/dev/null || echo -lSDL2)
+SDL_CF := $(shell pkg-config --cflags sdl2 2>/dev/null || sdl2-config --cflags 2>/dev/null)
+SDL_LD := $(shell pkg-config --libs sdl2 2>/dev/null || sdl2-config --libs 2>/dev/null)
+ifeq ($(strip $(SDL_LD)),)
+  ifeq ($(UNAME_S),Darwin)
+    BREW_PREFIX := $(shell brew --prefix 2>/dev/null || (test -d /opt/homebrew && echo /opt/homebrew || echo /usr/local))
+    SDL_CF := -I$(BREW_PREFIX)/include -I$(BREW_PREFIX)/include/SDL2 -D_THREAD_SAFE
+    SDL_LD := -L$(BREW_PREFIX)/lib -lSDL2main -lSDL2 -Wl,-framework,Cocoa
+  else
+    SDL_LD := -lSDL2
+  endif
+endif
 CL65ABS = $(CC65_H)/bin/cl65
 # each game is compiled in a folder of its own, so they can be built at the same time (make -j)
 OBJ    := ../../../target/c64
@@ -36,7 +49,7 @@ RT_PIXEL = $(RT_BASE) runtime/bbpixel.c runtime/bbdraw.s
 # made into a library, of which a game gets the files it calls
 PARTS = bbmath.c $(notdir $(wildcard runtime/ai/*.c))
 
-.PHONY: $(addprefix look-,bubbler bouncer rally serpent adder defender meteors kubo warlock raider rounds orbit brawler coast) all c64 linux test-linux playtest graphics rules clean $(GAMES) $(addprefix build-,$(GAMES)) $(addprefix rules-,$(GAMES)) $(addprefix players-,$(GAMES)) $(addprefix linux-,$(GAMES)) $(addprefix run-,$(GAMES)) $(addprefix install-,$(GAMES)) $(addprefix uninstall-,$(GAMES))
+.PHONY: $(addprefix look-,bubbler bouncer rally serpent adder defender meteors kubo warlock raider rounds orbit brawler coast) all c64 native mac linux test-native test-mac test-linux playtest graphics rules clean $(GAMES) $(addprefix build-,$(GAMES)) $(addprefix rules-,$(GAMES)) $(addprefix players-,$(GAMES)) $(addprefix native-,$(GAMES)) $(addprefix mac-,$(GAMES)) $(addprefix linux-,$(GAMES)) $(addprefix run-,$(GAMES)) $(addprefix install-,$(GAMES)) $(addprefix uninstall-,$(GAMES))
 
 all: c64
 c64: $(GAMES)
@@ -63,21 +76,44 @@ $(addprefix build-,$(GAMES)): build-%:
 	  -Wl -D,__HIMEM__=0xC000,-D,__STACKSIZE__=0x400 -m $$OUT/game.map -o $$OUT/game.prg $$(basename -a $$C64_SRCS $$RT_SRCS) parts.lib
 	@echo "C64   examples/$*/game.prg ($$(wc -c < examples/$*/game.prg) bytes)"
 
+define build_native
+	@$(CC) -O2 -Wall -Wextra -Wno-unused-parameter -Wno-unused-function -funsigned-char -I examples/$1/src -I examples/$1/gen -I runtime $(AI) \
+	  $(SDL_CF) -o examples/$1/$2 examples/$1/src/*.c examples/$1/gen/assets.c examples/$1/gen/linux.c runtime/bb_linux.c $(SDL_LD) -lm
+	@echo "$3 examples/$1/$2"
+endef
+
+native: $(addprefix native-,$(GAMES))
+$(addprefix native-,$(GAMES)): native-%:
+	$(call build_native,$*,$(NATIVE_BIN),$(NATIVE_TAG))
+
+mac: $(addprefix mac-,$(GAMES))
+$(addprefix mac-,$(GAMES)): mac-%:
+	$(call build_native,$*,game-mac,macOS)
+
 linux: $(addprefix linux-,$(GAMES))
-
 $(addprefix linux-,$(GAMES)): linux-%:
-	@$(CC) -O2 -Wall -Wextra -Wno-unused-parameter -Wno-unused-function -I examples/$*/src -I examples/$*/gen -I runtime $(AI) \
-	  $(SDL_CF) -o examples/$*/game-linux examples/$*/src/*.c examples/$*/gen/assets.c examples/$*/gen/linux.c runtime/bb_linux.c $(SDL_LD) -lm
-	@echo "Linux examples/$*/game-linux"
+	$(call build_native,$*,game-linux,Linux)
 
-$(addprefix run-,$(GAMES)): run-%: linux-%
-	@./examples/$*/game-linux
+$(addprefix run-,$(GAMES)): run-%: native-%
+	@./examples/$*/$(NATIVE_BIN)
 
-$(addprefix install-,$(GAMES)): install-%: linux-%
+$(addprefix install-,$(GAMES)): install-%: native-%
 	@node ../../../tools/studio/linux-app.mjs $*
 
 $(addprefix uninstall-,$(GAMES)): uninstall-%:
 	@node ../../../tools/studio/linux-app.mjs $* remove
+
+test-native: native
+	@for g in $(GAMES); do \
+	  SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy BB_HEADLESS_FRAMES=90 ./examples/$$g/$(NATIVE_BIN) || exit 1; \
+	  echo "OK    $$g (native $(NATIVE_TAG), 90 frames)"; \
+	done
+
+test-mac: mac
+	@for g in $(GAMES); do \
+	  SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy BB_HEADLESS_FRAMES=90 ./examples/$$g/game-mac || exit 1; \
+	  echo "OK    $$g (native macOS, 90 frames)"; \
+	done
 
 test-linux: linux
 	@for g in $(GAMES); do \
@@ -126,5 +162,5 @@ $(patsubst %,$(RULES)/%.kept,$(GAMES)): $(RULES)/%.kept: $$(call stage_src,$$*) 
 	@touch $@
 
 clean:
-	@for g in $(GAMES); do rm -f examples/$$g/game.prg examples/$$g/game.map examples/$$g/game-linux examples/$$g/src/*.o examples/$$g/gen/*.o; done
+	@for g in $(GAMES); do rm -f examples/$$g/game.prg examples/$$g/game.map examples/$$g/game-linux examples/$$g/game-mac examples/$$g/src/*.o examples/$$g/gen/*.o; done
 	@rm -rf $(OBJ)

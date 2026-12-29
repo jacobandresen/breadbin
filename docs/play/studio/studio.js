@@ -42,7 +42,7 @@ import { newMusic } from './assets/music.js';
 import { DebugInfo } from './debuginfo.js';
 import { Graphs, sampler } from './graphs.js';
 import { TuningPanel, tunables, setKnob } from './tuning.js';
-import { HitboxOverlay } from './hitbox.js';
+import { BoxOverlay } from './boxes.js';
 import { assetBytes } from './codegen.js';
 import { GameTools } from '../tools.js';
 import { LESSONS, LessonCard } from './lessons.js';
@@ -146,7 +146,7 @@ export class Studio {
     this.diagnostics = [];
     this.session = null;
     this.speed = 100;
-    this.hitbox = new HitboxOverlay();
+    this.boxes = new BoxOverlay();
     // the player's 🔧 Tools (the monitor, the cheat finder) under the C64 here too
     this.tools = new GameTools();
     this.lessonCard = new LessonCard({
@@ -381,8 +381,8 @@ export class Studio {
       // Safari starts the C64's sound only after a tap inside it: the note says so, and lets the tap through
       (u.screen = h('div.studio-screen', {}, u.stage, h('div.studio-screenfoot', {}, (u.sound = h('p.emu-sound', { hidden: true }, '🔇 Tap for sound')),
         h('button.studio-fullbtn', { onclick: () => this.fullscreen(), title: 'The C64 full screen (Alt+Enter; Esc to come back)', 'aria-label': 'Full screen' }, '⛶'),
-        (u.boxes = h('button.studio-fullbtn.studio-boxbtn', { onclick: () => this.setBoxes(!this.hitbox.on), title: 'Hitboxes: each sprite\'s box, and the boxes the game tests with bb_overlap (red where they overlap)', 'aria-label': 'Hitboxes', 'aria-pressed': 'false' }, '▢'))),
-        this.hitbox.canvas)),
+        (u.boxes = h('button.studio-fullbtn.studio-boxbtn', { onclick: () => this.setBoxes(!this.boxes.on), title: 'Collision boxes: each sprite\'s box, and the boxes the game tests with bb_overlap (red where they overlap)', 'aria-label': 'Collision boxes', 'aria-pressed': 'false' }, '▢'))),
+        this.boxes.canvas)),
       u.debug,
       this.graphs.el,
       u.deck,
@@ -1083,7 +1083,7 @@ export class Studio {
     this.runTapeSize = r.sizes?.bb_tape?.size || 768;
     await this.startOrReload(r, place);
     this.ui.stop.disabled = false;
-    this.hitbox.attach(this.session, r.labels);
+    this.boxes.attach(this.session, r.labels);
     this.tools.attach(this.session);
     this.seedLiveAssets();
     this.stopGamepads ??= pollGamepads((m) => this.session?.send(m), () => 2);
@@ -1317,9 +1317,9 @@ export class Studio {
     if (v === 'work' && this.mode !== 'code') this.editors[this.mode].show?.();
   }
 
-  /** The hitbox overlay on or off. */
+  /** The collision-boxes overlay on or off. */
   setBoxes(on) {
-    this.hitbox.set(on);
+    this.boxes.set(on);
     this.ui.boxes.setAttribute('aria-pressed', String(on));
   }
 

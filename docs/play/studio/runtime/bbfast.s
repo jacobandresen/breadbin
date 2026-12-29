@@ -279,7 +279,7 @@ _bb_spr_size:
 ; Stack: bw +0, by +1/2, bx +3/4, ah +5, aw +6, ay +7/8, ax +9/10; bh in A.
 ; True when ax < bx+bw, bx < ax+aw, ay < by+bh and by < ay+ah.
 ;
-; Each call's two boxes are kept first, for the Studio's hitbox overlay (the
+; Each call's two boxes are kept first, for the Studio's boxes overlay (the
 ; ▢ button over the C64), which draws the boxes the game really tests, not
 ; the sprites' pictures: a ring of 8 slots of 16 bytes in bb_hits, bb_hits_n
 ; the next slot. A slot is the 11 bytes of arguments as they lie on the C
@@ -804,7 +804,7 @@ _bb_sinr:
         inx                     ; -0 is 0
 :       rts
 
-; The hitbox overlay's ring (see bb_overlap): 8 slots of 16 bytes, and the next slot.
+; The boxes overlay's ring (see bb_overlap): 8 slots of 16 bytes, and the next slot.
         .segment "BSS"
 _bb_hits:
         .res 128

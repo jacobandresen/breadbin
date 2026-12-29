@@ -18,7 +18,7 @@ export const isText = (path) => TEXT.test(path);
  * `make` in the folder isn't taken for an edit. (Other .prg files stay: an
  * ACME project may include one.)
  */
-export const SKIP = /(^|\/)(\.git|node_modules|\.build|build)(\/|$)|(^|\/)game\.(prg|map)$|\.o$/;
+export const SKIP = /(^|\/)(\.git|node_modules|\.build|build)(\/|$)|(^|\/)game(\.(prg|map)|-(linux|mac))$|\.o$/;
 /** Written by builds: shown, but not edited (an edit would be overwritten). */
 export const isGenerated = (path) => /^gen\//.test(path);
 

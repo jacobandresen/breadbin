@@ -20,10 +20,37 @@ const OUT = path.join(here, '../../docs/play/studio/examples');
 const LISTS = path.join(OUT, 'files.json'); // every example's files, for the Studio in a browser, which can't list a folder
 const only = process.argv.slice(2);
 
-const MAKEFILE = (name, usesPixels = false, parts = []) => `# Builds ${name} with a native cc65 (https://cc65.github.io), the same way
+const NATIVE_MAKE = `
+UNAME_S    := $(shell uname -s)
+NATIVE_BIN := $(if $(filter Darwin,$(UNAME_S)),game-mac,game-linux)
+CC         ?= gcc
+SDL_CF     := $(shell pkg-config --cflags sdl2 2>/dev/null || sdl2-config --cflags 2>/dev/null)
+SDL_LD     := $(shell pkg-config --libs sdl2 2>/dev/null || sdl2-config --libs 2>/dev/null)
+ifeq ($(strip $(SDL_LD)),)
+  ifeq ($(UNAME_S),Darwin)
+    BREW_PREFIX := $(shell brew --prefix 2>/dev/null || (test -d /opt/homebrew && echo /opt/homebrew || echo /usr/local))
+    SDL_CF := -I$(BREW_PREFIX)/include -I$(BREW_PREFIX)/include/SDL2 -D_THREAD_SAFE
+    SDL_LD := -L$(BREW_PREFIX)/lib -lSDL2main -lSDL2 -Wl,-framework,Cocoa
+  else
+    SDL_LD := -lSDL2
+  endif
+endif
+
+native: $(NATIVE_BIN)
+mac: game-mac
+linux: game-linux
+
+game-mac game-linux: $(wildcard src/*.c gen/assets.c gen/linux.c $(RT)/bb_linux.c $(RT)/ai/*.c) $(wildcard src/*.h gen/*.h $(RT)/*.h $(RT)/ai/*.h)
+\t$(CC) -O2 -Wall -Wextra -Wno-unused-parameter -Wno-unused-function -funsigned-char -I src -I gen -I $(RT) -I $(RT)/ai $(SDL_CF) -o $@ src/*.c gen/assets.c gen/linux.c $(RT)/bb_linux.c $(wildcard $(RT)/ai/*.c) $(SDL_LD) -lm
+
+run: $(NATIVE_BIN)
+\t./$(NATIVE_BIN)
+`;
+
+const MAKEFILE = (name, usesPixels = false, parts = [], hasNative = true) => `# Builds ${name} with a native cc65 (https://cc65.github.io), the same way
 # the Breadbin Studio builds it in the browser:
 #
-#   make            # -> game.prg; run it with x64sc game.prg, or any C64 emulator
+#   make            # -> game.prg; run it with x64sc game.prg, or any C64 emulator${hasNative ? '\n#   make run        # -> native SDL2 build (macOS or Linux, no emulator needed)' : ''}
 #
 # The Studio writes gen/ (the runtime and the assets as C) on every build;
 # when run inside docs/play/studio/examples/<name>/, it falls back to ../../runtime
@@ -39,11 +66,11 @@ SOURCES = $(sort $(filter-out gen/linux.c,$(wildcard src/*.c src/*.s gen/*.c gen
 
 game.prg: $(SOURCES) $(wildcard src/*.h gen/*.h $(RT)/*.h)
 \tCC65_HOME=$(CC65_H) $(CL65) -t c64 -Oirs -Cl -I src -I gen -I $(RT) -I $(RT)/ai -Wl -D,__HIMEM__=0xC000,-D,__STACKSIZE__=0x400 -m game.map -o $@ $(SOURCES) && rm -f src/*.o gen/*.o $(RT)/*.o $(RT)/ai/*.o
-
+${hasNative ? NATIVE_MAKE : ''}
 clean:
-\trm -f game.prg game.map src/*.o gen/*.o $(RT)/*.o $(RT)/ai/*.o
+\trm -f game.prg game.map game-linux game-mac src/*.o gen/*.o $(RT)/*.o $(RT)/ai/*.o
 
-.PHONY: clean
+.PHONY: clean${hasNative ? ' native mac linux run' : ''}
 `;
 
 const README = (name, about, extra) => `# ${name}
@@ -174,7 +201,7 @@ async function project(id, name, about, extra = '', nativeGen = true) {
   for (const f of fs.readdirSync(src).filter((x) => /\.(c|h|s)$/.test(x)).sort()) {
     files[`src/${f}`] = fs.readFileSync(path.join(src, f), 'utf8');
   }
-  files.Makefile = MAKEFILE(name, drawsPixels(files), usedParts(files));
+  files.Makefile = MAKEFILE(name, drawsPixels(files), usedParts(files), nativeGen);
   for (const [k, v] of Object.entries(assets)) files[`assets/${k}.json`] = `${pretty(v)}\n`;
   if (fs.existsSync(path.join(dir, CARD_PATH))) files[CARD_PATH] = fs.readFileSync(path.join(dir, CARD_PATH));
 

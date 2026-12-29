@@ -19,6 +19,6 @@ game.prg: $(SOURCES) $(wildcard src/*.h gen/*.h $(RT)/*.h)
 	CC65_HOME=$(CC65_H) $(CL65) -t c64 -Oirs -Cl -I src -I gen -I $(RT) -I $(RT)/ai -Wl -D,__HIMEM__=0xC000,-D,__STACKSIZE__=0x400 -m game.map -o $@ $(SOURCES) && rm -f src/*.o gen/*.o $(RT)/*.o $(RT)/ai/*.o
 
 clean:
-	rm -f game.prg game.map src/*.o gen/*.o $(RT)/*.o $(RT)/ai/*.o
+	rm -f game.prg game.map game-linux game-mac src/*.o gen/*.o $(RT)/*.o $(RT)/ai/*.o
 
 .PHONY: clean

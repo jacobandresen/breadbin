@@ -2,4 +2,5 @@
 game.prg
 game.map
 game-linux
+game-mac
 *.o

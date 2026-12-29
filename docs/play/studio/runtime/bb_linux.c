@@ -1,11 +1,19 @@
-/* bb_linux.c - native Linux SDL2 implementation of the breadbin C64 runtime
- * (bb.h). Compiles and runs every C64 game natively on Linux with zero C64
+/* bb_linux.c - native Linux/macOS SDL2 implementation of the breadbin C64
+ * runtime (bb.h). Compiles and runs every C64 game natively with zero C64
  * emulator: exact 16-colour C64 palette, 40x25 hires/multicolour tiles,
  * 320x200 bitmap + blits, 8 hardware sprites (with double-width/height),
  * 50 fps PAL pacing, local 2-player keyboard controls, and chiptune SFX. */
 
 #include "bb.h"
+#if defined(__has_include)
+#if __has_include(<SDL2/SDL.h>)
 #include <SDL2/SDL.h>
+#else
+#include <SDL.h>
+#endif
+#else
+#include <SDL2/SDL.h>
+#endif
 #include <math.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -492,9 +500,9 @@ void bb_init(void) {
     SDL_Init(SDL_INIT_VIDEO);
   }
   SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "0");
-  win =
-    SDL_CreateWindow(bb_game, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
-                     FB_W * 3, FB_H * 3, SDL_WINDOW_RESIZABLE);
+  win = SDL_CreateWindow(bb_game, SDL_WINDOWPOS_CENTERED,
+                         SDL_WINDOWPOS_CENTERED, FB_W * 3, FB_H * 3,
+                         SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI);
   card_icon();
   ren = SDL_CreateRenderer(
     win, -1, SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC);

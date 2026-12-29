@@ -1,4 +1,4 @@
-// hitbox - the ▢ overlay over the C64: each sprite's box, and the boxes the
+// boxes - the ▢ overlay over the C64: each sprite's box, and the boxes the
 // game tests with bb_overlap() (the runtime keeps the last 8 calls' boxes in
 // bb_hits, bbfast.s), red where two of them overlap. "Why did that hit me?"
 // answered on the screen.
@@ -44,10 +44,10 @@ export function boxes(vic, hits = null, hitsN = 0, frame = 0) {
   return { sprites, tests: hitTests(hits, hitsN, frame) };
 }
 
-export class HitboxOverlay {
+export class BoxOverlay {
   constructor() {
     this.canvas = document.createElement('canvas');
-    this.canvas.className = 'studio-hitbox';
+    this.canvas.className = 'studio-boxes';
     this.canvas.hidden = true;
     this.on = false;
     this.session = null;
