@@ -3,7 +3,7 @@
 #include "spec.h"
 #include "game.h"
 
-static int street_map = 1;
+static int street_map = 1, aside;
 
 static void set_off(void) {
   state = ST_PLAY;
@@ -15,6 +15,7 @@ static void set_off(void) {
 void spec_start(void) {
   tap(1, BB_FIRE);
   street_map = 1;
+  aside = 0;
   set_off();
 }
 
@@ -67,6 +68,22 @@ static Hazard *put_hz(unsigned char kind, unsigned char side, int ahead_q2) {
   wake(&hazards[0]);
   third = 1; /* the first of awake[] moves in the next frame */
   return &hazards[0];
+}
+
+/* Somebody who is six pixels before the line they stop at. */
+static short it_from;
+static void at_the_lights(unsigned char kind, unsigned char side) {
+  Hazard *h;
+  bike_x = RIDE_R;
+  h = put_hz(kind, side, 0);
+  h->phase = PH_GO;
+  if (kind == HZ_CAR) {
+    h->flags |= HZF_ONCOMING;
+    h->x = CAR_LANE_L;
+  }
+  hz_solid(h); /* (for hl) */
+  it_from = h->d =
+    side ? CROSS_D_Q2 + 64 - hl - 24 : CROSS_D_Q2 + LOT_Q2 - 64 + hl + 24;
 }
 
 static int ride_into(const char *what) {
@@ -124,10 +141,10 @@ static int ride_into(const char *what) {
   if (!strcmp(what, "sprinkler")) {
     h->t = SPRAY_OFF_F + SPRAY_HISS_F + 25;
   } else if (!strcmp(what, "car")) {
-    h->x = bike_x;
+    h->x = bike_x + aside;
     h->flags |= HZF_ONCOMING;
   } else if (strcmp(what, "passengers")) {
-    h->x = bike_x;
+    h->x = bike_x + aside;
   }
   frames(1);
   haz_n = 0;
@@ -138,6 +155,42 @@ static void move_stick(int bits, double secs) {
   hold(1, bits);
   frames((int)lround(secs * 50.0));
   hold(1, 0);
+}
+
+/* How many go through something that is as solid as they are, in a day ridden to its end by somebody nothing hurts. */
+static double through_each_other(int riders) {
+  static unsigned char met[MAX_HAZARDS][MAX_HAZARDS];
+  int t, i, j, wide, len, n = 0;
+  const Hazard *a, *b;
+  memset(met, 0, sizeof met);
+  begin_day();
+  state = ST_PLAY;
+  for (t = 0; t < 5000 && state == ST_PLAY; ++t) {
+    safe_t = 100;
+    frames(1);
+    for (i = 0; i < haz_n; ++i) {
+      a = &hazards[i];
+      if (!hz_solid(a) || hz_is_rider(a->kind) != riders) continue;
+      if (!riders && a->kind != HZ_CAR && a->kind != HZ_BUS &&
+          a->kind != HZ_VAN && a->kind != HZ_CROSSCAR)
+        continue;
+      wide = hw - 12;
+      len = hl - 12;
+      for (j = 0; j < haz_n; ++j) {
+        b = &hazards[j];
+        if (!riders && j >= i) break;
+        if (b->kind != HZ_CAR && b->kind != HZ_BUS && b->kind != HZ_VAN &&
+            b->kind != HZ_CROSSCAR && !(riders && b->kind == HZ_DOG))
+          continue;
+        if (!hz_solid(b) || a->seg != b->seg || met[i][j] ||
+            abs(a->x - b->x) >= wide + hw || abs(a->d - b->d) >= len + hl)
+          continue;
+        met[i][j] = 1;
+        ++n;
+      }
+    }
+  }
+  return n;
 }
 
 int spec_given(const char *words, double v) {
@@ -159,6 +212,8 @@ int spec_given(const char *words, double v) {
     papers = (unsigned char)(int)v;
   } else if (IS("across")) {
     bike_x = (short)(CURB_L + (int)lround(v * (CURB_R - CURB_L)));
+  } else if (IS("aside")) {
+    aside = (int)lround(v * (CURB_R - CURB_L));
   } else if (IS("speed")) {
     speed = (short)lround(v * LOT_PX * 10.0);
   } else if (IS("letterboxes in a row")) {
@@ -183,6 +238,30 @@ int spec_given(const char *words, double v) {
     }
   } else if (IS("seconds into the lights")) {
     ride_t = (unsigned short)lround(v * 50.0);
+  } else if (IS("car ahead") || IS("dog ahead") || IS("bus ahead")) {
+    bike_x = RIDE_R;
+    put_hz(IS("car ahead")   ? HZ_CAR
+           : IS("bus ahead") ? HZ_BUS
+                             : HZ_DOG,
+           SIDE_L, (short)lround(v * LOT_PX * 4.0));
+  } else if (IS("cyclist ahead")) {
+    put_hz(HZ_CYCLIST, SIDE_R, (short)lround(v * LOT_PX * 4.0))->phase = PH_GO;
+  } else if (IS("cyclist coming")) {
+    put_hz(HZ_CYCLIST, SIDE_L, (short)lround(v * LOT_PX * 4.0))->phase = PH_GO;
+  } else if (IS("rider behind a van")) {
+    bike_x = RIDE_R;
+    put_hz(HZ_CYCLIST, SIDE_L, 3 * LOT_Q2)->phase = PH_GO;
+    init_hazard(&hazards[1], HZ_VAN, SIDE_L, 5, 0);
+    hazards[1].d = (short)(hazards[0].d - LOT_Q2 * 3 / 2);
+    hazards[1].seg = turned;
+    haz_n = 2;
+    wake(&hazards[1]);
+  } else if (IS("tourist ahead")) {
+    put_hz(HZ_TOURIST, SIDE_R, (int)lround(v * LOT_Q2))->phase = PH_GO;
+  } else if (IS("cyclist at the lights")) {
+    at_the_lights(HZ_CYCLIST, SIDE_R);
+  } else if (IS("car at the lights")) {
+    at_the_lights(HZ_CAR, SIDE_L);
   } else if (IS("before the lights")) {
     bike_d = (short)(STOP_D_Q2 - 140 * 4);
   } else if (IS("before the corner")) {
@@ -216,9 +295,9 @@ int spec_when(const char *words, double v) {
   } else if (IS("throw at doorstep")) {
     r = find_right_house(1, 0);
     throw_at(r, 15 * 4);
-  } else if (IS("throw at garden")) {
+  } else if (IS("throw past the middle of the door")) {
     r = find_right_house(1, 0);
-    throw_at(r, 40 * 4);
+    throw_at(r, (int)lround(v * LOT_PX * 4.0));
   } else if (IS("throw at same letterbox")) {
     r = find_right_house(1, 1);
     throw_at(r, 0);
@@ -234,9 +313,6 @@ int spec_when(const char *words, double v) {
     judge_d = door_d_q2(judged);
     bike_d = (short)(door_d_q2((unsigned char)r) + 201 * 4);
     judge_houses();
-  } else if (IS("car wakes")) {
-    bike_x = RIDE_R;
-    put_hz(HZ_CAR, SIDE_L, 320 * 4);
   } else if (IS("dog wakes")) {
     bike_x = RIDE_R;
     put_hz(HZ_DOG, SIDE_L, 260 * 4);
@@ -356,6 +432,15 @@ int spec_fact(const char *words, double *v) {
     *v = state == ST_CANAL;
   else if (IS("it moves") || IS("it chases"))
     *v = (haz_n > 0 && hazards[0].phase == PH_GO);
+  else if (IS("it drives on"))
+    *v = (haz_n > 0 && hazards[0].phase == PH_AWAY);
+  else if (IS("it swings out by"))
+    *v = abs(hazards[0].x - hz_x[hazards[0].kind][hazards[0].side]) /
+         (double)(CURB_R - CURB_L);
+  else if (IS("bell"))
+    *v = (hazards[0].flags & HZF_RANG) != 0;
+  else if (IS("houses it went"))
+    *v = abs(hazards[0].d - it_from) / (double)LOT_Q2;
   else if (IS("it runs")) {
     hz_velocity(&hazards[0]);
     *v = abs(vd) * 50 / 4.0 / LOT_PX;
@@ -367,7 +452,23 @@ int spec_fact(const char *words, double *v) {
     *v = turned;
   else if (IS("fog"))
     *v = (weather_now() == W_FOG);
-  else if (IS("won over of a hundred samples"))
+  else if (IS("cars and buses that drive into each other"))
+    *v = through_each_other(0);
+  else if (IS("riders who ride through a car, a bus or a dog"))
+    *v = through_each_other(1);
+  else if (IS("houses you pass just riding on")) {
+    int i, t, x = bike_x;
+    double all = 0;
+    for (i = 0; i < 100; ++i) {
+      begin_day();
+      state = ST_PLAY;
+      bike_x = (short)x;
+      for (t = 0; t < 3000 && state == ST_PLAY && bike_d < JD_Q2; ++t)
+        frames(1);
+      all += (double)bike_d / LOT_Q2;
+    }
+    *v = all / 100.0;
+  } else if (IS("won over of a hundred samples"))
     *v = sample_win_rate();
   else if (IS("seconds between riders coming toward you"))
     *v = cycle_gap_frames(SIDE_L) / 50.0;

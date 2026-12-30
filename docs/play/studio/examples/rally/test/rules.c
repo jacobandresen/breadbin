@@ -44,6 +44,30 @@ static void computer_hits(void) {
   }
 }
 
+/* How often, on average, a left bat that is always there sends the ball back until the computer misses. It takes the ball
+ * anywhere up to nine tenths of the way out to its ends. */
+static double returns_for_a_point(void) {
+  int i, n, all = 0, off, came;
+  for (i = 0; i < 100; ++i) {
+    lscore = off = 0;
+    for (n = 0; state != SERVE; ++n) {
+      if (n > 500) broken("no serve after a point");
+      frames(1);
+    }
+    tap(1, BB_FIRE);
+    while (state == PLAY && all < 10000) {
+      came = bvx < 0;
+      ly = (short)(by + (BALL_SZ / 2 - PAD_H / 2) * 32 - off);
+      frames(1);
+      if (came && bvx > 0) {
+        ++all;
+        off = (int)bb_rnd_range(0, 9 * PAD_H / 10 * 32) - 9 * PAD_H / 20 * 32;
+      }
+    }
+  }
+  return all / 100.0;
+}
+
 static void miss(int left) {
   int n;
   ly = ry = PAD_TOP;
@@ -140,6 +164,8 @@ int spec_fact(const char *words, double *v) {
     *v = abs(bvy) * 50 / 32.0 / COURT_H;
   else if (IS("ball goes"))
     *v = bvx > 0 ? 2 : 4;
+  else if (IS("returns until the computer misses"))
+    *v = returns_for_a_point();
   else if (IS("computer aims off"))
     *v = abs(ai_off) / 32.0 / PAD_H;
   else

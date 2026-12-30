@@ -71,7 +71,7 @@ starts on the C64 beside the code, built in under a second.
   Brawler and Coast — at 50 frames a second, with local 2-player support where
   it fits, and three levels of AI (CHILL, SHARP and WICKED: left and right on
   the title) — plus **Pixels**, a tour of lines, circles and blits. They keep the same written rules
-  as the Blip arcade's own versions ([blip-spec](https://github.com/jacobandresen/blip-spec) v1.3.0).
+  as the Blip arcade's own versions ([blip-spec](https://github.com/jacobandresen/blip-spec) v1.4.0).
 - **Peek, poke and pixels**: a 320x200 bitmap with blits thirty times faster
   than plotting.
 - **Tune it while it plays**: sliders under the C64 change the game's

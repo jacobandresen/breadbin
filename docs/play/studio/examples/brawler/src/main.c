@@ -33,11 +33,12 @@ enum {
 };
 enum { BODY_GI, BODY_BARE, BODY_SUIT, BODIES };
 
-/* How far each picture is from the middle of its fighter. */
-static const signed char pose_dx[BODIES][POSES] = {
-  {1, 4, 2, 0, -2, 2, 6, 4, 3, 16, 4},
-  {1, 5, 1, 0, -2, 4, 4, 9, 2, 14, 4},
-  {4, 5, 2, 0, 2, 2, 10, 8, 6, 18, 4},
+/* How far the halves of each picture are from the middle of its fighter, upper and lower: an arm or a leg needs the
+ * room. */
+static const signed char pose_dx[BODIES][POSES * 2] = {
+  {8, 2, 8, 4, -2, 2, -2, -2, -2, -4, -12, 0, 14, 2, 2, 16, 10, 4, 24, 0, 2, 4},
+  {10, 2, 12, 2, 6, 2, 10, -4, 4, -2, -10, 0, 20, 2, 6, 12, 10, 4, 20, 0, 8, 0},
+  {4, 0, 2, 4, -2, 2, 0, 0, -12, -4, -12, 0, 22, 4, 0, 20, 10, 4, 22, 0, 4, 4},
 };
 
 /* The C64's joystick has one button; the rule tests press the kick too. */
@@ -65,7 +66,7 @@ static const signed char pose_dx[BODIES][POSES] = {
 
 /* the game's feel: tune it while it plays (the Studio's Tuning sliders, or drag the values) */
 unsigned char gravity = 4;
-int throw_reach = 326; /* 0.085 of the stage */
+unsigned char throw_reach = 6; /* pixels further than two bodies can get */
 
 /* Fighter IDs */
 enum {
@@ -157,6 +158,11 @@ enum {
   ATTACKS
 };
 
+/* How long each leaves the other reeling: the harder, the longer. (At 14 for all, half of a masher's quick punches landed
+ * on somebody still reeling from the last.) */
+static const unsigned char atk_stun[ATTACKS] = {
+  14, 10, 12, 13, 18, 14, 14, 14, 13, 14, 16, 15, 15, 14, 17, 17, 17};
+
 /* What a blow is like */
 #define HIT_LOW   1
 #define HIT_KNOCK 2 /* floors */
@@ -168,8 +174,8 @@ enum {
 #define HIT_WEAK  128
 
 /* The attacks: frames until they hit, frames open after that, damage and kind (the tricks' last two come below) */
-static const unsigned char atk_startup[ATTACKS] = {6, 4, 5, 9, 12, 8, 7, 4, 4,
-                                                   5, 6, 7, 7, 9,  6, 6, 6};
+static const unsigned char atk_startup[ATTACKS] = {6, 4,  5, 9, 12, 8, 7, 4, 4,
+                                                   5, 12, 7, 7, 9,  6, 6, 6};
 static const unsigned char atk_recovery[ATTACKS] = {
   12, 6, 6, 11, 16, 12, 14, 12, 6, 6, 10, 10, 10, 12, 12, 12, 12};
 static const unsigned char atk_dmg[ATTACKS] = {0,  5, 7,  9,  17, 13, 15,
@@ -282,6 +288,7 @@ static unsigned char p_confirm[2];
 
 /* The fighters: player 1, then player 2 or the computer */
 static int fx[2], fy[2], fvx[2], fvy[2];
+static unsigned char gap; /* between the two, in pixels */
 static unsigned char fid[2];
 static unsigned char fhp[2];
 static unsigned char facing[2];         /* 1 = left */
@@ -367,9 +374,12 @@ static void effect(unsigned char img, int x, int y, unsigned char ink) {
 
 /* ── Helpers ── */
 
-#define FWD(p)       (facing[p] ? BB_LEFT : BB_RIGHT)
-#define BACK(p)      (facing[p] ? BB_RIGHT : BB_LEFT)
-#define AHEAD(p, by) (facing[p] ? -(by) : (by))
+#define FWD(p)  (facing[p] ? BB_LEFT : BB_RIGHT)
+#define BACK(p) (facing[p] ? BB_RIGHT : BB_LEFT)
+/* So far the way p faces */
+static int __fastcall__ ahead(unsigned char p, int by) {
+  return facing[p] ? -by : by;
+}
 
 static void keep_on_stage(unsigned char who) {
   unsigned char p = who;
@@ -377,13 +387,18 @@ static void keep_on_stage(unsigned char who) {
   if (fx[p] > STAGE_RIGHT) fx[p] = STAGE_RIGHT;
 }
 
-/* Nobody walks through the other: both on the floor, they push each other out. */
+/* How near two bodies get: two of 100 stand 34 pixels apart, two fifths of a height. (At 14 they were one blob.) */
+static unsigned char nearest(void) {
+  return (roster[fid[0]].size_pct + roster[fid[1]].size_pct) * 11 >> 6;
+}
+
+/* Nobody goes through the other, but only over: with neither a quarter of a height above the other, they push each other
+ * out. (Solid only on the floor, a flying kick went through the body and out behind its guard.) */
 static void keep_apart(void) {
   static int off, in;
-  if (fy[0] != FLOOR_SUB || fy[1] != FLOOR_SUB) return;
+  if (bb_abs(fy[0] - fy[1]) > 340) return;
   off = fx[1] - fx[0];
-  in = roster[fid[0]].size_pct + roster[fid[1]].size_pct;
-  in += (in >> 3) - bb_abs(off); /* two of 100 stand 14 pixels apart */
+  in = nearest() * 16 - bb_abs(off);
   if (in <= 0) return;
   in = in > 128 ? 64 : in >> 1;
   if (off < 0) in = -in;
@@ -393,13 +408,14 @@ static void keep_apart(void) {
   keep_on_stage(1);
 }
 
-static int reach_of(unsigned char p) { /* 44 pixels for Ryuka */
-  return 176 * roster[fid[p]].reach_pct / 25;
+static unsigned char reach_of(unsigned char p) { /* 58 pixels for Ryuka */
+  return 37 * roster[fid[p]].reach_pct >> 6;
 }
 
 static unsigned char kind_of(unsigned char p) {
   return atk_kind[fatk[p]] | trk_kind[fatk_kind[p]] |
-         (fatk_weak[p] ? HIT_WEAK : 0) | (fatk_fin[p] ? HIT_KNOCK : 0);
+         (fatk_weak[p] ? HIT_WEAK : 0) |
+         (fatk_fin[p] || fid[p] == F_ZENITH ? HIT_KNOCK : 0);
 }
 
 /* ── Words ── */
@@ -802,10 +818,12 @@ static void start_bonus(unsigned char n) {
 /* ── Hits ── */
 
 /* Returns 1 if def is against the wall. */
+/* A blow drives the two apart, and the next of a run steps in after it. */
+#define PUSH 200 /* 12 pixels, a seventh of a height */
 static unsigned char apply_knockback(unsigned char atk, unsigned char on,
                                      int push) {
   unsigned char def = on;
-  int by = AHEAD(atk, push), x = fx[def] += by;
+  int by = ahead(atk, push), x = fx[def] += by;
   keep_on_stage(def);
   if (fx[def] == x) return 0;
   fx[atk] -= by; /* the attacker is pushed back */
@@ -930,6 +948,9 @@ static unsigned char deal_hit(unsigned char by, unsigned char on,
     if (!air && (fatk[atk] == ATK_UPPER || fatk_kind[atk] == TRK_RISE)) {
       lofted[def] = 1;
       fvy[def] = -64;
+    } else if (fid[atk] == F_ZENITH) { /* sent flying */
+      fvy[def] = -46;
+      fvx[def] = ahead(atk, 64);
     }
   } else {
     if (kind & HIT_HEAVY) stagger_t[def] = 75;
@@ -938,14 +959,10 @@ static unsigned char deal_hit(unsigned char by, unsigned char on,
       shout("  DIZZY!  ");
       set_state(def, ST_DIZZY, 75);
     } else {
-      set_state(def, ST_HURT, 14);
+      set_state(def, ST_HURT, atk_stun[fatk[atk]]);
     }
   }
-  if (apply_knockback(atk, def,
-                      kind & HIT_KNOCK               ? 192
-                      : fatk_kind[atk] == TRK_FLURRY ? 16
-                      : kind & HIT_HEAVY             ? 96
-                                                     : 48) &&
+  if (apply_knockback(atk, def, fatk_kind[atk] == TRK_FLURRY ? 16 : PUSH) &&
       (fatk[atk] == ATK_THROW || fatk_kind[atk] == TRK_GRAB)) {
     shout("WALL CRASH");
     lose(atk, def, 5);
@@ -953,9 +970,9 @@ static unsigned char deal_hit(unsigned char by, unsigned char on,
   }
   gain_spirit(atk, gain);
 
-  spark_x = (fx[def] >> 4) + 24;
-  spark_y = (fy[def] >> 4) + 6;
-  spark_t = 8;
+  spark_x = ((fx[def] * 3 + fx[atk]) >> 6) + 24; /* where they meet */
+  spark_y = (fy[def] >> 4) - 12;
+  spark_t = (bb_frames - 1) | 1; /* the frame it began: never 0 */
   flash_t = fhp[def] ? 2 : 6;
   draw_hud();
   return 1;
@@ -1030,7 +1047,7 @@ static void start_trick(unsigned char who, unsigned char slot) {
     fst[p] = ST_COUNTER;
     break;
   case TRK_STEP: /* behind the opponent's back */
-    fx[p] = fx[opp] + (fx[p] <= fx[opp] ? 384 : -384);
+    fx[p] = fx[opp] + ahead(p, 384);
     keep_on_stage(p);
     break;
   case TRK_BROTHERS:
@@ -1045,7 +1062,7 @@ static void start_trick(unsigned char who, unsigned char slot) {
   case TRK_CHARGE:
   case TRK_SLIDE:
   case TRK_LEAP:
-    fvx[p] = AHEAD(p, 56);
+    fvx[p] = ahead(p, 56);
   }
 }
 
@@ -1057,6 +1074,8 @@ static void start_attack(unsigned char who, unsigned char blow,
     expected = bout > 1 ? habits[atk] : 0;
     ai_notice(habits, sizeof habits, atk);
   }
+  /* The next blow of a run steps in after the body the last one pushed back. */
+  if (fhit_clean[p] && run_t[p]) fx[p] += ahead(p, PUSH);
   fatk[p] = atk;
   fsuper[p] = atk == ATK_TRICK1 && spirit[p] == SPIRIT_FULL;
   fatk_weak[p] = weak && !fsuper[p];
@@ -1071,7 +1090,7 @@ static void start_attack(unsigned char who, unsigned char blow,
 
   if (atk == ATK_LPUNCH && fy[p] == FLOOR_SUB && fy[opp] == FLOOR_SUB &&
       throw_cd[opp] == 0 && gstate == GS_FIGHT &&
-      bb_abs(fx[p] - fx[opp]) <= throw_reach)
+      gap <= nearest() + throw_reach)
     atk = ATK_THROW;
 
   if (atk == ATK_LPUNCH || atk == ATK_LKICK) { /* runs of buttons */
@@ -1090,8 +1109,8 @@ static void start_attack(unsigned char who, unsigned char blow,
 
   if (atk == ATK_JKICK) air_jkick[p] = 1;
   if (atk == ATK_FLYKICK) { /* across a third of the stage */
-    fvx[p] = AHEAD(p, 64);
-    fvy[p] = -36;
+    fvx[p] = ahead(p, 46);
+    fvy[p] = -50;
   }
 
   fatk[p] = atk;
@@ -1122,7 +1141,7 @@ static unsigned char pick_attack(unsigned char p, unsigned char stick,
 static void control_fighter(unsigned char who, unsigned char stick,
                             unsigned char jp) {
   unsigned char p = who, joy = stick, fwd = FWD(p), back = BACK(p), req, weak;
-  int spd;
+  int spd, step;
 
   record_stick(p, joy);
   if (web_t[p]) return;
@@ -1175,21 +1194,21 @@ static void control_fighter(unsigned char who, unsigned char stick,
   spd = roster[fid[p]].walk_spd;
   if (stagger_t[p]) spd >>= 1;
   fst[p] = ST_IDLE;
+  step = 0;
   if (joy & back) {
+    spd = (spd * 3 + 2) / 4;
+    step = -ahead(p, spd);
     fst[p] = joy & BB_DOWN ? ST_LGUARD : ST_GUARD;
-    if (!(joy & BB_DOWN) && fst[p ^ 1] != ST_ATK) {
-      spd = (spd * 3 + 2) / 4;
-      fx[p] -= AHEAD(p, spd);
-    }
+    if (!(joy & BB_DOWN) && fst[p ^ 1] != ST_ATK) fx[p] += step;
   } else if (joy & BB_DOWN) {
     fst[p] = ST_CROUCH;
   } else if (joy & fwd) {
-    fx[p] += AHEAD(p, spd);
+    fx[p] += step = ahead(p, spd);
   }
 
   if (jp & BB_UP) {
     fvy[p] = -(int)roster[fid[p]].jump_v0;
-    fvx[p] = joy & fwd ? AHEAD(p, spd) : joy & back ? -AHEAD(p, spd) : 0;
+    fvx[p] = step;
   }
 }
 
@@ -1229,10 +1248,9 @@ static unsigned char pct(void) {
 static void ai_step(void) {
   unsigned char jp = ai_press, i, stick = 0, cross = 0, struck;
   signed char sharp, r;
-  int dist = bb_abs(fx[1] - fx[0]), mine = reach_of(1),
-      theirs = reach_of(0) + 128;
+  unsigned char mine = reach_of(1), theirs = reach_of(0) + 8;
   if (ai_timer) --ai_timer;
-  struck = fst[0] == ST_ATK && dist < theirs;
+  struck = fst[0] == ST_ATK && gap < theirs;
   if (mode == MODE_TRAIN) {
     ai_joy = jp = 0;
   } else if (!ai_timer || (struck && ai_timer < 6 + (expected >> 4))) {
@@ -1245,11 +1263,11 @@ static void ai_step(void) {
     } else if (r < -sharp) {
       /* it hesitates */
     } else if (fst[0] == ST_DIZZY || web_t[0]) { /* an open door */
-      if (dist <= mine)
+      if (gap <= mine)
         stick = BB_UP, jp = BTN_KICK;
       else
         stick = BB_RIGHT;
-    } else if (fy[0] < FLOOR_SUB && dist <= mine) { /* one that jumps in */
+    } else if (fy[0] < FLOOR_SUB && gap <= mine) { /* one that jumps in */
       if (r < 40 + sharp / 2)
         stick = BB_UP, jp = BTN_KICK;
       else
@@ -1258,20 +1276,20 @@ static void ai_step(void) {
       if (pct() <
           ai_guard_pct(kind_of(0) & (HIT_HEAVY | HIT_KNOCK | HIT_TRICK)))
         stick = kind_of(0) & HIT_LOW ? BB_LEFT | BB_DOWN : BB_LEFT;
-      else if (dist <= mine)
+      else if (gap <= mine)
         jp = BTN_PUNCH;
       else
         cross = 1;
-    } else if (dist > mine) {
+    } else if (gap > mine) {
       stick = BB_RIGHT;
-      if (dist > 1840 && r < 20 && roster[fid[1]].trick[0] == TRK_BOLT)
+      if (gap > 115 && r < 20 && roster[fid[1]].trick[0] == TRK_BOLT)
         jp = BTN_BOTH;
-      else if (dist < theirs || r > 90)
+      else if (gap < theirs || r > 90)
         cross = 1;
     } else if (fst[0] <= ST_LGUARD && fst[0] && r < 40 + sharp / 2) {
       jp = BTN_KICK; /* over a low guard, under a high one */
       stick = fst[0] == ST_LGUARD ? BB_UP : BB_DOWN;
-      if (dist <= throw_reach) jp = BTN_PUNCH, stick = 0;
+      if (gap <= nearest() + throw_reach) jp = BTN_PUNCH, stick = 0;
     } else {
       i = ai_draw(mixes[fid[1]], 9, bb_rnd());
       stick = mix_stick[i];
@@ -1291,19 +1309,23 @@ static void ai_step(void) {
         jp = BB_UP;
       }
     }
+    if (jp == BTN_BOTH && fid[1] == F_ZENITH && round_timer > ROUND_TIME - 200)
+      stick = BB_RIGHT, jp = 0; /* he does not begin a round with the laser */
     ai_joy = stick & (BB_UP | BB_DOWN);
     if (stick & BB_LEFT) ai_joy |= BACK(1);
     if (stick & BB_RIGHT) ai_joy |= FWD(1);
   }
   ai_press = jp; /* until the next thought: it may be reeling just now */
   control_fighter(1, ai_joy | jp, jp);
+  /* A thought is one blow, and up the ladder more and more often a run of them. */
+  if (fst[1] == ST_ATK && !fatk_age[1] && pct() >= bout * 40) ai_press = 0;
 }
 
 /* ── What moves ── */
 
 static void hit_barrels(unsigned char p) {
   unsigned char i, dmg = kind_of(p) & (HIT_HEAVY | HIT_TRICK) ? 3 : 2;
-  int ax = fx[p] + AHEAD(p, reach_of(p));
+  int ax = fx[p] + ahead(p, reach_of(p) * 16);
 
   for (i = 0; i < bonus_n; ++i) {
     if (bar_st[i] != 1 ||
@@ -1326,7 +1348,7 @@ static void hit_barrels(unsigned char p) {
 static void strike(unsigned char who) {
   unsigned char p = who, opp = p ^ 1, trk = fatk_kind[p],
                 age = fatk_age[p] - atk_startup[fatk[p]], kind;
-  int reach;
+  unsigned char reach;
 
   if (trk == TRK_FLURRY) { /* six blows, and the last one floors */
     if (fatk_age[p] < 4 || fatk_age[p] & 3 || fflurry_n[p] == 6) return;
@@ -1345,17 +1367,16 @@ static void strike(unsigned char who) {
     fb_web[p] = fid[p] == F_WEBBER;
     fb_weak[p] = fatk_weak[p];
     fb_super[p] = fsuper[p];
-    fbx[p] = fx[p] + (facing[p] ? -192 : 320);
-    fbvx[p] = AHEAD(p, 80);
+    fbx[p] = fx[p] + 64 + ahead(p, 256);
+    fbvx[p] = ahead(p, 80);
     return;
   }
-  if (kind & HIT_LONG) reach += 256;
+  if (kind & HIT_LONG) reach += 16;
   if (trk == TRK_QUAKE) { /* this and the laser are felt all over the stage */
     fhit[p] = 1;
     if (fy[opp] != FLOOR_SUB) return;
   } else if (trk != TRK_LASER) {
-    if (bb_abs(fx[p] - fx[opp]) > reach ||
-        (fatk[p] == ATK_LPUNCH && fy[opp] < FLOOR_SUB - 160))
+    if (gap > reach || (fatk[p] == ATK_LPUNCH && fy[opp] < FLOOR_SUB - 160))
       return;
   }
   if (trk == TRK_FLURRY) {
@@ -1440,7 +1461,7 @@ static void update_projectiles(void) {
         --bro_left[p];
         bro_on[p] = 1;
         bro_x[p] = facing[p] ? STAGE_RIGHT : STAGE_LEFT;
-        bro_vx[p] = AHEAD(p, 112);
+        bro_vx[p] = ahead(p, 112);
         bro_wait[p] = 30;
       }
     }
@@ -1544,6 +1565,7 @@ static unsigned char new_pose[2], new_left[2],
   half[2];                    /* what is on its way, and how far (0 or 2) */
 static unsigned char bank[2]; /* the four images shown: 0 or 4 */
 static unsigned char was_x[2];
+static unsigned char falling[2]; /* how far its fall is, of 16 */
 
 /* Two tables of 256: each byte with its pixels in reverse, hires and
  * multicolour; and two for Gamma, who is Brutus with skin in his own colour,
@@ -1579,7 +1601,11 @@ static unsigned char pick_pose(unsigned char who) {
   unsigned char p = who, pose = of_attack[fatk[p]], x = fx[p],
                 moved = x != was_x[p];
   was_x[p] = x;
-  if (fhp[p] == 0) return POSE_DOWN;
+  if (fhp[p] == 0 || fst[p] == ST_DOWN) {
+    if (falling[p] < 16) falling[p] += 2;
+    return falling[p] < 6 ? POSE_HURT : POSE_DOWN;
+  }
+  falling[p] = 0;
   if (fst[p] == ST_ATK)
     return fatk_age[p] >= 3 ? pose
            : WIDE(pose)     ? POSE_CROUCH
@@ -1634,15 +1660,24 @@ static void place_fighter(unsigned char who, unsigned char outline) {
                    under_it = gstate == GS_BONUS ? 2 : 4; /* its colours */
   const FighterDef *f = &roster[fid[p]];
   unsigned char big = f->size_pct > 75, w = big ? 48 : 24, h = big ? 42 : 21;
-  int dx = pose_dx[f->body][in_pose[p]], x = (fx[p] >> 4) + 24,
-      y = (fy[p] >> 4) + 36;
-  if (!big) dx >>= 1;
-  if (in_left[p]) dx = -dx;
-  x += dx - (wide ? w : w >> 1);
+  const signed char *dx = pose_dx[f->body] + in_pose[p] * 2;
+  signed char d, step = 0;
+  int x = (fx[p] >> 4) + 24 - (wide ? w : w >> 1), y = (fy[p] >> 4) + 36;
   y -= wide ? h : h << 1;
+  if (falling[p] && fy[p] == FLOOR_SUB) /* in an arc, not where it stood */
+    y -= falling[p] * (16 - falling[p]) >> 1;
+  if (in_pose[p] != POSE_GUARD && fst[p] == ST_ATK) {
+    /* a blow is a step to where fist or foot meets the other */
+    step = gap > 63 ? 14 : gap - 50;
+  }
   if (in_pose[p] == POSE_STAND && (bb_frames + slot * 8) & 32)
     ++y; /* breathes */
   for (k = 1; k < 3; ++k) {
+    d = *dx;
+    if (!big) d >>= 1;
+    d += step;
+    if (in_left[p]) d = -d;
+    x += d;
     if (outline & k) {
       if (!big) bb_spr_size(slot, 0, 0); /* (effects are big) */
       bb_spr(slot, img, x, y);
@@ -1653,10 +1688,11 @@ static void place_fighter(unsigned char who, unsigned char outline) {
     bb_spr(slot, img, x, y);
     slot -= under_it - 1;
     --img;
+    x -= d;
     if (wide)
       x += w;
     else
-      y += h;
+      y += h, ++dx;
   }
 }
 
@@ -1668,9 +1704,12 @@ static void draw_fighters(void) {
   unsigned char p, i, s, taken = 0, loaded = 0;
 
   if (spark_t) {
-    --spark_t;
-    effect(spark_t & 2 ? SPR_STAR : SPR_STAR_2, spark_x, spark_y,
-           spark_t & 2 ? BB_YELLOW : BB_WHITE);
+    i = bb_frames - spark_t;
+    if (i > 11)
+      spark_t = 0;
+    else
+      effect(i & 2 ? SPR_STAR : SPR_STAR_2, spark_x, spark_y,
+             i & 2 ? BB_YELLOW : BB_WHITE);
   }
   for (i = 0; i < 4; ++i) {
     s = slots[i];
@@ -1707,7 +1746,7 @@ static void finish_round(void) {
   const char *name = roster[fid[w]].name;
   unsigned int time = round_timer / 50 * 10, vital;
   bb_sfx(SFX_KO);
-  if (fhp[0] >= fhp[1]) ++rounds_won;
+  if (!w) ++rounds_won;
   if (fhp[1] >= fhp[0]) ++rounds_lost;
   for (i = 6; i<11; i += fhp[0]> fhp[1] ? 1 : 4)
     bb_text(12, i, "                ", BB_WHITE);
@@ -1906,6 +1945,7 @@ static void step_select(void) {
 
 static void step_fight(void) {
   unsigned char p;
+  gap = bb_abs(fx[0] - fx[1]) >> 4;
   for (p = 0; p < 2; ++p)
     if (fy[p] == FLOOR_SUB && fst[p] != ST_ATK) facing[p] = fx[p] > fx[p ^ 1];
 

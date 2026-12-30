@@ -11,7 +11,7 @@
 CL65   ?= $(shell command -v cl65 2>/dev/null || echo ../../../../../target/cc65/bin/cl65)
 CC65_H ?= $(abspath $(dir $(CL65))/..)
 RT      = $(if $(wildcard gen/bb.c),gen,../../runtime)
-RT_SRCS = $(if $(wildcard gen/bb.c),,$(RT)/bb.c $(RT)/bbfast.s $(RT)/bbirq.s $(RT)/bbsound.s)
+RT_SRCS = $(if $(wildcard gen/bb.c),,$(RT)/bb.c $(RT)/bbfast.s $(RT)/bbirq.s $(RT)/bbsound.s $(RT)/bbflags.s)
 
 # (sorted: the order the Studio links them in, so both make the same program)
 SOURCES = $(sort $(filter-out gen/linux.c,$(wildcard src/*.c src/*.s gen/*.c gen/*.s))) $(RT_SRCS)

@@ -28,6 +28,8 @@
 
 /* Within r of each other. */
 #define NEAR(a, b, r) ((unsigned int)((a) - (b) + (r)) < 2 * (r))
+/* Half the width a round can hit: a plane's guns are 127 to each side, and at 120 both missed a player dead ahead. */
+#define HIT_HALF 130
 
 enum { ST_TITLE, ST_TAKEOFF, ST_PLAY, ST_CONTINUE, ST_WON };
 enum { PK_NONE, PK_FIGHTER, PK_RAIDER, PK_ACE };
@@ -38,7 +40,6 @@ enum { TK_GUN = 1, TK_LASER };
 #define F_BURNS  1
 #define F_BEHIND 2 /* came from behind */
 #define F_DUEL   4 /* the lone ace */
-#define F_DODGES 8
 
 /* The ways a giant fires. */
 #define BM_FAN      1
@@ -152,12 +153,12 @@ static signed char epturn[MAX_PLANES];   /* how much it turns in this leg */
 static unsigned char epage[MAX_PLANES];  /* in steps of two frames, up to 255 */
 static signed char eproll[MAX_PLANES];   /* an ace on its way aside */
 static unsigned char eprest[MAX_PLANES]; /* until it can do so again */
+#define ACE_REST  38                     /* 1.5 s, every second frame */
 #define NO_TARGET 99
 static unsigned char epband[MAX_PLANES]; /* its y / 256 + 1, for the rounds */
 static unsigned char ephp[MAX_PLANES];
-static unsigned char epform[MAX_PLANES]; /* formation slot id (1..4), 0=none */
-static unsigned char
-  epflags[MAX_PLANES]; /* bit0=burning, bit1=behind, bit2=duel, bit3=dodged */
+static unsigned char epform[MAX_PLANES];  /* formation slot id (1..4), 0=none */
+static unsigned char epflags[MAX_PLANES]; /* F_... */
 static unsigned char epburn[MAX_PLANES]; /* burn frames elapsed (0..BURN_DUR) */
 static unsigned char epchain[MAX_PLANES];  /* chain count */
 static unsigned char epburst[MAX_PLANES];  /* rounds left in current burst */
@@ -441,6 +442,8 @@ static signed char spawn_plane(unsigned char kind, int x, int y,
   return i;
 }
 
+static unsigned char no_room; /* ... for the last attack */
+
 /* n planes in formation fly a plan from here, if there is room for them; the leader's number or -1. */
 static signed char spawn_flight(unsigned char kind, unsigned char form,
                                 unsigned char n, int x, int y,
@@ -450,7 +453,8 @@ static signed char spawn_flight(unsigned char kind, unsigned char form,
   int s = bb_sin(head), c = bb_sin(head + 64), dx, dy;
   signed char at, first = -1;
   for (i = dx = 0; i < MAX_PLANES; ++i) dx += !pkind[i];
-  if (dx < n) return -1;
+  no_room = dx < n;
+  if (no_room) return -1;
   next_form_id = next_form_id % FORMS + 1;
   form_alive[next_form_id] = form_orig[next_form_id] = n;
   for (i = 0; i < n; ++i) {
@@ -884,7 +888,8 @@ static void kill_plane(unsigned char i, unsigned char chain) {
   }
   if (was & F_DUEL) pts += m * 600;
   epchain[i] = ++chain;
-  if (chain > 1) pts += chain * chain * 100;
+  if (chain > 1) /* (more than an int holds, for a long one late in the game) */
+    score += (unsigned long)m * (chain * chain * 100);
   if (++streak % 15 == 0) { /* comes down on the far side */
     spawn_drop(DR_MEDAL, px[0] < SKY / 2 ? SKY - 600 : 600, 100);
     call_out("A MEDAL!");
@@ -941,11 +946,9 @@ static void fire_volley(void) {
   for (i = 0; i < MAX_PLANES;
        ++i) { /* aces see some of it coming, half on SHARP */
     if (pkind[i] != PK_ACE || epflags[i] & F_BURNS) continue;
-    epflags[i] &= ~F_DODGES;
     if (bb_rnd() >= bb_by_ai(77, 141, 205)) continue;
-    epflags[i] |= F_DODGES;
     if (eprest[i] || !NEAR(px[0], epx[i], 300)) continue;
-    eprest[i] = 38;
+    eprest[i] = ACE_REST;
     eproll[i] = px[0] > epx[i] ? -10 : 10;
   }
 
@@ -1105,16 +1108,37 @@ static int within(int v, int low) {
   return v < low ? low : v > SKY - 100 ? SKY - 100 : v;
 }
 
+static signed char tilt
+  [2]; /* how far each ship has rolled into its turn, to the right: 4 in a slide, 8 in a
+                               break */
+
 static void steer(unsigned char p, unsigned char stick) {
   int x = px[p];
+  signed char way = 0;
   if (break_t[p]) {
-    x += break_dir[p] * break_speed;
+    way = break_dir[p];
+    x += way * break_speed;
+    way <<= 1;
     --break_t[p];
   } else {
-    if (stick & BB_LEFT) x -= steer_speed;
-    if (stick & BB_RIGHT) x += steer_speed;
+    if (stick & BB_LEFT) {
+      x -= steer_speed;
+      --way;
+    }
+    if (stick & BB_RIGHT) {
+      x += steer_speed;
+      ++way;
+    }
   }
+  way <<= 2;
+  if (tilt[p] < way) tilt[p] += 2;
+  if (tilt[p] > way) tilt[p] -= 2;
   px[p] = within(x, 100);
+}
+
+/* The picture of a ship rolled that far. */
+static unsigned char ship_image(unsigned char p) {
+  return SPR_FIGHTER_L2 + ((unsigned char)(tilt[p] + 10) >> 2);
 }
 
 /* The speed goes a step towards `want`. */
@@ -1178,7 +1202,9 @@ static void update_controls(void) {
   }
 
   if (fire_cd) --fire_cd;
-  if (joy & BB_FIRE && !fire_cd && !respawn_t && !stalling) fire_volley();
+  /* (a plane that is safe has no guns either: it would gain by being hit) */
+  if (joy & BB_FIRE && !fire_cd && !respawn_t && !hurt_t && !stalling)
+    fire_volley();
   if (two_player) update_wingman();
 }
 
@@ -1284,10 +1310,10 @@ static void update_eshots(void) {
     if ((unsigned int)y > SKY || (unsigned int)x > SKY) {
       eson[i] = 0;
     } else if ((unsigned char)(near_player - (unsigned char)(y >> 8)) <= 2 &&
-               !respawn_t && NEAR(y, py[0], 120) && NEAR(x, px[0], 120)) {
+               !respawn_t && NEAR(y, py[0], 120) && NEAR(x, px[0], HIT_HALF)) {
       eson[i] = 0;
       hit_player(0);
-    } else if (two_player && NEAR(y, py[1], 120) && NEAR(x, px[1], 120) &&
+    } else if (two_player && NEAR(y, py[1], 120) && NEAR(x, px[1], HIT_HALF) &&
                wingman_flies()) {
       eson[i] = 0;
       hit_wingman(0);
@@ -1358,7 +1384,8 @@ static signed char pursue(unsigned char i) {
   if (dy < 5) dy = 5;
   by = ephead[i] >> 8;
   dx = dx * bb_sin(by + 64) - dy * bb_sin(by);
-  return dx > 300 ? 60 : dx < -300 ? -60 : 0;
+  /* (it went straight on while still nine degrees off, and its rounds passed) */
+  return dx > 300 ? 60 : dx > 90 ? 20 : dx < -300 ? -60 : dx < -90 ? -20 : 0;
 }
 
 static void update_planes(void) {
@@ -1407,7 +1434,7 @@ static void update_planes(void) {
     else
       fire_plane(i);
     if ((unsigned char)(near_player - fid) <= 2 && !respawn_t &&
-        NEAR(y, py[0], 150) && NEAR(x, px[0], 150)) {
+        NEAR(y, py[0], 200) && NEAR(x, px[0], 200)) {
       pkind[i] = PK_NONE;
       hit_player(0);
     }
@@ -1518,8 +1545,6 @@ static void update_giant(void) {
     if (giant_y < 900) giant_y += 4;
     return;
   }
-  giant_x += giant_vx;
-  if (giant_x < 800 || giant_x > SKY - 800) giant_vx = -giant_vx;
   for (i = 0; i < giant_turrets; ++i) {
     if (!t_hp[i]) {
       if (!flakon[0] && !(bb_rnd() & 15)) smoke(i);
@@ -1527,6 +1552,11 @@ static void update_giant(void) {
       update_laser(i);
       if (t_lstate[i]) ray = i + 1;
     }
+  }
+  /* (It drifted on, and took the line eight times its width aside before it burned: to stay in it was safe.) */
+  if (!ray) {
+    giant_x += giant_vx;
+    if (giant_x < 800 || giant_x > SKY - 800) giant_vx = -giant_vx;
   }
   if (ray--)
     show_ray((sky_to_sx(turret_x(ray)) + 12) >> 3, t_lstate[ray] == 2
@@ -1576,6 +1606,8 @@ static void update_world(void) {
     spawn_attack(); /* later on two at once, now and then */
     if (bb_rnd() < 38 * (level > 4 ? 4 : level - 1)) spawn_attack();
     wait_for(W_ATTACK);
+    if (no_room)
+      wait_t[W_ATTACK] = 12; /* (on level 7 half of them stayed away) */
   }
   if (DUE_2(wait_t[W_CRATE])) {
     bring_drop(DR_CRATE);
@@ -1607,8 +1639,10 @@ static void update_world(void) {
     dry[i] += kind == DR_MEDAL ? 20 : 36; /* 8 s to fly to a medal */
     if (dry[i] > SKY + 100) {
       drkind[i] = DR_NONE;
-    } else if (kind != DR_BOAT && !respawn_t && NEAR(dry[i], py[0], 200) &&
-               NEAR(drx[i], px[0], 200)) {
+    } else if (
+      kind != DR_BOAT && !respawn_t && NEAR(dry[i], py[0], 270) &&
+      NEAR(drx[i], px[0],
+           270)) { /* a wing is enough, as in Blip (it took the body: 200) */
       drkind[i] = DR_NONE;
       collect_pickup(kind);
     }
@@ -1628,7 +1662,8 @@ static void update_world(void) {
   for (i = 0; i < MAX_FLAK; ++i) {
     if (!flakon[i] || (flakt[i] -= 2)) continue;
     flakon[i] = 0;
-    if (NEAR(px[0], flakx[i], 250) && NEAR(py[0], flaky[i], 250)) hit_player(0);
+    /* (within what is drawn of it: 12 pixels, not 15) */
+    if (NEAR(px[0], flakx[i], 200) && NEAR(py[0], flaky[i], 200)) hit_player(0);
   }
   if (!beam_on) return;
   if (beam_delay) {
@@ -1703,17 +1738,19 @@ static unsigned char shots_next;
 /* The ships move each frame; the rest and the shots take a frame each. */
 static void render_sprites(void) {
   static unsigned char i, slot, last, next, next_drop, left;
+  static signed char turn;
   static int x, y;
   if (!respawn_t &&
       (!hurt_t ||
        bb_frames & 2)) /* near a stall it shakes, and then it smokes */
-    put(SLOT_P1, stalling && bb_frames & 4 ? SPR_SMOKE : SPR_FIGHTER,
+    put(SLOT_P1, stalling && bb_frames & 4 ? SPR_SMOKE : ship_image(0),
         stall_hold > 15 ? px[0] + (bb_frames & 2 ? 16 : -16) : px[0], py[0]);
   else
     bb_spr_hide(SLOT_P1);
-  if (wingman_flies() && (!w_hurt_t || bb_frames & 2))
-    put(SLOT_P2, SPR_WINGMAN, px[1], py[1]);
-  else
+  if (wingman_flies() && (!w_hurt_t || bb_frames & 2)) {
+    put(SLOT_P2, ship_image(1), px[1], py[1]);
+    bb_spr_color(SLOT_P2, BB_CYAN);
+  } else
     bb_spr_hide(SLOT_P2);
   if (shots_next ^= 1) {
     show_shots(slot, last);
@@ -1767,7 +1804,11 @@ static void render_sprites(void) {
     x = epx[next];
     y = epy[next];
     if ((unsigned int)(x + 800) > SKY + 1200 || y < -100 || y > 3754) continue;
-    bb_spr(slot, SPR_FOE_0 + ((unsigned char)((ephead[next] >> 8) + 8) >> 4),
+    /* in a tight turn a plane is banked over, its wings seen from the side */
+    turn = epturn[next];
+    bb_spr(slot,
+           (turn > 27 || turn < -27 ? SPR_FOE_BANK_0 : SPR_FOE_0) +
+             ((unsigned char)((ephead[next] >> 8) + 8) >> 4),
            (x >> 4) + 35, sky_to_sy(y));
     bb_spr_color(slot, epflags[next] & F_BURNS ? next & 1 ? BB_YELLOW : BB_RED
                        : pkind[next] == PK_ACE ? BB_YELLOW

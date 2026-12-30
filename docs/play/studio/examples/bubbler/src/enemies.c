@@ -49,7 +49,7 @@ void enemies_clear(void) {
   memset(sh_on, SH_NONE, sizeof sh_on);
   enemy_cap = sw_cnt = sh_cnt = skull_on = let_on = treat = 0;
   room_timer = 0;
-  party_t = 400;
+  party_t = 175;
 }
 
 /* Returns which one it is; MAX_ENEMIES if there are that many already. */
@@ -61,7 +61,9 @@ unsigned char enemy_add(unsigned char kind, int x, int y) {
     ex[i] = x;
     ey[i] = y;
     evy[i] = 0;
-    edir[i] = bb_rnd() & 1 ? 1 : -1;
+    edir[i] = x < ROOM_W * TILE / 2
+                ? 1
+                : -1; /* to the middle, not down to the dragon in its corner */
     edy[i] = bb_rnd() & 1 ? 1 : -1;
     eground[i] = 1;
     eangry[i] = eteases[i] = eledge[i] = 0;
@@ -210,15 +212,36 @@ static void act_now(void) {
   }
 }
 
+/* Two that meet and have nothing better to do mostly stop to play, face to face: a chance to catch them both. */
+static unsigned char plays(void) {
+  static unsigned char j;
+  for (j = 0; j < enemy_cap; ++j) {
+    if (j == mi || !ekind[j] || ekind[j] == E_GHOST || eact[j] || erest[j] ||
+        ey[j] != by_ || !eground[j] || bb_abs(ex[j] - bx_) >= 2 * TILE)
+      continue;
+    if (bb_rnd() > 166) { /* (they pass; about a second until they may again) */
+      erest[mi] = erest[j] = 7;
+      return 0;
+    }
+    edir[mi] = ex[j] < bx_ ? -1 : 1;
+    edir[j] = -edir[mi];
+    do_act(mi, ACT_PLAY, PLAY_FRAMES);
+    do_act(j, ACT_PLAY, PLAY_FRAMES);
+    return 1;
+  }
+  return 0;
+}
+
 /* A cheeky one teases a dragon that is not too near, up to three times; the
- * others doze off now and then when none is near. Returns whether it did.
- * Asked every eighth frame. */
+ * others doze off now and then when none is near; and any of them plays. Returns
+ * whether it did. Asked every eighth frame. */
 static unsigned char in_mood(void) {
   unsigned int dx;
   if (erest[mi]) {
     --erest[mi];
     return 0;
   }
+  if (plays()) return 1;
   dx = bb_abs(px[p] - bx_);
   if (emood[mi] == MOOD_CHEEKY) {
     if (dx < 5 * TILE / 2 || dx > 8 * TILE ||
@@ -338,11 +361,19 @@ static void update_monster(void) {
       break;
     }
     if (eground[mi] && leaps(kind == E_CLEVER)) return;
-    if (kind == E_CLEVER) { /* it goes after the dragon, off ledges too */
-      if (!(turn & 7) && eground[mi] && bb_abs(px[p] - bx_) > TILE / 2) face(1);
+    if (
+      kind ==
+      E_CLEVER) { /* It goes after the dragon; is that below, on to the end of the ledge and off it. */
+      if (!eground[mi]) {
+        eledge[mi] = 1;
+      } else if (!(turn & 7) && (eledge[mi] || py[p] - by_ < TILE * 3 / 2)) {
+        eledge[mi] = 0;
+        if (bb_abs(px[p] - bx_) > TILE / 2) face(1);
+      }
       dodge();
     } else if (round_no >= 4 && eground[mi] && !ethrow_cd[mi] &&
-               bb_abs(py[p] - by_) < TILE * 3 / 2) {
+               bb_abs(py[p] - by_) < TILE * 5 / 8 &&
+               bb_abs(px[p] - bx_) < TILE * 25 / 2) {
       face(1);
       do_act(mi, ACT_WINDUP, WINDUP_FRAMES);
       ethrow_cd[mi] = 180;
@@ -367,6 +398,7 @@ static void update_monster(void) {
       rest();
     break;
   case ACT_DANCE:
+  case ACT_PLAY:
     if (!--etime[mi])
       rest();
     else if (eground[mi])
@@ -401,6 +433,17 @@ static void party(void) {
   party_t = 900 + bb_rnd();
 }
 
+/* What hurts must be on the dragon, not beside it: within half a tile. (At a whole one, as for a sweet, standing still
+ * cost four hearts in forty seconds.) */
+static unsigned char hurts(void) {
+  p = body_dragon();
+  if (p == NOBODY || (unsigned int)(px[p] - bx_ + TILE / 2) > TILE ||
+      (unsigned int)(py[p] - by_ + TILE / 2) > TILE)
+    return 0;
+  player_hit(p);
+  return 1;
+}
+
 static void update_monsters(void) {
   if (++room_timer == angry_frames) memset(eangry, 1, sizeof eangry);
   if (!--party_t) party();
@@ -410,8 +453,7 @@ static void update_monsters(void) {
     by_ = ey[mi];
     bvy_ = evy[mi];
     update_monster();
-    p = body_dragon();
-    if (p != NOBODY) player_hit(p);
+    hurts();
   }
 }
 
@@ -501,11 +543,8 @@ static void update_shots(void) {
     if (!sh_on[i]) continue;
     bx_ = sh_x[i] += sh_vx[i];
     by_ = sh_y[i] += sh_vy[i];
-    p = body_dragon();
-    if (p != NOBODY)
-      player_hit(p);
-    else if (++sh_time[i] < 250 && bx_ >= TILE && bx_ <= RIGHT &&
-             (unsigned int)by_ < ROOM_H * TILE)
+    if (!hurts() && ++sh_time[i] < 250 && bx_ >= TILE && bx_ <= RIGHT &&
+        (unsigned int)by_ < ROOM_H * TILE)
       continue;
     sh_on[i] = SH_NONE;
     --sh_cnt;
@@ -536,8 +575,7 @@ static void update_skull(void) {
     skull_x += aim_x;
     skull_y += aim_y;
   }
-  p = body_dragon();
-  if (p != NOBODY) player_hit(p);
+  hurts();
 }
 
 void enemies_update(void) {

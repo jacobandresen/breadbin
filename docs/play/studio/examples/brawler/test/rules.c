@@ -22,7 +22,16 @@ static unsigned int opp_hp_start;
 static int ease_before_think;
 static int ease_before_guard;
 
+static unsigned char thinks; /* the other does what it wants */
+static int reeled, aloft;    /* frames, since the last blow began */
+static unsigned char was_hit, had;
+
 static void keep_ai_quiet(void) {
+  was_hit |= fhp[0] < had;
+  had = fhp[0];
+  reeled += fst[1] == ST_HURT;
+  aloft += fy[0] != FLOOR_SUB;
+  if (thinks) return;
   ai_timer = 255;
   ai_joy = opp_guard_joy;
 }
@@ -42,13 +51,22 @@ void spec_wait(double secs) {
   }
 }
 
-/* Position P1 and P2 at default melee reach (0.12 of stage width: inside reach, outside throw range). */
+#define HEIGHT 84 /* Ryuka's, in pixels */
+
+/* Position P1 and P2 at default melee reach (44 pixels: inside reach, outside throw range). */
+#define MELEE 704
 static void place_default(void) {
-  fx[0] = STAGE_LEFT + STAGE_W / 2 - 230;
-  fx[1] = fx[0] + 460; /* 460 / 3840 = 0.120 */
+  fx[0] = STAGE_LEFT + (STAGE_W - MELEE) / 2;
+  fx[1] = fx[0] + MELEE;
   fy[0] = fy[1] = FLOOR_SUB;
   facing[0] = 0;
   facing[1] = 1;
+}
+
+/* From the title, FIRE for the 1P ladder and FIRE for Ryuka (vs Brutus). */
+void spec_play(void) {
+  tap(1, BB_FIRE);
+  tap(1, BB_FIRE);
 }
 
 void spec_start(void) {
@@ -64,14 +82,12 @@ void spec_start(void) {
   other_bolt_pending = 0;
   parry_delay = 0;
   parry_pending = 0;
-  opp_guard_joy = 0;
+  opp_guard_joy = thinks = was_hit = had = 0;
   opp_hurt_flag = 0;
   ease_before_think = 0;
   ease_before_guard = 0;
 
-  /* From the title, FIRE for the 1P ladder and FIRE for Ryuka (vs Brutus) */
-  tap(1, BB_FIRE);
-  tap(1, BB_FIRE);
+  spec_play();
   /* Skip the bow into active fighting */
   gstate = GS_FIGHT;
   gtimer = 0;
@@ -104,7 +120,7 @@ static void do_attack_bits(unsigned char bits) {
   unsigned char atk_id;
 
   last_p1_was_left = (fx[0] <= fx[1]);
-  blows_landed[0] = 0;
+  blows_landed[0] = reeled = aloft = 0;
 
   hold(1, bits);
   keep_ai_quiet();
@@ -134,6 +150,8 @@ static void do_attack_bits(unsigned char bits) {
   last_hits_after = atk_startup[atk_id] / 50.0;
   last_open_after = (atk_recovery[atk_id] + 2) / 50.0;
   last_pushed_back = (fx[0] < x0_before);
+  last_air_time = aloft / 50.0;
+  last_crossed = (double)bb_abs(fx[0] - x0_before) / STAGE_W;
 }
 
 static void do_motion_trick(int which) {
@@ -261,8 +279,10 @@ int spec_given(const char *words, double v) {
     start_round();
     opp_guard_joy = 0;
     keep_ai_quiet();
-  } else if (IS("distance")) {
-    int d = (int)lround(v * STAGE_W);
+  } else if (IS("distance") || IS("close") || IS("a step apart")) {
+    int d = IS("close")          ? nearest() * 16
+            : IS("a step apart") ? HEIGHT * 16 * 3 / 5
+                                 : (int)lround(v * STAGE_W);
     fx[0] = STAGE_LEFT + 320;
     fx[1] = fx[0] + d;
     if (fx[1] > STAGE_RIGHT) {
@@ -271,7 +291,10 @@ int spec_given(const char *words, double v) {
     }
     facing[0] = 0;
     facing[1] = 1;
-  } else if (IS("nobody near")) {
+  } else if (IS("other thinks")) {
+    thinks = 1;
+    ai_timer = 1;
+  } else if (IS("nobody near") || IS("other far away")) {
     fx[0] = STAGE_LEFT + 160;
     fx[1] = STAGE_RIGHT - 160;
   } else if (IS("other guards standing")) {
@@ -295,7 +318,7 @@ int spec_given(const char *words, double v) {
     fvy[1] = -20;
   } else if (IS("other against the wall")) {
     fx[1] = STAGE_RIGHT;
-    fx[0] = STAGE_RIGHT - 460;
+    fx[0] = STAGE_RIGHT - MELEE;
     facing[0] = 0;
     facing[1] = 1;
   } else if (IS("other has taken blows in a row")) {
@@ -425,9 +448,8 @@ int spec_when(const char *words, double v) {
     }
   } else if (IS("throw")) {
     /* Move into throw range if currently at default melee distance */
-    if (bb_abs(fx[0] - fx[1]) > throw_reach) {
-      fx[0] = fx[1] - 240;
-    }
+    if (bb_abs(fx[0] - fx[1]) > (nearest() + throw_reach) * 16)
+      fx[0] = fx[1] - nearest() * 16;
     do_attack_bits(BTN_PUNCH);
   } else if (IS("jump punch")) {
     do_jump_attack(BTN_PUNCH);
@@ -435,6 +457,12 @@ int spec_when(const char *words, double v) {
     do_jump_attack(BTN_KICK);
   } else if (IS("flying kick")) {
     do_attack_bits((facing[0] ? BB_LEFT : BB_RIGHT) | BTN_KICK);
+  } else if (IS("jump toward")) {
+    last_p1_was_left = fx[0] <= fx[1];
+    hold(1, BB_UP | (facing[0] ? BB_LEFT : BB_RIGHT));
+    step_n(1);
+    hold(1, 0);
+    step_n(60);
   } else if (IS("jump and hold toward")) {
     int x0 = fx[0], air = 0;
     hold(1, BB_UP);
@@ -506,8 +534,13 @@ int spec_when(const char *words, double v) {
     }
   } else if (IS("walk toward")) {
     if (v > 0) {
-      int x0 = fx[0] = STAGE_LEFT + 160; /* with room to walk */
-      fx[1] = STAGE_RIGHT;
+      int x0;
+      if (fx[1] - fx[0] ==
+          MELEE) { /* nobody said where they stand: with room to walk */
+        fx[0] = STAGE_LEFT + 160;
+        fx[1] = STAGE_RIGHT;
+      }
+      x0 = fx[0];
       facing[0] = 0;
       facing[1] = 1;
       hold(1, BB_RIGHT);
@@ -551,7 +584,13 @@ int spec_when(const char *words, double v) {
     do_motion_trick(3);
   else if (IS("weak trick"))
     do_attack_bits(BTN_PUNCH | BTN_KICK);
-  else if (IS("do nothing"))
+  else if (IS("guard standing") || IS("guard crouching")) {
+    for (n = (int)lround(v * 50.0); n > 0; --n) {
+      hold(1, BACK(0) | (IS("guard crouching") ? BB_DOWN : 0));
+      step_n(1);
+    }
+    hold(1, 0);
+  } else if (IS("do nothing"))
     step_n(10);
   else if (IS("other's first trick lands")) {
     int k;
@@ -730,6 +769,10 @@ int spec_fact(const char *words, double *v) {
     *v = fbase_dmg[0];
   else if (IS("points"))
     *v = points * 10.0;
+  else if (IS("was hit"))
+    *v = was_hit;
+  else if (IS("other reels for"))
+    *v = reeled / 50.0;
   else if (IS("other staggers"))
     *v = (stagger_t[1] > 0);
   else if (IS("other is dizzy"))
@@ -740,6 +783,8 @@ int spec_fact(const char *words, double *v) {
     *v = last_trick[0];
   else if (IS("blows landed"))
     *v = blows_landed[0];
+  else if (IS("apart"))
+    *v = bb_abs(fx[1] - fx[0]) / 16.0 / HEIGHT;
   else if (IS("is behind the other"))
     *v = last_p1_was_left ? (fx[0] > fx[1]) : (fx[0] < fx[1]);
   else if (IS("other is webbed"))
@@ -781,6 +826,17 @@ int spec_fact(const char *words, double *v) {
   } else if (IS("heavy blows guarded in a hundred")) {
     m = ai_sharp();
     *v = ai_guard_pct(1) * (m < 0 ? 100 + m : 100) / 100.0; /* it hesitates */
+  } else if (IS("seconds you last standing still")) {
+    int i, t, all = 0;
+    thinks = 1;
+    for (i = 0; i < 50; ++i) {
+      start_round();
+      gstate = GS_FIGHT;
+      gtimer = 0;
+      for (t = 0; t < 2250 && fhp[0] && gstate == GS_FIGHT; ++t, ++all)
+        step_n(1);
+    }
+    *v = all / 50.0 / 50.0;
   } else if (IS("fight"))
     *v = bout + 1;
   else if (IS("asks to go on"))

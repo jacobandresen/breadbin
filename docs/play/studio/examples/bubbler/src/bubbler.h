@@ -98,6 +98,7 @@ extern unsigned char max_fall;
 #define PARTY_HOP         -85
 #define GASP_FRAMES       40
 #define DANCE_FRAMES      225
+#define PLAY_FRAMES       100
 
 /* Monster kinds. */
 enum { E_NONE, E_WALK, E_HOP, E_GHOST, E_CLEVER };
@@ -112,7 +113,8 @@ enum {
   ACT_FLEE,
   ACT_SLEEP,
   ACT_GASP,
-  ACT_DANCE
+  ACT_DANCE,
+  ACT_PLAY
 };
 
 /* Bubble states. */

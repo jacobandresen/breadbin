@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { parseStep, WAVES } from '../../docs/play/studio/assets/music.js';
 import { pretty, ASSET_PATHS } from '../../docs/play/studio/project.js';
 import { CARD_PATH, cardOf } from '../../docs/play/studio/assets/card.js';
-import { generateAssets, drawsPixels, usedParts } from '../../docs/play/studio/codegen.js';
+import { generateAssets, drawsPixels, usedParts, usesFlags } from '../../docs/play/studio/codegen.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const OUT = path.join(here, '../../docs/play/studio/examples');
@@ -215,7 +215,7 @@ async function project(id, name, about, extra = '', nativeGen = true) {
   console.log(`${id}: ${Object.keys(files).length} files`);
 
   if (nativeGen) {
-    const gen = generateAssets(assets);
+    const gen = generateAssets(assets, usesFlags(files));
     const genDir = path.join(dir, 'gen');
     fs.mkdirSync(genDir, { recursive: true });
     for (const [p, text] of Object.entries(gen)) {

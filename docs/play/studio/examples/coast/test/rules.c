@@ -6,6 +6,7 @@
 
 static int ref_x, ref_speed, keep_target;
 static unsigned int ref_clock;
+static int aside; /* how far beside the car's middle a thing on the road lies */
 
 void spec_start(void) {
   int n;
@@ -157,6 +158,51 @@ static void drive_clean_trip(int right_turns) {
   }
 }
 
+/* Kilometres driven, on average, by somebody who holds the gas down and never brakes, or steers for the middle lane as
+ * well. */
+static double no_brake(int steers) {
+  double sum = 0;
+  int i, n;
+  for (i = 0; i < 20; ++i) {
+    start_trip(STATE_DRIVE);
+    for (n = 0; n < 20000 && state == STATE_DRIVE; ++n) {
+      hold(1, BB_UP | (!steers       ? 0
+                       : car_x > 24  ? BB_LEFT
+                       : car_x < -24 ? BB_RIGHT
+                                     : 0));
+      frames(1);
+    }
+    sum += dist_m / 1000.0;
+  }
+  hold(1, 0);
+  return sum / 20;
+}
+
+/* How many cars drive through one another on the way, in ten trips of three minutes. */
+static double through_each_other(void) {
+  static unsigned char in[MAX_TRAF][MAX_TRAF];
+  int i, j, n, t, met = 0;
+  for (t = 0; t < 10; ++t) {
+    start_trip(STATE_DRIVE);
+    memset(in, 0, sizeof in);
+    for (n = 0; n < 9000 && state == STATE_DRIVE; ++n) {
+      speed = 230 * 16;
+      car_x = LANE_UNIT;
+      invuln_t = 100;
+      clock_f = 3000 + (clock_f & 63);
+      frames(1);
+      for (i = 0; i < MAX_TRAF; ++i)
+        for (j = 0; j < i; ++j) {
+          int on = t_on[i] != TK_NONE && t_on[j] != TK_NONE &&
+                   abs(t_z[i] - t_z[j]) < 14 && abs(t_x[i] - t_x[j]) < 420;
+          if (on && !in[i][j]) ++met;
+          in[i][j] = (unsigned char)on;
+        }
+    }
+  }
+  return met;
+}
+
 int spec_given(const char *words, double v) {
   if (IS("at the lights")) {
     state = STATE_LIGHTS;
@@ -171,6 +217,8 @@ int spec_given(const char *words, double v) {
   } else if (IS("bend to the right")) {
     bend_override_on = 1;
     bend_override = (signed char)lround(v);
+  } else if (IS("aside")) {
+    aside = (int)lround(v * LANE_UNIT);
   } else if (IS("on the shoulder")) {
     car_x = ROAD_HALF + 200;
     ref_x = car_x;
@@ -190,6 +238,8 @@ int spec_given(const char *words, double v) {
     car_x = -LANE_UNIT;
     ref_x = car_x;
     spawn_traffic_car(TK_ONCOMING, 600, -LANE_UNIT, 130 << 4);
+  } else if (IS("lane")) {
+    car_x = ((int)lround(v) - 2) * LANE_UNIT;
   } else if (IS("another car far ahead")) {
     clear_traffic();
     spawn_traffic_car(TK_SAME, 400, 0, 120 << 4);
@@ -249,7 +299,8 @@ int spec_when(const char *words, double v) {
   } else if (IS("drive over bottle") || IS("drive over postcard")) {
     clear_traffic();
     if (speed < (100 << 4)) speed = 150 << 4;
-    spawn_pickup(IS("drive over bottle") ? PK_BOTTLE : PK_POSTCARD, 30, car_x);
+    spawn_pickup(IS("drive over bottle") ? PK_BOTTLE : PK_POSTCARD, 30,
+                 car_x + aside);
     hold(1, BB_UP);
     for (n = 0; n < 60 && pk_on[0] != PK_NONE; ++n) frames(1);
     hold(1, 0);
@@ -270,9 +321,10 @@ int spec_when(const char *words, double v) {
     frames(2);
     hold(1, 0);
   } else if (IS("it wants to change lanes")) {
-    t_flags[0] |= TF_SIGNAL;
-    t_sig[0] = SIGNAL_FRAMES;
-    t_target_x[0] = LANE_UNIT;
+    t_think[0] = 1;
+    free_road = 0;
+    frames(1);
+    free_road = 1;
   } else if (IS("stay beside it")) {
     int total = (int)lround(v * 50.0);
     car_x = LANE_UNIT;
@@ -423,6 +475,12 @@ int spec_fact(const char *words, double *v) {
     *v = stages_driven;
   else if (IS("the queen of the road passed"))
     *v = queen_passed != 0;
+  else if (IS("kilometres with only the gas down"))
+    *v = no_brake(0);
+  else if (IS("cars that drive through one another"))
+    *v = through_each_other();
+  else if (IS("kilometres down the middle without the brake"))
+    *v = no_brake(1);
   else if (IS("kilometres"))
     *v = stage_len / 1000.0;
   else if (IS("seconds for the clock"))

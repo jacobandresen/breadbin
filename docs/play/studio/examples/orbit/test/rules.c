@@ -30,11 +30,16 @@ void spec_start(void) {
   quiet_spawns();
 }
 
+static int came[3]; /* rocks and gates, by kind */
+
 void spec_wait(double secs) {
-  int n = (int)lround(secs * 50);
+  int n = (int)lround(secs * 50), i;
   while (n--) {
+    unsigned char was[MAX_HAZ];
+    memcpy(was, h_kind, MAX_HAZ);
     read_card();
     frames(1);
+    for (i = 0; i < MAX_HAZ; ++i) came[h_kind[i]] += !was[i] && h_kind[i];
   }
   read_card();
 }
@@ -77,6 +82,8 @@ static void put_on_way(int i, unsigned int ang, int r) {
   f_r[i] = r;
 }
 
+static int aside; /* how far beside a foe its shot goes */
+
 static void shoot_one_foe(double depth) {
   int i, r = (int)lround(depth * 1024.0);
   for (i = 0; i < MAX_FOES; ++i) {
@@ -91,7 +98,7 @@ static void shoot_one_foe(double depth) {
     foe_cap = 1;
   }
   put_on_way(i, p_ang[0], r);
-  shoot_target(p_ang[0], r);
+  shoot_target(p_ang[0] + aside, r);
 }
 
 static int find_hazard(unsigned char kind) {
@@ -129,14 +136,19 @@ int spec_given(const char *words, double v) {
       f_home[i] = f_ang[i];
       f_r[i] = 180;
     }
+  } else if (IS("wave goes on by itself")) {
+    start_wave(wave);
   } else if (IS("ship cannot be hurt")) {
     invuln_t = 60000u;
-  } else if (IS("bolt ahead") || IS("bolt an hour aside")) {
+  } else if (IS("shots go hours aside") || IS("star hours aside")) {
+    aside = (int)lround(v * 65536 / 12);
+  } else if (IS("bolt ahead") || IS("bolt hours aside")) {
     for (i = 0; i < MAX_BOLTS; ++i) {
       if (!b_on[i]) {
         b_on[i] = 1;
-        b_ang[i] = p_ang[0] + (IS("bolt ahead") ? 0 : 65536 / 12);
-        b_r[i] = (int)lround(v * 1024.0);
+        b_ang[i] =
+          p_ang[0] + (IS("bolt ahead") ? 0 : (int)lround(v * 65536 / 12));
+        b_r[i] = (int)lround((IS("bolt ahead") ? v : 0.34) * 1024.0);
         break;
       }
     }
@@ -153,6 +165,17 @@ int spec_given(const char *words, double v) {
   } else if (IS("rock ahead")) {
     unsigned char idx = spawn_hazard(H_ROCK, p_ang[0], 0);
     if (idx < MAX_HAZ) h_r[idx] = (int)lround(v * 1024.0);
+  } else if (IS("rock hours aside")) {
+    i = spawn_hazard(H_ROCK, p_ang[0] + (int)lround(v * 65536 / 12), 0);
+    h_r[i] = 348;
+  } else if (IS("diver hours aside")) {
+    spec_when("foe dives", 1);
+    refresh_wave_cache();
+    for (i = 0; i < 300 && f_r[0] < 1010; ++i) dive(0);
+    f_from[0] += p_ang[0] + (int)lround(v * 65536 / 12) - f_ang[0];
+    f_flags[0] |= FF_FIRED;
+    f_t[0] = 0;
+    memset(b_on, 0, sizeof b_on);
   } else if (IS("gate ahead")) {
     unsigned char idx = spawn_hazard(H_GATE, p_ang[0], 0);
     if (idx < MAX_HAZ) h_r[idx] = (int)lround(v * 1024.0);
@@ -216,7 +239,7 @@ int spec_when(const char *words, double v) {
     }
   } else if (IS("catch star")) {
     star_t = STAR_FALL;
-    star_ang = p_ang[0];
+    star_ang = p_ang[0] + aside;
     frames(1);
   } else if (IS("foe glows")) {
     clear_entities();
@@ -363,7 +386,17 @@ int spec_fact(const char *words, double *v) {
   unsigned char s = stop_idx(wave);
   if (IS("lives"))
     *v = lives;
-  else if (IS("score"))
+  else if (IS("seconds you last standing still")) {
+    int t, all = 0;
+    n = lives;
+    for (i = 0; i < 100; ++i) {
+      lives = n;
+      invuln_t = 0;
+      start_wave(wave);
+      for (t = 0; t < 3000 && lives == n; ++t, ++all) frames(1);
+    }
+    *v = all / 50.0 / 100.0;
+  } else if (IS("score"))
     *v = (double)score;
   else if (IS("wave"))
     *v = wave;
@@ -446,6 +479,10 @@ int spec_fact(const char *words, double *v) {
     *v = wave_max_bolts(wave);
   else if (IS("home"))
     *v = (gstate == ST_HOME) ? 1 : 0;
+  else if (IS("rocks that came"))
+    *v = came[H_ROCK];
+  else if (IS("gates that came"))
+    *v = came[H_GATE];
   else if (IS("rocks come"))
     *v = room_rocks[ROOM_STOP_1 + s] != 0;
   else if (IS("gates come"))

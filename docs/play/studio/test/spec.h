@@ -23,6 +23,8 @@
 
 /* From power-on (the title) into play. */
 void spec_start(void);
+/* The same for the players (play.c), and no more than a player does; to be written only where one press is not enough. */
+void spec_play(void);
 /* Make a fact so; 0 if the game has no such fact. */
 int spec_given(const char *words, double v);
 /* Do something (v is 1 when the spec names no value); 0 if the game has no such act. */

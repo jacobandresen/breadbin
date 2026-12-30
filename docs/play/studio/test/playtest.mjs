@@ -428,11 +428,12 @@ for (const id of list) {
   let p2Ok = true;
   let phantom = 0;
   let uninvited = 0;
-  // (a player stays; one moment alone is a picture caught half drawn)
-  const apart = (a, b) => a.moments.map((px, k) => px.reduce((n, v, i) => n + (v !== b.moments[k][i]), 0)).sort((x, y) => y - x)[1];
+  // Lines of the picture that differ (a player stays: one moment alone is a picture caught half drawn, and a line or two
+  // is where a colour changes)
+  const apart = (a, b) => a.moments.map((px, k) => new Set([...px.keys()].filter((i) => px[i] !== b.moments[k][i]).map((i) => (i / 384) | 0)).size).sort((x, y) => y - x)[1];
   if (TWO_P.has(id)) {
     // A lone player may have the joystick in either port: the same moves give the same game, and no player 2 in it
-    // (but for a few pixels caught while they are drawn)
+    // (but for a few lines caught while they are drawn)
     const other = runGame(prg, '1p', SCRIPTS[id], activeFramesN, id, syms, 1);
     phantom = apart(active, other);
     // Nor does one come in by a push of the stick at the title, or by a key
@@ -448,7 +449,7 @@ for (const id of list) {
   }
 
   const botRes = BOTS[id] ? BOTS[id](prg, syms) : { info: '-' };
-  const extraErr = botRes.err || (phantom > 100 ? `another game with the joystick in port 1 (${phantom}px)` : null) || (uninvited > 100 ? `another game after a push at the title or a key (${uninvited}px)` : null) || (active.fps < 38 ? `slow 6502 (${active.fps}fps, ${active.lateCount} late)` : null);
+  const extraErr = botRes.err || (phantom > 5 ? `another game with the joystick in port 1 (${phantom} lines)` : null) || (uninvited > 5 ? `another game after a push at the title or a key (${uninvited} lines)` : null) || (active.fps < 38 ? `slow 6502 (${active.fps}fps, ${active.lateCount} late)` : null);
   const ok = !active.ended && active.titleToPlay > 200 && ctrlDiff > 0 && active.activeFrames > 5 && active.colors >= 3 && active.audioPeak > 100 && p2Ok && !extraErr;
   if (!ok) failed++;
   const motion = `${Math.round((active.activeFrames / active.totalChecks) * 100)}%`;

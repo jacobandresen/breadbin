@@ -7,7 +7,8 @@
 #define HIGH  (BOTTOM - TOP_WALL)
 #define MIDST (3 * COLS + 5) /* a brick with others all round it */
 
-static int fell; /* prizes let fall */
+static int fell;  /* prizes let fall */
+static int aside; /* how far beside the bat's middle a prize falls */
 
 void spec_start(void) {
   tap(1, BB_FIRE);
@@ -81,7 +82,7 @@ static void catch(int kind) {
   ball(LEFT_WALL + WIDE / 2, TOP_WALL + HIGH * 0.6,
        0); /* out of the way while the prize falls */
   prizeon[0] = (unsigned char)kind;
-  prizex[0] = (short)batx;
+  prizex[0] = (short)(batx + batw / 2 - 11 + aside);
   prizey[0] = (BAT_TOP - 10) * 16;
   frames(2);
 }
@@ -137,7 +138,9 @@ int spec_given(const char *words, double v) {
     memset(brick, GONE, BRICKS);
     brick[4] = PLAIN;
     bricks = 1;
-  } else if (IS("bombs side by side"))
+  } else if (IS("aside"))
+    aside = (int)lround(v * WIDE);
+  else if (IS("bombs side by side"))
     for (i = 0; i < n; ++i) brick[MIDST + i] = BOMB;
   else if (IS("ball at")) {
     into_play();
@@ -174,8 +177,12 @@ int spec_when(const char *words, double v) {
     move(BB_RIGHT, v);
   else if (IS("dash right") || IS("slow taps right")) {
     tap(1, BB_RIGHT);
-    frames(IS("dash right") ? 4 : 24);
+    frames(IS("dash right") ? 9 : 14);
     move(BB_RIGHT, v);
+  } else if (IS("fall past")) {
+    into_play();
+    ball(batpos / 16.0 + batw / 2.0 * (1 + v), BAT_TOP - BALL / 2 - 0.5, 180);
+    frames(3);
   } else if (IS("land at"))
     land(v, 0);
   else if (IS("meet"))
@@ -223,6 +230,30 @@ int spec_when(const char *words, double v) {
   return 1;
 }
 
+/* How long a wall of this level stands, on average, against a bat that is always under the ball. It meets the ball
+ * anywhere up to nine tenths of the way out to its ends. */
+static double wall_stands(void) {
+  int i, k, low, off = 0, at = level;
+  long played = 0;
+  for (i = 0; i < 30; ++i) {
+    spec_given("level", at);
+    for (state = LAUNCH; state != CLEAR && played < 30L * 50 * 600; ++played) {
+      into_play();
+      for (low = -1, k = 0; k < BALLS; ++k)
+        if (ballon[k] && !RISING(k) && (low < 0 || bally[k] > bally[low]))
+          low = k;
+      if (low < 0)
+        off = (int)bb_rnd_range(0, 180) - 90;
+      else
+        batpos =
+          bb_clamp((ballx[low] >> 2) + BALL * 8 - batw * 8L * (100 + off) / 100,
+                   LEFT_WALL << 4, (RIGHT_WALL - batw) << 4);
+      frames(1);
+    }
+  }
+  return played / 50.0 / 30;
+}
+
 static int count(int kind) {
   int i, n = 0;
   for (i = 0; i < BRICKS; ++i) n += brick[i] == kind;
@@ -260,10 +291,6 @@ int spec_fact(const char *words, double *v) {
     *v = score * 10.0;
   else if (IS("bricks"))
     *v = BRICKS - count(GONE);
-  else if (IS("steel"))
-    *v = count(STEEL);
-  else if (IS("bombs"))
-    *v = count(BOMB);
   else if (IS("balls"))
     *v = ballon[0] + ballon[1] + ballon[2];
   else if (IS("bat at"))
@@ -292,12 +319,10 @@ int spec_fact(const char *words, double *v) {
     *v = walls(STEEL, 0);
   else if (IS("most bombs"))
     *v = walls(BOMB, 1);
+  else if (IS("seconds a wall stands"))
+    *v = wall_stands();
   else if (IS("waiting"))
     *v = state == LAUNCH;
-  else if (IS("continue offered"))
-    *v = state == OFFER;
-  else if (IS("playing"))
-    *v = state != TITLE && state != OFFER;
   else
     return 0;
   return 1;

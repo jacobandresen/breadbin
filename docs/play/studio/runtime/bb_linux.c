@@ -815,6 +815,8 @@ void bb_char_scroll_left(unsigned char t) {
   int i;
   for (i = 0; i < 8; ++i) p[i] = (unsigned char)((p[i] << 1) | (p[i] >> 7));
 }
+/* (none, for a game whose assets.c has no table of them) */
+__attribute__((weak)) const unsigned char bb_tile_flags[256] = {0};
 unsigned char bb_flags_at(int x, int y) {
   if (x < 0 || x >= 320 || y < 0 || y >= 200) return 0;
   return bb_tile_flags[bb_screen_buf[(y >> 3) * 40 + (x >> 3)]];

@@ -1065,7 +1065,10 @@ static void hz_velocity(const Hazard *h) {
         right ? (bike_x > 1064 ? bike_x : 1064) : (bike_x < 856 ? bike_x : 856);
       vx = bb_by_ai(7, 9, 11);
       vd = bb_by_ai(8, 10, 12);
-      if (d <= h->x) vx = d < h->x ? -vx : 0;
+      if (bb_abs(d - h->x) < vx * 3)
+        vx = 0; /* (zigzagging it looked past a rider, and ran through) */
+      else if (d < h->x)
+        vx = -vx;
       if (bike_d <= h->d) vd = bike_d < h->d ? -vd : 0;
     }
   }
@@ -1112,7 +1115,8 @@ static unsigned char taken(unsigned char s, int d) {
   return 0;
 }
 
-/* The lights of the side street, and a car from each side for every red. */
+/* The lights of the side street, and its cars: the next comes when the one before it on its side is past the line. (With
+ * one for each red, both were gone before a rider could be there, and riding on at red cost nothing.) */
 static void cross_traffic(void) {
   unsigned char s, i;
   unsigned int t;
@@ -1127,9 +1131,13 @@ static void cross_traffic(void) {
   show_lights();
   for (s = 0; s < 2; ++s) {
     if (ride_t < cross_next[s]) continue;
-    cross_next[s] = ride_t + 100 + (bb_rnd() >> 1);
-    for (i = 0; i < awake_n; ++i)
-      if (awake[i]->kind == HZ_CROSSCAR && awake[i]->side == s) break;
+    cross_next[s] = ride_t + (bb_rnd() * 3 >> 4);
+    for (i = 0; i < awake_n; ++i) {
+      h = awake[i];
+      if (h->kind == HZ_CROSSCAR && h->side == s &&
+          (s ? h->x > CURB_R + 60 : h->x < CURB_L - 60))
+        break;
+    }
     if (i < awake_n) continue;
     h = free_hazard();
     if (!h) return;
@@ -1172,6 +1180,41 @@ static void crash_bike(void) {
   hud();
 }
 
+/* Is something solid ahead, where it would be in a third of a second? Nothing drives through anything else. A car
+ * backing out, or a bus leaving its stop, needs its whole way to the lane free,
+ * for all its length. */
+static unsigned char blocked(const Hazard *h) {
+  static unsigned char i, backs, len;
+  static int x, d, wide, off;
+  const Hazard *o;
+  backs = (h->kind == HZ_CAR || h->kind == HZ_BUS) &&
+          !(h->flags & HZF_ONCOMING) && h->phase < PH_PAUSE;
+  if (backs) {
+    off = ((h->side ? CAR_LANE_R : CAR_LANE_L) - h->x) / 2;
+    x = h->x + off;
+    d = h->d;
+    wide = bb_abs(off) + 52;
+    len = h->kind == HZ_BUS ? 184 : 88;
+  } else {
+    hz_solid(h);
+    i = h->kind == HZ_DOG ? 7 : 18; /* (it turns at once) */
+    x = h->x + vx * i;
+    d = h->d + vd * i;
+    wide = hw + 8;
+    len = hl + 8;
+  }
+  for (i = 0; i < awake_n; ++i) {
+    o = awake[i];
+    if (o == h || o->seg != h->seg || !hz_solid(o) ||
+        bb_abs(o->d - d) >= hl + len || bb_abs(o->x - x) >= hw + wide)
+      continue;
+    if (backs || (vd && (vd > 0) == (o->d > h->d)) ||
+        (vx && (vx > 0) == (o->x > h->x)))
+      return 1;
+  }
+  return 0;
+}
+
 /* What a hazard does next. */
 static void hz_think(Hazard *h) {
   unsigned char kind = h->kind, phase = h->phase;
@@ -1197,7 +1240,10 @@ static void hz_think(Hazard *h) {
   } else if (phase == PH_TELL) {
     if (h->t > (kind == HZ_CAR   ? CAR_TELL_F
                 : kind == HZ_DOG ? DOG_TELL_F
-                                 : BUS_DWELL_F)) {
+                                 : BUS_DWELL_F) &&
+        /* (a CHILL driver lets the bike go by first) */
+        (kind != HZ_CAR || bb_ai_level || ahead < -120) &&
+        (kind == HZ_DOG || !blocked(h))) {
       enter(h, kind == HZ_BUS ? PH_AWAY : PH_GO);
       if (kind == HZ_DOG) bb_sfx(SFX_BARK);
     }
@@ -1208,8 +1254,11 @@ static void hz_think(Hazard *h) {
         (h->side ? h->x <= CAR_LANE_R + 16 : h->x >= CAR_LANE_L - 16))
       enter(h, PH_PAUSE);
     else if (phase == PH_PAUSE && h->t > 25 &&
-             (bb_abs(h->x - bike_x) > 120 || bb_abs(ahead) > 280))
-      enter(h, PH_AWAY);
+             (bb_abs(h->x - bike_x) > 120 || bb_abs(ahead) > 280)) {
+      vx = 0;
+      vd = h->side ? 12 : -9;
+      if (!blocked(h)) enter(h, PH_AWAY);
+    }
   }
 }
 
@@ -1246,7 +1295,8 @@ static unsigned char waits(const Hazard *h) {
   for (i = 0; i < awake_n; ++i) { /* behind one that waits */
     o = awake[i];
     to = vd > 0 ? o->d - h->d : h->d - o->d;
-    if (to > 0 && to < 120 && o->side == h->side && o->flags & HZF_HELD)
+    if (to > 0 && to < 120 && o->side == h->side && o->flags & HZF_HELD &&
+        o->kind == HZ_CYCLIST)
       return 1;
   }
   return 0;
@@ -1260,6 +1310,22 @@ static int nearer(int x, int to, unsigned char step) {
   return x - step > to ? x - step : to;
 }
 
+/* The line of a cyclist whose lane is at `lane`. A CHILL one who has rung makes
+ * way, on the kerb's side if there is room; a WICKED one coming the other way
+ * does not look, and drifts toward the bike's line until he is near. */
+static int minding(const Hazard *h, int lane) {
+  int ahead = h->d - bike_d, d = bike_x - lane;
+  if (!bb_ai_level) {
+    if (!(h->flags & HZF_RANG) || ahead < -80) return lane;
+    if (h->side) return d <= -44 ? lane + 20 : bike_x - 72;
+    return d >= 44 ? lane - 20 : bike_x + 72;
+  }
+  if (h->side) return lane;
+  if (h->flags & HZF_RANG || ahead < 1120) return h->x;
+  /* (36 at most: further out is a bus at its stop) */
+  return ahead >= 1920 ? lane : lane + (d > 36 ? 36 : d < -36 ? -36 : d);
+}
+
 /* People on wheels keep to their track, but swing round a van on it and go
  * between a bridge's rails. Tourists weave, and now and then stray far out. */
 static void keep_track(Hazard *h) {
@@ -1269,7 +1335,7 @@ static void keep_track(Hazard *h) {
     lane = right ? RAIL_R - 36 : RAIL_L + 36;
   } else if (van && van->seg == h->seg && bb_abs(van->x - lane) < 40 &&
              (gap = vd > 0 ? van->d - h->d : h->d - van->d) > -200 &&
-             gap < 360) {
+             gap < 500) { /* (from 360 it was not clear in time) */
     lane = right ? van->x - 96 : van->x + 96;
   } else if (h->kind == HZ_TOURIST) {
     if (h->t >= 230) h->t = 0;
@@ -1278,6 +1344,8 @@ static void keep_track(Hazard *h) {
     gap = t < 170 ? 0 : t < 200 ? (t - 170) * 5 : (230 - t) * 5;
     lane += right ? -gap : gap;
     if (t >= 130 && t < 170) h->d -= vd * 2; /* look at that! */
+  } else if (h->kind == HZ_CYCLIST && bb_ai_level != 1) {
+    lane = minding(h, lane);
   }
   h->x = nearer(h->x, lane, 15);
 }
@@ -1297,7 +1365,8 @@ static void hz_move(Hazard *h) {
   unsigned char kind = h->kind, phase = h->phase;
   hz_velocity(h);
   if (!vx && !vd && kind != HZ_DOG) return;
-  if ((light || kind == HZ_CAR) && waits(h)) {
+  if (((light || kind == HZ_CAR) && waits(h)) ||
+      ((kind != HZ_DOG || phase == PH_GO) && kind != HZ_CART && blocked(h))) {
     h->flags |= HZF_HELD;
     return;
   }
@@ -1305,7 +1374,8 @@ static void hz_move(Hazard *h) {
   if (vx) h->x += vx * 3;
   if (vd) h->d += vd * 3;
   if (hz_is_rider(kind)) {
-    if (detours || kind == HZ_TOURIST || h->x != hz_x[kind][h->side])
+    if (detours || kind == HZ_TOURIST || bb_ai_level != 1 ||
+        h->x != hz_x[kind][h->side])
       keep_track(h);
   } else if (kind == HZ_DOG) {
     if (phase == PH_HOME || phase == PH_AWAY) dog_runs(h);

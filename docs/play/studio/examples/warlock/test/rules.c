@@ -44,6 +44,19 @@ static void move(int stick, double secs) {
   hold(1, 0);
 }
 
+/* A monster beside the wizard steps onto the same tile. */
+static void touch(unsigned char kind) {
+  unsigned char dir = 0;
+  while (wstep[0]) frames(1);
+  clear_monsters();
+  while (!look(wtx[0], wty[0], dir))
+    if (++dir == 4) broken("no way to the wizard");
+  spawn_monster(kind, nx, ny, D_UP, 0);
+  mon_step(0, dir ^ 2);
+  frames(1);
+  clear_monsters();
+}
+
 static void fire_at_warlock(void) {
   unsigned char cx = circle_x[warlock_circle];
   unsigned char cy = circle_y[warlock_circle];
@@ -64,8 +77,14 @@ int spec_given(const char *words, double v) {
     start_chamber();
     chamber_wait = 0;
     custom_mon = 0;
+  } else if (IS("its monsters are home")) {
+    for (i = 0; i < MAX_MON; ++i) mroam[i] = 1;
   } else if (IS("just entered")) {
     chamber_wait = 50;
+  } else if (IS("wizard at column")) {
+    wtx[0] = (unsigned char)n;
+  } else if (IS("wizard at row")) {
+    wty[0] = (unsigned char)n;
   } else if (IS("facing a wall")) {
     wdir[0] = D_LEFT;
   } else if (IS("imp ahead")) {
@@ -312,7 +331,10 @@ int spec_when(const char *words, double v) {
     }
   } else if (IS("touch imp") || IS("touch wraith") || IS("touch hound") ||
              IS("touch gargoyle")) {
-    hurt_wizard(0);
+    touch(IS("touch imp")      ? MK_IMP
+          : IS("touch wraith") ? MK_WRAITH
+          : IS("touch hound")  ? MK_HOUND
+                               : MK_GARGOYLE);
   } else if (IS("touch fireball")) {
     spawn_fireball((unsigned char)(wtx[0] + 1), wty[0], D_LEFT);
     frames(6);
@@ -348,6 +370,25 @@ const char *spec_place(int row, int column) {
 }
 
 /* How far the wizard has to walk to the nearest monster or stone, or to the way down once it is open: a share of all the squares. */
+/* How many monsters step where another stands, in twenty minutes with a wizard they cannot hurt. */
+static double in_one_another(void) {
+  int try, t, i, j, now, together, met = 0;
+  for (try = 0; try < 20; ++try) {
+    spec_given("chamber", chamber);
+    spec_given("its monsters are home", 1);
+    for (together = t = 0; t < 3000; ++t) {
+      whurt[0] = 100;
+      frames(1);
+      for (now = i = 0; i < MAX_MON; ++i)
+        for (j = 0; j < i; ++j)
+          now += mkind[i] && mkind[j] && mtx[i] == mtx[j] && mty[i] == mty[j];
+      if (now > together) met += now - together;
+      together = now;
+    }
+  }
+  return met;
+}
+
 static double left_to_do(void) {
   static unsigned char walls[MAP_W * MAP_H], steps[MAP_W * MAP_H];
   static ai_word queue[MAP_W * MAP_H];
@@ -373,6 +414,19 @@ int spec_fact(const char *words, double *v) {
   int i, n;
   if (IS("chamber"))
     *v = chamber;
+  else if (IS("seconds you last standing still") ||
+           IS("seconds until the first is found, of many")) {
+    int t, all = 0, try, soonest = 3000;
+    for (try = 0; try < 100; ++try) {
+      wlives[0] = 3;
+      spec_given("chamber", chamber);
+      spec_given("its monsters are home", 1);
+      for (t = 0; t < 3000 && wlives[0] == 3; ++t, ++all) frames(1);
+      if (t < soonest) soonest = t;
+    }
+    *v = (IS("seconds you last standing still") ? all / 100.0 : soonest) / 50.0;
+  } else if (IS("monsters that step where another stands"))
+    *v = in_one_another();
   else if (IS("what is left to do, share away"))
     *v = left_to_do();
   else if (IS("lives"))
@@ -463,8 +517,6 @@ int spec_fact(const char *words, double *v) {
     *v = n;
   } else if (IS("game over"))
     *v = (state == ST_CONT || state == ST_TITLE) ? 1 : 0;
-  else if (IS("ready for a new game"))
-    *v = state == ST_TITLE;
   else if (IS("second lives"))
     *v = wlives[1];
   else if (IS("mirrored"))

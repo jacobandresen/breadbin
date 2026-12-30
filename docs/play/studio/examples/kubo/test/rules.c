@@ -8,6 +8,8 @@ static const unsigned char pads[4] = {BB_UP | BB_LEFT, BB_UP | BB_RIGHT,
                                       BB_DOWN | BB_LEFT, BB_DOWN | BB_RIGHT};
 static const char *const kinds[KINDS] = {"die", "shadow", "moth", "glitch",
                                          "comet"};
+static const char *const sides[4] = {"up", "right", "down", "left"};
+static const unsigned char pushes[4] = {BB_UP, BB_RIGHT, BB_DOWN, BB_LEFT};
 static long clock0 = -1;
 
 /* Which of `names` is `s`, or -1. */
@@ -62,6 +64,26 @@ static void hop(int p, int d) {
     if (n > 300) broken("the hop never ends");
     frames(1);
   }
+}
+
+/* "up to left": one finger down, both, the other alone, each for 0.04 s. */
+static int roll_over(const char *words) {
+  int a, b;
+  for (a = 0; a < 4; ++a)
+    for (b = 0; b < 4; ++b) {
+      const char *rest = after(words, sides[a]);
+      if (!rest || !(rest = after(rest, " to ")) || strcmp(rest, sides[b]))
+        continue;
+      hold(1, pushes[a]);
+      frames(2);
+      hold(1, pushes[a] | pushes[b]);
+      frames(2);
+      hold(1, pushes[b]);
+      frames(2);
+      hold(1, 0);
+      return 1;
+    }
+  return 0;
 }
 
 /* "die down left", "shadow coming down left", "moth on the start": a danger already there, or still showing itself. */
@@ -149,6 +171,10 @@ int spec_when(const char *words, double v) {
     hop(1, k);
   else if ((k = named(words, "", " comes")) >= 0)
     spawn((unsigned char)k);
+  else if ((rest = after(words, "tap ")) && (k = which(sides, 4, rest)) >= 0)
+    tap(1, pushes[k]);
+  else if ((rest = after(words, "roll from ")))
+    return roll_over(rest);
   else if (IS("stomp")) {
     tap(1, BB_FIRE);
     while (squash[0]) frames(1);
@@ -159,12 +185,6 @@ int spec_when(const char *words, double v) {
   else
     return 0;
   return 1;
-}
-
-static int tops(int k) {
-  int i, n = 0;
-  for (i = 0; i < cells_n; ++i) n += cube[cells[i]] == k;
-  return n;
 }
 
 static unsigned char danger_at(void) {
@@ -214,7 +234,16 @@ int spec_fact(const char *words, double *v) {
     *v = lives[0];
   else if (IS("score"))
     *v = score[0] * 10.0;
-  else if (IS("stage"))
+  else if (IS("seconds you last standing still")) {
+    int i, t, all = 0, from = lives[0];
+    for (i = 0; i < 100; ++i) {
+      lives[0] = from;
+      load_stage();
+      into_play();
+      for (t = 0; t < 3000 && lives[0] == from; ++t, ++all) frames(1);
+    }
+    *v = all / 50.0 / 100.0;
+  } else if (IS("stage"))
     *v = stage;
   else if (IS("row"))
     *v = cell[0] / WIDE;
@@ -224,14 +253,6 @@ int spec_fact(const char *words, double *v) {
     *v = lit_n;
   else if (IS("cubes"))
     *v = total;
-  else if (IS("lamps"))
-    *v = tops(LAMP);
-  else if (IS("cracked cubes"))
-    *v = tops(CRACKED);
-  else if (IS("switches"))
-    *v = tops(SWITCH);
-  else if (IS("springs"))
-    *v = tops(SPRING);
   else if (IS("balloons"))
     *v = balloons;
   else if (IS("bonus stage"))
@@ -258,7 +279,15 @@ int spec_fact(const char *words, double *v) {
     *v = danger_at() / WIDE;
   else if (IS("danger hops away"))
     *v = hops_apart(danger_at(), cell[0]);
-  else if (IS("dangers speed"))
+  else if (IS("dice to your side in a hundred")) {
+    int i;
+    enter(DIE, start, 0);
+    for (i = 0, *v = 0; i < 400; ++i) {
+      plan_die();
+      *v += (die_way == DOWN_LEFT) == (cell[0] % WIDE < start % WIDE);
+    }
+    *v /= 4;
+  } else if (IS("dangers speed"))
     *v = pace / 20.0;
   else if (IS("star"))
     *v = star != NONE;

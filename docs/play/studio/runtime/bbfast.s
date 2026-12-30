@@ -14,10 +14,11 @@
 
         .export _bb_spr, _bb_spr_hide, _bb_spr_all_hide, _bb_spr_color, _bb_spr_size, _bb_spr_load
         .export _bb_overlap, _bb_hits, _bb_hits_n
-        .export _bb_flags_at, _bb_tile, _bb_set_tile, _bb_set_tile_col, _bb_tile_color_at
+        .export _bb_tile, _bb_set_tile, _bb_set_tile_col, _bb_tile_color_at
         .export _bb_unpack, _bb_room_colors
+        .export rowlo, rowhi            ; (for bbflags.s)
         .export _bb_scroll_down, _bb_char_scroll_down, _bb_char_scroll_left, _bb_sin, _bb_cos, _bb_sinr
-        .import _bb_sprite_color, _bb_sprite_multi, _bb_tile_flags, _bb_tile_color
+        .import _bb_sprite_color, _bb_sprite_multi, _bb_tile_color
         .import addysp, popa, popax
         .import _bb_frames
         .import done_on, spr_xy, spr_msb, spr_on, spr_dh, spr_mc, spr_dw, spr_col, spr_ptr
@@ -410,54 +411,6 @@ positive:
         rts
 @neg:   clc
         rts
-
-; unsigned char __fastcall__ bb_flags_at(int x, int y)
-; Stack: x at +0/1; y in A/X.
-_bb_flags_at:
-        cpx #0
-        bne @out                ; y < 0 or y >= 256
-        cmp #200
-        bcs @out
-        lsr                     ; the row
-        lsr
-        lsr
-        tax
-        ldy #1
-        lda (c_sp),y              ; x, high byte
-        beq @x
-        cmp #1
-        bne @out                ; x < 0 or x >= 512
-        dey
-        lda (c_sp),y
-        cmp #64
-        bcs @out                ; x >= 320
-        lsr                     ; 256..319: columns 32..39
-        lsr
-        lsr
-        ora #32
-        bne @col
-@x:     dey
-        lda (c_sp),y
-        lsr
-        lsr
-        lsr
-@col:   clc
-        adc rowlo,x
-        sta ptr1
-        lda rowhi,x
-        adc #>SCREEN
-        sta ptr1+1
-        ldy #0
-        lda (ptr1),y            ; the tile there
-        tay
-        lda _bb_tile_flags,y
-        ldx #0
-        ldy #2
-        jmp addysp
-@out:   lda #0
-        ldx #0
-        ldy #2
-        jmp addysp
 
 ; Point ptr1 at screen cell (tmp1, A) = (cx, cy); carry set if off the screen.
 cell:   cmp #25
