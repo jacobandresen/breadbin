@@ -130,6 +130,9 @@ int spec_given(const char *words, double v) {
     lance = 1;
   } else if (IS("ray came")) {
     ray_used = 1;
+  } else if (IS("invaders march")) {
+    held = 0;
+    sank = fy;
   } else if (IS("grace for the cannon")) {
     safe = 1;
   } else {
@@ -206,7 +209,7 @@ int spec_when(const char *words, double v) {
   } else if (IS("invaders reach the edge")) {
     from = fy;
     while (fy == from) step_fleet();
-    sank = fy - from;
+    sank = from;
   } else if (IS("invaders land") || IS("invaders reach the shields")) {
     lowest = 0;
     for (r = 0; r < arows; ++r)
@@ -218,6 +221,11 @@ int spec_when(const char *words, double v) {
     step_frame();
   } else if (IS("bombs fall")) {
     for (i = 0; i < (int)v; ++i) drop_bomb();
+  } else if (IS("bomb falls at")) {
+    bon[0] = 1;
+    bx[0] = (short)lround((v * FIELD_W - 2.0) * 16.0);
+    by[0] = (SHIELD_Y - 20) << 4;
+    hold_secs(0, 1.0);
   } else if (IS("bomb hits shield")) {
     bon[0] = 1;
     bx[0] = (SHIELD_X0 + SHIELD_SZ) << 4;
@@ -231,7 +239,7 @@ int spec_when(const char *words, double v) {
   } else if (IS("saucer comes")) {
     send_ufo();
     ustate = UFO_FLY;
-    ubomb_t = 150;
+    ubomb_t = 151;
   } else if (IS("ray comes")) {
     ray_used = 0;
     send_ufo();
@@ -314,7 +322,7 @@ int spec_fact(const char *words, double *v) {
   else if (IS("invaders go"))
     *v = fdir > 0 ? 2.0 : 4.0;
   else if (IS("they sank"))
-    *v = (double)sank / FIELD_W;
+    *v = (double)(fy - sank) / FIELD_W;
   else if (IS("one drop"))
     *v = (double)march_drop_px() / FIELD_W;
   else if (IS("first bomb after"))
@@ -369,9 +377,24 @@ int spec_fact(const char *words, double *v) {
   } else if (IS("diver came nearer")) {
     if (!don) return 0;
     *v = fabs(dx / 16.0 - dive_from_x) / FIELD_W;
-  } else if (IS("divers come"))
-    *v = wave >= 3 ? 1.0 : 0.0;
-  else if (IS("seconds between dives"))
+  } else if (IS("divers come")) {
+    n = dives;
+    dive_t = 1;
+    hold_secs(0, 1.0);
+    *v = dives > n;
+    calm();
+  } else if (IS("seconds you last standing still")) {
+    held = 0;
+    for (i = n = 0; i < 200; ++i) {
+      start_wave();
+      for (c = 0; c < 3000 && state == ST_PLAY; ++c, ++n) step_frame();
+      state = ST_PLAY;
+      lives = 3;
+    }
+    held = 1;
+    calm();
+    *v = n / 50.0 / 200.0;
+  } else if (IS("seconds between dives"))
     *v = next_dive_frames() / 50.0;
   else if (IS("dives"))
     *v = dives;

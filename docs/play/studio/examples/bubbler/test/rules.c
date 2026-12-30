@@ -111,6 +111,34 @@ void spec_wait(double secs) {
   steps(secs);
 }
 
+/* Two walkers beside each other, in the mood for anything. */
+static void two_meet(void) {
+  int i;
+  clear_for_test();
+  for (i = 0; i < 2; ++i) {
+    enemy_add(E_WALK, 5 * TILE + i * TILE * 3 / 2, 22 * TILE);
+    calm(i);
+    erest[i] = emood[i] = 0;
+  }
+}
+
+static int playing(void) {
+  int i, n = 0;
+  for (i = 0; i < MAX_ENEMIES; ++i) n += ekind[i] && eact[i] == ACT_PLAY;
+  return n;
+}
+
+/* Of many meetings, how many end in play: in a hundred. */
+static double meetings(void) {
+  int i, n = 0;
+  for (i = 0; i < TRIES; ++i) {
+    two_meet();
+    frames(8);
+    n += playing() == 2;
+  }
+  return 100.0 * n / TRIES;
+}
+
 static unsigned char spawn_ahead(unsigned char kind, double tiles) {
   int x = px[0] + (int)lround(tiles * TILE);
   unsigned char idx;
@@ -155,6 +183,10 @@ int spec_given(const char *words, double v) {
     ready_t = 0;
     jump_start_y = jump_min_y = py[0];
     move_start_x = px[0];
+  } else if (IS("its toys are home")) {
+    start_round();
+    ready_t = 0;
+    pinvul[0] = 0;
   } else if (IS("tile")) {
     clear_for_test();
     px[0] = (int)lround(v * TILE);
@@ -207,6 +239,11 @@ int spec_given(const char *words, double v) {
     if (idx < MAX_ENEMIES) {
       do_act(idx, ACT_SLEEP, 250);
     }
+  } else if (IS("clever on the ledge above")) {
+    clear_for_test();
+    enemy_add(E_CLEVER, 2 * TILE, 14 * TILE);
+  } else if (IS("two about to meet")) {
+    two_meet();
   } else if (IS("flock")) {
     clear_for_test();
     idx = enemy_add(E_WALK, 10 * TILE, 22 * TILE);
@@ -325,14 +362,8 @@ int spec_when(const char *words, double v) {
     }
   } else if (IS("it wants to throw")) {
     for (i = 0; i < MAX_ENEMIES; ++i) {
-      if (ekind[i] == E_WALK) {
-        edir[i] = (px[0] < ex[i]) ? -1 : 1;
-        eact[i] = ACT_WINDUP;
-        etime[i] = WINDUP_FRAMES;
-      } else if (ekind[i] == E_GHOST) {
-        if (!forced_calm) eangry[i] = 1;
-        ethrow_cd[i] = 0;
-      }
+      if (ekind[i] == E_GHOST && !forced_calm) eangry[i] = 1;
+      ethrow_cd[i] = 0;
     }
   } else if (IS("come near")) {
     for (i = 0; i < MAX_ENEMIES; ++i) {
@@ -341,6 +372,11 @@ int spec_when(const char *words, double v) {
         py[0] = ey[i];
         break;
       }
+    }
+  } else if (IS("they play")) {
+    while (!playing()) {
+      two_meet();
+      frames(8);
     }
   } else if (IS("dance begins")) {
     for (i = 0; i < MAX_ENEMIES; ++i) {
@@ -362,13 +398,17 @@ int spec_when(const char *words, double v) {
         break;
       }
     }
-  } else if (IS("touch walker")) {
-    idx = enemy_add(E_WALK, px[0], py[0]);
+  } else if (IS("touch walker") || IS("walker this far off")) {
+    idx = enemy_add(
+      E_WALK, px[0] + (IS("touch walker") ? 0 : (int)lround(v * TILE)), py[0]);
+    if (idx < MAX_ENEMIES) do_act(idx, ACT_SLEEP, 250);
     frames(1);
     if (idx < MAX_ENEMIES) ekind[idx] = E_NONE;
-  } else if (IS("touch rock")) {
-    put_shot(SH_ROCK, 0, 0);
+  } else if (IS("touch rock") || IS("rock this far off")) {
+    put_shot(SH_ROCK, IS("touch rock") ? 0 : v, 0);
     frames(1);
+    sh_on[0] = SH_NONE;
+    sh_cnt = 0;
   } else if (IS("touch spark")) {
     put_shot(SH_SPARK, 0, 0);
     frames(1);
@@ -451,6 +491,18 @@ int spec_fact(const char *words, double *v) {
     *v = phat[0] ? 1.0 : 0.0;
   } else if (IS("score")) {
     *v = (double)pscore[0] * 10.0;
+  } else if (IS("seconds until you are touched standing still")) {
+    int t, all = 0, try;
+    for (try = 0; try < 100; ++try) {
+      start_round();
+      ready_t = pinvul[0] = 0;
+      phat[0] = 1;
+      phearts[0] = 5;
+      for (t = 0; t < 3000 && phat[0] && phearts[0] == 5 && gstate == ST_PLAY;
+           ++t, ++all)
+        frames(1);
+    }
+    *v = all / 50.0 / 100.0;
   } else if (IS("nearest monster, share away")) {
     *v = nearest_monster();
   } else if (IS("round")) {
@@ -531,6 +583,12 @@ int spec_fact(const char *words, double *v) {
     for (n = i = 0; i < MAX_ENEMIES; ++i)
       if (ekind[i] != E_NONE && eact[i] == ACT_GASP) n = 1;
     *v = n;
+  } else if (IS("playing")) {
+    *v = playing();
+  } else if (IS("meetings that end in play, in a hundred")) {
+    *v = meetings();
+  } else if (IS("clever is level with the dragon")) {
+    *v = abs(ey[0] - py[0]) < TILE;
   } else if (IS("dancers")) {
     for (n = i = 0; i < MAX_ENEMIES; ++i)
       if (ekind[i] != E_NONE && eact[i] == ACT_DANCE) ++n;
@@ -562,8 +620,6 @@ int spec_fact(const char *words, double *v) {
     *v = (gstate == ST_WON) ? 1.0 : 0.0;
   } else if (IS("game over")) {
     *v = (gstate == ST_CONTINUE) ? 1.0 : 0.0;
-  } else if (IS("ready for a new game")) {
-    *v = (gstate == ST_TITLE) ? 1.0 : 0.0;
   } else if (IS("dragons")) {
     *v = (pactive[0] ? 1 : 0) + (pactive[1] ? 1 : 0);
   } else if (IS("second hearts")) {

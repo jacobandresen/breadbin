@@ -628,7 +628,7 @@ static void send_ufo(void) {
     utimer = 200;
   } else {
     ustate = UFO_FLY;
-    ubomb_t = 150;
+    ubomb_t = 151; /* just clear of the shields beside the middle */
   }
 }
 
@@ -790,8 +790,7 @@ static void update_ufo(void) {
     away = 25 + (bb_frames & 1);
     ux += udir > 0 ? away : -away;
     if (ux > FIELD_W << 4 || ux < -(UFO_W << 4)) {
-      bon[UFO_BOMB] = 0;
-      ufo_gone();
+      ufo_gone(); /* its bomb falls on */
       return;
     }
     if (ubomb_t && --ubomb_t == 0) {

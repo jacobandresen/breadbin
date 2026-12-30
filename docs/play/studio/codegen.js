@@ -7,7 +7,7 @@
 //   gen/music.s    the instruments, patterns and songs for the player
 //   gen/bb.h ...   the runtime (bb.h, bb.c, bbfast.s, bbirq.s, bbsound.s; the points
 //                  that rise, bbpop.h, and the screens' common parts, bbgame.h, for a game that includes them; and the pixels,
-//                  bbpixel.c and bbdraw.s, and square root and angle, bbmath.c, and the parts of blip-ai, ai_*.c, for a project that calls them)
+//                  bbpixel.c and bbdraw.s, and square root and angle, bbmath.c, the tiles' flags, bbflags.s, and the parts of blip-ai, ai_*.c, for a project that calls them)
 //
 // gen/ is output, like a build folder: the editors are where assets change.
 // It is written to the project folder too, so `make` with a native cc65
@@ -22,10 +22,13 @@ import { resourceText } from './resource.js';
 const RUNTIME = ['bb.h', 'bbshared.h', 'bbdigits.h', 'bbpop.h', 'bbgame.h', 'ai/ai.h', 'bb.c', 'bbfast.s', 'bbirq.s', 'bbsound.s'];
 /** The pixel code: in gen/ for a project that draws pixels, else empty stand-ins (see generate). */
 export const PIXELS = ['bbpixel.c', 'bbdraw.s'];
-/** Single files that come only with a project that calls them: what calculates in 32 bits, and the parts of blip-ai
+/** The flags of the tiles: this file, and their table in assets.c. */
+const FLAGS = 'bbflags.s';
+/** Single files that come only with a project that calls them: what calculates in 32 bits, the tiles' flags, and the parts of blip-ai
  * (runtime/ai/ is a release of it, unaltered; those that throw its dice need them). */
 const PARTS = {
   'bbmath.c': /\bbb_(isqrt|num32)\b/,
+  [FLAGS]: /\bbb_(flags_at|fget)\b/,
   'ai/ai_dice.c': /\bai_(dice|plan|learn|pick|tune_\w+)\b/,
   'ai/ai_way.c': /\b(ai_way|bb_atan2)\b/,
   'ai/ai_steer.c': /\bai_steer\b/,
@@ -109,7 +112,7 @@ function emitSprites(sprites, taken, h, c) {
   c.push('};', '');
 }
 
-function emitTiles(tiles, taken, h, c) {
+function emitTiles(tiles, taken, h, c, flags) {
   const tileDefs = [];
   tiles.tiles.forEach((t, i) => {
     if (i >= FONT && i < COUNT && t && t.name) tileDefs.push([constName('TILE', t.name, taken), i]);
@@ -125,8 +128,11 @@ function emitTiles(tiles, taken, h, c) {
   c.push('const unsigned char bb_charset_rle[] = {', cbytes(rle(encodeCharset(tiles))), '};');
   c.push('/* assets/tiles.json: each tile\'s colour (+8: multicolour) */');
   c.push('const unsigned char bb_tile_color[256] = {', cbytes(Uint8Array.from(tileColors(tiles))), '};');
-  c.push(`/* assets/tiles.json: each tile's flags${(tiles.flags || []).length ? `, from bit 0: ${comment(tiles.flags.join(', '))}` : ''} */`);
-  c.push('const unsigned char bb_tile_flags[256] = {', cbytes(Uint8Array.from(tileFlags(tiles))), '};', '');
+  if (flags) {
+    c.push(`/* assets/tiles.json: each tile's flags${(tiles.flags || []).length ? `, from bit 0: ${comment(tiles.flags.join(', '))}` : ''} */`);
+    c.push('const unsigned char bb_tile_flags[256] = {', cbytes(Uint8Array.from(tileFlags(tiles))), '};');
+  }
+  c.push('');
   const more = moreTiles(tiles);
   if (!more.length) return;
   const defs = more.flatMap((t, i) => (t?.name ? [[constName('MORE', t.name, taken), i]] : []));
@@ -161,8 +167,11 @@ function emitRooms(map, music, taken, h, c) {
   c.push('');
 }
 
+/** Does the project ask for the tiles' flags? */
+export const usesFlags = (files) => usedParts(files).includes(FLAGS);
+
 /** { 'gen/assets.h': text, 'gen/assets.c': text, 'gen/music.s': text } from parsed asset JSON. */
-export function generateAssets({ sprites, tiles, map, music }) {
+export function generateAssets({ sprites, tiles, map, music }, flags = true) {
   const taken = new Set();
   const warnings = [];
   tiles.tiles.forEach((t, i) => {
@@ -189,7 +198,7 @@ export function generateAssets({ sprites, tiles, map, music }) {
     '',
   ];
   emitSprites(sprites, taken, h, c);
-  emitTiles(tiles, taken, h, c);
+  emitTiles(tiles, taken, h, c, flags);
   emitRooms(map, music, taken, h, c);
   h.push('/* assets/music.json: songs, for bb_music() */', ...alignDefines((music.songs || []).map((s, i) => [constName('SONG', s.name, taken), i])), '');
   h.push('/* assets/music.json: patterns, for bb_sfx() */', ...alignDefines((music.patterns || []).map((p, i) => [constName('SFX', p.name, taken), i])), '');
@@ -238,7 +247,10 @@ async function runtimeFiles(pixels, parts) {
     out['gen/bbpixel.c'] = '/* gen/bbpixel.c - empty: this project calls none of the pixel functions\n * (bb_bitmap, bb_plot, bb_blit...), so the Studio leaves their code out. */\ntypedef int bb_no_pixels;\n';
     out['gen/bbdraw.s'] = '; gen/bbdraw.s - empty: this project calls none of the pixel functions, so the\n; Studio leaves their code out (see gen/bbpixel.c).\n';
   }
-  for (const part of Object.keys(PARTS)) if (!parts.includes(part)) out[inGen(part)] = `/* ${inGen(part)} - empty: this project calls nothing in it. */\ntypedef int no_${part.replace(/^ai\/|\.c$/g, '')};\n`;
+  for (const part of Object.keys(PARTS).filter((p) => !parts.includes(p))) {
+    const why = `${inGen(part)} - empty: this project calls nothing in it.`;
+    out[inGen(part)] = part.endsWith('.s') ? `; ${why}\n` : `/* ${why} */\ntypedef int no_${part.replace(/^ai\/|\.c$/g, '')};\n`;
+  }
   return out;
 }
 
@@ -259,7 +271,7 @@ function readAssets(files) {
 
 /** Everything gen/ holds for the project `files`. */
 export async function generate(files) {
-  const assets = generateAssets(readAssets(files));
+  const assets = generateAssets(readAssets(files), usesFlags(files));
   const out = { ...(await runtimeFiles(drawsPixels(files), usedParts(files))), ...assets };
   Object.defineProperty(out, 'warnings', { value: assets.warnings, enumerable: false });
   return out;

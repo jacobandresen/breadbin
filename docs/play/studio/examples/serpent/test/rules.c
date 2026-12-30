@@ -60,6 +60,31 @@ static void turn(int v) {
   tap(1, pads[v]);
 }
 
+/* How many meals, on average, a snake has from this level on that makes straight for each, across and then up or down, and
+ * looks at nothing else. */
+static double straight_for_meals(void) {
+  int i, n, x, y, len, across, up_down, back, want, meals = 0, at = level;
+  for (i = 0; i < 40; ++i) {
+    level = (unsigned char)at;
+    lives = 3;
+    start_life();
+    state = PLAY;
+    for (n = 0; state == PLAY && n < 5000; ++n) {
+      x = sx[head_i], y = sy[head_i], len = slen;
+      across = fx > x ? 1 : 3;
+      up_down = fy > y ? 2 : 0;
+      back = (dir + 2) % 4;
+      want = (fx != x && across != back) || (fy != y && up_down == back)
+               ? across
+               : up_down;
+      if (want != dir) turn(want + 1);
+      one_step();
+      meals += slen > len;
+    }
+  }
+  return meals / 40.0;
+}
+
 void spec_start(void) {
   tap(1, BB_FIRE);
   clock0 = bb_frames;
@@ -207,6 +232,8 @@ int spec_fact(const char *words, double *v) {
     *v = mttl > 0;
   else if (IS("mouse hops"))
     *v = dist(mx, my, put_x, put_y);
+  else if (IS("meals of a snake that does not look"))
+    *v = straight_for_meals();
   else if (IS("food share away"))
     *v = dist(fx, fy, sx[head_i], sy[head_i]) / (double)(WIDE + TALL);
   else if (IS("mouse share away"))

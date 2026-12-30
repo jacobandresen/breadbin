@@ -10,11 +10,16 @@ static int start_px;
 static double takeoff_secs;
 static double stat_min_wait, stat_max_wait;
 static double stat_glances, stat_guns_pct, stat_repairs_pct, stat_dodges;
+static double
+  stat_near; /* how near two planes of a flight came, a share of the sky */
 static int stat_max_form, stat_behind_ace, stat_pincers, stat_behind_pair;
 static int stat_flak_guns, stat_hits, stat_min_hits, stat_max_hits;
 static int chain_given;
 static double burn_share;
+static double rested; /* seconds since the ace rolled */
 static int flak_gx, flak_gy;
+static int
+  aside; /* how far from the middle of the plane the next thing that hits it is */
 
 static void calm(void) {
   wait_t[W_ATTACK] = NEVER;
@@ -38,6 +43,7 @@ static void reset_to_air(unsigned char lv) {
 
 void spec_start(void) {
   chain_given = 1;
+  rested = NEVER;
   burn_share = 0.1;
   takeoff_secs = 0.0;
   stat_min_wait = stat_max_wait = 0.0;
@@ -92,6 +98,49 @@ static int count_flak(void) {
   return n;
 }
 
+/* A round, flak, a plane, a beam or a laser where the player's plane is, or `aside` of its middle (a beam lies across the
+ * sky: ahead of it). */
+static void struck(char by) {
+  int i;
+  clear_entities();
+  if (by == 'r') {
+    eson[0] = 1;
+    esx[0] = px[0] + aside;
+    esy[0] = py[0];
+    esvx[0] = esvy[0] = 0;
+  } else if (by == 'f') {
+    flakon[0] = 1;
+    flakx[0] = px[0] + aside;
+    flaky[0] = py[0];
+    flakt[0] = 2;
+  } else if (by == 'p') {
+    spawn_plane(PK_FIGHTER, px[0] + aside, py[0], 0, 1, 0, 0);
+  } else if (by == 'b') {
+    beam_on = 1;
+    beam_hp = 3;
+    beam_delay = 0;
+    beam_y8 = (py[0] - aside) * 8;
+  } else {
+    spec_given("level", 6);
+    spawn_giant();
+    giant_enter_t = 0;
+    for (i = 0; t_kind[i] != TK_LASER; ++i)
+      if (i == giant_turrets) broken("the giant has no laser");
+    t_lstate[i] = 2;
+    t_ltimer[i] = 40;
+    px[0] = turret_x((unsigned char)i) - aside;
+  }
+  frames(2);
+  clear_entities();
+}
+
+/* What the plane catches comes down over it, or `aside` of its middle. */
+static void fly_over(unsigned char kind) {
+  spawn_drop(kind, px[0] + aside, py[0]);
+  frames(2);
+  memset(drkind, DR_NONE, sizeof drkind);
+}
+
 static int shoot_plane_slot(int idx) {
   int hits = 0, guard = 0;
   while (pkind[idx] && !(epflags[idx] & 1)) {
@@ -99,6 +148,20 @@ static int shoot_plane_slot(int idx) {
     if (hit_plane_by_shot((unsigned char)idx)) ++hits;
   }
   return hits;
+}
+
+/* Does an ace, alone in the middle of the sky, roll out of the way of a burst? */
+static int burst_at_ace(void) {
+  signed char s;
+  int i;
+  clear_entities();
+  s = spawn_plane(PK_ACE, SKY / 2, 1000, 0, 250, 0, 0);
+  if (rested * 25 < ACE_REST) /* it counts every second frame */
+    eprest[s] = (unsigned char)(ACE_REST - rested * 25);
+  ammo = 400;
+  fire_volley();
+  for (i = 0; i < MAX_PSHOTS; ++i) pson[i] = 0;
+  return eproll[s] != 0;
 }
 
 static void sample_waits(unsigned char what) {
@@ -111,6 +174,30 @@ static void sample_waits(unsigned char what) {
   }
   stat_min_wait = lo / 50.0;
   stat_max_wait = hi / 50.0;
+}
+
+/* A hundred attacks fly to their end, with nobody in their way. */
+static void fly_attacks(void) {
+  int k, t, i, j;
+  double d;
+  stat_near = 1;
+  for (k = 0; k < 100; ++k) {
+    clear_entities();
+    spawn_attack();
+    for (t = 0; t < 300; ++t) {
+      respawn_t = 100;
+      update_planes();
+      for (i = 1; i < MAX_PLANES; ++i)
+        for (j = 0; j < i; ++j) {
+          if (!pkind[i] || !pkind[j] || !epform[i] || epform[i] != epform[j])
+            continue;
+          d = hypot(epx[i] - epx[j], epy[i] - epy[j]) / SKY;
+          if (d < stat_near) stat_near = d;
+        }
+    }
+  }
+  clear_entities();
+  respawn_t = 0;
 }
 
 int spec_given(const char *words, double v) {
@@ -131,6 +218,10 @@ int spec_given(const char *words, double v) {
     score = (unsigned long)lround(v);
   } else if (IS("kills in a row")) {
     streak = (unsigned int)n;
+  } else if (IS("the enemy is on its way")) {
+    n = level;
+    reset_to_air(n);
+    for (i = W_ATTACK; i <= W_BEAM; ++i) wait_for(i);
   } else if (IS("engine about to cough")) {
     wait_t[W_COUGH] = 1;
   } else if (IS("planes in the chain")) {
@@ -141,12 +232,14 @@ int spec_given(const char *words, double v) {
     clear_entities();
     px[0] = SKY / 2;
     py[0] = 3500;
-    spawn_plane(PK_FIGHTER, px[0], 500, 0, 1, 0, 0);
+    spawn_plane(PK_FIGHTER, px[0], py[0] - (int)lround(v * SKY), 0, 1, 0, 0);
   } else if (IS("fighter leaving")) {
     clear_entities();
     px[0] = SKY / 2;
     py[0] = 3500;
-    spawn_plane(PK_FIGHTER, px[0], 500, 128, 1, 0, 0);
+    spawn_plane(PK_FIGHTER, px[0], py[0] - (int)lround(v * SKY), 128, 1, 0, 0);
+  } else if (IS("aside")) {
+    aside = (int)lround(v * SKY);
   } else if (IS("flak gun away")) {
     flak_gx = px[0];
     flak_gy = py[0] - (int)lround(v * SKY);
@@ -156,13 +249,15 @@ int spec_given(const char *words, double v) {
     level_kills = LEVEL_QUOTA;
   } else if (IS("plane cannot be hurt")) {
     invuln_cheat = 1;
-  } else if (IS("laser is charging")) {
+  } else if (IS("laser is charging") || IS("laser is charging at the plane")) {
     if (!giant_on) spawn_giant();
     giant_enter_t = 0;
     for (i = 0; i < giant_turrets; ++i) {
       if (t_kind[i] == TK_LASER) {
         t_lstate[i] = 1;
         t_ltimer[i] = 65;
+        if (IS("laser is charging at the plane"))
+          px[0] = turret_x((unsigned char)i);
       }
     }
   } else if (IS("strength left")) {
@@ -175,6 +270,8 @@ int spec_given(const char *words, double v) {
       px[1] = 200;
       py[1] = 600;
     }
+  } else if (IS("seconds since the ace rolled")) {
+    rested = v;
   } else if (IS("seconds in place")) {
     w_form_t = (unsigned int)lround(v * 50.0);
   } else {
@@ -215,12 +312,14 @@ int spec_when(const char *words, double v) {
     takeoff_secs = f / 50.0;
   } else if (IS("right")) {
     hold_secs(1, BB_RIGHT, v);
+  } else if (IS("left")) {
+    hold_secs(1, BB_LEFT, v);
   } else if (IS("forward")) {
     hold_secs(1, BB_UP, v);
   } else if (IS("back")) {
     hold_secs(1, BB_DOWN, v);
   } else if (IS("stay")) {
-    frames(75);
+    hold_secs(1, 0, v);
   } else if (IS("many coughs come")) {
     sample_waits(W_COUGH);
   } else if (IS("break")) {
@@ -238,15 +337,15 @@ int spec_when(const char *words, double v) {
   } else if (IS("fire")) {
     hold_secs(1, BB_FIRE, v);
   } else if (IS("catch crate")) {
-    collect_pickup(DR_CRATE);
+    fly_over(DR_CRATE);
   } else if (IS("many crates come")) {
     sample_waits(W_CRATE);
   } else if (IS("catch gun")) {
-    collect_pickup(DR_GUN);
+    fly_over(DR_GUN);
   } else if (IS("catch repair")) {
-    collect_pickup(DR_REPAIR);
+    fly_over(DR_REPAIR);
   } else if (IS("catch medal")) {
-    collect_pickup(DR_MEDAL);
+    fly_over(DR_MEDAL);
   } else if (IS("shoot down fighter") || IS("shoot down raider") ||
              IS("shoot down ace")) {
     unsigned char pk = IS("shoot down fighter")  ? PK_FIGHTER
@@ -316,20 +415,18 @@ int spec_when(const char *words, double v) {
       if (last_atk_type == 2) stat_pincers = 1;
       if (last_atk_type == 3) stat_behind_pair = 1;
     }
+  } else if (IS("many attacks fly past")) {
+    fly_attacks();
   } else if (IS("many bursts at an ace")) {
     int dodges = 0;
-    signed char s;
-    clear_entities();
-    s = spawn_plane(PK_ACE, 2000, 1000, 0, 250, 0, 0);
-    for (k = 0; k < TRIES; ++k) {
-      ammo = 400;
-      fire_cd = 0;
-      for (i = 0; i < MAX_PSHOTS; ++i) pson[i] = 0;
-      epflags[s] &= (unsigned char)~8;
-      fire_volley();
-      if (epflags[s] & 8) ++dodges;
-    }
+    for (k = 0; k < TRIES; ++k) dodges += burst_at_ace();
     stat_dodges = 10.0 * dodges / TRIES;
+  } else if (IS("ace rolls")) {
+    while (!burst_at_ace());
+  } else if (IS("wingman slips out")) {
+    px[1] = 200;
+    frames((int)lround(v * 50.0));
+    px[1] = px[0] + 300;
   } else if (IS("ace from behind is called")) {
     clear_entities();
     behind_ace_t = 74;
@@ -343,10 +440,8 @@ int spec_when(const char *words, double v) {
   } else if (IS("let it fly")) {
     /* do nothing, let duel time out */
   } else if (IS("a round hits") || IS("a burst hits") || IS("a plane hits") ||
-             IS("a beam hits")) {
-    hit_player(0);
-  } else if (IS("a laser hits")) {
-    hit_player(1);
+             IS("a beam hits") || IS("a laser hits")) {
+    struck(IS("a burst hits") ? 'f' : words[2]);
   } else if (IS("shoot boat")) {
     clear_entities();
     spawn_drop(DR_BOAT, 2000, 1500);
@@ -361,7 +456,7 @@ int spec_when(const char *words, double v) {
   } else if (IS("it fires")) {
     try_fire_flak(flak_gx, flak_gy);
   } else if (IS("fly over raft")) {
-    collect_pickup(DR_RAFT);
+    fly_over(DR_RAFT);
   } else if (IS("many boats come")) {
     sample_waits(W_BOAT);
   } else if (IS("many islands come")) {
@@ -432,7 +527,16 @@ int spec_fact(const char *words, double *v) {
   int i;
   if (IS("medal"))
     *v = memchr(drkind, DR_MEDAL, MAX_DROPS) != 0;
-  else if (IS("lives"))
+  else if (IS("seconds you last standing still")) {
+    int t, all = 0, from = lives;
+    for (i = 0; i < 100; ++i) {
+      spec_given("the enemy is on its way", 1);
+      px[0] = SKY / 2;
+      lives = from;
+      for (t = 0; t < 3000 && lives == from; ++t, ++all) frames(1);
+    }
+    *v = all / 50.0 / 100.0;
+  } else if (IS("lives"))
     *v = lives;
   else if (IS("health"))
     *v = health;
@@ -472,6 +576,8 @@ int spec_fact(const char *words, double *v) {
     *v = stat_guns_pct;
   else if (IS("repairs left in a hundred"))
     *v = stat_repairs_pct;
+  else if (IS("planes of a flight come within"))
+    *v = stat_near;
   else if (IS("largest formation"))
     *v = stat_max_form;
   else if (IS("aces from behind come"))
@@ -482,14 +588,14 @@ int spec_fact(const char *words, double *v) {
     *v = stat_behind_pair;
   else if (IS("a fighter's guns rest"))
     *v = gun_rest(PK_FIGHTER) / 50.0;
+  else if (IS("it slid"))
+    *v = fabs((double)epx[0] / SKY - 0.5);
   else if (IS("dodges in ten"))
     *v = stat_dodges;
   else if (IS("flying"))
     *v = (state == ST_PLAY && !respawn_t) ? 1 : 0;
   else if (IS("game over"))
     *v = (state == ST_CONTINUE || state == ST_TITLE) ? 1 : 0;
-  else if (IS("ready for a new game"))
-    *v = (state == ST_TITLE) ? 1 : 0;
   else if (IS("flak guns"))
     *v = stat_flak_guns;
   else if (IS("hits it took"))

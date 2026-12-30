@@ -364,21 +364,27 @@ static unsigned char lines_at[LINES_AT];
 
 /* Show one of the pictures from `img` on at distance z (1/4 m), lane place x.
  * What stands on the land is put a little further out: the shoulder's edge goes
- * in steps of a tile, and nothing is to stand on it. */
+ * in steps of a tile, and nothing is to stand on it. It is twice a car's size,
+ * too. */
 static void draw_thing(unsigned char slot, unsigned char img, int z, int x) {
-  unsigned char lines = lines_at[z >> 2], big = lines >= 36;
-  int out = away(x, 0) > SHOULDER_HALF ? x >> 6 : 0;
+  unsigned char lines = lines_at[z >> 2], size = lines, big;
+  int out = 0;
+  if (away(x, 0) > SHOULDER_HALF) {
+    out = x >> 6;
+    size <<= 1;
+  }
   x = out + 148 + shift[lines >> 3] + (((x >> 4) - view * 32) * lines >> 5);
+  big = size >= 36;
   if (big) {
     x -= 12;
     lines -= 21;
   }
-  if (x < -24 || x > 319) return;
+  if (x < -48 || x > 319) return;
   bb_spr_size(slot, big, big);
-  if (big)
-    img += lines < 31 ? 2 : 3;
-  else
-    img += lines < 12 ? 0 : lines < 18 ? 1 : lines < 26 ? 2 : 3;
+  img += size < 12                         ? 0
+         : size < 18                       ? 1
+         : size < 26 || (big && size < 52) ? 2
+                                           : 3;
   bb_spr(slot, img, x, HORIZON - 21 + lines);
 }
 
@@ -754,7 +760,8 @@ static void update_spawning(void) {
   if (!queen_spawned && stages_driven >= 1 && stage_m >= 600) {
     queen_spawned = 1;
     next_traf_m = next_onc_m = stage_m + 200;
-    spawn_traffic_car(TK_QUEEN, 560, LANE_UNIT, 140 << 4);
+    /* (behind the others that came: at 560 the queen came inside one) */
+    spawn_traffic_car(TK_QUEEN, 640, LANE_UNIT, 140 << 4);
   }
 
   /* Postcards evenly spaced across the stage */
@@ -828,7 +835,9 @@ static void drive_car(unsigned char i) {
     for (j = 0; j < MAX_TRAF; ++j) {
       if (j == i || t_on[j] == TK_NONE || t_on[j] == TK_ONCOMING) continue;
       gap = t_z[j] - z;
-      if (gap > 0 && gap < 40 && t_spd[j] < want && away(t_x[j], x) < 410)
+      if (gap > 0 && gap < 40 && t_spd[j] < want &&
+          /* (one that signals is let in) */
+          (away(t_x[j], x) < 410 || away(t_target_x[j], x) < 410))
         want = t_spd[j];
     }
     if (z < 0 && z > -40 && speed < want && away(car_x, x) < 460) want = speed;
@@ -845,7 +854,11 @@ static void drive_car(unsigned char i) {
   } else if (!--t_think[i]) {
     t_think[i] = lane_rest(125);
     gap = x > CAR_HALF_W ? 0 : LANE_UNIT;
-    if (free_road || !lane_free(i, gap)) return;
+    /* CHILL drivers only get out of our way, WICKED ones only into it */
+    if (free_road || !lane_free(i, gap) ||
+        (bb_ai_level != 1 &&
+         (away(car_x, x) < CAR_HALF_W) == (bb_ai_level >> 1)))
+      return;
     t_target_x[i] = gap;
     t_flags[i] |= TF_SIGNAL;
     t_sig[i] = SIGNAL_FRAMES;
@@ -875,11 +888,7 @@ static void update_car(unsigned char i) {
   if (kind == TK_ONCOMING && z > 0 && z < 300 && car_x < -128) {
     if (!(t_flags[i] & TF_WARN)) bb_sfx(SFX_HORN);
     t_flags[i] |= TF_WARN | TF_EDGE;
-    if (spd > (40 << 4)) {
-      spd -= 32;
-      if (spd < (40 << 4)) spd = 40 << 4;
-      t_spd[i] = spd;
-    }
+    if (spd > (40 << 4)) t_spd[i] = spd -= 32;
     if (x > -1400) x -= 12;
   }
 
@@ -888,7 +897,7 @@ static void update_car(unsigned char i) {
   t_x[i] = x;
   dx = away(car_x, x);
 
-  if (z >= -16 && z <= 16 && dx < CAR_HALF_W && !invuln_t && !spin_t &&
+  if (away(z, 0) <= 16 && dx < CAR_HALF_W && !invuln_t && !spin_t &&
       state == STATE_DRIVE) {
     if (kind == TK_ONCOMING) {
       t_on[i] = TK_NONE;
@@ -896,7 +905,7 @@ static void update_car(unsigned char i) {
       return;
     }
     dx = speed > spd ? speed - spd : 0;
-    spd = (int)(((long)spd * 75) / 100);
+    spd -= spd >> 2;
     if (speed > spd) speed = spd;
     drift = car_x < x ? -1300 : 1300; /* pushed aside */
     no_ctrl_t = NOCTRL_FRAMES;
@@ -975,7 +984,9 @@ static void update_traffic_and_pickups(void) {
     side_x += bb_rnd();
     if (!i) side_x = -side_x;
     side_z = 400;
-    side_img = bb_frames & 2 ? SPR_HOUSE_8 : SPR_TREE_8;
+    side_img = !(bb_frames & 2) ? SPR_TREE_8
+               : side_x < 0     ? SPR_HOUSE_L_8
+                                : SPR_HOUSE_8;
     if (stage_water == (WATER_LEFT | WATER_RIGHT)) side_z = 0;
   }
 }

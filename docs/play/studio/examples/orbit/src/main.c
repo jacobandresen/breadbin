@@ -745,7 +745,8 @@ static void hurt_player(void) {
   centred(13, "9", BB_YELLOW);
 }
 
-/* Hurt if this comes to the rim where the ship is. */
+/* Hurt if this comes to the rim where the ship is: so wide as is seen, 137 to a
+ * pixel. (A bolt hit from 17 pixels beside the ship.) */
 static void at_rim(unsigned int ang, unsigned int wide) {
   if (ang_dist(ang, p_ang[0]) <= wide ||
       (two_player && ang_dist(ang, p_ang[1]) <= wide))
@@ -1058,11 +1059,14 @@ static void update_shots_and_cannons(void) {
     if (!sh_on[i]) continue;
     sh_r[i] = r = sh_r[i] - 58;
     a = sh_ang[i];
-    if (r <= 0 || shot_hits(sh_on[i] == 2 ? 3200 : 2200)) sh_on[i] = 0;
+    /* a foe is six to nine pixels to a side, wherever it is */
+    half = r < 300 ? 2100 : r < 450 ? 1700 : r < 650 ? 1350 : 1250;
+    if (sh_on[i] == 2) half += 1000;
+    if (r <= 0 || shot_hits(half)) sh_on[i] = 0;
   }
   for (i = 0; i < MAX_CANNONS; ++i) {
     if (!cn_on[i]) continue;
-    cn_r[i] = r = cn_r[i] - 44;
+    cn_r[i] = r = cn_r[i] - 27; /* half as fast as a shot */
     a = cn_ang[i];
     half = cn_sweep[i] >> 1;
     for (j = 0; j < foe_cap; ++j)
@@ -1160,7 +1164,7 @@ static unsigned char any_settled(void) {
 
 /* Foe i hurts the ship it flies into. */
 static void ram(unsigned char i) {
-  if (f_r[i] >= 960 && f_r[i] <= 1060) at_rim(f_ang[i], 2200);
+  if (f_r[i] >= 960 && f_r[i] <= 1060) at_rim(f_ang[i], 1500);
 }
 
 static void update_foes(void) {
@@ -1275,7 +1279,7 @@ static void update_hazard(unsigned char i) {
   h_r[i] += RUSH(h_kind[i] == H_ROCK, h_r[i]); /* at the rim in 2 s */
   if (h_r[i] < 980) return;
   if (h_kind[i] == H_ROCK)
-    at_rim(h_ang[i], 2600);
+    at_rim(h_ang[i], 1850);
   else if (!(h_posts[i] & 4))
     at_rim(h_ang[i], GATE_HALF);
   h_kind[i] = H_OFF;
@@ -1300,7 +1304,7 @@ static void update_bolts_hazards_buoys(void) {
     b_r[i] += RUSH(0, b_r[i]);
     if (bb_ai_level == BB_WICKED) bend(i);
     if (b_r[i] < 980) continue;
-    at_rim(b_ang[i], 2400);
+    at_rim(b_ang[i], 1000);
     b_on[i] = 0;
   }
 

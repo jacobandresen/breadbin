@@ -20,7 +20,9 @@ GAMES = bubbler bouncer rally serpent adder defender meteors kubo warlock raider
 PIXEL_GAMES = adder meteors orbit
 
 BLIP      ?= ../../../../blip
-BLIP_SPEC ?= ../../../../blip-spec
+# The release of blip-spec the games keep, fetched the first time (BLIP_SPEC=<a checkout of it> plays the rules there).
+SPEC_VERSION = v1.4.0
+BLIP_SPEC ?= ../../../target/blip-spec/$(SPEC_VERSION)
 
 UNAME_S    := $(shell uname -s)
 NATIVE_BIN := $(if $(filter Darwin,$(UNAME_S)),game-mac,game-linux)
@@ -43,6 +45,7 @@ CL65ABS = $(CC65_H)/bin/cl65
 # each game is compiled in a folder of its own, so they can be built at the same time (make -j)
 OBJ    := ../../../target/c64
 RULES  := ../../../target/specs
+KEPT    = $(RULES)/$(notdir $(BLIP_SPEC))
 
 RT_BASE  = runtime/bb.c runtime/bbfast.s runtime/bbirq.s runtime/bbsound.s
 RT_PIXEL = $(RT_BASE) runtime/bbpixel.c runtime/bbdraw.s
@@ -53,6 +56,15 @@ PARTS = bbmath.c $(notdir $(wildcard runtime/ai/*.c))
 
 all: c64
 c64: $(GAMES)
+
+ifneq ($(filter rules%,$(MAKECMDGOALS)),)
+ifeq ($(origin BLIP_SPEC)$(wildcard $(BLIP_SPEC)/*.spec),file)
+$(shell git -c advice.detachedHead=false clone -q --depth 1 -b $(SPEC_VERSION) https://github.com/jacobandresen/blip-spec $(BLIP_SPEC))
+endif
+ifeq ($(wildcard $(BLIP_SPEC)/*.spec),)
+$(error no specs in $(BLIP_SPEC))
+endif
+endif
 
 # The shared rules a game's spec names.
 shared_specs = $(patsubst %,$(BLIP_SPEC)/shared/%.spec,$(shell sed -n 's/^shares *//p' $(BLIP_SPEC)/$1.spec 2>/dev/null | sed 's/ *\#.*//; s/ /-/g'))
@@ -152,11 +164,11 @@ $(patsubst %,$(RULES)/%-play,$(GAMES)): $(RULES)/%-play: $$(call stage_src,$$*) 
 	@mkdir -p $(RULES)
 	@$(call staged,$*) test/play.c -o $@ $(SDL_LD) -lm
 
-$(addprefix rules-,$(GAMES)): rules-%: $(RULES)/%.kept
+$(addprefix rules-,$(GAMES)): rules-%: $(KEPT)/%.kept
 
-$(patsubst %,$(RULES)/%.kept,$(GAMES)): $(RULES)/%.kept: $$(call stage_src,$$*) test/spec.c \
+$(patsubst %,$(KEPT)/%.kept,$(GAMES)): $(KEPT)/%.kept: $$(call stage_src,$$*) test/spec.c \
   $(BLIP_SPEC)/%.spec $$(call shared_specs,$$*)
-	@mkdir -p $(RULES)
+	@mkdir -p $(KEPT)
 	@$(call staged,$*) test/spec.c -o $(RULES)/$* $(SDL_LD) -lm
 	@$(RULES)/$* $(BLIP_SPEC)/$*.spec
 	@touch $@

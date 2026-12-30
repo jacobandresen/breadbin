@@ -842,7 +842,7 @@ static void chamber_music(void) {
 
 static void start_chamber(void) {
   unsigned char idx = room_of(), mir = is_mirrored(chamber);
-  unsigned char way = mir ? D_RIGHT : D_LEFT;
+  unsigned char way = mir ? D_LEFT : D_RIGHT; /* away from the wizard */
   unsigned char x, y, tx, c, cell, i;
 
   bb_spr_all_hide();
@@ -920,9 +920,9 @@ static void start_chamber(void) {
     x = 1 + bb_rnd() % (MAP_W - 2);
     y = 1 + bb_rnd() % (MAP_H - 2);
     if (grid[y][x] != C_FLOOR || mon_at(x, y, MAX_MON) ||
-        gap(x, wstart_tx[0]) + gap(y, wstart_ty[0]) < 5)
+        gap(x, wstart_tx[0]) + gap(y, wstart_ty[0]) < 8)
       continue;
-    spawn_monster(MK_IMP, x, y, bb_rnd() & 3, 1);
+    spawn_monster(MK_IMP, x, y, way, 1);
     --c;
   }
   mon_init = mon_left;
@@ -1240,9 +1240,10 @@ static unsigned char pounces(unsigned char i) {
 /* The way a wall turns a monster: any, or for a WICKED one the way nearest a wizard. */
 static unsigned char turn_of(unsigned char i) {
   unsigned char p, dir, off, best = 255, way = bb_rnd() & 3;
-  if (bb_ai_level != BB_WICKED) return way;
-  for (dir = 0; dir < 4; ++dir) {
-    if (!look(mtx[i], mty[i], dir) || mon_at(nx, ny, i)) continue;
+  /* (always the nearest, they circled for good in chambers 3 and 5) */
+  if (bb_ai_level != BB_WICKED || bb_rnd() & 1) return way;
+  for (dir = 5; --dir;) { /* up, left, down, right */
+    if (!look(mtx[i], mty[i], dir & 3) || mon_at(nx, ny, i)) continue;
     for (p = 0; p < 2; ++p) {
       off = gap(wtx[p], nx) + gap(wty[p], ny);
       if (!UP(p) || off >= best) continue;
@@ -1254,7 +1255,7 @@ static unsigned char turn_of(unsigned char i) {
 }
 
 static void update_monsters(void) {
-  unsigned char i, tries, dir;
+  unsigned char i, tries, dir, by;
   for (i = 0; i < MAX_MON; ++i) {
     if (!mkind[i]) continue;
     if (mkind[i] == MK_WRAITH && ++mflick[i] >= 60) mflick[i] = 0;
@@ -1274,9 +1275,10 @@ static void update_monsters(void) {
       continue;
     }
     if (mon_step(i, mdir[i])) continue; /* straight on if it can */
+    by = (bb_rnd() & 2) + 1; /* if there is a wall too, the next to a side */
     for (dir = turn_of(i), tries = 0; tries < 4 && !mon_step(i, dir & 3);
          ++tries)
-      ++dir;
+      dir += by;
   }
 }
 

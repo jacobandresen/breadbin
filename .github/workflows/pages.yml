@@ -76,6 +76,12 @@ jobs:
       - name: Test the Studio
         run: make test-studio
 
+      # every rule of the blip-spec release that docs/play/studio/Makefile names, played on the games' C code
+      - name: Play the C64 games' rules
+        run: |
+          sudo apt-get update && sudo apt-get install -y libsdl2-dev
+          make -C docs/play/studio rules
+
       # The Studio in Chrome, and its games on vc64web (on the internet): reported,
       # but a hiccup out there doesn't hold up the deploy.
       - name: Test the Studio in a browser

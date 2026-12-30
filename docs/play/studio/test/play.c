@@ -65,6 +65,11 @@ static int apart(const int a[3], const int b[3]) {
   return a[2] && b[2] ? abs(a[0] - b[0]) + abs(a[1] - b[1]) : 0;
 }
 
+/* Most games are played from the title with one press. */
+__attribute__((weak)) void spec_play(void) {
+  tap(1, BB_FIRE);
+}
+
 /* The player is the first sprite that heeds the stick: it is somewhere else after half a second of left than after as much of right
  * from the same moment, or after up than after down. (Farthest would be wrong: Bouncer's ball, thrown, goes farther than its paddle.)
  * Looks again each half second, as many games begin with a wait. */
@@ -138,7 +143,7 @@ int main(void) {
     if (sscanf(line, "new %d %ld %255[^\n]", &to, &dice, numbers) >= 2) {
       load(fresh);
       power_on((unsigned)dice);
-      tap(1, BB_FIRE);
+      spec_play();
       take_numbers(numbers);
       find_player();
       score = fact(score_is), had = fact(loss_is), to_go = away = fact(away_is);

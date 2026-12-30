@@ -10,6 +10,7 @@
 #define RUN   7 /* how far from a wall, a body or a gap its runner starts */
 
 static int rival = 1, start_x, start_y;
+static int aside; /* how far to the side of its way an egg lies */
 
 const Tuned spec_tuned[] = {TUNED("turns a second", turn_speed, 65536 / 50.0),
                             TUNED("seconds between gaps", gap_frames, 50),
@@ -92,6 +93,24 @@ static void steer(int p, int bits, double secs) {
   hold(p, 0);
 }
 
+/* Rounds like this one with a rival's hands on your stick: how many seconds one lasts, or how many in a hundred are won. */
+static double as_a_rival(int wins) {
+  int i, n, at = round_no, played = 0, won = 0;
+  for (i = 0; i < 30; ++i) {
+    spec_given("round", at);
+    lives[0] = 3;
+    for (wait = n = 0; !wait && n < 5000; ++n) {
+      if (n % vipers == 0) think(0);
+      hold(1, turning[0] < 0 ? BB_LEFT : turning[0] ? BB_RIGHT : 0);
+      frames(1);
+    }
+    played += n;
+    won += alive[0];
+  }
+  hold(1, 0);
+  return wins ? 100.0 * won / 30 : played / 50.0 / 30;
+}
+
 static int heading(int i) {
   return ((int)lround(way[i] / 65536.0 * 360) + 90) % 360;
 }
@@ -103,6 +122,8 @@ int spec_given(const char *words, double v) {
     start_round();
   } else if (IS("lives"))
     lives[0] = (unsigned char)v;
+  else if (IS("aside"))
+    aside = (int)lround(v * WIDE);
   else if (IS("you across")) {
     clear(0, 0);
     put_at(0, PIT_L + 1 + WIDE * v, MID_Y, 0);
@@ -144,7 +165,7 @@ int spec_when(const char *words, double v) {
     put_at(0, MID_X - RUN - 8, MID_Y, 90);
     egg = 1;
     egg_x = MID_X;
-    egg_y = MID_Y;
+    egg_y = MID_Y + aside;
     run(0);
   } else if (IS("hit wall"))
     hit_wall(0);
@@ -166,6 +187,12 @@ int spec_when(const char *words, double v) {
   } else if (IS("rival faces wall")) {
     clear(rival, rival);
     put_at(rival, MID_X + WIDE * 0.15, MID_Y, 90);
+  } else if (IS("rival sees egg")) {
+    clear(rival, rival);
+    put_at(rival, MID_X, MID_Y, 90);
+    egg = 1;
+    egg_x = MID_X + (int)(WIDE * 0.17);
+    egg_y = MID_Y + (int)(WIDE * 0.17);
   } else if (IS("rival turns")) {
     for (n = 0; !turning[rival]; ++n) {
       if (n == 250) broken("the rival never turns");
@@ -226,6 +253,8 @@ int spec_fact(const char *words, double *v) {
     *v = heading(0);
   else if (IS("second heading"))
     *v = heading(1);
+  else if (IS("rival turned to the egg"))
+    *v = heading(rival) > 105;
   else if (IS("body at start"))
     *v = bb_pget((short)start_x, (short)start_y);
   else if (IS("rival body stays"))
@@ -246,6 +275,10 @@ int spec_fact(const char *words, double *v) {
     *v = nearest(1);
   else if (IS("rival from wall"))
     *v = (PIT_R - vx[rival] / 128.0) / WIDE;
+  else if (IS("seconds a round lasts among rivals"))
+    *v = as_a_rival(0);
+  else if (IS("rounds won in a hundred among rivals"))
+    *v = as_a_rival(1);
   else if (IS("round over"))
     *v = state == PLAY && wait > 0;
   else if (IS("game over"))

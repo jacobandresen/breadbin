@@ -13,6 +13,8 @@
 #endif
 
 static double aim_off;
+static int aside; /* how far beside the ship's middle what hits it comes */
+static unsigned short first_saucer, came;
 
 /* One large rock, still and out of the way, and no saucer for a long time. */
 static void lone_rock(void) {
@@ -57,7 +59,17 @@ static void put_saucer(unsigned char big, unsigned short x, unsigned short y) {
 
 void spec_start(void) {
   tap(1, BB_FIRE);
+  first_saucer = saucer_cd;
   lone_rock();
+}
+
+void spec_wait(double secs) {
+  int n = (int)lround(secs * FPS), there;
+  while (n-- > 0) {
+    there = uon;
+    frames(1);
+    if (uon && !there) ++came;
+  }
 }
 
 static void hold_secs(int stick, double secs) {
@@ -152,11 +164,15 @@ int spec_given(const char *words, double v) {
     saucer_cd = 60000u;
   } else if (IS("lives"))
     lives = (unsigned char)n;
+  else if (IS("saucers come"))
+    saucer_cd = first_saucer;
   else if (IS("score")) {
     score = (unsigned short)lround(v / 10.0);
     next_extra = (unsigned short)(((score / 1000u) + 1u) * 1000u);
   } else if (IS("hits in a row"))
     streak = (unsigned char)n;
+  else if (IS("aside"))
+    aside = (int)lround(v * FIELD);
   else if (IS("across"))
     sx = (unsigned short)lround(v * FIELD);
   else if (IS("down"))
@@ -258,12 +274,12 @@ int spec_when(const char *words, double v) {
              IS("saucer shot hits you")) {
     invuln = 0;
     if (IS("rock hits you"))
-      put_rock(sx, sy, 3);
+      put_rock(sx, (unsigned short)(sy + aside), 3);
     else if (IS("saucer hits you"))
-      put_saucer(1, sx, sy);
+      put_saucer(1, sx, (unsigned short)(sy + aside));
     else {
       ex[0] = (unsigned short)(sx - 200);
-      ey[0] = sy;
+      ey[0] = (unsigned short)(sy + aside);
       evx[0] = 200;
       evy[0] = 0;
       ettl[0] = BULLET_TTL;
@@ -309,7 +325,17 @@ int spec_fact(const char *words, double *v) {
     *v = hypot(svx / 4.0, svy / 4.0) / UNIT_PS;
   else if (IS("grace"))
     *v = invuln / FPS;
-  else if (IS("ship"))
+  else if (IS("seconds you last standing still")) {
+    cnt = 0;
+    for (i = 0; i < 200; ++i) {
+      j = wave;
+      start_game();
+      wave = (unsigned char)j;
+      start_wave();
+      for (j = 0; j < 3000 && ship_alive; ++j, ++cnt) frames(1);
+    }
+    *v = cnt / FPS / 200.0;
+  } else if (IS("ship"))
     *v = ship_alive ? 1.0 : 0.0;
   else if (IS("times"))
     *v = streak_mult();
@@ -370,6 +396,8 @@ int spec_fact(const char *words, double *v) {
     *v = 100.0 * cnt / (TRIES * 10);
   } else if (IS("saucer"))
     *v = uon ? 1.0 : 0.0;
+  else if (IS("saucers that came"))
+    *v = came;
   else if (IS("saucer shots")) {
     cnt = 0;
     for (i = 0; i < MAX_ESHOTS; ++i)
