@@ -27,7 +27,7 @@
 ;
 ; Zero page $FB/$FC (free for programs on the C64) is the data pointer.
 
-        .export bbs_init, bbs_play, bbs_sfx, _bb_music, _bb_sfx
+        .export bbs_init, bbs_play, bbs_sfx, _bb_music, _bb_sfx, _bb_hurry_by
         .import bbs_ins_wave, bbs_ins_ad, bbs_ins_sr, bbs_ins_pw, bbs_ins_pwm
         .import bbs_ins_vib, bbs_ins_arp, bbs_ins_slide, bbs_ins_flags
         .import bbs_pat_lo, bbs_pat_hi, bbs_song_lo, bbs_song_hi, bbs_song_count
@@ -75,6 +75,7 @@ s_row:    .res 1
 s_lead:   .res 1                ; the voice whose pattern ends the row ($FF none)
 sfx_on:   .res 1
 give_back:.res 1                ; the sound effect ended: restore voice 2
+_bb_hurry_by: .res 1            ; frames that every step of the song is shorter
 frames:   .res 1                ; counts frames, for arpeggios and vibrato
 tmp:      .res 2
 
@@ -95,6 +96,7 @@ bbs_init:
         sta sfx_on
         sta give_back
         sta s_on
+        sta _bb_hurry_by
         ldx #$18
 @sid:   sta SID,x               ; every SID register to zero
         dex
@@ -393,7 +395,10 @@ tick:   lda v_on,x
         sta v_pos_hi,x
 @count: inc v_tick,x
         lda v_tick,x
-        cmp v_speed,x
+        cpx #3
+        bcs @long               ; (sound effects keep their time)
+        adc _bb_hurry_by
+@long:  cmp v_speed,x
         bcc effects
         lda #0
         sta v_tick,x

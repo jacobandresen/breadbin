@@ -1,4 +1,4 @@
-/* Warlock's rules (blip-spec's warlock.spec) played on the game. */
+/* Warlock's rules (blip-spec's warlock) played on the game. */
 #include <math.h>
 #include "spec.h"
 #include "game.h"
@@ -20,12 +20,15 @@ static void prep_custom_mon(void) {
   }
 }
 
-static void clear_stones(void) {
-  int x, y;
-  for (y = 0; y < MAP_H; ++y)
-    for (x = 0; x < MAP_W; ++x)
-      if (grid[y][x] == C_STONE || grid[y][x] == C_CLEAN) grid[y][x] = C_FLOOR;
-  stones_left = 0;
+/* This stone alone. */
+static void only_stone(int x, int y, int clean) {
+  while (stone_n) --stone_n, grid[stone_y[stone_n]][stone_x[stone_n]] = C_FLOOR;
+  stone_n = 1;
+  stone_x[0] = (unsigned char)x;
+  stone_y[0] = (unsigned char)y;
+  stone_lit[0] = (unsigned char)clean;
+  grid[y][x] = clean ? C_CLEAN : C_STONE;
+  stones_left = !clean;
 }
 
 void spec_start(void) {
@@ -110,9 +113,7 @@ int spec_given(const char *words, double v) {
                     0);
     mon_init = mon_left;
   } else if (IS("tiles from the stone")) {
-    clear_stones();
-    grid[wty[0]][wtx[0] + n] = C_STONE;
-    stones_left = 1;
+    only_stone(wtx[0] + n, wty[0], 0);
   } else if (IS("roaming imp")) {
     prep_custom_mon();
     spawn_monster(MK_IMP, 4, 1, D_RIGHT, 1);
@@ -134,9 +135,7 @@ int spec_given(const char *words, double v) {
     for (i = 0; i < MAX_MON; ++i)
       if (mkind[i]) mstep[i] = mon_step_interval((unsigned char)i);
   } else if (IS("stone is clean")) {
-    clear_stones();
-    grid[1][7] = n ? C_CLEAN : C_STONE;
-    stones_left = n ? 0 : 1;
+    only_stone(7, 1, n);
   } else if (IS("wraith tiles from the stone")) {
     prep_custom_mon();
     spawn_monster(MK_WRAITH, (unsigned char)(7 + n), 1, D_LEFT, 0);
@@ -207,17 +206,15 @@ int spec_given(const char *words, double v) {
 }
 
 static void clean_all_stones(void) {
-  int x, y;
-  for (y = 0; y < MAP_H; ++y)
-    for (x = 0; x < MAP_W; ++x)
-      if (grid[y][x] == C_STONE) grid[y][x] = C_CLEAN;
-  stones_left = 0;
+  int i;
+  for (i = 0; i < stone_n; ++i)
+    if (!stone_lit[i]) cleanse((unsigned char)i);
 }
 
 static void slay_all_monsters(void) {
   int i;
   for (i = 0; i < MAX_MON; ++i)
-    if (mkind[i]) kill_monster((unsigned char)i);
+    if (mkind[i]) kill_monster((unsigned char)i, 0);
 }
 
 int spec_when(const char *words, double v) {
@@ -389,7 +386,7 @@ static double in_one_another(void) {
   return met;
 }
 
-static double left_to_do(void) {
+static double share_left(void) {
   static unsigned char walls[MAP_W * MAP_H], steps[MAP_W * MAP_H];
   static ai_word queue[MAP_W * MAP_H];
   AiMap m = {MAP_W * MAP_H, MAP_W, walls, steps, queue, 0, 0};
@@ -428,7 +425,7 @@ int spec_fact(const char *words, double *v) {
   } else if (IS("monsters that step where another stands"))
     *v = in_one_another();
   else if (IS("what is left to do, share away"))
-    *v = left_to_do();
+    *v = share_left();
   else if (IS("lives"))
     *v = wlives[0];
   else if (IS("score"))
@@ -484,6 +481,18 @@ int spec_fact(const char *words, double *v) {
     *v = n;
   } else if (IS("way down is open"))
     *v = way_down_open();
+  else if (IS("the way down says"))
+    *v = left_to_do();
+  else if (IS("what to press shows"))
+    *v = stone_beside(0) < stone_n;
+  else if (IS("wisp"))
+    *v = wisp_shows();
+  else if (IS("wisp at a stone"))
+    *v = wisp_shows() && grid[next_y][next_x] == C_STONE;
+  else if (IS("wisp at a monster"))
+    *v = wisp_shows() && mon_at(next_x, next_y, MAX_MON);
+  else if (IS("wisp at the way down"))
+    *v = wisp_shows() && grid[next_y][next_x] == C_EXIT;
   else if (IS("whelp"))
     *v = whelp_on;
   else if (IS("next chamber pays double"))

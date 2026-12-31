@@ -3,7 +3,7 @@
  *
  *   joystick 4-way  steer       fire  start
  *
- * The rules are blip's (blip-spec's serpent.spec), played on a wider meadow. Eat apples to grow; every 5 raise the
+ * The rules are blip's (blip-spec's serpent), played on a wider meadow. Eat apples to grow; every 5 raise the
  * level, which is faster and has its own rocks. A golden mouse runs from you and pays five apples; shears trim a long
  * tail. */
 
@@ -184,7 +184,7 @@ static unsigned char rock_at(unsigned char cx, unsigned char cy) {
 
 /* The lawn again where something was, or the rock that stands there. */
 static void clear_cell(unsigned char cx, unsigned char cy) {
-  bb_set_tile(cx, cy, rock_at(cx, cy) ? TILE_ROCK : lawn[cy][cx]);
+  bb_set_tile(cx, cy, rock_at(cx, cy) ? TILE_OBSTACLE : lawn[cy][cx]);
   patch(cx, cy);
 }
 
@@ -218,7 +218,7 @@ static void lay_out(void) {
               BB_SPARE);
   for (cy = 0; cy < 25; ++cy) {
     for (cx = 0; cx < 40; ++cx) {
-      if (*at++ != TILE_ROCK || rocks == MAX_ROCKS) continue;
+      if (*at++ != TILE_OBSTACLE || rocks == MAX_ROCKS) continue;
       rx[rocks] = cx;
       ry[rocks++] = cy;
     }
@@ -231,7 +231,7 @@ static void raise_rocks(void) {
   n = rocks;
   rocks = 0;
   for (i = 0; i < n; ++i)
-    if (bb_tile(rx[i], ry[i]) == TILE_ROCK) clear_cell(rx[i], ry[i]);
+    if (bb_tile(rx[i], ry[i]) == TILE_OBSTACLE) clear_cell(rx[i], ry[i]);
   lay_out();
   n = rocks;
   for (i = 0; i < n; ++i) {
@@ -247,7 +247,7 @@ static void raise_rocks(void) {
     ry[kept] = cy;
     ++kept;
     /* its picture as plain hires dots: the ghost of a rock */
-    bb_set_tile_col(cx, cy, TILE_ROCK, BB_GREEN);
+    bb_set_tile_col(cx, cy, TILE_OBSTACLE, BB_GREEN);
   }
   rocks = kept;
   settle = SETTLE_FRAMES;
@@ -339,7 +339,7 @@ static void start_life(void) {
     for (i = 0; i < 10 && !rock_at(MID_X - 3 + i, y); ++i);
     if (i == 10) break;
   }
-  for (i = 0; i < rocks; ++i) bb_set_tile(rx[i], ry[i], TILE_ROCK);
+  for (i = 0; i < rocks; ++i) bb_set_tile(rx[i], ry[i], TILE_OBSTACLE);
   settle = 0;
   head_i = START_LEN - 1;
   tail_i = 0;
@@ -506,7 +506,7 @@ static void step(void) {
   /* the tail's cell is safe: the tail is leaving it; so is a rock that is still settling */
   if ((bb_fget(bb_tile(nx, ny)) & FLAG_SOLID) &&
       !(nx == sx[tail_i] && ny == sy[tail_i]) &&
-      !(settle && rock_at(nx, ny) && bb_tile(nx, ny) == TILE_ROCK)) {
+      !(settle && rock_at(nx, ny) && bb_tile(nx, ny) == TILE_OBSTACLE)) {
     crash();
     return;
   }
@@ -552,8 +552,8 @@ static void play(void) {
   }
   if (settle && !--settle) {
     for (i = 0; i < rocks; ++i)
-      if (bb_tile(rx[i], ry[i]) == TILE_ROCK)
-        bb_set_tile(rx[i], ry[i], TILE_ROCK);
+      if (bb_tile(rx[i], ry[i]) == TILE_OBSTACLE)
+        bb_set_tile(rx[i], ry[i], TILE_OBSTACLE);
   }
 
   step_t += 20; /* a frame is 20 ms */

@@ -28,8 +28,8 @@ for (const ex of EXAMPLES.filter((e) => e.lang === 'c')) {
     const { r } = await buildExample(id);
     assert.equal(r.ok, true, r.diagnostics.map((d) => `${d.file}:${d.line}: ${d.message}`).join('\n'));
     assert.deepEqual(r.diagnostics, [], 'no warnings either');
-    // the C stack's 1 KB (toolchain.js), and a little over
-    assert.ok(r.memory.free > 0x400 + 0x100, `${id} uses ${r.memory.used} bytes`);
+    // the C stack's 256 bytes (toolchain.js; no game has needed more than 37), and as many over
+    assert.ok(r.memory.free > 0x100 + 0x100, `${id} uses ${r.memory.used} bytes`);
   });
 }
 
@@ -39,7 +39,7 @@ function diffPixels(a, b) {
   return d;
 }
 
-const HOLD_FRAMES = { orbit: 200, coast: 160, rounds: 160, brawler: 110 };
+const HOLD_FRAMES = { orbit: 200, coast: 160, brawler: 110 };
 
 test('every Blip game boots, starts on FIRE, and plays on breadbin.wasm', { skip: !fs.existsSync(ENGINE) && 'needs docs/play/breadbin.wasm' }, async () => {
   const { w, boot } = await loadC64();

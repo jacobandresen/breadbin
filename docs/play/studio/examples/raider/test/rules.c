@@ -1,4 +1,4 @@
-/* Raider's rules (blip-spec's raider.spec) played on the game. */
+/* Raider's rules (blip-spec's raider) played on the game. */
 #include <math.h>
 #include "spec.h"
 #include "game.h"

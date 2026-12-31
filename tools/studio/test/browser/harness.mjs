@@ -23,6 +23,9 @@ afterEach(async () => {
 // BLIP_DECK: a local build of blip-deck (its dist/blip-deck.js) to use in place of the
 // released one from jsDelivr, to try a new deck here before it is tagged
 const DOCS = process.env.STUDIO_DOCS ? path.resolve(process.env.STUDIO_DOCS) + path.sep : fileURLToPath(new URL('../../../../docs/', import.meta.url));
+const DECK = process.env.BLIP_DECK && fs.readFileSync(process.env.BLIP_DECK, 'utf8');
+const wantsDeck = (r) => DECK && /\/blip-deck@[^/]+\/dist\/blip-deck\.js$/.test(r.url());
+const answerDeck = (r) => r.respond({ status: 200, contentType: 'text/javascript', body: DECK });
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.wasm': 'application/wasm', '.svg': 'image/svg+xml', '.png': 'image/png', '.gz': 'application/gzip' };
 
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -80,6 +83,7 @@ export async function openSite(browser, base, { hash = '', width = 1500, height 
   await page.setRequestInterception(true);
   page.on('request', async (r) => {
     const u = new URL(r.url());
+    if (wantsDeck(r)) return answerDeck(r);
     // `slow`: [pattern, ms], a local file that takes its time (a slow line)
     if (slow && slow[0].test(u.pathname)) await sleep(slow[1]);
     // `missing`: local files that are not there (a deploy without them, a server hiccup)
@@ -107,10 +111,9 @@ export async function openStudio(browser, base, { folder = true, width = 1500, h
   page.errors = [];
   page.on('pageerror', (e) => page.errors.push(e.message));
   await page.setViewport({ width, height, hasTouch: touch, isMobile: touch });
-  if (process.env.BLIP_DECK) {
-    const deck = fs.readFileSync(process.env.BLIP_DECK, 'utf8');
+  if (DECK) {
     await page.setRequestInterception(true);
-    page.on('request', (r) => (/\/blip-deck@[^/]+\/dist\/blip-deck\.js$/.test(r.url()) ? r.respond({ status: 200, contentType: 'text/javascript', body: deck }) : r.continue()));
+    page.on('request', (r) => (wantsDeck(r) ? answerDeck(r) : r.continue()));
   }
   // Keep my place (a Run plays the last run's joystick again) off, but in the tests that are about it:
   // the others expect a Run to start the game from its beginning

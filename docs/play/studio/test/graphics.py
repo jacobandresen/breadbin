@@ -33,7 +33,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[3]
 BLIP = Path(os.environ.get("BLIP", ROOT.parent / "blip")).resolve()
 OUT = ROOT / "target/graphics"
-GAMES = "bubbler bouncer rally serpent adder defender meteors kubo warlock raider rounds orbit brawler coast".split()
+GAMES = "bubbler bouncer rally serpent adder defender meteors kubo warlock raider orbit brawler coast".split()
 TAKEN, SHOTS, W, H = 16, 10, 160, 200          # a C64 multicolour picture: 160 x 200 wide pixels
 NAMES = ("black white red cyan purple green blue yellow orange brown pink darkgrey grey lightgreen lightblue "
          "lightgrey").split()

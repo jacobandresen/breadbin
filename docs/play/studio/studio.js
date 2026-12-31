@@ -38,6 +38,7 @@ import { blankSprite } from './assets/sprites.js';
 import { newTileset } from './assets/tiles.js';
 import { CARD_PATH, cardOf } from './assets/card.js';
 import { blankRoom } from './assets/map.js';
+import { withLevels, splitLevels } from './assets/levels.js';
 import { newMusic } from './assets/music.js';
 import { DebugInfo } from './debuginfo.js';
 import { Graphs, sampler } from './graphs.js';
@@ -88,6 +89,8 @@ window.bbsnapAgain = async ({ writes, tape }) => {
   // overwritten by the snapshot's memory.
   const frames = () => (tape ? wasm_peek(tape.frames) | (wasm_peek(tape.frames + 1) << 8) : 0);
   const cycles = () => Number(wasm_get_cpu_cycles());
+  // (Just after another try the count is a frame or two past the mark's, and would be there again before anybody looked: put it far ahead.)
+  if (tape) wasm_poke(tape.frames + 1, 0xf0);
   const f0 = frames();
   const c0 = cycles();
   wasm_loadfile('mark.vc64', b, b.length);
@@ -804,19 +807,26 @@ export class Studio {
   /** A file's text changed in the CODE editor. */
   edited(path, text) {
     this.files[path] = text;
-    if (path in ASSET_MODES || Object.values(ASSET_MODES).includes(path)) delete this.assetCache[path];
+    this.forget(path);
     this.queueSave({ [path]: text });
   }
 
   // ── assets: what the editors read and write ───────────────────────────────
 
-  /** The parsed asset of editor `mode` ('sprites', ...). */
+  /** File `path` is another than it was: read it again when it is asked for. */
+  forget(path) {
+    delete this.assetCache[path];
+    if (/^assets\/(levels|tiles)/.test(path)) delete this.assetCache[ASSET_MODES.map]; // (the levels are in its rooms, by the tiles' names)
+  }
+
+  /** The parsed asset of editor `mode` ('sprites', ...); the map's rooms have their levels in them. */
   asset(mode) {
     const path = ASSET_MODES[mode];
     if (mode === 'card') return this.files[path]; // (a PNG: its editor reads it)
     if (!this.assetCache[path]) {
       try {
-        this.assetCache[path] = JSON.parse(this.files[path] || 'null');
+        const value = JSON.parse(this.files[path] || 'null');
+        this.assetCache[path] = mode === 'map' ? withLevels(value, this.files, this.asset('tiles')) : value;
       } catch (e) {
         toast(`${path} isn't valid JSON (${e.message}): fix it in CODE.`);
         this.assetCache[path] = null;
@@ -833,11 +843,14 @@ export class Studio {
   /** An editor changed its asset. */
   commit(mode, value) {
     const path = ASSET_MODES[mode];
-    const text = mode === 'card' ? value : `${pretty(value)}\n`;
+    const [own, levels] = mode === 'map' ? splitLevels(value, this.files, this.asset('tiles'), JSON.parse(this.files[path] || 'null')) : [value, {}];
+    const files = { [path]: mode === 'card' ? value : `${pretty(own)}\n`, ...levels };
+    const changed = Object.fromEntries(Object.entries(files).filter(([p, text]) => this.files[p] !== text));
+    this.forget(path);
     this.assetCache[path] = value;
-    if (this.files[path] === text) return;
-    this.files[path] = text;
-    this.queueSave({ [path]: text });
+    if (!Object.keys(changed).length) return;
+    Object.assign(this.files, changed);
+    this.queueSave(changed);
     if (mode === 'card') this.showCard();
     if (mode === 'sprites' || mode === 'tiles') {
       clearTimeout(this.liveTimer);
@@ -869,6 +882,10 @@ export class Studio {
       this.liveWarned = true;
       return;
     }
+    if (b.pictures.data.length > this.livePictures) {
+      toast('More in the pictures than the game has room for: ▶ Run to see them');
+      return;
+    }
     const old = this.liveTileColor || null;
     // only the images that changed: a game may have loaded others of its own over the rest (bb_spr_load)
     // (tiles as well: bb_tile_load)
@@ -891,7 +908,8 @@ export class Studio {
       wasm_poke(1, (port & 0xf8) | 4); // RAM at $D000 for the sprite images
       for (const [a, image] of ${JSON.stringify(images)}) put(a, image);
       wasm_poke(1, port);
-      ${l._bb_pictures === undefined ? '' : `put(${l._bb_pictures}, ${JSON.stringify([...b.pictureData])});`}
+      ${l._bb_pictures === undefined ? '' : `put(${l._bb_picture_bytes}, ${JSON.stringify([...b.pictures.data])});
+      put(${l._bb_pictures}, ${JSON.stringify(b.pictures.at.slice(0, -1).flatMap((n) => [(l._bb_picture_bytes + n) & 255, (l._bb_picture_bytes + n) >> 8]))});`}
       put(${l._bb_sprite_color}, ${JSON.stringify(b.spriteColor)});
       put(${l._bb_sprite_multi}, ${JSON.stringify(b.spriteMulti)});
       put(0xd025, ${JSON.stringify(b.mc)});
@@ -965,10 +983,10 @@ export class Studio {
     for (const p of paths) {
       if (changed[p] == null) delete this.files[p];
       else this.files[p] = changed[p];
-      delete this.assetCache[p];
+      this.forget(p);
     }
     if (paths.includes('project.json')) this.meta = meta(this.files);
-    if (this.mode !== 'code' && paths.includes(ASSET_MODES[this.mode])) this.editors[this.mode].load(this.asset(this.mode));
+    if (this.mode !== 'code' && paths.some((p) => p === ASSET_MODES[this.mode] || (this.mode === 'map' && p.startsWith('assets/levels')))) this.editors[this.mode].load(this.asset(this.mode));
     toast(`${paths.length === 1 ? paths[0] : `${paths.length} files`} changed on disk`);
     if (this.runOnSave && this.session) this.run();
   }
@@ -1056,7 +1074,7 @@ export class Studio {
   seedLiveAssets() {
     try {
       const b = assetBytes({ sprites: this.asset('sprites'), tiles: this.asset('tiles') });
-      [this.liveCount, this.liveTileColor, this.liveSprites, this.liveCharset, this.liveWarned] = [b.count, b.tileColor, b.spriteData, b.charset, false];
+      [this.liveCount, this.livePictures, this.liveTileColor, this.liveSprites, this.liveCharset, this.liveWarned] = [b.count, b.pictures.data.length, b.tileColor, b.spriteData, b.charset, false];
     } catch {
       this.liveCount = undefined;
     }
@@ -1186,7 +1204,7 @@ export class Studio {
 
   /** The new build replays its tape at warp speed; at its end, normal speed (and the mark again, if there was one). */
   async backToPlace(session, place) {
-    const mode = [[place.labels._bb_tape_mode, 1]];
+    const at = [[place.labels._bb_tape_mode, 1], [place.labels._bb_tape_frames, 2]];
     session.script('wasm_set_warp(1);');
     toast(`Back to your place: ${(place.frames / 50).toFixed(1)} s of play, at warp speed…`, 30000);
     const t0 = Date.now();
@@ -1194,8 +1212,9 @@ export class Studio {
       await new Promise((r) => setTimeout(r, 100));
       if (this.session !== session) return;
       if (session.loading) continue;
-      const got = await session.peek(mode);
-      if ((got && got[0][0] !== PLAY) || Date.now() - t0 > 30000) break;
+      const got = await session.peek(at);
+      // (a big program's variables lie under BASIC's ROM, and that is what is read there until it starts: so both must agree)
+      if ((got && got[0][0] < PLAY && (got[1][0] | (got[1][1] << 8)) >= place.frames) || Date.now() - t0 > 30000) break;
     }
     session.script('wasm_set_warp(0);');
     if (this.speed !== 100) this.setSpeed(this.speed);
@@ -1233,11 +1252,12 @@ export class Studio {
     u.cpuText.replaceChildren(missed ? h('b', {}, `Over a frame: ${missed} missed in the last second, the game slows down`) : h('span', {}, h('b', {}, `${pct}%`), ' of a frame used by the game\'s code'));
   }
 
-  /** Files changed for you (a lesson's Show me): into the project, the editors and the save. */
+  /** Files changed for you (a lesson's Show me; null: gone): into the project, the editors and the save. */
   applyFiles(changed, step = {}) {
     for (const [p, t] of Object.entries(changed)) {
-      this.files[p] = t;
-      delete this.assetCache[p];
+      if (t === null) delete this.files[p];
+      else this.files[p] = t;
+      this.forget(p);
     }
     this.queueSave(changed);
     if (step.mode) this.setMode(step.mode);
@@ -1295,12 +1315,7 @@ export class Studio {
     await keepVersion(this.key, this.sourceFiles(), 'before a restore');
     const changed = { ...v.files };
     for (const p of Object.keys(this.sourceFiles())) if (!(p in v.files)) changed[p] = null;
-    for (const [p, t] of Object.entries(changed)) {
-      if (t === null) delete this.files[p];
-      else this.files[p] = t;
-      delete this.assetCache[p];
-    }
-    this.queueSave(changed);
+    this.applyFiles(changed);
     this.openFile(this.path in this.files ? this.path : Object.keys(this.files).find((p) => /\.(c|asm)$/.test(p)) || 'project.json');
     this.setMode(this.mode === 'code' ? 'code' : this.mode);
     this.tuning.set(this.files);

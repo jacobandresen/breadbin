@@ -1,6 +1,10 @@
 /* body.c - what all that moves has in common: gravity, floors, slopes, walls. */
 #include "bubbler.h"
 
+#ifdef __CC65__
+#pragma codesize(200) /* quick: this is done for all of them, all the time */
+#endif
+
 int bx_, by_, bvy_;
 unsigned char bground_, bslide_;
 
@@ -11,7 +15,7 @@ void body_fall(void) {
   if (!bvy_ && !(by_ & (TILE - 1)) && by_ >= 0) {
     foot = CELL(by_) + 1;
     if (foot < ROOM_H && room_grid[foot][col] == C_PLAT) {
-      bground_ = 1;
+      bground_ = AT_REST;
       bslide_ = 0;
       return;
     }

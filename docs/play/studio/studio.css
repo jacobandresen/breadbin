@@ -302,6 +302,9 @@
 .studio-paltile { padding: 2px; border: 0; border-radius: var(--radius-s); background: var(--bg-deep); cursor: pointer; }
 .studio-paltile canvas { display: block; width: 100%; image-rendering: pixelated; border-radius: 2px; }
 .studio-paltile[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--highlight); }
+.studio-signs { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 4px; }
+.studio-sign { display: flex; align-items: center; gap: 6px; min-width: 0; color: var(--text-dim); font-size: 12px; text-align: left; }
+.studio-sign canvas { flex: none; width: 20px; }
 .studio-picked { display: flex; gap: 10px; align-items: center; }
 .studio-picked canvas { image-rendering: pixelated; border-radius: 4px; box-shadow: 0 0 0 1px rgb(from var(--glint) r g b / 0.1); }
 .studio-picked b { color: var(--highlight); }

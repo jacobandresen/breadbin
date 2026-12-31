@@ -5,6 +5,10 @@
 #include "bb.h"
 #include "assets.h"
 
+#ifdef __CC65__
+#pragma codesize(100) /* small rather than quick: the game has to fit */
+#endif
+
 /* Room geometry: 26x24 cells of 12 x 8 pixels, over the whole 40x25 C64 screen
  * (row 0 = HUD). */
 #define ROOM_W  26
@@ -94,11 +98,13 @@ extern unsigned char max_fall;
 #define WINDUP_FRAMES     30
 #define TEASE_FRAMES      50
 #define FLEE_FRAMES       60
-#define FLEE_SPD          39
+#define FLEE_SPD          78 /* a turn */
 #define PARTY_HOP         -85
 #define GASP_FRAMES       40
 #define DANCE_FRAMES      225
 #define PLAY_FRAMES       100
+#define HOP_REST          bb_by_ai(0, 75, 37) /* in fours; */
+#define HOP_REST_GANG bb_by_ai(0, 31, 15) /* when they are up to something */
 
 /* Monster kinds. */
 enum { E_NONE, E_WALK, E_HOP, E_GHOST, E_CLEVER };
@@ -114,7 +120,20 @@ enum {
   ACT_SLEEP,
   ACT_GASP,
   ACT_DANCE,
-  ACT_PLAY
+  ACT_PLAY,
+  ACT_GANG, /* it has a part in a plan */
+  ACT_CHEER,
+  ACT_SULK
+};
+
+/* The stages of a plan (gang.c). */
+enum {
+  PLAN_NONE,
+  PLAN_LOOK,
+  PLAN_WHISPER,
+  PLAN_SNEAK,
+  PLAN_WHISTLE,
+  PLAN_RUSH
 };
 
 /* Bubble states. */
@@ -139,7 +158,7 @@ void call_out(const char *s);     /* nine letters in the bar */
 
 /* rooms.c */
 #define ROOM_STRIDE 32
-extern unsigned char room_grid[ROOM_H][ROOM_STRIDE];
+#define room_grid   ((unsigned char (*)[ROOM_STRIDE])BB_SPARE_2)
 extern int start_x[2], start_y[2];
 void room_load(void);
 void room_update(void);
@@ -149,6 +168,8 @@ unsigned char pins_up(void);
 /* body.c: whatever moves is put here for it, and back */
 extern int bx_, by_, bvy_;
 extern unsigned char bground_, bslide_;
+#define AT_REST                                                                \
+  2 /* what bground_ is on a floor; 1: just landed, or on a slope */
 #define NOBODY 2
 void body_fall(void);
 unsigned char __fastcall__ body_push(int dx);
@@ -169,6 +190,7 @@ void player_update(void);
 
 /* bubble.c */
 extern unsigned char bstate[MAX_BUBBLES], bub_cap; /* none from bub_cap on */
+extern unsigned char flyer; /* one that flies, or MAX_BUBBLES */
 extern int bx[MAX_BUBBLES], by[MAX_BUBBLES];
 extern signed char bdir[MAX_BUBBLES];
 extern unsigned int btime[MAX_BUBBLES];
@@ -181,7 +203,13 @@ void bubble_update(void);
 extern unsigned char ekind[MAX_ENEMIES], enemy_cap, sw_cnt, sh_cnt;
 extern int ex[MAX_ENEMIES], ey[MAX_ENEMIES];
 extern signed char edir[MAX_ENEMIES];
-extern unsigned char eangry[MAX_ENEMIES];
+extern unsigned char eangry[MAX_ENEMIES], eact[MAX_ENEMIES],
+  eground[MAX_ENEMIES];
+extern unsigned char etime[MAX_ENEMIES],
+  speed[10]; /* a turn's, by kind, and by kind + 5 when it is angry */
+extern unsigned char mi; /* the monster at hand */
+extern unsigned char
+  turn; /* counts its turns, one every other frame: etime does, too */
 extern unsigned char sw_on[MAX_SWEETS], sw_tier[MAX_SWEETS];
 extern int sw_x[MAX_SWEETS], sw_y[MAX_SWEETS];
 extern unsigned char sh_on[MAX_SHOTS];
@@ -199,5 +227,16 @@ void sweet_add(int x, int y, unsigned char tier);
 void letter_add(int from);
 unsigned char shot_stopped(void);
 void enemies_update(void);
+void do_act(unsigned char i, unsigned char act, unsigned char frames);
+
+/* gang.c */
+extern unsigned char epart[MAX_ENEMIES], stage, bait;
+extern unsigned int gang_t;
+void gang_room(void);
+void gang_update(void);
+void gang_act(void);
+void gang_chase(unsigned char v); /* the monster at hand goes to the dragon */
+void gang_caught(unsigned char i);
+void gang_over(unsigned char mood);
 
 #endif

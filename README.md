@@ -5,7 +5,7 @@ greats, or make your own. Nothing to install, no Commodore ROMs needed.
 
 ### [▶ Play now](https://jacobandresen.github.io/breadbin/play/)
 
-[![The Games shelf: fourteen games, each with its card and a Hack button](docs/images/shots/shelf.png)](https://jacobandresen.github.io/breadbin/play/)
+[![The Games shelf: thirteen games, each with its card and a Hack button](docs/images/shots/shelf.png)](https://jacobandresen.github.io/breadbin/play/)
 
 Named after the case that sat on a million bedroom desks, Breadbin looks the
 way a C64 draws: the light blue border round the blue screen, its 8x8 type,
@@ -13,7 +13,7 @@ every picture in its 16 colours. Type anywhere and it searches.
 
 ## Play
 
-**14 games** of breadbin's own, Bubbler to Coast. Click a card to
+**13 games** of breadbin's own, Bubbler to Coast. Click a card to
 play; **Hack** opens the game's source in the Studio, and your changes stay yours.
 **134 demos** (130 playtested and passing), from 1980s intros to 2020s one-filers and trackmos like
 Edge of Disgrace, Comaland 100% and Unboxed, running on a free 1541 DOS — grouped
@@ -66,9 +66,9 @@ starts on the C64 beside the code, built in under a second.
 - **Real tools**: the cc65 C compiler, compiled to WebAssembly.
 - **Your disk**: work in a folder, edit in your own editor, commit to git; a
   native `make` builds the same program, byte for byte.
-- **All 14 Blip games ready to play and hack**: Bubbler, Bouncer, Rally,
-  Serpent, Adder, Defender, Meteors, Kubo, Warlock, Raider, Rounds, Orbit,
-  Brawler and Coast — at 50 frames a second, with local 2-player support where
+- **All 13 Blip games ready to play and hack**: Bubbler, Bouncer, Rally,
+  Serpent, Adder, Defender, Meteors, Kubo, Warlock, Raider, Orbit, Brawler
+  and Coast — at 50 frames a second, with local 2-player support where
   it fits, and three levels of AI (CHILL, SHARP and WICKED: left and right on
   the title) — plus **Pixels**, a tour of lines, circles and blits. They keep the same written rules
   as the Blip arcade's own versions ([blip-spec](https://github.com/jacobandresen/blip-spec) v1.4.0).
@@ -171,6 +171,12 @@ Breadbin runs on free software, each under its own licence:
   find their way, steer and choose (MIT), as released, in the Studio's runtime.
 - [blip-deck](https://github.com/jacobandresen/blip-deck): the touch pad's
   arcade stick and FIRE button (MIT), loaded from jsDelivr at a pinned tag.
+- Recorded martial arts, which the poses and falls of the Studio's Brawler were
+  drawn after: the [CMU Graphics Lab Motion Capture Database](http://mocap.cs.cmu.edu),
+  created with funding from NSF EIA-0196217, and "Male2" of the
+  [Open Motion Project](https://accad.osu.edu/research/motion-lab/mocap-system-and-data)
+  by ACCAD, The Ohio State University (CC BY 3.0),
+  [every file by name](docs/play/studio/examples/brawler/CREDITS.md).
 - [Noto Emoji](https://fonts.google.com/noto/specimen/Noto+Emoji) from Google
   Fonts: the emoji (SIL Open Font License).
 

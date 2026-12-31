@@ -127,3 +127,18 @@ const imagesOf = (sprites) => sprites.flatMap((s) => (s.flip ? [s, { ...mirror(s
 export const images = (sheet) => imagesOf(sheet.sprites.filter((s) => !s.load));
 /** Those kept in the program, for bb_spr_load(). */
 export const pictures = (sheet) => imagesOf(sheet.sprites.filter((s) => s.load));
+
+/** Pack an image's 63 bytes for bb_picture(): for each 8, a byte with a bit for each that is not as the one above it (in
+ * the line before; above the first is 0), and then those. A drawing's lines are much alike: Brawler's take 5/9. */
+export function packPicture(bytes) {
+  const out = [];
+  for (let i = 0; i < 63; i += 8) {
+    const flags = out.push(0) - 1;
+    for (let k = i; k < Math.min(63, i + 8); k++) {
+      if (bytes[k] === (k < 3 ? 0 : bytes[k - 3])) continue;
+      out[flags] |= 1 << (k - i);
+      out.push(bytes[k]);
+    }
+  }
+  return out;
+}

@@ -1037,7 +1037,7 @@
     },
     null,
     {
-      "name": "rock",
+      "name": "obstacle",
       "multi": true,
       "color": 1,
       "flags": 3,

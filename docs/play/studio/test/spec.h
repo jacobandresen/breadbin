@@ -5,7 +5,7 @@
  *   #include "spec.h"
  *   #include "game.h"      // the game's src/main.c, its ints 16 bits as on the C64
  *
- * and answers for the words of blip-spec's <game>.spec (its format: that repository's FORMAT.md). Each case runs in a process of its
+ * and answers for the words of blip-spec's games/<game> (its format: that repository's FORMAT.md). Each case runs in a process of its
  * own, on a game fresh from bb_init(); the real main loop runs, one bb_frame() at a time. */
 #ifndef SPEC_H
 #define SPEC_H
@@ -31,7 +31,7 @@ int spec_given(const char *words, double v);
 int spec_when(const char *words, double v);
 /* What a fact is now, into *v; 0 if the game has no such fact. */
 int spec_fact(const char *words, double *v);
-/* Optional: what is at a place of the scene's map, counted from 1 at its top left: one of the words of the spec's key,
+/* Optional: what is at a place of the level's drawing, counted from 1 at its top left: what one of the spec's signs means,
  * or "nothing". */
 const char *spec_place(int row, int column);
 /* Optional: wait `secs`, keeping play going (a ball off the ground). Without it, the frames just run. */

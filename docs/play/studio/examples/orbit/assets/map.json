@@ -36,12 +36,8 @@
     "m": 44,
     "n": 23,
     "p": 64,
-    "q": 73,
-    "r": 74,
-    "s": 75,
     "t": 50,
     "u": 51,
-    "v": 76,
     "!": 96,
     "'": 97,
     "(": 16,
@@ -112,6 +108,7 @@
     },
     {
       "name": "stop 1",
+      "level": "The Last Lamp",
       "props": {
         "title": "THE LAST LAMP",
         "planet": 7,
@@ -125,35 +122,15 @@
         "gift": 1
       },
       "rows": [
-        "                                        ",
-        "0 q r q s                               ",
-        "t r q s q                               ",
-        "u q s q r                               ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        "
+        "",
+        "0",
+        "t",
+        "u"
       ]
     },
     {
       "name": "stop 2",
+      "level": "Gravel Pit: rocks to go round",
       "props": {
         "title": "GRAVEL PIT",
         "planet": 8,
@@ -168,35 +145,15 @@
         "gift": 2
       },
       "rows": [
-        "                                        ",
-        "0 r v q s                               ",
-        "t v q s r                               ",
-        "u q s r v                               ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        "
+        "",
+        "0",
+        "t",
+        "u"
       ]
     },
     {
       "name": "stop 3",
+      "level": "Toll Gate: gates to open",
       "props": {
         "title": "TOLL GATE",
         "planet": 4,
@@ -211,35 +168,15 @@
         "gift": 3
       },
       "rows": [
-        "                                        ",
-        "0 q s v r                               ",
-        "t s v r q                               ",
-        "u v r q s                               ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        "
+        "",
+        "0",
+        "t",
+        "u"
       ]
     },
     {
       "name": "stop 4",
+      "level": "Mirror Lake: every swirl has a twin",
       "props": {
         "title": "MIRROR LAKE",
         "planet": 6,
@@ -254,35 +191,15 @@
         "gift": 4
       },
       "rows": [
-        "                                        ",
-        "0 s q v r                               ",
-        "t q v r s                               ",
-        "u v r s q                               ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        "
+        "",
+        "0",
+        "t",
+        "u"
       ]
     },
     {
       "name": "stop 5",
+      "level": "The Narrows: the ring draws in",
       "props": {
         "title": "THE NARROWS",
         "planet": 14,
@@ -298,35 +215,15 @@
         "gift": 1
       },
       "rows": [
-        "                                        ",
-        "0 q r s q                               ",
-        "t r s q q                               ",
-        "u s q q r                               ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        "
+        "",
+        "0",
+        "t",
+        "u"
       ]
     },
     {
       "name": "stop 6",
+      "level": "Dust Road: the middle is hidden",
       "props": {
         "title": "DUST ROAD",
         "planet": 9,
@@ -342,35 +239,15 @@
         "gift": 2
       },
       "rows": [
-        "                                        ",
-        "0 r q v s                               ",
-        "t q v s r                               ",
-        "u v s r q                               ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        "
+        "",
+        "0",
+        "t",
+        "u"
       ]
     },
     {
       "name": "stop 7",
+      "level": "Roundabout: two swirls at a time",
       "props": {
         "title": "ROUNDABOUT",
         "planet": 5,
@@ -384,35 +261,15 @@
         "gift": 3
       },
       "rows": [
-        "                                        ",
-        "0 q s r v                               ",
-        "t s r v q                               ",
-        "u r v q s                               ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        "
+        "",
+        "0",
+        "t",
+        "u"
       ]
     },
     {
       "name": "stop 8",
+      "level": "Home: all of it at once",
       "props": {
         "title": "HOME",
         "planet": 7,
@@ -428,31 +285,10 @@
         "wish count": 3
       },
       "rows": [
-        "                                        ",
-        "0 v q s r                               ",
-        "t q s r v                               ",
-        "u s r v q                               ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        "
+        "",
+        "0",
+        "t",
+        "u"
       ]
     },
     {
@@ -502,5 +338,6 @@
     { "name": "wish", "kind": "number" },
     { "name": "wish count", "kind": "number" },
     { "name": "gift", "kind": "number" }
-  ]
+  ],
+  "levels": { "x": 1, "y": 1 }
 }

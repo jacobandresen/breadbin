@@ -1,10 +1,12 @@
 // make-examples - writes what follows from each Studio example's src/ and
-// assets/: project.json, README.md, Makefile, its line in files.json, and (for the 14
+// assets/: project.json, README.md, Makefile, its line in files.json, and (for the
 // games) gen/* for native builds. The assets are the Studio editors' own
 // files, docs/play/studio/examples/<id>/assets/: open that folder in the
 // Studio, or edit the files, and run this. Nothing else makes them.
 //
 //   node tools/studio/make-examples.mjs [example ...]
+//
+// With BLIP_SPEC=<a checkout of blip-spec>, assets/levels.md is taken from there.
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -13,7 +15,8 @@ import { fileURLToPath } from 'node:url';
 import { parseStep, WAVES } from '../../docs/play/studio/assets/music.js';
 import { pretty, ASSET_PATHS } from '../../docs/play/studio/project.js';
 import { CARD_PATH, cardOf } from '../../docs/play/studio/assets/card.js';
-import { generateAssets, drawsPixels, usedParts, usesFlags } from '../../docs/play/studio/codegen.js';
+import { levelsPath } from '../../docs/play/studio/assets/levels.js';
+import { generateAssets, readAssets, drawsPixels, usedParts, usesFlags } from '../../docs/play/studio/codegen.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const OUT = path.join(here, '../../docs/play/studio/examples');
@@ -65,7 +68,7 @@ RT_SRCS = $(if $(wildcard gen/bb.c),,$(RT)/bb.c $(RT)/bbfast.s $(RT)/bbirq.s $(R
 SOURCES = $(sort $(filter-out gen/linux.c,$(wildcard src/*.c src/*.s gen/*.c gen/*.s))) $(RT_SRCS)
 
 game.prg: $(SOURCES) $(wildcard src/*.h gen/*.h $(RT)/*.h)
-\tCC65_HOME=$(CC65_H) $(CL65) -t c64 -Oirs -Cl -I src -I gen -I $(RT) -I $(RT)/ai -Wl -D,__HIMEM__=0xC000,-D,__STACKSIZE__=0x400 -m game.map -o $@ $(SOURCES) && rm -f src/*.o gen/*.o $(RT)/*.o $(RT)/ai/*.o
+\tCC65_HOME=$(CC65_H) $(CL65) -t c64 -Oirs -Cl -I src -I gen -I $(RT) -I $(RT)/ai -Wl -D,__HIMEM__=0xC000,-D,__STACKSIZE__=0x100 -m game.map -o $@ $(SOURCES) && rm -f src/*.o gen/*.o $(RT)/*.o $(RT)/ai/*.o
 ${hasNative ? NATIVE_MAKE : ''}
 clean:
 \trm -f game.prg game.map game-linux game-mac src/*.o gen/*.o $(RT)/*.o $(RT)/ai/*.o
@@ -73,7 +76,7 @@ clean:
 .PHONY: clean${hasNative ? ' native mac linux run' : ''}
 `;
 
-const README = (name, about, extra) => `# ${name}
+const README = (name, about, extra, levels) => `# ${name}
 
 ${about}
 
@@ -85,7 +88,7 @@ https://jacobandresen.github.io/breadbin/play/#studio, or build it here with
 
 - \`src/\`: the game, in C (cc65)
 - \`assets/sprites.json\`, \`tiles.json\`, \`map.json\`, \`music.json\`: the
-  SPRITES, TILES, MAP and MUSIC editors' work, as text
+  SPRITES, TILES, MAP and MUSIC editors' work, as text${levels ? '\n- `assets/levels.md`: the levels, drawn as text; MAP paints them, and keeps versions of your own beside them' : ''}
 - \`assets/card.png\`: the game's card in Projects and its icon, from the CARD editor
 - \`gen/\`: written by every build (the runtime \`bb.h\` and the assets as C)
 - \`Makefile\`: the same build with a native cc65
@@ -142,7 +145,7 @@ function linuxSongs(songs) {
     const rs = sg.rows || [];
     lines.push(`/* Song [${si}] ${cleanLinux(sg.name)} */`, `static const uint8_t song_r_${si}[${Math.max(1, rs.length)}][3] = {`);
     if (!rs.length) lines.push('  {255, 255, 255},');
-    for (const r of rs) lines.push(`  {${r[0] < 0 ? 255 : r[0]}, ${r[1] < 0 ? 255 : r[1]}, ${r[2] < 0 ? 255 : r[2]}},`);
+    for (const r of rs) lines.push(`  {${r.map((v) => (v == null || v < 0 ? 255 : v)).join(', ')}},`);
     lines.push('};');
   });
   lines.push('', `const uint8_t bb_m_song_n = ${songs.length};`, `const BbSong bb_m_songs[${Math.max(1, songs.length)}] = {`);
@@ -196,13 +199,17 @@ async function project(id, name, about, extra = '', nativeGen = true) {
   const src = path.join(dir, 'src');
   const files = {
     'project.json': `${pretty({ name, lang: 'c', entry: 'src/main.c', about })}\n`,
-    'README.md': README(name, about, extra),
+    'README.md': README(name, about, extra, assets.map.levels),
   };
   for (const f of fs.readdirSync(src).filter((x) => /\.(c|h|s)$/.test(x)).sort()) {
     files[`src/${f}`] = fs.readFileSync(path.join(src, f), 'utf8');
   }
   files.Makefile = MAKEFILE(name, drawsPixels(files), usedParts(files), nativeGen);
   for (const [k, v] of Object.entries(assets)) files[`assets/${k}.json`] = `${pretty(v)}\n`;
+  if (assets.map.levels) {
+    const spec = path.join(process.env.BLIP_SPEC ?? '', 'games', id, 'levels.md');
+    files[levelsPath()] = fs.readFileSync(process.env.BLIP_SPEC ? spec : path.join(dir, levelsPath()), 'utf8');
+  }
   if (fs.existsSync(path.join(dir, CARD_PATH))) files[CARD_PATH] = fs.readFileSync(path.join(dir, CARD_PATH));
 
   for (const [p, text] of Object.entries(files)) {
@@ -215,7 +222,7 @@ async function project(id, name, about, extra = '', nativeGen = true) {
   console.log(`${id}: ${Object.keys(files).length} files`);
 
   if (nativeGen) {
-    const gen = generateAssets(assets, usesFlags(files));
+    const gen = generateAssets(readAssets(files), usesFlags(files));
     const genDir = path.join(dir, 'gen');
     fs.mkdirSync(genDir, { recursive: true });
     for (const [p, text] of Object.entries(gen)) {
@@ -246,15 +253,13 @@ await project('meteors', 'Meteors', 'Spin, thrust and split asteroids in bitmap 
 await project('kubo', 'Kubo', 'Hop over fourteen boards of cubes and light them all, for one or two..',
   '\n## Playing\n\nPush the stick into a corner to hop that way; one way alone hops to the next\ncorner clockwise. Fire stomps, once a stage, and stuns what is near. A balloon\ntakes you back to the top. Fire on the other joystick lets a second player in at any time.\n');
 await project('warlock', 'Warlock', 'Candlelit cellar maze shooter with invisible wraiths, Reveal and Arcane Lance, 1P or 2P co-op..',
-  '\n## Playing\n\nWalk and aim with the joystick. Tap fire to shoot a bolt, hold fire to\ncast Reveal (exposes wraiths and alerts hounds). Cleanse all runes and clear the cellar.\n');
+  '\n## Playing\n\nWalk and aim with the joystick. Tap fire to shoot a bolt, hold fire to\ncast Reveal (exposes wraiths and alerts hounds). Cleanse all stones and clear the cellar: the\nseal on the stairs says how much is left, and a wisp shows what is next.\n');
 await project('raider', 'Raider', 'Carrier-launched vertical fighter sweep with throttle, stall, ammo crates and boss, 1P or 2P wingman..',
   '\n## Playing\n\nLeft and right steer, up and down set throttle (do not stall!), fire\nshoots. Catch parachute crates for ammo and bring down the end-of-stage bomber.\n\n## Levels\n\nEach level is a room in MAP, from `level 1` on: paint the giant\'s guns and\nlasers (`map gun`, `map laser`) where they sit on it, up to 12. Its values are\nthe giant\'s name (8 letters), the planes to shoot down before it comes, the\nhits it takes, the rounds in its bursts, and 1 for each way it fires in:\nfans, aims, sweeps, curtains. A room more is a level more.\n');
-await project('rounds', 'Rounds', 'Copenhagen dawn cargo-bike paper round with weather and traffic, 1P or 2P tandem..',
-  '\n## Playing\n\nSteer with left/right, pedal faster/slower with up/down, fire throws a\npaper toward your side. Hit lit yellow subscriber doors and reach Nyhavn.\n');
 await project('orbit', 'Orbit', 'Tube shooter on the rim of a 3D star tunnel, 100 light-hours home, 1P or 2P co-op..',
   '\n## Playing\n\nLeft and right orbit the rim, fire shoots inward, down fires the charge\ncannon when ready. Clear every swirl to make the 100 light-hours home.\n\n## Stops\n\nEach stop is a room in MAP, `stop 1` to `stop 8`: its three waves are painted, a\nrow each, with the ways its four swirls fly in (`map spiral`, `map loop`,\n`map eight`, `map edge`). Its values are its name, its card\'s words and planet,\nwhen the swirls, rocks and gates come (in 1/50 s; none: they don\'t), 1 for\n`mirror`, `narrow` and `dust`, and what the friend wants and gives:\n\n- `wish`: 1 whole swirls, 2 at most so many rocks hit, 3 gates, 4 no ship lost,\n  5 full cannons; `wish count` says how many\n- `gift`: 1 a shield, 2 double shot, 3 a full cannon, 4 a slower wave\n');
-await project('brawler', 'Brawler', 'One-on-one martial arts: 14 fighters, tricks and supers, a ladder, survival, training and 2P versus.',
-  '\n## Playing\n\nBack guards high, down+back guards low, fire punches, down+fire kicks low,\nup+fire kicks high; down, forward and fire is the first trick. A blow unlike the last\nfills the gauge under your health: full, that trick is a super, at double strength.\nOn the title screen up and down choose 1P Ladder, 2P Versus, Training or Survival, left and\nright the AI: CHILL, SHARP or WICKED. The first opponent is easy on all three.\n\n## Stages\n\nThe rooms after `arena` in MAP are the stages. Paint a stage\'s name in row 3 and\nwhat stands before its sky in rows 4 to 11; the rest is the arena\'s, and so is\nthe harbour on the docks. Its values are the colours of the sky (`sky high`,\n`sky middle`, `sky low`), the ground, the water or ground behind the people,\nwhat is behind the gauges (`top`), the ground in front and the hills, and its\ntune.\n');
+await project('brawler', 'Brawler', 'One-on-one martial arts: ten fighters, tricks and supers, a ladder, survival, training and 2P versus.',
+  '\n## Playing\n\nBack guards high, down+back guards low, fire punches, down+fire kicks low,\nup+fire kicks high; down, forward and fire is the first trick. A blow unlike the last\nfills the gauge under your health: full, that trick is a super, at double strength.\nOn the title screen up and down choose 1P Ladder, 2P Versus, Training or Survival, left and\nright the AI: CHILL, SHARP or WICKED. The first opponent is easy on all three.\n\n## Stages\n\nThe rooms after `arena` in MAP are the stages. Paint a stage\'s name in row 3 and\nwhat stands before its sky in rows 4 to 11; the rest is the arena\'s, and so is\nthe harbour on the docks. Its values are the colours of the sky (`sky high`,\n`sky middle`, `sky low`), the ground, the water or ground behind the people,\nwhat is behind the gauges (`top`), the ground in front and the hills, the\ntile that stands at both ends to be thrown against (`end`), and its tune.\n');
 await project('coast', 'Coast', 'OutRun-style summer road trip along an imaginary coast with 5 radio stations, forks and nitrous..',
   '\n## Playing\n\nOn the title screen up and down tune the radio, left and right choose the AI: CHILL, SHARP\nor WICKED. Left and right steer, up is gas, down brakes, fire fires nitrous. Keep left or right at forks to choose your route.\n\n## Stages\n\nThe 15 stages are painted in MAP, six to a room, each in a block of 20 x 8\ntiles: its name, the road as `-`, `/` and `\\` (in the middle row straight,\nabove it bending right, below it left), and its numbers down the side. From the\ntop: the stages its left and right forks lead to, length (10 m), time (1/10 s),\ntraffic, the slowest and the fastest car (km/h), sea to the left and right (`W`)\nwith sand between (`S`), then how far down the coast it is and its postcards.\nPaint a block more and send a fork there: that is a stage more.\n');
 await project('pixels', 'Pixels', 'A tour of the bitmap mode: lines, circles, fills, blits racing plots, bouncing balls, and peek and poke.',

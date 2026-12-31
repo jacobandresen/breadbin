@@ -11,10 +11,10 @@
 #define VIC     ((volatile unsigned char *)0xd000)
 
 /* From gen/assets.c. */
-extern const unsigned char bb_sprite_rle[];
+extern const unsigned char bb_sprite_packed[];
 extern const unsigned char bb_sprite_count;
 extern const unsigned char bb_sprite_mc[2];
-extern const unsigned char bb_charset_rle[];
+extern const unsigned char bb_charset_packed[];
 extern const unsigned char bb_screen_colors[4];
 extern const unsigned char bb_multicolor_tiles;
 extern const unsigned char bb_room_count;
@@ -85,9 +85,8 @@ const unsigned int bb_row[25] = {
   0,   40,  80,  120, 160, 200, 240, 280, 320, 360, 400, 440, 480,
   520, 560, 600, 640, 680, 720, 760, 800, 840, 880, 920, 960,
 };
-/* C64 Trick: RLE Compression (classic C64 RAM/disk packing, C64-Wiki).
- * Unpacks $FF <count> <byte> runs into RAM (used for the 2 KB charset,
- * saving ~1.2 KB of C64 RAM per game, the sprites and the 40x25 rooms); in bbfast.s. */
+/* C64 Trick: compression (classic C64 RAM/disk packing, C64-Wiki).
+ * Unpacks the charset, the sprites and the 40x25 rooms: runs, and copies of what came before; in bbfast.s. */
 void bb_room_colors(void);
 
 void bb_colors(unsigned char border, unsigned char bg, unsigned char mc1,
@@ -154,7 +153,7 @@ void bb_init(void) {
   /* the KERNAL's screen editor writes to $C000 too, should anything print */
   bb_poke(0x0288, 0xc0);
 
-  bb_unpack(CHARSET, bb_charset_rle, 2048);
+  bb_unpack(CHARSET, bb_charset_packed, 2048);
   /* The sprite images go to $D000, in the RAM under the I/O chips (the VIC
    * reads that RAM; the bitmap has $E000). The CPU only reaches it with the
    * I/O switched out ($01 = $34): interrupts off meanwhile, as the KERNAL is
@@ -163,7 +162,7 @@ void bb_init(void) {
     unsigned char port = bb_peek(1);
     __asm__("sei");
     bb_poke(1, (port & 0xf8) | 0x04);
-    bb_unpack(SPRITES, bb_sprite_rle, (unsigned int)bb_sprite_count * 64);
+    bb_unpack(SPRITES, bb_sprite_packed, (unsigned int)bb_sprite_count * 64);
     bb_poke(1, port);
     __asm__("cli");
   }

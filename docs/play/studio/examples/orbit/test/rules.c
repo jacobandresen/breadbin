@@ -1,4 +1,4 @@
-/* Orbit's rules (blip-spec's orbit.spec) played on the game. */
+/* Orbit's rules (blip-spec's orbit) played on the game. */
 #include <math.h>
 #include "spec.h"
 #include "game.h"

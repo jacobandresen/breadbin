@@ -1,11 +1,12 @@
 /* Warlock - candlelit dungeon maze shooter (1P or 2P co-op), implementing
- * blip-spec/warlock.spec for the C64.
+ * blip-spec's warlock for the C64.
  *
  *   joystick 4-way  walk & aim       tap fire   cast bolt (hold: 6/sec)
  *   hold fire       cast Reveal (shows wraiths, cleans adjacent stone, calls hounds)
  *   bolt right after Reveal = piercing Arcane Lance!
  *
- * Cleanse every cursed stone and slay every monster to open the way down. */
+ * Cleanse every cursed stone and slay every monster to open the way down: its seal has the number of what is left, and a
+ * wisp shows what is next. */
 
 #include <string.h>
 
@@ -57,7 +58,7 @@ unsigned char bolt_wait = 9; /* and from one bolt to the next */
 static unsigned char grid[MAP_H][MAP_W];
 static unsigned char state;
 static unsigned char chamber, two_player, stones_left, fell_in_chamber;
-static unsigned char double_active, double_next, way_said;
+static unsigned char double_active, double_next;
 static unsigned char chamber_wait;
 static unsigned int cont_t;
 static unsigned long score, best;
@@ -69,7 +70,9 @@ static unsigned int whaste[2];
 static unsigned char wstart_tx[2], wstart_ty[2];
 #define UP(p) (walive[p] && !wdown[p]) /* on his feet */
 
-static unsigned char bon[MAX_BOLTS], bdir[MAX_BOLTS], blance[MAX_BOLTS];
+static unsigned char bon[MAX_BOLTS], bdir[MAX_BOLTS];
+static unsigned char
+  blance[MAX_BOLTS]; /* a lance: 1 and the monsters it has been through */
 static int bx[MAX_BOLTS], by[MAX_BOLTS];
 static unsigned int bolts_cast;
 
@@ -99,6 +102,10 @@ static unsigned int pot_t[MAX_POT];
 static unsigned char gate_n, gate_x[2], gate_y[2], gate_cd;
 static unsigned char exit_x, exit_y;
 
+#define MAX_STONES 2
+static unsigned char stone_n, stone_x[MAX_STONES], stone_y[MAX_STONES],
+  stone_lit[MAX_STONES];
+
 static unsigned char reveal_t, reveal_cd, lance_win, reveal_x, reveal_y;
 static unsigned int reveals_cast;
 
@@ -122,9 +129,19 @@ static unsigned char extra_imp_count(unsigned char ch) {
   return ch > 5 ? 5 : ch;
 }
 
-static unsigned char way_down_open(void) {
-  return stones_left == 0 && mon_left == 0 && !whelp_on && warlock_wards == 0;
+static unsigned char left_to_do(void) {
+  return stones_left + mon_left + whelp_on + warlock_wards;
 }
+#define way_down_open() (!left_to_do())
+
+/* Where the sprite of a figure on square t goes, across or (a pixel up) down */
+#define AT(t) ((int)(unsigned char)((t) << 4) - 4)
+
+/* The wisp (below): a light on its way. */
+static int light_x, light_y;
+static unsigned int idle_t; /* frames since something got done */
+static unsigned char
+  bringing; /* and for how long yet the light of that flies */
 
 static void add_score(unsigned int pts) {
   score += double_active ? pts * 2 : pts;
@@ -355,12 +372,8 @@ static void draw_cell(unsigned char tx, unsigned char ty) {
       t = TILE_LIT;
       ink = BB_YELLOW;
     } else if (c == C_EXIT) {
-      t = TILE_WAY_SHUT;
-      ink = BB_GREY;
-      if (way_down_open()) {
-        t = TILE_WAY_DOWN;
-        ink = BB_YELLOW;
-      }
+      t = way_down_open() && !bringing ? TILE_WAY_DOWN : TILE_WAY_SHUT;
+      ink = BB_YELLOW;
     } else if (c == C_GATE) {
       t = TILE_GATE;
       ink = gate_cd ? BB_DARKGREY : BB_CYAN;
@@ -633,10 +646,95 @@ static void hud(void) {
                                 : BB_PINK);
   if (warlock_wards && !open) bb_num(38, 20, warlock_wards, 1, BB_WHITE);
   if (double_active) bb_text(31, 22, " DOUBLE  ", BB_YELLOW);
-  if (open && !way_said && state == ST_PLAY && !chamber_wait) {
-    way_said = 1;
-    say("THE WAY DOWN IS OPEN", BB_YELLOW);
+}
+
+/* ---- the wisp ----
+ * A light that shows what to do. The light of whatever gets done flies to the way down, and the number in its seal goes
+ * down as it lands. When nothing gets done for a while, it goes from the wizard to what is next. */
+#define WISP_WAIT                                                              \
+  (chamber == 1 ? 50 : 500) /* at once where the game is learnt */
+static unsigned char next_x, next_y, next_off; /* what is next, and how far */
+
+/* The number of what is left to do, set into the ring of the seal. */
+static void set_seal(void) {
+  static unsigned char n, y;
+  static unsigned int row;
+  static unsigned char *ring;
+  static const unsigned char *one, *digit;
+  n = left_to_do();
+  one = bb_tile_picture('1');
+  digit = bb_tile_picture('0' + n % 10);
+  ring = (unsigned char *)bb_tile_picture(TILE_WAY_SHUT) + 4;
+  for (y = 0; y < 8; ++y, ++ring) {
+    row = n > 9 ? ((unsigned int)one[y] << 7) | (digit[y] << 1)
+                : (unsigned int)digit[y] << 4;
+    if (y == 4) ring += 8; /* its lower two tiles */
+    ring[0] = (ring[0] & 0xC0) | (row >> 8);
+    ring[8] = (ring[8] & 3) | (row & 0xFC);
   }
+}
+
+/* Something got done at tx, ty. */
+static void got_done(unsigned char tx, unsigned char ty) {
+  light_x = AT(tx);
+  light_y = AT(ty);
+  bringing = 25;
+  idle_t = 0;
+  hud();
+}
+
+static void nearer(unsigned char tx, unsigned char ty) {
+  static unsigned char p, off;
+  p = !walive[0];
+  off = gap(tx, wtx[p]) + gap(ty, wty[p]);
+  if (off >= next_off) return;
+  next_off = off;
+  next_x = tx;
+  next_y = ty;
+}
+
+/* The nearest stone, else the nearest monster, the warlock, or the way down. */
+static void find_next(void) {
+  static unsigned char i;
+  next_off = 255;
+  for (i = 0; i < stone_n; ++i)
+    if (!stone_lit[i]) nearer(stone_x[i], stone_y[i]);
+  if (stones_left) return;
+  for (i = 0; i < MAX_MON; ++i)
+    if (mkind[i]) nearer(mtx[i], mty[i]);
+  if (mon_left) return;
+  if (warlock_wards)
+    nearer(circle_x[warlock_circle], circle_y[warlock_circle]);
+  else
+    nearer(exit_x, exit_y);
+}
+
+#define wisp_shows() (idle_t >= WISP_WAIT)
+
+static void update_wisp(void) {
+  static unsigned char p;
+  if (bringing) {
+    next_x = exit_x;
+    next_y = exit_y;
+    if (!--bringing) {
+      set_seal();
+      draw_cell(exit_x, exit_y);
+      if (way_down_open()) say("THE WAY DOWN IS OPEN", BB_YELLOW);
+      bb_sfx(way_down_open() ? SFX_OPEN : SFX_LIGHT);
+    }
+  } else {
+    ++idle_t;
+    if (!wisp_shows()) return;
+    if (idle_t == WISP_WAIT) { /* from the wizard again and again */
+      p = !walive[0];
+      light_x = AT(wtx[p]);
+      light_y = AT(wty[p]);
+    }
+    if (idle_t == WISP_WAIT + 150) idle_t = WISP_WAIT - 1;
+    find_next();
+  }
+  light_x += (AT(next_x) + 4 - light_x) >> 3;
+  light_y += (AT(next_y) + 4 - (bringing ? 0 : 14) - light_y) >> 3;
 }
 
 /* The chamber's name in the dark, before its lights come up. */
@@ -716,22 +814,12 @@ static unsigned char spawn_monster(unsigned char kind, unsigned char tx,
 }
 
 static unsigned char wraith_visible(unsigned char i) {
-  static unsigned char tx, ty, x, y, dy;
+  static unsigned char k;
   if (mkind[i] != MK_WRAITH) return 1;
   if (reveal_t || mpounce[i] || mflick[i] >= 50) return 1;
-  /* A cleansed stone within two steps shows it (the outer cells are all wall). */
-  tx = mtx[i];
-  ty = mty[i];
-  for (y = ty > 2 ? (unsigned char)(ty - 2) : 0;
-       y <= (unsigned char)(ty + 2) && y < MAP_H; ++y) {
-    static unsigned char *row;
-    row = grid[y];
-    dy = 2 - gap(y, ty); /* how far to each side to look */
-    for (x = tx > dy ? (unsigned char)(tx - dy) : 0;
-         x <= (unsigned char)(tx + dy) && x < MAP_W; ++x) {
-      if (row[x] == C_CLEAN) return 1;
-    }
-  }
+  for (k = 0; k < stone_n; ++k) /* a cleansed stone within two steps shows it */
+    if (stone_lit[k] && gap(stone_x[k], mtx[i]) + gap(stone_y[k], mty[i]) < 3)
+      return 1;
   return 0;
 }
 
@@ -774,16 +862,11 @@ static void spawn_whelp(void) {
   bb_sfx(SFX_REVEAL);
 }
 
-/* What the way down waits for has changed. */
-static void show_progress(void) {
-  draw_cell(exit_x, exit_y);
-  hud();
-}
-
-static void kill_monster(unsigned char i) {
+/* A lance pays double the last for each monster it goes through. */
+static void kill_monster(unsigned char i, unsigned char lance) {
   static const unsigned int worth[5] = {0, 100, 200, 250, 300};
   if (!mkind[i]) return;
-  pay_at(worth[mkind[i]], mtx[i], mty[i], BB_WHITE);
+  pay_at(worth[mkind[i]] << (lance ? lance - 1 : 0), mtx[i], mty[i], BB_WHITE);
   mkind[i] = MK_NONE;
   burst_x = mtx[i];
   burst_y = mty[i];
@@ -792,7 +875,7 @@ static void kill_monster(unsigned char i) {
   try_drop_potion(burst_x, burst_y);
   bb_sfx(SFX_BOOM);
   if (!mon_left) spawn_whelp();
-  show_progress();
+  got_done(burst_x, burst_y);
 }
 
 static void spawn_fireball(unsigned char tx, unsigned char ty,
@@ -846,7 +929,8 @@ static void start_chamber(void) {
   unsigned char x, y, tx, c, cell, i;
 
   bb_spr_all_hide();
-  way_said = ring_r = said_t = burst_t = relight_y = relight_end = 0;
+  ring_r = said_t = burst_t = relight_y = relight_end = 0;
+  stone_n = bringing = idle_t = 0;
   double_active = double_next;
   double_next = fell_in_chamber = stones_left = mon_left = gate_n = gate_cd = 0;
   reveal_t = reveal_cd = lance_win = whelp_on = whelp_done = 0;
@@ -878,9 +962,12 @@ static void start_chamber(void) {
         wstart_tx[0] = wstart_tx[1] = tx;
         wstart_ty[0] = y;
         break;
-      case TILE_MAP_STONE:
+      case TILE_MAP_CURSED_STONE:
         cell = C_STONE;
-        ++stones_left;
+        stone_lit[stone_n] = 0;
+        stone_x[stone_n] = tx;
+        stone_y[stone_n] = y;
+        stones_left = ++stone_n;
         break;
       case TILE_MAP_WAY_DOWN:
         cell = C_EXIT;
@@ -897,7 +984,7 @@ static void start_chamber(void) {
         gate_x[gate_n] = tx;
         gate_y[gate_n++] = y;
         break;
-      case LETTER('I'):
+      case TILE_IMP:
         spawn_monster(MK_IMP, tx, y, way, 1);
         break;
       case LETTER('W'):
@@ -926,6 +1013,7 @@ static void start_chamber(void) {
     --c;
   }
   mon_init = mon_left;
+  set_seal();
 
   for (i = 0; i <= two_player; ++i) {
     if (!wlives[i]) wlives[i] = 1; /* a fallen wizard is back for this one */
@@ -1020,23 +1108,35 @@ static void cast_bolt(unsigned char p) {
   }
 }
 
-static void cleanse(unsigned char tx, unsigned char ty) {
-  if (is_wall(tx, ty) || grid[ty][tx] != C_STONE) return;
+/* The cursed stone beside a wizard, or stone_n */
+static unsigned char stone_beside(unsigned char p) {
+  static unsigned char k;
+  for (k = 0; k < stone_n; ++k)
+    if (!stone_lit[k] && gap(wtx[p], stone_x[k]) < 2 &&
+        gap(wty[p], stone_y[k]) < 2)
+      break;
+  return k;
+}
+
+static void cleanse(unsigned char k) {
+  unsigned char tx = stone_x[k], ty = stone_y[k];
+  stone_lit[k] = 1;
   grid[ty][tx] = C_CLEAN;
   --stones_left;
   pay_at(150, tx, ty, BB_CYAN);
   light_stone(tx, ty);
   bb_sfx(SFX_RUNE);
+  got_done(tx, ty);
 }
 
-/* Reveal cleanses the stones beside the wizard and under it, and calls every
- * hound. */
+/* Reveal cleanses the stone beside the wizard, and calls every hound. */
 static void cast_reveal(unsigned char p) {
   unsigned char i;
   if (reveal_cd || !can_cast(p)) return;
   reveal_t = 175;
   reveal_cd = 124;
-  lance_win = 20;
+  lance_win =
+    40; /* a player a quarter of a second late casts four times as many as with 20 */
   reveal_x = wtx[p];
   reveal_y = wty[p];
   ++reveals_cast;
@@ -1046,8 +1146,8 @@ static void cast_reveal(unsigned char p) {
   ring_x = reveal_x * 2 + 1;
   ring_y = reveal_y * 2 + 1;
 
-  for (i = 0; i < 4; ++i) cleanse(reveal_x + ddx[i], reveal_y + ddy[i]);
-  cleanse(reveal_x, reveal_y);
+  i = stone_beside(p);
+  if (i < stone_n) cleanse(i);
   for (i = 0; i < MAX_MON; ++i) {
     if (mkind[i] != MK_HOUND) continue;
     malert[i] = 1;
@@ -1055,7 +1155,7 @@ static void cast_reveal(unsigned char p) {
     mdesty[i] = reveal_y;
     if (mstep[i] > 13) mstep[i] = 13;
   }
-  show_progress();
+  hud();
 }
 
 static void hurt_wizard(unsigned char p) {
@@ -1156,9 +1256,10 @@ static void break_warlock_ward(void) {
   pay_at(500, circle_x[warlock_circle], circle_y[warlock_circle], BB_PURPLE);
   circle_sealed[warlock_circle] = 1;
   bb_sfx(SFX_BOOM);
-  if (--warlock_wards) next_warlock_circle();
+  --warlock_wards;
+  got_done(circle_x[warlock_circle], circle_y[warlock_circle]);
+  if (warlock_wards) next_warlock_circle();
   chamber_music();
-  show_progress();
 }
 
 /* The way a monster goes to its goal, or NOWHERE. The hunters share one map, made again only when the goal or the gates
@@ -1288,7 +1389,7 @@ static void update_whelp(void) {
   if (--whelp_t == 0) {
     whelp_on = 0;
     say("IT FLEW AWAY", BB_PINK);
-    show_progress();
+    got_done(whelp_tx, whelp_ty);
     return;
   }
   if (--whelp_step_t) return;
@@ -1346,7 +1447,8 @@ static void update_bolts(void) {
     hit = 0;
     for (m = 0; m < MAX_MON; ++m) {
       if (mkind[m] && mtx[m] == nx && mty[m] == ny) {
-        kill_monster(m);
+        kill_monster(m, blance[i]);
+        if (blance[i]) ++blance[i];
         hit = 1;
       }
     }
@@ -1355,7 +1457,7 @@ static void update_bolts(void) {
       double_next = 1;
       pay_at(1000, nx, ny, BB_CYAN);
       bb_sfx(SFX_BOOM);
-      show_progress();
+      got_done(nx, ny);
       say("NEXT CHAMBER PAYS DOUBLE", BB_CYAN);
       hit = 1;
     }
@@ -1479,9 +1581,6 @@ static void update_wizards(void) {
 static unsigned char slot,
   spare; /* the next free sprite, and how many figures can still have both */
 
-/* Where the sprite of a figure on square t goes, across or (a pixel up) down */
-#define AT(t) ((int)(unsigned char)((t) << 4) - 4)
-
 static void show(unsigned char img, unsigned char under, int x, int y) {
   if (slot == 8) return;
   if (spare && slot < 7) {
@@ -1579,7 +1678,7 @@ static void show_wizard(unsigned char p) {
     walks = (wtx[p] ^ wty[p]) & 1; /* a foot for every cell */
     if (back > 4 && back < 12) --y;
   }
-  under = 1;
+  under = walks ? 255 : 1; /* a step has the colours of the image before it */
   if (cast_t[p]) --cast_t[p];
   if (d == D_LEFT || d == D_RIGHT) {
     img = cast_t[p] ? SPR_WIZARD_RIGHT_CAST
@@ -1590,8 +1689,11 @@ static void show_wizard(unsigned char p) {
   } else if (d == D_UP) {
     img = walks ? SPR_WIZARD_UP_STEP : SPR_WIZARD_UP;
     if (cast_t[p]) --y;
+  } else if (cast_t[p]) {
+    img = SPR_WIZARD_CAST;
+    under = 1;
   } else {
-    img = cast_t[p] ? SPR_WIZARD_CAST : walks ? SPR_WIZARD_STEP : SPR_WIZARD;
+    img = walks ? SPR_WIZARD_STEP : SPR_WIZARD;
   }
   show(img, under, x, y);
   if (p) tint(BB_RED);
@@ -1628,12 +1730,32 @@ static void show_monster(unsigned char i) {
   }
 }
 
+/* Beside a cursed stone, what to press; else the wisp or the light of what got done, on its way. */
+static void show_light(void) {
+  static unsigned char p, k;
+  if (slot == 8 || state != ST_PLAY) return;
+  p = two_player && stone_beside(0) == stone_n;
+  if (stone_beside(p) <
+      stone_n) { /* over the wizard, or under him at the top */
+    bb_spr(slot, SPR_HOLD_BUTTON, AT(wtx[p]),
+           wty[p] < 3 ? AT(wty[p]) + 21 : AT(wty[p]) - 20);
+    bb_spr_color(slot++, reveal_cd        ? BB_DARKGREY
+                         : bb_frames & 16 ? BB_CYAN
+                                          : BB_WHITE);
+  } else if (bringing || wisp_shows()) {
+    k = bb_frames << 2;
+    bb_spr(slot, SPR_WISP, light_x + (bb_cos(k) >> 4),
+           light_y + (bb_sin(k) >> 5));
+    bb_spr_color(slot++, bb_frames & 4 ? BB_WHITE : BB_YELLOW);
+  }
+}
+
 static void render_sprites(void) {
   static unsigned char p, i, n;
 
   slot = 0;
   n = mon_left + whelp_on + (warlock_wards != 0) + (burst_t != 0) + two_player +
-      bb_pop_on + 1;
+      bb_pop_on + 2;
   for (i = 0; i < MAX_BOLTS; ++i) n += bon[i];
   for (i = 0; i < MAX_FB; ++i) n += fbon[i];
   spare = n < 8 ? (unsigned char)(8 - n) : 0;
@@ -1679,6 +1801,7 @@ static void render_sprites(void) {
     if (mkind[i] && wraith_visible(i)) show_monster(i);
   }
   if (slot < 8 && bb_pop_show(slot, SPR_POINTS)) ++slot;
+  show_light();
   while (slot < 8) bb_spr_hide(slot++);
 }
 
@@ -1788,6 +1911,7 @@ static void update_play(void) {
   if (state != ST_PLAY) return;
   update_whelp();
   update_warlock();
+  update_wisp();
   update_potions();
   render_sprites();
 }

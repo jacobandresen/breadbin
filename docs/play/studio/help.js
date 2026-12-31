@@ -8,7 +8,7 @@ const GROUPS = [
   ['The frame', /^bb_(init|frame|frames|colors|split|splits_on|splits_clear)$/],
   ['Joystick', /^bb_(joy|joy1|joy2|btn|btnp|btn1|btnp1|btn2|btnp2|joy_now|joy_was|joy1_now|joy1_was|joy2_now|joy2_was)$|^BB_(UP|DOWN|LEFT|RIGHT|FIRE)$/],
   ['Sprites', /^bb_(spr|spr_hide|spr_all_hide|spr_color|spr_size|overlap)$/],
-  ['Tiles and rooms', /^bb_(room|tile|set_tile|set_tile_col|tile_color_at|scroll_down|char_scroll_down|char_scroll_left|fget|flags_at|tile_flags)$/],
+  ['Tiles and rooms', /^bb_(room|tile|set_tile|set_tile_col|tile_color_at|scroll_down|char_scroll_down|fget|flags_at|tile_flags)$/],
   ['Text', /^bb_(text|num|num32|cls)$/],
   ['Sound', /^bb_(music|sfx)$|^BB_STOP$/],
   ['Pixels: the bitmap', /^bb_(bitmap|textmode|pen|pen_mode|plot|pget|ray|line|rect|fill|circle|disc|ink|btext|bnum)$|^BB_(DRAW|ERASE|FLIP|COPY)$/],

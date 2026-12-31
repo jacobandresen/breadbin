@@ -23,13 +23,13 @@
 #include "bbmath.c"
 
 /* From gen/assets.c */
-extern const unsigned char bb_sprite_rle[];
+extern const unsigned char bb_sprite_packed[];
 static unsigned char sprite_ram[64 * 64];
 extern const unsigned char bb_sprite_count;
 extern const unsigned char bb_sprite_color[];
 extern const unsigned char bb_sprite_multi[];
 extern const unsigned char bb_sprite_mc[2];
-extern const unsigned char bb_charset_rle[];
+extern const unsigned char bb_charset_packed[];
 static unsigned char charset_ram[2048];
 extern const unsigned char bb_screen_colors[4];
 extern const unsigned char bb_multicolor_tiles;
@@ -48,7 +48,7 @@ static const uint32_t PAL[16] = {
 #define BY   36
 
 volatile unsigned int bb_frames;
-unsigned char bb_pen_mode;
+unsigned char bb_pen_mode, bb_hurry_by;
 unsigned char bb_unseen_ink = 0xff;
 
 unsigned char bb_spare[1024], bb_spare_2[1024];
@@ -170,6 +170,14 @@ static void trigger_step(SidVoice *v, const BbStep *st) {
   }
 }
 
+/* The row ends with the pattern of the first voice that has one. */
+static int leads(int voice) {
+  int i = 0;
+  if (cur_song < 0 || cur_song >= (int)bb_m_song_n) return 0;
+  while (i < 2 && bb_m_songs[cur_song].rows[song_row][i] >= bb_m_pat_n) ++i;
+  return i == voice;
+}
+
 static void tracker_tick_50hz(void) {
   int i;
   /* Advance active song / SFX patterns */
@@ -185,7 +193,7 @@ static void tracker_tick_50hz(void) {
             ++v->step;
           }
         }
-        if (++v->tick >= p->speed) {
+        if (++v->tick + (is_sfx ? 0 : bb_hurry_by) >= p->speed) {
           v->tick = 0;
           if (v->step >= p->len) {
             if (is_sfx) {
@@ -195,7 +203,7 @@ static void tracker_tick_50hz(void) {
               if (cur_song >= 0 && cur_song < (int)bb_m_song_n) {
                 start_voice_pat(v, bb_m_songs[cur_song].rows[song_row][2]);
               }
-            } else if (i == 0 && cur_song >= 0 && cur_song < (int)bb_m_song_n) {
+            } else if (leads(i)) {
               int nr = song_row + 1;
               if (nr >= (int)bb_m_songs[cur_song].len) {
                 if (bb_m_songs[cur_song].loop >= 0)
@@ -445,17 +453,34 @@ void bb_spr_load(unsigned char img, const unsigned char *rows,
       mirror ? mirror[rows[i / 3 * 3 + 2 - i % 3]] : rows[i];
 }
 
+unsigned char bb_picture_rows[63];
+
+const unsigned char *bb_picture(const unsigned char *from) {
+  int i, flags = 0;
+  for (i = 0; i < 63; ++i, flags >>= 1) {
+    if (i % 8 == 0) flags = *from++;
+    bb_picture_rows[i] = flags & 1 ? *from++
+                         : i < 3   ? 0
+                                   : bb_picture_rows[i - 3];
+  }
+  return from;
+}
+
 void bb_unpack(unsigned char *to, const unsigned char *from,
                unsigned int left) {
   while (left) {
-    unsigned char v = *from++, k = 1;
+    unsigned char v = *from++, k = 1, back = 0;
     if (v == 0xff) {
       k = *from++;
       v = *from++;
+      if (!k) {
+        back = v;
+        k = *from++;
+      }
     }
     if (k > left) k = (unsigned char)left;
     left -= k;
-    while (k--) *to++ = v;
+    for (; k--; ++to) *to = back ? to[-back] : v;
   }
 }
 
@@ -534,8 +559,8 @@ void bb_init(void) {
   }
 #endif
 
-  bb_unpack(sprite_ram, bb_sprite_rle, (unsigned int)bb_sprite_count * 64);
-  bb_unpack(charset_ram, bb_charset_rle,
+  bb_unpack(sprite_ram, bb_sprite_packed, (unsigned int)bb_sprite_count * 64);
+  bb_unpack(charset_ram, bb_charset_packed,
             2048); /* in RAM, so that tiles can be animated */
   bb_colors(bb_screen_colors[0], bb_screen_colors[1], bb_screen_colors[2],
             bb_screen_colors[3]);
@@ -809,11 +834,6 @@ void bb_char_scroll_down(unsigned char t) {
   int i;
   for (i = 7; i > 0; --i) p[i] = p[i - 1];
   p[0] = last;
-}
-void bb_char_scroll_left(unsigned char t) {
-  unsigned char *p = charset_ram + (unsigned int)t * 8;
-  int i;
-  for (i = 0; i < 8; ++i) p[i] = (unsigned char)((p[i] << 1) | (p[i] >> 7));
 }
 /* (none, for a game whose assets.c has no table of them) */
 __attribute__((weak)) const unsigned char bb_tile_flags[256] = {0};

@@ -11,6 +11,7 @@ https://jacobandresen.github.io/breadbin/play/#studio, or build it here with
 - `src/`: the game, in C (cc65)
 - `assets/sprites.json`, `tiles.json`, `map.json`, `music.json`: the
   SPRITES, TILES, MAP and MUSIC editors' work, as text
+- `assets/levels.md`: the levels, drawn as text; MAP paints them, and keeps versions of your own beside them
 - `assets/card.png`: the game's card in Projects and its icon, from the CARD editor
 - `gen/`: written by every build (the runtime `bb.h` and the assets as C)
 - `Makefile`: the same build with a native cc65

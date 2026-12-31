@@ -12,7 +12,6 @@ export const SCRIPTS = {
   kubo:     (f) => [RIGHT, DOWN, RIGHT, DOWN, UP, LEFT][Math.floor(f / 20) % 6],
   warlock:  (f) => ([RIGHT, DOWN, LEFT, UP][Math.floor(f / 24) & 3]) | (f % 14 < 2 ? FIRE : 0),
   raider:   (f) => (f % 36 < 18 ? RIGHT : LEFT) | UP | (f % 8 < 2 ? FIRE : 0),
-  rounds:   (f) => (f % 30 < 15 ? RIGHT : LEFT) | UP | (f % 16 === 0 ? FIRE : 0),
   orbit:    (f) => (f % 40 < 20 ? RIGHT : LEFT) | (f % 10 < 2 ? FIRE : 0),
   brawler:  (f) => (f % 30 < 15 ? RIGHT : LEFT) | (f % 14 < 2 ? FIRE : 0),
   coast:    (f) => UP | (f % 50 < 25 ? RIGHT : LEFT) | (f === 40 ? FIRE : 0),

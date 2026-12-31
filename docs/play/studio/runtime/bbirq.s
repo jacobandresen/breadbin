@@ -123,13 +123,14 @@ irq:    lda #$01
         sta $d023
 @nomc:  inx
         stx _bb_split_i
-        cpx _bb_split_n
-        bcc @next
         lda #250                ; done with splits this frame -> arm line 250
-        sta $d012
-        jmp @done
-@next:  lda _bb_split_line,x
-        sta $d012
+        cpx _bb_split_n
+        bcs @arm
+        lda _bb_split_line,x
+@arm:   sta $d012
+        cmp $d012               ; gone by, as the drawing held the interrupts back: at once, or a frame is lost
+        bcc irq
+        beq irq
         jmp @done
 @frame: inc _bb_frames
         bne @sprites

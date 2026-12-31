@@ -13,16 +13,17 @@
 ; runtime routine may use. The music interrupt uses only $FB/$FC.
 
         .export _bb_spr, _bb_spr_hide, _bb_spr_all_hide, _bb_spr_color, _bb_spr_size, _bb_spr_load
+        .export _bb_picture, _bb_picture_rows
         .export _bb_overlap, _bb_hits, _bb_hits_n
         .export _bb_tile, _bb_set_tile, _bb_set_tile_col, _bb_tile_color_at
         .export _bb_unpack, _bb_room_colors
         .export rowlo, rowhi            ; (for bbflags.s)
-        .export _bb_scroll_down, _bb_char_scroll_down, _bb_char_scroll_left, _bb_sin, _bb_cos, _bb_sinr
+        .export _bb_scroll_down, _bb_char_scroll_down, _bb_sin, _bb_cos, _bb_sinr
         .import _bb_sprite_color, _bb_sprite_multi, _bb_tile_color
         .import addysp, popa, popax
         .import _bb_frames
         .import done_on, spr_xy, spr_msb, spr_on, spr_dh, spr_mc, spr_dw, spr_col, spr_ptr
-        .importzp c_sp, tmp1, tmp2, tmp3, tmp4, ptr1, ptr2, ptr3
+        .importzp c_sp, tmp1, tmp2, tmp3, tmp4, ptr1, ptr2, ptr3, ptr4
 
 SCREEN  = $c000
 COLOR   = $d800
@@ -257,6 +258,38 @@ _bb_spr_load:
         bne @line
         ldy #5
         jmp addysp
+
+; const unsigned char *__fastcall__ bb_picture(const unsigned char *from)
+; For each 8 bytes a byte of flags, lowest first: 1, the next byte; 0, as the one above (3 back). About 30 cycles a byte.
+_bb_picture:
+        sta ptr1
+        stx ptr1+1
+        ldx #0
+        ldy #0
+@flags: lda (ptr1),y
+        iny
+        sec                     ; (a 1 behind the last: nothing left is time for the next)
+        ror a
+        sta tmp1
+        bne @one                ; (always)
+@next:  lsr tmp1
+        beq @flags
+@one:   bcc @above
+        lda (ptr1),y
+        iny
+        bne @put                ; (always)
+@above: lda _bb_picture_rows-3,x
+@put:   sta _bb_picture_rows,x
+        inx
+        cpx #63
+        bne @next
+        tya
+        ldx ptr1+1
+        clc
+        adc ptr1
+        bcc @end
+        inx
+@end:   rts
 
 ; void __fastcall__ bb_spr_size(unsigned char n, unsigned char dw, unsigned char dh)
 ; Stack: dw at +0, n at +1; dh in A.
@@ -518,10 +551,10 @@ _bb_tile_color_at:
 
 ; void __fastcall__ bb_unpack(unsigned char *to, const unsigned char *from,
 ;                              unsigned int size)
-; Unpacks $FF <count> <byte> runs (a count is 1..255) and plain bytes until
-; `size` bytes are written. A game starts with this: its characters and its
+; Unpacks $FF <count> <byte> runs (a count is 1..255), $FF 0 <distance> <count>
+; copies of what is that far back, and plain bytes until `size` bytes are written. A game starts with this: its characters and its
 ; sprites, 6 KB in some, took up to a second in C.
-; ptr1: to, ptr2: from, ptr3: where to stop.
+; ptr1: to, ptr2: from, ptr3: where to stop, ptr4: what to copy.
 _bb_unpack:
         sta ptr3
         stx ptr3+1
@@ -550,14 +583,33 @@ _bb_unpack:
         bne @next
         inc ptr1+1
         bne @next               ; (always)
+@copy:  jsr @byte               ; from so far back
+        sta tmp2
+        lda ptr1
+        sec
+        sbc tmp2
+        sta ptr4
+        lda ptr1+1
+        sbc #0
+        sta ptr4+1
+        jsr @byte               ; so many (Y = 0)
+        sta tmp1
+@again: lda (ptr4),y
+        sta (ptr1),y
+        iny
+        cpy tmp1
+        bne @again
+        beq @on                 ; (always)
 @run:   jsr @byte
-        sta tmp1                ; how many
+        tax
+        beq @copy
+        stx tmp1                ; how many
         jsr @byte
         ldy tmp1                ; from the last to the first
 @fill:  dey
         sta (ptr1),y
         bne @fill
-        lda ptr1
+@on:    lda ptr1
         clc
         adc tmp1
         sta ptr1
@@ -685,21 +737,6 @@ _bb_char_scroll_down:
         sta (ptr1),y            ; wrap bottom row to top (Y=0)
         rts
 
-; void __fastcall__ bb_char_scroll_left(unsigned char t)
-; C64 Trick: Charset Animation (horizontal 1-bit pixel barrel roll in-place).
-; Rotates all 8 rows of tile `t` in Charset RAM ($C800 + t*8) left by 1 pixel
-; (~90 cycles) for smooth ocean ripples and scrolling textures.
-_bb_char_scroll_left:
-        jsr charptr
-        ldy #7
-@loop:  lda (ptr1),y
-        asl
-        adc #0                  ; carry bit 7 wraps into bit 0
-        sta (ptr1),y
-        dey
-        bpl @loop
-        rts
-
 ; signed char __fastcall__ bb_cos(unsigned char a)
 ; signed char __fastcall__ bb_sin(unsigned char a)
 ; C64 Trick: Lookup-Table (LUT) Trigonometry — classic 6502 optimization
@@ -759,6 +796,9 @@ _bb_sinr:
 
 ; The boxes overlay's ring (see bb_overlap): 8 slots of 16 bytes, and the next slot.
         .segment "BSS"
+        .res 3                  ; (0: above the picture)
+_bb_picture_rows:
+        .res 63
 _bb_hits:
         .res 128
 _bb_hits_n:

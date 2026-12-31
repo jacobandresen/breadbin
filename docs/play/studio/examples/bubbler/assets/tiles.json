@@ -1131,7 +1131,39 @@
         ".2.2"
       ]
     },
-    null, null, null, null, null, null,
+    {
+      "name": "hush",
+      "multi": false,
+      "color": 1,
+      "flags": 0,
+      "rows": [
+        ".11111..",
+        "1111111.",
+        "1.1.1.1.",
+        "1111111.",
+        ".11111..",
+        "..11....",
+        ".11.....",
+        "........"
+      ]
+    },
+    {
+      "name": "huff",
+      "multi": false,
+      "color": 3,
+      "flags": 0,
+      "rows": [
+        "...11...",
+        ".111111.",
+        "11111111",
+        ".111111.",
+        "........",
+        ".1..1..1",
+        "1..1..1.",
+        "........"
+      ]
+    },
+    null, null, null, null,
     {
       "name": "coin",
       "multi": false,
@@ -1487,7 +1519,7 @@
       ]
     },
     {
-      "name": "middle",
+      "name": "platform",
       "multi": true,
       "color": 1,
       "flags": 0,
@@ -1551,7 +1583,7 @@
       ]
     },
     {
-      "name": "slope /",
+      "name": "slope down to the left",
       "multi": true,
       "color": 1,
       "flags": 0,
@@ -1583,7 +1615,7 @@
       ]
     },
     {
-      "name": "slope \\",
+      "name": "slope down to the right",
       "multi": true,
       "color": 1,
       "flags": 0,
@@ -1679,7 +1711,7 @@
       ]
     },
     {
-      "name": "trap",
+      "name": "trapdoor",
       "multi": true,
       "color": 1,
       "flags": 0,
@@ -1839,7 +1871,7 @@
       ]
     },
     {
-      "name": "spring",
+      "name": "waterfall's top",
       "multi": true,
       "color": 1,
       "flags": 0,
@@ -1871,7 +1903,7 @@
       ]
     },
     {
-      "name": "water",
+      "name": "waterfall",
       "multi": true,
       "color": 1,
       "flags": 0,

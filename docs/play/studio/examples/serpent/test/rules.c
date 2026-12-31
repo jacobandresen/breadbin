@@ -1,4 +1,4 @@
-/* Serpent's rules (blip-spec's serpent.spec) played on the game. */
+/* Serpent's rules (blip-spec's serpent) played on the game. */
 #include "spec.h"
 #include "game.h"
 
@@ -165,7 +165,7 @@ int spec_when(const char *words, double v) {
   } else if (IS("hit obstacle")) {
     rx[0] = (unsigned char)ahead_x(1);
     ry[0] = (unsigned char)ahead_y(1);
-    bb_set_tile(rx[0], ry[0], TILE_ROCK);
+    bb_set_tile(rx[0], ry[0], TILE_OBSTACLE);
     one_step();
   } else if (IS("hit body")) {
     lift_snake();

@@ -1,5 +1,5 @@
 /* Kubo - a hero hops over a stair of cubes and lights them all. Kubo, whose rules it keeps
- * (blip-spec's kubo.spec). Made with the Breadbin Studio.
+ * (blip-spec's kubo). Made with the Breadbin Studio.
  *
  *   up: up right   right: down right   down: down left   left: up left   (or push the stick into the corner)
  *   fire: stomp, once a stage

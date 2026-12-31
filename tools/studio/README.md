@@ -9,7 +9,7 @@ when you press **▶ Run**.
 | **Code** | the game, in C (cc65) or 6502 assembly (ca65, ACME) | `src/*.c`, `*.h`, `*.s` |
 | **Sprites** | the C64's 24×21 hardware sprites, hires or multicolour | `assets/sprites.json` |
 | **Tiles** | the 256 characters of the screen, with colours and flags | `assets/tiles.json` |
-| **Map** | rooms: screens of 40×25 tiles | `assets/map.json` |
+| **Map** | rooms: screens of 40×25 tiles, and the levels drawn in them | `assets/map.json`, `levels.md` |
 | **Music** | SID instruments, tracker patterns, songs and sound effects | `assets/music.json` |
 | **Card** | the project's picture in Projects, and the game's icon | `assets/card.png` |
 
@@ -33,8 +33,8 @@ plays on breadbin's own SID engine. Nothing is installed.
 
 Open the Studio tab. The Studio starts on **Bubbler**, a one-screen platformer
 (after blip's Bubbler); the projects menu (its card, top left) has all
-**14 Blip games** (Bubbler, Bouncer, Rally, Serpent, Adder, Defender, Meteors,
-Kubo, Warlock, Raider, Rounds, Orbit, Brawler, and Coast), **Pixels** (a tour
+**13 Blip games** (Bubbler, Bouncer, Rally, Serpent, Adder, Defender, Meteors,
+Kubo, Warlock, Raider, Orbit, Brawler, and Coast), **Pixels** (a tour
 of the bitmap mode, blits and peek/poke), an **Empty game** to start from, and
 three classic intros in ACME assembly. Each example opens as its own copy:
 change anything, and **Reset example** (in Projects) brings it back.
@@ -159,13 +159,22 @@ the **Type** tool (T), click a cell and type. Open *Values for each
 room* over the tiles to give the rooms something of their own: a colour, a
 song, a number, a line of text. The code looks them up by room: `room_walls[ROOM_ROUND_1]`.
 Bubbler's rounds are all made this way: its ledges, trapdoors, pins and
-springs are tiles, a letter is who starts there (1 and 2 the players, W a
+springs are tiles, a letter is who starts there (A and B the players, W a
 walker, H a hopper, G a ghost, C a clever one), and the colours and the song
 are the room's values. **copy** the last round, change it, ▶ Run, and the game
 has one round more. Warlock's chambers are rooms too, a tile for each square,
 with their names and what the warlock says there. So are Kubo's and Coast's
-stages, Raider's levels, Orbit's stops, Rounds' days and Brawler's stages; each
+stages, Raider's levels, Orbit's stops and Brawler's stages; each
 game's README says what is painted in them.
+
+**Versions of the levels.** The levels of Bubbler, Kubo, Warlock, Serpent, Orbit
+and Raider are the drawings of blip-spec, in `assets/levels.md`. MAP paints them
+with what they are made of, by name, and saves them there. **+ version** keeps
+them as a version of your own, in the project beside the first: the menu picks
+the one that is painted and played, and the first stays as it was. **open
+levels…** takes a levels.md from your disk as a version, such as one in a
+checkout of blip-spec; Chrome and Edge write what you paint back into that file.
+**save…** gives the levels in play as a file.
 
 Art made elsewhere comes in with **⇧ PNG** in SPRITES (a picture as big as the
 selected sprite, 24×21 or its multiples, or a sheet of them; for a sprite with
@@ -297,7 +306,7 @@ A project lives in one of three places:
   bubbler/
     project.json      name, language, entry file
     src/              your code
-    assets/           sprites.json, tiles.json, map.json, music.json, card.png
+    assets/           sprites.json, tiles.json, map.json, music.json, card.png; levels.md and your versions of it
     gen/              written by every build: the runtime and the assets as C
     Makefile          the same build with a native cc65: `make`
     README.md
@@ -403,7 +412,8 @@ int main(void) {
 | `bb_score(...)`, `bb_bscore(...)` | a number without leading zeros, as text or in the bitmap |
 | `bb_sinr(a, r)`, `bb_cosr(a, r)` | the point at angle `a`, distance `r` |
 | `bb_room_get(n, to)` | a room's tiles into memory, for a game that draws its levels itself |
-| `bb_spr_load(img, ...)` | another picture into a sprite image while the game runs: `bb_pictures[PIC_...]`, the sprites *Loaded while playing* |
+| `bb_spr_load(img, ...)` | another picture (63 bytes) into a sprite image while the game runs |
+| `bb_picture(from)` | one of the sprites *Loaded while playing*, `bb_pictures[PIC_...]`, unpacked into `bb_picture_rows` for `bb_spr_load`; returns where the drawing's next image is |
 | `bb_tile_load(t, more, n)` | `n` of the tiles beyond the 256 (`MORE_...`) into tile `t` and on |
 
 F1 in the Studio shows all of it with each call's description, read from
@@ -462,10 +472,17 @@ legend, like a level written by hand. The editor keeps the legend. With
 `"props": [{ "name": "walls", "kind": "color" }]` (or `"number"`, `"song"`, `"text"`)
 each room can have `"props": { "walls": 4 }`, in the code as `room_walls[]`.
 
+**levels.md** - the levels as text, as blip-spec draws them (its FORMAT.md): a
+table of signs and what they mean, and a `### name` with a drawing for each
+level. A room with `"level": "<name>"` shows that drawing, laid over its own
+`rows` from the cell that `"levels": { "x": 0, "y": 1 }` in map.json names. A
+sign is the tile whose name is what it means (or `map` and that), else the
+font's letter. `"version": "mine"` plays `levels-mine.md` instead.
+
 **music.json** - see [Music](#music-and-sound-effects).
 
 The build turns them into `gen/assets.c` (the sprite images, the character
-set, tile colours and flags, the rooms run-length coded) and `gen/music.s`.
+set, tile colours and flags, the rooms packed) and `gen/music.s`.
 
 **card.png** - 64×64 pixels in the C64's 16 colours. Any paint program can
 change it too: another size is fitted, another colour becomes the nearest.

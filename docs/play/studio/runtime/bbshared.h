@@ -15,18 +15,17 @@ void __fastcall__ bb_num(unsigned char cx, unsigned char cy, unsigned int n,
 
 void __fastcall__ bb_score(unsigned char cx, unsigned char cy, unsigned int n,
                            unsigned char tens, unsigned char color) {
-  char buf[7];
-  unsigned char i = 5, k = 0;
-  char digit[5];
+  char buf[11]; /* its digits up to here: 5, and then what is behind them */
+  unsigned char i;
+  for (i = 5; i < 11; ++i) buf[i] = ' ';
+  if (tens && n) buf[5] = '0';
+  i = 5;
   do {
-    digit[--i] = '0' + (unsigned char)(n % 10);
+    buf[--i] = '0' + (unsigned char)(n % 10);
     n /= 10;
   } while (n);
-  while (i < 5) buf[k++] = digit[i++];
-  if (tens && !(k == 1 && buf[0] == '0')) buf[k++] = '0';
-  while (k < 6) buf[k++] = ' ';
-  buf[6] = 0;
-  bb_text(cx, cy, buf, color);
+  buf[i + 6] = 0;
+  bb_text(cx, cy, buf + i, color);
 }
 
 /* ── random numbers: a 16-bit xorshift ─────────────────────────────────── */

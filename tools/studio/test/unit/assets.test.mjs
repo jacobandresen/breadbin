@@ -2,12 +2,12 @@
 import test from 'node:test';
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
-import { encodeSprite, decodeSprite, mirror, convert, images, pictures, parts, resize, withOutline, blankSprite } from '../../../../docs/play/studio/assets/sprites.js';
+import { encodeSprite, decodeSprite, mirror, convert, images, pictures, packPicture, parts, resize, withOutline, blankSprite } from '../../../../docs/play/studio/assets/sprites.js';
 import { encodeTile, decodeTile, encodeCharset, tileColors, tileFlags, newTileset, blankTile, FONT } from '../../../../docs/play/studio/assets/tiles.js';
 import { glyph, screenChar, fontTiles } from '../../../../docs/play/studio/assets/font.js';
 import { newMusic } from '../../../../docs/play/studio/assets/music.js';
 import { generateAssets } from '../../../../docs/play/studio/codegen.js';
-import { rle, unrle, roomTiles, setCell, charFor, blankRoom, propValues } from '../../../../docs/play/studio/assets/map.js';
+import { pack, unpack, roomTiles, setCell, charFor, blankRoom, propValues } from '../../../../docs/play/studio/assets/map.js';
 
 const rows = (first, w, fill = '.') => [first, ...Array(20).fill(fill.repeat(w))];
 
@@ -83,17 +83,18 @@ test('the font: 64 distinct glyphs in screen-code order, space empty', () => {
   assert.equal(fontTiles()[1].name, 'font A');
 });
 
-test('rooms run-length code and decode back', () => {
+test('rooms are packed and unpacked again', () => {
   const tiles = new Uint8Array(1000);
   for (let i = 0; i < 1000; i++) tiles[i] = i < 400 ? 32 : i % 7 === 0 ? 0xff : (i * 13) % 5;
-  const packed = rle(tiles);
-  assert.ok(packed.length < 1000);
-  assert.deepEqual([...unrle(packed)], [...tiles]);
-  assert.deepEqual([...rle(Uint8Array.of(1, 1, 1, 1, 1))], [0xff, 5, 1]);
-  assert.deepEqual([...rle(Uint8Array.of(2, 2, 2))], [2, 2, 2]);
-  assert.deepEqual([...rle(Uint8Array.of(0xff))], [0xff, 1, 0xff], 'a lone $FF tile is escaped');
+  assert.deepEqual([...unpack(pack(tiles))], [...tiles]);
+  const random = Uint8Array.from({ length: 1000 }, (_, i) => (i * i * 31 + (i >> 3)) % 256);
+  assert.deepEqual([...unpack(pack(random))], [...random]);
+  assert.deepEqual([...pack(Uint8Array.of(1, 1, 1, 1, 1))], [0xff, 5, 1]);
+  assert.deepEqual([...pack(Uint8Array.of(2, 2, 2))], [2, 2, 2]);
+  assert.deepEqual([...pack(Uint8Array.of(0xff))], [0xff, 1, 0xff], 'a lone $FF tile is escaped');
+  assert.deepEqual([...pack(Uint8Array.of(1, 2, 3, 4, 5, 1, 2, 3, 4, 5))], [1, 2, 3, 4, 5, 0xff, 0, 5, 5], 'what was there comes again');
   const long = new Uint8Array(1000).fill(9);
-  assert.deepEqual([...unrle(rle(long))], [...long], 'runs longer than 255 split');
+  assert.deepEqual([...unpack(pack(long))], [...long], 'runs longer than 255 split');
 });
 
 test('map cells go through the legend, which grows as tiles are used', () => {
@@ -133,6 +134,24 @@ test('a figure of several images with an outline: the outline\'s images, then th
   assert.deepEqual(resize(s, 1, 1).rows.length, 21);
 });
 
+test('a loaded picture is kept as what differs from the line above, and comes out the same', () => {
+  const unpack = (packed) => {
+    const out = [];
+    let at = 0;
+    for (let i = 0, flags = 0; i < 63; i++, flags >>= 1) {
+      if (i % 8 === 0) flags = packed[at++];
+      out.push(flags & 1 ? packed[at++] : (out[i - 3] ?? 0));
+    }
+    assert.equal(at, packed.length);
+    return out;
+  };
+  const noise = Uint8Array.from({ length: 64 }, (_, i) => (i < 63 ? (i * 73) & 255 : 0));
+  assert.deepEqual(unpack(packPicture(noise)), [...noise.subarray(0, 63)]);
+  const column = Uint8Array.from({ length: 64 }, (_, i) => (i % 3 === 1 ? 0x3c : 0));
+  assert.deepEqual(unpack(packPicture(column)), [...column.subarray(0, 63)]);
+  assert.equal(packPicture(column).length, 8 + 1);
+});
+
 test('loaded sprites and tiles after the 256th are kept in the program, by name, out of the 64 images and the tile set', () => {
   const tiles = newTileset();
   tiles.tiles.push(...Array(16).fill(null));
@@ -144,7 +163,7 @@ test('loaded sprites and tiles after the 256th are kept in the program, by name,
   const [c, hdr] = ['gen/assets.c', 'gen/assets.h'].map((f) => g[f]);
   assert.match(hdr, /PIC_KICK +0\b/);
   assert.match(hdr, /MORE_FACE +1\b/);
-  assert.match(hdr, /bb_pictures\[1\]\[63\]/);
+  assert.match(hdr, /\*const bb_pictures\[1\];/);
   assert.match(hdr, /bb_more_tiles\[16\]\[8\]/);
   assert.doesNotMatch(hdr, /TILE_FACE/);
   assert.match(c, /bb_more_color\[16\] = \{\s*1, ?10|bb_more_color\[16\] = \{\s*0x01, ?0x0A/i);
@@ -170,7 +189,7 @@ test('assets.c says which file every table is made from', () => {
     const said = lines.slice(0, i).findLast((x) => x.includes('/* assets/')); // (the nearest comment above)
     return [[name, said?.match(/assets\/(\w+)\.json/)?.[1]]];
   }));
-  for (const [name, file] of Object.entries(from)) assert.equal(file, /^bb_(sprite|pictures)/.test(name) ? 'sprites' : /^(bb_)?room/.test(name) ? 'map' : 'tiles', name);
+  for (const [name, file] of Object.entries(from)) assert.equal(file, /^bb_(sprite|picture)/.test(name) ? 'sprites' : /^(bb_)?room/.test(name) ? 'map' : 'tiles', name);
   assert.ok(Object.keys(from).length > 12);
 });
 

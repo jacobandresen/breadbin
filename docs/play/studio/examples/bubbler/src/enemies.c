@@ -5,14 +5,15 @@
 unsigned char ekind[MAX_ENEMIES], enemy_cap, sw_cnt, sh_cnt;
 int ex[MAX_ENEMIES], ey[MAX_ENEMIES];
 signed char edir[MAX_ENEMIES];
-unsigned char eangry[MAX_ENEMIES];
+unsigned char eangry[MAX_ENEMIES], eact[MAX_ENEMIES], eground[MAX_ENEMIES];
+unsigned char etime[MAX_ENEMIES];
 static int evy[MAX_ENEMIES];
 static signed char edy[MAX_ENEMIES];
-static unsigned char eground[MAX_ENEMIES], emood[MAX_ENEMIES];
-static unsigned char eact[MAX_ENEMIES], eteases[MAX_ENEMIES];
-static unsigned int etime[MAX_ENEMIES], ethrow_cd[MAX_ENEMIES];
+static unsigned char emood[MAX_ENEMIES], eteases[MAX_ENEMIES],
+  ethrow_cd[MAX_ENEMIES];
 static unsigned char erest[MAX_ENEMIES];  /* until it is in the mood again */
 static unsigned char eledge[MAX_ENEMIES]; /* until it minds a ledge again */
+static unsigned char ehop[MAX_ENEMIES]; /* until it jumps over a bubble again */
 
 unsigned char sw_on[MAX_SWEETS], sw_tier[MAX_SWEETS];
 int sw_x[MAX_SWEETS], sw_y[MAX_SWEETS];
@@ -34,11 +35,10 @@ unsigned char skull_on;
 int skull_x, skull_y;
 static unsigned int skull_age, room_timer, party_t;
 
-/* By kind, and by kind + 5 when it is angry. */
-static unsigned char speed[10];
+unsigned char speed[10];
 
 void enemies_clear(void) {
-  static const unsigned char base[5] = {0, 25, 36, 26, 22};
+  static const unsigned char base[5] = {0, 50, 72, 36, 44};
   unsigned char j;
   for (j = 1; j < 5; ++j) {
     speed[j] = ((unsigned int)base[j] * round_pace(round_no) + 50) / 100;
@@ -66,11 +66,11 @@ unsigned char enemy_add(unsigned char kind, int x, int y) {
                 : -1; /* to the middle, not down to the dragon in its corner */
     edy[i] = bb_rnd() & 1 ? 1 : -1;
     eground[i] = 1;
-    eangry[i] = eteases[i] = eledge[i] = 0;
+    eangry[i] = eteases[i] = eledge[i] = epart[i] = ehop[i] = 0;
     emood[i] = bb_rnd() % 5 < 2 ? MOOD_CHEEKY : MOOD_NONE;
     eact[i] = ACT_NORMAL;
     etime[i] = 0;
-    ethrow_cd[i] = 120 + (bb_rnd() & 63);
+    ethrow_cd[i] = 60 + (bb_rnd() & 31);
     erest[i] = 12 + (bb_rnd() & 31);
     if (i >= enemy_cap) enemy_cap = i + 1;
     break;
@@ -88,15 +88,16 @@ unsigned char enemies_left(void) {
   return 0;
 }
 
-static void do_act(unsigned char i, unsigned char act, unsigned char frames) {
+void do_act(unsigned char i, unsigned char act, unsigned char frames) {
   eact[i] = act;
-  etime[i] = frames;
+  etime[i] = frames >> 1;
 }
 
 /* When one of them is caught, those that danced with it gasp. */
 void enemy_caught(unsigned char i) {
   unsigned char j;
   ekind[i] = E_NONE;
+  if (epart[i]) gang_caught(i);
   if (eact[i] != ACT_DANCE) return;
   for (j = 0; j < enemy_cap; ++j)
     if (ekind[j] && eact[j] == ACT_DANCE) do_act(j, ACT_GASP, GASP_FRAMES);
@@ -171,10 +172,8 @@ static void aim(unsigned char p, unsigned char v) {
   aim_y = aim_y * v / (int)w;
 }
 
-static unsigned char mi; /* the monster at hand */
+unsigned char mi, turn;
 static unsigned char spd, p;
-static unsigned char turn; /* counts frames, not alike for all: what need not be
-                              done each frame is done in turn */
 
 static void rest(void) {
   do_act(mi, ACT_NORMAL, 0);
@@ -206,6 +205,8 @@ static void act_now(void) {
     eground[mi] = 0;
   } else if (act == ACT_WINDUP) {
     if (round_no >= 4) shot_add(SH_ROCK, edir[mi] > 0 ? 55 : -55, 0);
+  } else if (act == ACT_SULK) {
+    rest();
   } else { /* it gasped or teased */
     do_act(mi, ACT_FLEE, FLEE_FRAMES);
     face(0);
@@ -234,7 +235,7 @@ static unsigned char plays(void) {
 
 /* A cheeky one teases a dragon that is not too near, up to three times; the
  * others doze off now and then when none is near; and any of them plays. Returns
- * whether it did. Asked every eighth frame. */
+ * whether it did. Asked every fourth turn. */
 static unsigned char in_mood(void) {
   unsigned int dx;
   if (erest[mi]) {
@@ -255,30 +256,15 @@ static unsigned char in_mood(void) {
   return 1;
 }
 
-/* Now and then a walker jumps up to the dragon above it, or turns to it; the
- * clever one jumps only where there is something to land on, or up a slope. */
-static unsigned char leaps(unsigned char clever) {
-  static unsigned char col, row, n;
-  if (++etime[mi] < (eangry[mi] ? 75 : 100)) return 0;
-  etime[mi] = bb_rnd() & 63;
+/* Now and then a walker jumps up to the dragon above it, or turns to it. */
+static unsigned char leaps(void) {
+  if (++etime[mi] < (eangry[mi] ? 38 : 50)) return 0;
+  etime[mi] = bb_rnd() & 31;
   if (by_ - py[p] < TILE * 5 / 4) {
-    if (!clever && bb_rnd() < bb_by_ai(13, 38, 154)) face(1);
+    if (bb_rnd() < bb_by_ai(13, 38, 154)) face(1);
     return 0;
   }
-  if (!clever) {
-    if (bb_abs(px[p] - bx_) > 6 * TILE || bb_rnd() > 180) return 0;
-  } else {
-    col = CELL(bx_ + TILE / 2);
-    row = CELL(by_) + 1; /* what it stands on */
-    if (room_grid[row][col] == C_PLAT) {
-      for (n = 4; n; --n)
-        if (--row < ROOM_H &&
-            (SOLID(room_grid[row][col - 1]) || SOLID(room_grid[row][col]) ||
-             SOLID(room_grid[row][col + 1])))
-          break;
-      if (!n) return 0;
-    }
-  }
+  if (bb_abs(px[p] - bx_) > 6 * TILE || bb_rnd() > 180) return 0;
   do_act(mi, ACT_CROUCH, CROUCH_FRAMES);
   return 1;
 }
@@ -286,7 +272,7 @@ static unsigned char leaps(unsigned char clever) {
 static void walk(void) {
   static signed char dir;
   dir = edir[mi];
-  if (!(turn & 3) && eground[mi] && ekind[mi] != E_CLEVER) {
+  if (turn & 1 && eground[mi]) {
     if (eledge[mi]) {
       --eledge[mi];
     } else if (body_edge(dir)) { /* it turns back, or walks on and off it */
@@ -298,9 +284,8 @@ static void walk(void) {
 }
 
 static void ghost(void) {
-  int d = (spd * 7 + 5) / 10;
-  if (body_push(edir[mi] > 0 ? d : -d)) edir[mi] = -edir[mi];
-  by_ += edy[mi] > 0 ? d : -d;
+  if (body_push(edir[mi] > 0 ? spd : -spd)) edir[mi] = -edir[mi];
+  by_ += edy[mi] > 0 ? spd : -spd;
   if (by_ < TILE) {
     by_ = TILE;
     edy[mi] = 1;
@@ -311,42 +296,46 @@ static void ghost(void) {
   if (round_no >= 5 && eangry[mi] && !ethrow_cd[mi]) {
     aim(p, 42);
     shot_add(SH_SPARK, aim_x, aim_y);
-    ethrow_cd[mi] = 180;
+    ethrow_cd[mi] = 90;
   }
 }
 
 static void hop(void) {
   if (!eground[mi]) {
     walk();
-  } else if (++etime[mi] >= (eangry[mi] ? 20 : 40)) {
+  } else if (++etime[mi] >= (eangry[mi] ? 10 : 20)) {
     do_act(mi, ACT_CROUCH, CROUCH_FRAMES);
   }
 }
 
-/* The clever ones jump over a bubble on its way to them. */
+/* The clever ones jump over a bubble on its way to them; the others, but CHILL ones, over one from three tiles away or
+ * more, and then not for a while: whoever goes near or blows twice has them. */
 static void dodge(void) {
-  static unsigned char b;
-  if (!eground[mi]) return;
-  for (b = 0; b < bub_cap; ++b) {
-    if (bstate[b] != B_FLY || bb_abs(by[b] - by_) >= 2 * TILE) continue;
-    if ((unsigned int)(bdir[b] > 0 ? bx_ - bx[b] : bx[b] - bx_) >= 5 * TILE)
-      continue;
-    bvy_ = jump;
-    eground[mi] = 0;
+  static unsigned char clever;
+  static unsigned int off;
+  if (flyer == MAX_BUBBLES || !eground[mi]) return;
+  clever = ekind[mi] == E_CLEVER;
+  if (!clever && (!bb_ai_level || ehop[mi])) return;
+  off = bdir[flyer] > 0 ? bx_ - bx[flyer] : bx[flyer] - bx_;
+  if (off >= 5 * TILE || (!clever && off < 3 * TILE) ||
+      bb_abs(by[flyer] - by_) >= 2 * TILE)
     return;
-  }
+  bvy_ = jump;
+  eground[mi] = 0;
+  ehop[mi] = epart[mi] ? HOP_REST_GANG : HOP_REST;
 }
 
 static void update_monster(void) {
   static unsigned char act, kind;
   p = pactive[1] ? nearest_player() : 0;
-  turn = tick + mi;
+  turn = (unsigned char)(tick + mi) >> 1;
   act = eact[mi];
   kind = ekind[mi];
   if (round_no >= 4 && ethrow_cd[mi]) --ethrow_cd[mi];
+  if (turn & 1 && ehop[mi]) --ehop[mi];
   switch (act) {
   case ACT_NORMAL:
-    if (!(turn & 7) && kind != E_GHOST && eground[mi] && !eangry[mi] &&
+    if (!(turn & 3) && kind != E_GHOST && eground[mi] && !eangry[mi] &&
         in_mood())
       return;
     spd = speed[eangry[mi] ? kind + 5 : kind];
@@ -356,27 +345,22 @@ static void update_monster(void) {
       ey[mi] = by_;
       return;
     }
+    dodge();
     if (kind == E_HOP) {
       hop();
       break;
     }
-    if (eground[mi] && leaps(kind == E_CLEVER)) return;
-    if (
-      kind ==
-      E_CLEVER) { /* It goes after the dragon; is that below, on to the end of the ledge and off it. */
-      if (!eground[mi]) {
-        eledge[mi] = 1;
-      } else if (!(turn & 7) && (eledge[mi] || py[p] - by_ < TILE * 3 / 2)) {
-        eledge[mi] = 0;
-        if (bb_abs(px[p] - bx_) > TILE / 2) face(1);
-      }
-      dodge();
-    } else if (round_no >= 4 && eground[mi] && !ethrow_cd[mi] &&
-               bb_abs(py[p] - by_) < TILE * 5 / 8 &&
-               bb_abs(px[p] - bx_) < TILE * 25 / 2) {
+    if (kind == E_CLEVER) {
+      gang_chase(spd);
+      break;
+    }
+    if (eground[mi] && leaps()) return;
+    if (round_no >= 4 && eground[mi] && !ethrow_cd[mi] &&
+        bb_abs(py[p] - by_) < TILE * 5 / 8 &&
+        bb_abs(px[p] - bx_) < TILE * 25 / 2) {
       face(1);
       do_act(mi, ACT_WINDUP, WINDUP_FRAMES);
-      ethrow_cd[mi] = 180;
+      ethrow_cd[mi] = 90;
       return;
     }
     walk();
@@ -397,8 +381,14 @@ static void update_monster(void) {
     else
       rest();
     break;
+  case ACT_GANG:
+    if (stage != PLAN_RUSH)
+      dodge(); /* not when they come: then three of them can be had in one pop */
+    gang_act();
+    break;
   case ACT_DANCE:
   case ACT_PLAY:
+  case ACT_CHEER:
     if (!--etime[mi])
       rest();
     else if (eground[mi])
@@ -409,8 +399,8 @@ static void update_monster(void) {
     return;
   }
   body_fall();
+  if (bground_ != AT_REST) body_fall(); /* a turn is two frames */
   ex[mi] = bx_;
-  if (eground[mi] && bground_ && !bslide_) return; /* the rest is as it was */
   ey[mi] = by_;
   evy[mi] = bvy_;
   eground[mi] = bground_;
@@ -444,10 +434,18 @@ static unsigned char hurts(void) {
   return 1;
 }
 
+#ifdef __CC65__
+#pragma codesize(push, 200)
+#endif
 static void update_monsters(void) {
-  if (++room_timer == angry_frames) memset(eangry, 1, sizeof eangry);
+  if (++room_timer == angry_frames) {
+    memset(eangry, 1, sizeof eangry);
+    gang_over(ACT_NORMAL);
+  }
+  gang_update();
   if (!--party_t) party();
-  for (mi = 0; mi < enemy_cap; ++mi) {
+  /* Half of them have a turn each frame, and go twice as far: a room full of them took longer than a frame. */
+  for (mi = tick & 1; mi < enemy_cap; mi += 2) {
     if (!ekind[mi]) continue;
     bx_ = ex[mi];
     by_ = ey[mi];
@@ -456,6 +454,9 @@ static void update_monsters(void) {
     hurts();
   }
 }
+#ifdef __CC65__
+#pragma codesize(pop)
+#endif
 
 static void update_sweets(void) {
   unsigned char i;
@@ -470,7 +471,9 @@ static void update_sweets(void) {
     sw_vy[i] = bvy_;
     p = body_dragon();
     if (p != NOBODY) {
-      phat[p] = 1;
+      if (sw_tier[i] > 1 || !bb_ai_level)
+        phat[p] =
+          1; /* with a hat from any, waiting for a second one was worth points only */
       add_score(p, 25 << sw_tier[i]);
       show_points(sw_x[i], sw_y[i], 25 << sw_tier[i], BB_WHITE);
       bb_sfx(SFX_YUM);
@@ -590,6 +593,6 @@ void enemies_update(void) {
     skull_spawn();
   else if (room_timer == hurry_frames) {
     call_out("HURRY UP!");
-    bb_music(SONG_HURRY);
+    bb_hurry(2);
   }
 }

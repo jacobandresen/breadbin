@@ -1,4 +1,4 @@
-// make-games - the Games tab's programs: each of the 14 games built from its
+// make-games - the Games tab's programs: each of the games built from its
 // source as it is in this repository, with the Studio's own compiler (cc65 in
 // WebAssembly), to game.prg beside it (docs/play/studio/examples/<id>/), where a
 // native build puts it too. They are not in git: `make games` and every deploy

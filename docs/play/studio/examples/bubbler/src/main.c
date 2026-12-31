@@ -1,8 +1,4 @@
 /* main.c - Bubbler for the C64 (blip-spec v1). */
-#ifdef __CC65__
-#pragma codesize(                                                              \
-  100) /* small rather than quick: the game has to fit in a link */
-#endif
 #include "bubbler.h"
 #include "bbpop.h"
 #include "bbgame.h"
@@ -19,13 +15,13 @@ unsigned int catch_frames, angry_frames, skull_frames, hurry_frames;
 static unsigned int best_score;
 static unsigned char clear_timer, room_had_monsters, sky;
 
-/* How much harder than the first a round is, 0 to 4. */
+/* How much harder than the first a round is, 0 to 8. */
 static unsigned char round_step(unsigned char r) {
-  return r > 4 ? 4 : r - 1;
+  return r > 8 ? 8 : r - 1;
 }
 
 unsigned char round_pace(unsigned char r) {
-  return (80 + 4 * round_step(r)) * bb_by_ai(17, 20, 24) / 20u;
+  return (20 + round_step(r)) * bb_by_ai(15, 20, 23) / 4u;
 }
 
 void add_score(unsigned char p, unsigned int tens) {
@@ -87,18 +83,23 @@ static void ready_words(unsigned char back) {
   bb_small(22, 9, round_no, BB_YELLOW);
 }
 
+static unsigned int
+  sign_at[MAX_ENEMIES]; /* where a sign over a monster stands; 0: none */
+
 static void start_round(void) {
   unsigned char step = round_step(round_no);
   bb_lights(0);
   bb_spr_all_hide();
   bubbles_clear();
   room_load();
+  memset(sign_at, 0, sizeof sign_at);
   room_had_monsters = enemies_left();
   player_spawn(0);
   player_spawn(1);
   gstate = ST_PLAY;
+  bb_hurry(0);
   bb_music(room_tune[round_no]);
-  catch_frames = 500 - 25 * step;
+  catch_frames = 500 - 19 * step;
   angry_frames = 3500 - 125 * step;
   skull_frames = 4750 - 175 * step;
   hurry_frames = 3500 - 125 * step;
@@ -176,6 +177,40 @@ static void render_dragon(unsigned char p) {
   if (p) tint(BB_CYAN);
 }
 
+/* What they are about stands over their heads, where the room is empty: whispering, a whistle or a start, a cheer, a sulk
+ * or sleep. One of them is seen to in a frame. */
+static void show_signs(void) {
+  static const unsigned char by_act[] = {
+    0, 0, 0, 0, 0, 26, /* Z */ 33, /* ! */ 0, 0, 0, TILE_HEART, TILE_HUFF};
+  static unsigned char under[MAX_ENEMIES], ink[MAX_ENEMIES], i, sign;
+  static unsigned int at;
+  if (++i >= MAX_ENEMIES) i = 0;
+  sign = eact[i] != ACT_GANG     ? by_act[eact[i]]
+         : stage == PLAN_WHISPER ? TILE_HUSH
+         : stage == PLAN_WHISTLE ? 33
+                                 : 0;
+  at = !sign || !ekind[i] || ey[i] < 2 * TILE
+         ? 0
+         : (unsigned int)(ROOM_OY - 2 + CELL(ey[i])) * 40 +
+             ((unsigned int)(to_sx(ex[i]) + 12) >> 3);
+  if (at && at == sign_at[i] && BB_SCREEN[at] == sign) return;
+  if (sign_at[i]) {
+    BB_SCREEN[sign_at[i]] = under[i];
+    BB_COLOR[sign_at[i]] = ink[i];
+    sign_at[i] = 0;
+  }
+  if (!at) return;
+  under[i] = BB_SCREEN[at];
+  ink[i] = BB_COLOR[at];
+  if ((unsigned char)(under[i] - TILE_DUSK) > 3 && under[i] != 32) return;
+  sign_at[i] = at;
+  BB_SCREEN[at] = sign;
+  BB_COLOR[at] = sign == TILE_HEART  ? BB_RED
+                 : sign == 33        ? BB_YELLOW
+                 : sign == TILE_HUSH ? BB_WHITE
+                                     : BB_CYAN;
+}
+
 /* The bubbles in `state`. When more empty ones float than there are sprites
  * left the oldest is gone: none is ever there and not seen. */
 static void __fastcall__ render_bubbles(unsigned char state) {
@@ -210,6 +245,7 @@ static void render_sprites(void) {
                                               BB_LIGHTGREEN, BB_CYAN};
   static unsigned char odd;
   unsigned char i, n, kind, blink = tick & 4;
+  show_signs();
   slot = 0;
   render_dragon(0);
   render_dragon(1);
@@ -257,6 +293,8 @@ static void render_sprites(void) {
     bx_ = sw_x[i];
     by_ = sw_y[i];
     put_sprite(SPR_BONBON - 1 + sw_tier[i]); /* to the cupcake, tier 4 */
+    if (blink && !phat[0] && (sw_tier[i] > 1 || !bb_ai_level))
+      tint(BB_WHITE); /* the hat is in it */
   }
   if (slot < 8 && bb_pop_show(slot, SPR_POINTS)) ++slot;
   render_bubbles(B_FLOAT);
@@ -276,6 +314,7 @@ static void show_title(void) {
     for (y = 4; y < 8; ++y)
       if (bb_tile(6 + x, y) != TILE_TITLE_BUBBLE)
         bb_tile_color_at(6 + x, y, rainbow[x >> 2]);
+  bb_hurry(0);
   bb_music(SONG_THEME);
   if (pscore[0] > best_score) best_score = pscore[0];
   bb_show_best(14, 2, best_score);

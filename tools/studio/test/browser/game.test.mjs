@@ -59,7 +59,7 @@ test('Bubbler: title, a round, running, jumping and blowing a bubble', { skip, t
   await c.joy('RELEASE_XY');
   assert.ok(up[1] < moved[1] - 4, `jumped: ${moved} -> ${up}`);
   const ground = await page.evaluate(() => window.breadbinStudio.lastBuild.labels._pground);
-  await c.until(async () => (await c.peek(ground))[0] === 1, 5000);
+  await c.until(async () => (await c.peek(ground))[0] > 0, 5000); // (the kind of floor)
   // fire blows a bubble: it flies, or has caught the monster beside the dragon before anybody looked
   const assets = await page.evaluate(() => window.breadbinStudio.files['gen/assets.h']);
   const pictures = ['BUBBLE', 'TRAPPED'].map((n) => 64 + Number(new RegExp(`#define SPR_${n}\\s+(\\d+)`).exec(assets)[1]));
@@ -639,20 +639,21 @@ test('live editing: a figure and a face that Brawler loads while it plays, repai
   const { labels, pic, tile } = await page.evaluate(() => {
     const s = window.breadbinStudio;
     const number = (name) => Number(s.files['gen/assets.h'].match(new RegExp(`${name} +(\\d+)`))[1]);
-    return { labels: s.lastBuild.labels, pic: number('PIC_GI_KICK'), tile: number('MORE_FACE_GIOTTO') };
+    return { labels: s.lastBuild.labels, pic: number('PIC_GI_KICK'), tile: number('MORE_FACE_JADE') };
   });
   const loaded = await c.peek(0xc800 + 69 * 8, 32); // the faces' own tiles, as the game has them
   await page.evaluate(() => {
     const s = window.breadbinStudio;
     const sheet = JSON.parse(s.files['assets/sprites.json']);
     const kick = sheet.sprites.find((x) => x.name === 'gi kick');
-    kick.outline[0] = '1'.repeat(24);
+    kick.outline = kick.outline.map((row) => '.'.repeat(row.length));
     s.commit('sprites', sheet);
     const set = JSON.parse(s.files['assets/tiles.json']);
-    set.tiles.find((t) => t?.name === 'face giotto').rows[0] = '1111';
+    set.tiles.find((t) => t?.name === 'face jade').rows[0] = '1111';
     s.commit('tiles', set);
   });
-  await c.until(async () => (await c.peek(labels._bb_pictures + pic * 63, 3)).join() === '255,255,255', 5000);
+  const blank = '0,'.repeat(16).slice(0, -1); // (the outline's two images, nothing in them)
+  await c.until(async () => { const [low, high] = await c.peek(labels._bb_pictures + pic * 2, 2); return (await c.peek(low + high * 256, 16)).join() === blank; }, 5000);
   await c.until(async () => (await c.peek(labels._bb_more_tiles + tile * 8))[0] === 255, 5000);
   assert.deepEqual(await c.peek(0xc800 + 69 * 8, 32), loaded, 'the tiles the game filled itself are left alone');
   assert.deepEqual(page.errors, []);

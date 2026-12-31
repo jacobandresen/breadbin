@@ -1,13 +1,12 @@
-/* rooms.c - the rooms from blip-spec/bubbler.spec, trapdoors, and pins.
+/* rooms.c - the rooms from blip-spec's bubbler, trapdoors, and pins.
  *
- * The rooms are painted in MAP, one after the other: "round 1" and on, 26 cells wide, from the second row down. A tile
- * there is a cell here: a wall or a ledge, a slope, a trapdoor, pins, water; and a letter says who starts there: 1 and
- * 2 the players, W a walker, H a hopper, G a ghost, C a clever one. One more room at the end is one more round. */
+ * The rooms are "round 1" and on in MAP, drawn in assets/levels.md, 26 cells wide, from the second row down. A tile
+ * there is a cell here: a wall or a ledge, a slope, a trapdoor, pins, water; and a letter says who starts there: A and
+ * B the players, W a walker, H a hopper, G a ghost, C a clever one. One more room at the end is one more round. */
 #include <string.h>
 #include "bubbler.h"
 #include "assets.h"
 
-unsigned char room_grid[ROOM_H][ROOM_STRIDE];
 int start_x[2], start_y[2];
 static unsigned char trap_count;
 static unsigned char trap_row[MAX_TRAPS], trap_c0[MAX_TRAPS],
@@ -181,7 +180,7 @@ void room_trigger_trap(unsigned char col, unsigned char row) {
 static const unsigned char cell_of[] = {
   C_EMPTY, C_PLAT, C_PLAT, C_PLAT, C_SLOPE_L, C_SLOPE_R, C_EMPTY, C_EMPTY,
   C_TRAP,  C_TRAP, C_PINS, C_PINS, C_PINS,    C_WTOP,    C_WATER};
-static const char who[] = "12WHGC";
+static const char who[] = "ABWHGC";
 
 static unsigned char cell_at(unsigned char tile) {
   static unsigned char i;
@@ -226,6 +225,7 @@ void room_load(void) {
       }
     }
   }
+  gang_room();
   draw_room();
 }
 

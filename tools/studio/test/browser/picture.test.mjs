@@ -41,6 +41,8 @@ async function check(page, sizes, touch, what) {
   const bad = [];
   for (const [width, height] of sizes) {
     await page.setViewport({ width, height, hasTouch: touch, isMobile: touch });
+    await sleep(100);
+    if (await page.$eval('#emu-paused', (e) => !e.hidden)) await page.tap('#emu-paused'); // (turned round, it waits)
     for (const hint of [false, true]) {
       await sleep(350); // (a notice slides in for 200 ms)
       await over(page, hint);
