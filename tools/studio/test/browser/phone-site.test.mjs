@@ -81,7 +81,7 @@ test('Tunes: a tune tapped plays, its row and the buttons both in sight; Pause u
   assert.deepEqual(page.errors, []);
 });
 
-test('a game in the player: one row of keys, More for the rest; away and back, it waits for a tap', { skip: offline, timeout: 90000 }, async () => {
+test('a game in the player: one row of keys, More for the rest; turned round, or away and back, it waits for a tap', { skip: offline, timeout: 90000 }, async () => {
   const page = await phone({ hash: 'games/defender', allow: EMULATOR });
   const c = await c64(page, '#emu-stage');
   await c.until(async () => (await c.peek(0xd01a))[0] & 1, 45000); // (the game runs)
@@ -89,6 +89,9 @@ test('a game in the player: one row of keys, More for the rest; away and back, i
   for (const [width, height] of [[320, 568], [390, 844], [740, 360]]) {
     await page.setViewport({ width, height, hasTouch: true, isMobile: true });
     await sleep(200);
+    const waits = await page.$eval('#emu-paused', (e) => !e.hidden);
+    assert.equal(waits, width > height, 'turned round, it waits for a tap');
+    if (waits) await page.tap('#emu-paused');
     assert.deepEqual(await shown(), ['close', 'share', 'more', 'full']);
     assert.ok(await page.$eval('.emu-bar', (e) => e.getBoundingClientRect().height < 60), 'one row');
     assert.deepEqual(await page.$$eval('.emu-bar .key', (l) => l.filter((e) => e.offsetParent && e.scrollWidth > e.clientWidth + 1).map((e) => e.id)), [], 'no word cut');

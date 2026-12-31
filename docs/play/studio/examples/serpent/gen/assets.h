@@ -24,7 +24,7 @@
 #define SPR_COUNT          17
 
 /* assets/tiles.json: tiles (0..63 are the font, in screen-code order), for bb_set_tile() */
-#define TILE_ROCK       65
+#define TILE_OBSTACLE   65
 #define TILE_HEAD       66
 #define TILE_BODY       67
 #define TILE_APPLE      68

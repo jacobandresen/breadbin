@@ -1,4 +1,4 @@
-/* Brawler's rules (blip-spec's brawler.spec) played on the game. */
+/* Brawler's rules (blip-spec's brawler) played on the game. */
 #include <math.h>
 #include "spec.h"
 #include "game.h"
@@ -14,11 +14,10 @@ static int last_pushed_back;
 static int last_second_underway;
 static int last_p1_was_left;
 static int other_bolt_pending;
+static int other_strikes_too; /* with the blow that comes next */
 static double parry_delay;
 static int parry_pending;
 static unsigned char opp_guard_joy;
-static int opp_hurt_flag;
-static unsigned int opp_hp_start;
 static int ease_before_think;
 static int ease_before_guard;
 
@@ -59,6 +58,7 @@ static void place_default(void) {
   fx[0] = STAGE_LEFT + (STAGE_W - MELEE) / 2;
   fx[1] = fx[0] + MELEE;
   fy[0] = fy[1] = FLOOR_SUB;
+  up[0] = up[1] = 0;
   facing[0] = 0;
   facing[1] = 1;
 }
@@ -79,11 +79,10 @@ void spec_start(void) {
   last_pushed_back = 0;
   last_second_underway = 0;
   last_p1_was_left = 1;
-  other_bolt_pending = 0;
+  other_bolt_pending = other_strikes_too = 0;
   parry_delay = 0;
   parry_pending = 0;
   opp_guard_joy = thinks = was_hit = had = 0;
-  opp_hurt_flag = 0;
   ease_before_think = 0;
   ease_before_guard = 0;
 
@@ -93,7 +92,6 @@ void spec_start(void) {
   gtimer = 0;
   place_default();
   keep_ai_quiet();
-  opp_hp_start = fhp[1];
   frames(1);
 }
 
@@ -107,7 +105,6 @@ static void set_fighter(unsigned char id) {
   place_default();
   opp_guard_joy = 0;
   keep_ai_quiet();
-  opp_hp_start = fhp[1];
 }
 
 /* Measure an attack from P1: startup, recovery on miss, and damage dealt. */
@@ -132,6 +129,10 @@ static void do_attack_bits(unsigned char bits) {
     other_bolt_pending = 0;
     start_attack(1, ATK_TRICK1, 0);
   }
+  if (other_strikes_too) {
+    other_strikes_too = 0;
+    start_attack(1, atk_id, 0);
+  }
 
   for (n = 1; n <= 120; ++n) {
     if (fhp[1] != hp_before && hit_frame < 0) hit_frame = n;
@@ -146,7 +147,6 @@ static void do_attack_bits(unsigned char bits) {
   if (total == 0) total = 120;
 
   last_dmg = (int)hp_before - (int)fhp[1];
-  if (fhp[1] < opp_hp_start) opp_hurt_flag = 1;
   last_hits_after = atk_startup[atk_id] / 50.0;
   last_open_after = (atk_recovery[atk_id] + 2) / 50.0;
   last_pushed_back = (fx[0] < x0_before);
@@ -220,7 +220,6 @@ static void do_motion_trick(int which) {
     frames(1);
   }
   last_dmg = (int)hp_before - (int)fhp[1];
-  if (fhp[1] < opp_hp_start) opp_hurt_flag = 1;
 }
 
 static void do_run(const char *seq) {
@@ -273,6 +272,16 @@ static void do_jump_attack(unsigned char btn) {
   last_dmg = (int)hp_before - (int)fhp[1];
 }
 
+/* Which fighter that is (their names on the screen are six letters), or ROSTER */
+static unsigned char fighter_named(const char *name) {
+  static const char *const names[ROSTER] = {
+    "Ryuka", "Brutus",  "Kestrel", "Jade",  "Regent",
+    "Kite",  "Aurelia", "Mack",    "Drake", "Lancer"};
+  unsigned char i;
+  for (i = 0; i < ROSTER && strcmp(name, names[i]); ++i);
+  return i;
+}
+
 int spec_given(const char *words, double v) {
   int n = (int)lround(v);
   if (IS("a new round")) {
@@ -309,12 +318,9 @@ int spec_given(const char *words, double v) {
     opp_guard_joy = 0;
     fst[1] = ST_IDLE;
     keep_ai_quiet();
-  } else if (IS("other crouches")) {
-    opp_guard_joy = BB_DOWN;
-    fst[1] = ST_CROUCH;
-    keep_ai_quiet();
   } else if (IS("other is in the air")) {
     fy[1] = FLOOR_SUB - 480;
+    up[1] = 1;
     fvy[1] = -20;
   } else if (IS("other against the wall")) {
     fx[1] = STAGE_RIGHT;
@@ -323,34 +329,8 @@ int spec_given(const char *words, double v) {
     facing[1] = 1;
   } else if (IS("other has taken blows in a row")) {
     combo_hits[1] = (unsigned char)n;
-  } else if (IS("Ryuka"))
-    set_fighter(F_RYUKA);
-  else if (IS("Brutus"))
-    set_fighter(F_BRUTUS);
-  else if (IS("Kestrel"))
-    set_fighter(F_KESTREL);
-  else if (IS("Giotto"))
-    set_fighter(F_GIOTTO);
-  else if (IS("Webber"))
-    set_fighter(F_WEBBER);
-  else if (IS("Gamma"))
-    set_fighter(F_GAMMA);
-  else if (IS("Zenith"))
-    set_fighter(F_ZENITH);
-  else if (IS("Jade"))
-    set_fighter(F_JADE);
-  else if (IS("Regent"))
-    set_fighter(F_REGENT);
-  else if (IS("Kite"))
-    set_fighter(F_KITE);
-  else if (IS("Aurelia"))
-    set_fighter(F_AURELIA);
-  else if (IS("Mack"))
-    set_fighter(F_MACK);
-  else if (IS("Drake"))
-    set_fighter(F_DRAKE);
-  else if (IS("Lancer"))
-    set_fighter(F_LANCER);
+  } else if (fighter_named(words) < ROSTER)
+    set_fighter(fighter_named(words));
   else if (IS("other is in the middle of a blow")) {
     fst[1] = ST_ATK;
     fatk[1] = ATK_HKICK;
@@ -361,20 +341,17 @@ int spec_given(const char *words, double v) {
     fhp[0] = (unsigned int)n;
   } else if (IS("other health")) {
     fhp[1] = (unsigned int)n;
-    opp_hp_start = fhp[1];
   } else if (IS("other has lately lost")) {
     recent_dmg[1] = (unsigned int)n;
     recent_dec[1] = 0;
   } else if (IS("other has been dizzy")) {
     been_dizzy[1] = (unsigned char)(n != 0);
+  } else if (IS("other strikes the same way at the same moment")) {
+    other_strikes_too = 1;
   } else if (IS("other throws a bolt too")) {
     other_bolt_pending = 1;
     fid[1] = F_RYUKA;
     fhp[1] = roster[F_RYUKA].hp;
-  } else if (IS("against Zenith")) {
-    fid[1] = F_ZENITH;
-    fhp[1] = roster[F_ZENITH].hp;
-    opp_hp_start = fhp[1];
   } else if (IS("seconds left")) {
     round_timer = (unsigned int)lround(v * 50.0);
   } else if (IS("round has had its first blow")) {
@@ -383,7 +360,6 @@ int spec_given(const char *words, double v) {
     bout = (unsigned char)(n - 1);
     fid[1] = ladder[bout];
     fhp[1] = roster[fid[1]].hp;
-    opp_hp_start = fhp[1];
   } else if (IS("rounds won")) {
     rounds_won = (unsigned char)n;
   } else if (IS("rounds lost")) {
@@ -590,19 +566,10 @@ int spec_when(const char *words, double v) {
       step_n(1);
     }
     hold(1, 0);
-  } else if (IS("do nothing"))
-    step_n(10);
-  else if (IS("other's first trick lands")) {
-    int k;
-    start_attack(1, ATK_TRICK1, 0);
-    for (k = 0; k < 40; ++k) {
-      if (fst[1] == ST_IDLE && !fbon[1]) break;
-      keep_ai_quiet();
-      frames(1);
-    }
   } else if (IS("eat the fruit")) {
     fx[0] = FRUIT_X;
     fy[0] = FLOOR_SUB;
+    up[0] = 0;
     step_n(2);
   } else if (IS("lose the fight")) {
     if (gstate == GS_BOW) {
@@ -680,10 +647,7 @@ static int stage_match(const char *s, unsigned char stg) {
   if (!strcmp(s, "island")) return stg == ROOM_THE_ISLAND;
   if (!strcmp(s, "docks")) return stg == ROOM_THE_DOCKS;
   if (!strcmp(s, "air base")) return stg == ROOM_AIR_BASE;
-  if (!strcmp(s, "bath house")) return stg == ROOM_BATH_HOUSE;
   if (!strcmp(s, "rooftop")) return stg == ROOM_ROOFTOP;
-  if (!strcmp(s, "river village")) return stg == ROOM_RIVER_VLG;
-  if (!strcmp(s, "crystal fortress")) return stg == ROOM_FORTRESS;
   if (!strcmp(s, "moonlit temple")) return stg == ROOM_TEMPLE;
   if (!strcmp(s, "street")) return stg == ROOM_THE_STREET;
   if (!strcmp(s, "pagoda")) return stg == ROOM_PAGODA;
@@ -701,9 +665,7 @@ static int trick_match(const char *s, unsigned char trk) {
   if (!strcmp(s, "leaping kick")) return trk == TRK_LEAP;
   if (!strcmp(s, "flurry")) return trk == TRK_FLURRY;
   if (!strcmp(s, "slide")) return trk == TRK_SLIDE;
-  if (!strcmp(s, "call for help")) return trk == TRK_BROTHERS;
   if (!strcmp(s, "step")) return trk == TRK_STEP;
-  if (!strcmp(s, "laser")) return trk == TRK_LASER;
   if (!strcmp(s, "drive-by")) return trk == TRK_DRIVEBY;
   if (!strcmp(s, "nunchaku")) return trk == TRK_NUNCHAKU;
   if (!strcmp(s, "one-inch punch")) return trk == TRK_ONEINCH;
@@ -787,12 +749,6 @@ int spec_fact(const char *words, double *v) {
     *v = bb_abs(fx[1] - fx[0]) / 16.0 / HEIGHT;
   else if (IS("is behind the other"))
     *v = last_p1_was_left ? (fx[0] > fx[1]) : (fx[0] < fx[1]);
-  else if (IS("other is webbed"))
-    *v = (web_t[1] > 0);
-  else if (IS("brothers came"))
-    *v = bro_came[0];
-  else if (IS("other is hurt"))
-    *v = (fhp[1] < opp_hp_start || opp_hurt_flag);
   else if (IS("rounds won"))
     *v = rounds_won;
   else if (IS("rounds lost"))
@@ -809,12 +765,9 @@ int spec_fact(const char *words, double *v) {
       mask |= (1u << ladder[i]);
     }
     *v = ok;
-  } else if (IS("opponent is Brutus"))
-    *v = (ladder[bout] == F_BRUTUS);
-  else if (IS("opponent is Gamma"))
-    *v = (ladder[bout] == F_GAMMA);
-  else if (IS("opponent is Zenith"))
-    *v = (ladder[bout] == F_ZENITH);
+  } else if (!strncmp(words, "opponent is ", 12) &&
+             fighter_named(words + 12) < ROSTER)
+    *v = ladder[bout] == fighter_named(words + 12);
   else if (IS("same place twice running")) {
     int same = 0;
     for (i = 1; i < LADDER_LEN; ++i) {

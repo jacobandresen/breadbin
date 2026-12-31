@@ -1,4 +1,4 @@
-/* blip-ai 1.1.0 (MIT) - thinking for small games, in C that a C64 can run (cc65).
+/* blip-ai 2.0.0 (MIT) - thinking for small games, in C that a C64 can run (cc65).
  *
  * This file is the whole interface. Each .c file explains how its part works,
  * index.html what it is good for, and test/test.c shows what it promises.
@@ -42,6 +42,10 @@ ai_byte ai_dice(ai_word *seed, ai_byte n);
 /* Ways to step. Counted from 1, so 0 can mean no step at all. */
 enum { AI_STAY, AI_UP, AI_RIGHT, AI_DOWN, AI_LEFT };
 
+/* For `walls`: nobody can leave the cell this way. A floor that is jumped up through but
+ * not fallen down through has AI_SHUT(AI_DOWN) on top of it. */
+#define AI_SHUT(way) (1 << (way))
+
 #define AI_FAR  254 /* in `steps`: no way there, or not worked out yet */
 #define AI_WALL 255 /* in `steps`: nobody can be here */
 
@@ -50,10 +54,11 @@ enum { AI_STAY, AI_UP, AI_RIGHT, AI_DOWN, AI_LEFT };
 typedef struct {
   ai_word cells;        /* how many cells there are */
   ai_byte wide;         /* how many of them make a row */
-  const ai_byte *walls; /* not 0 where nobody can go. The outermost cells must be walls */
+  const ai_byte *walls; /* 1 where nobody can be, or else the AI_SHUTs of the cell, added up:
+                           0 is open all round. The outermost cells must be walls */
   ai_byte *steps;       /* the answer: steps to the nearest goal, AI_FAR or AI_WALL */
   ai_word *queue;       /* room to work in */
-  ai_word next, end;    /* what is still to be done in the queue; not the caller's */
+  ai_word *next, *end;  /* what is still to be done in the queue; not the caller's */
 } AiMap;
 
 /* Starts a new map: no goals, and nothing worked out. Do it when a wall or a goal
@@ -68,6 +73,9 @@ void ai_map_goal(AiMap *m, ai_word cell);
  * right. */
 ai_byte ai_map_flood(AiMap *m, ai_word cells);
 
+/* The cell beside `cell`, for AI_UP to AI_LEFT. */
+ai_word ai_beside(const AiMap *m, ai_word cell, ai_byte way);
+
 /* The step that leads from `cell` to the nearest goal, on a shortest way. AI_STAY at
  * the goal, and where no way leads there. */
 ai_byte ai_map_to(const AiMap *m, ai_word cell);
@@ -75,6 +83,71 @@ ai_byte ai_map_to(const AiMap *m, ai_word cell);
 /* The step that leads farthest from the goals. AI_STAY in a dead end: it looks no
  * farther than one step. */
 ai_byte ai_map_from(const AiMap *m, ai_word cell);
+
+/* ── floors: a room seen from the side, for those who walk, jump and leap ── */
+
+/* In use, for a hunter in a room with a wall round it, where a cell is a column of a
+ * floor:
+ *
+ *   for (i = 0; i < CELLS; ++i)
+ *     walls[i] = is_wall(i) ? 1 : has_floor(i) ? AI_FLOOR | AI_SHUT(AI_DOWN) : 0;
+ *   ai_floors(walls, CELLS, WIDE);                      then the map as above
+ *
+ *   way = ai_floor_to(&map, hunter->cell);
+ *   if (way == AI_UP)
+ *     jump_up_to(ai_ledge(&map, hunter->cell));
+ *   else if (way & AI_LEAP && no_floor_ahead(hunter))
+ *     leap(way & 7);
+ *   else
+ *     walk(way & 7); */
+
+/* What is in a cell, on top of its AI_SHUTs. Nothing at all is air. */
+#define AI_FLOOR      32  /* a floor. Without AI_SHUT(AI_DOWN) it is a trapdoor. With
+                             AI_SHUT(AI_UP) nobody jumps up from it */
+#define AI_RISE_LEFT  64  /* a slope that is higher on the left, */
+#define AI_RISE_RIGHT 128 /* or on the right. Give it AI_SHUT(AI_UP), but not where it
+                             comes up to the floor above. Where it is level with a floor
+                             it is a floor as well */
+
+#define AI_GAP 3 /* a leap carries this many columns to the side at most */
+
+/* Works out the ways between floors, slopes and holes: adds the AI_SHUTs to what is in
+ * the cells. Once for each room. */
+void ai_floors(ai_byte *walls, ai_word cells, ai_byte wide);
+
+/* As ai_map_to, and how. Added to AI_LEFT and AI_RIGHT: */
+#define AI_LEAP  8  /* over a gap, from the edge */
+#define AI_CLIMB 16 /* up the slope that begins there, not past below it */
+ai_byte ai_floor_to(const AiMap *m, ai_word cell);
+
+/* Where to jump to from `cell`, when the way is up: the floor over it, or the end of one
+ * at most AI_GAP columns beside that, whichever is nearer the goal. */
+ai_word ai_ledge(const AiMap *m, ai_word cell);
+
+/* ── traps: the ways out, and who shuts which ── */
+
+/* In use, for three wolves around a hare:
+ *
+ *   for (way = AI_UP; way <= AI_LEFT; ++way) {
+ *     cell = ai_out(&map, hare, way, 4);
+ *     if (cell != hare) post[posts++] = cell;
+ *   }
+ *   if (posts > 3) return;                              the hare would get away
+ *   for (i = 0; i < posts; ++i)
+ *     for (w = 0; w < 3; ++w) off[i * 3 + w] = steps_from(wolf[w], post[i]);
+ *   ai_share(off, posts, 3, who);                       wolf who[i] goes to post[i] */
+
+/* Where somebody gets to who leaves `cell` by `way` and goes on for `steps` steps:
+ * straight on where that is open, and round the corner where it is not. It is `cell`
+ * itself when that is no way out: shut, or a dead end sooner than that. Only `wide` and
+ * `walls` of the map are looked at. */
+ai_word ai_out(const AiMap *m, ai_word cell, ai_byte way, ai_byte steps);
+
+/* Who goes where, so that the last of them is there soon. `off` says how far each hunter
+ * is from each place, place by place: hunter h is off[place * hunters + h] from it, and
+ * AI_FAR is too far. who[place] becomes the hunter, or `hunters` when nobody is left who
+ * can. */
+void ai_share(const ai_byte *off, ai_byte places, ai_byte hunters, ai_byte *who);
 
 /* ── aiming: the way to something, as one byte ── */
 

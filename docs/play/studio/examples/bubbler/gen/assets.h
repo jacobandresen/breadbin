@@ -48,31 +48,33 @@
 #define SPR_COUNT                41
 
 /* assets/tiles.json: tiles (0..63 are the font, in screen-code order), for bb_set_tile() */
-#define TILE_WALL         64
-#define TILE_WALL_R       65
-#define TILE_DUSK         66
-#define TILE_DUSK_2       67
-#define TILE_DUSK_3       68
-#define TILE_DUSK_4       69
-#define TILE_COIN         76
-#define TILE_HEART        77
-#define TILE_TITLE_BUBBLE 78
-#define TILE_LOGO         95
-#define TILE_EMPTY        100
-#define TILE_LEFT         102
-#define TILE_MIDDLE       104
-#define TILE_RIGHT        106
-#define TILE_SLOPE        108
-#define TILE_SLOPE_2      110
-#define TILE_SLOPE_FOOT   112
-#define TILE_SLOPE_FOOT_2 114
-#define TILE_TRAP         116
-#define TILE_TRAP_OPEN    118
-#define TILE_PINS         120
-#define TILE_PINS_WARN    122
-#define TILE_PINS_UP      124
-#define TILE_SPRING       126
-#define TILE_WATER        128
+#define TILE_WALL                    64
+#define TILE_WALL_R                  65
+#define TILE_DUSK                    66
+#define TILE_DUSK_2                  67
+#define TILE_DUSK_3                  68
+#define TILE_DUSK_4                  69
+#define TILE_HUSH                    70
+#define TILE_HUFF                    71
+#define TILE_COIN                    76
+#define TILE_HEART                   77
+#define TILE_TITLE_BUBBLE            78
+#define TILE_LOGO                    95
+#define TILE_EMPTY                   100
+#define TILE_LEFT                    102
+#define TILE_PLATFORM                104
+#define TILE_RIGHT                   106
+#define TILE_SLOPE_DOWN_TO_THE_LEFT  108
+#define TILE_SLOPE_DOWN_TO_THE_RIGHT 110
+#define TILE_SLOPE_FOOT              112
+#define TILE_SLOPE_FOOT_2            114
+#define TILE_TRAPDOOR                116
+#define TILE_TRAP_OPEN               118
+#define TILE_PINS                    120
+#define TILE_PINS_WARN               122
+#define TILE_PINS_UP                 124
+#define TILE_WATERFALL_S_TOP         126
+#define TILE_WATERFALL               128
 
 /* assets/tiles.json: tile flags, for bb_fget() and bb_flags_at() */
 #define FLAG_SOLID 0x01
@@ -110,13 +112,14 @@ extern const unsigned char room_ledges[15];
 extern const unsigned char room_tune[15];
 
 /* assets/music.json: songs, for bb_music() */
-#define SONG_THEME   0
-#define SONG_BOUNCE  1
-#define SONG_CASCADE 2
-#define SONG_SLIDE   3
-#define SONG_CLEVER  4
-#define SONG_TECHNO  5
-#define SONG_HURRY   6
+#define SONG_THEME    0
+#define SONG_BOUNCE   1
+#define SONG_CASCADE  2
+#define SONG_SLIDE    3
+#define SONG_CLEVER   4
+#define SONG_TECHNO   5
+#define SONG_CAROUSEL 6
+#define SONG_TIPTOE   7
 
 /* assets/music.json: patterns, for bb_sfx() */
 #define SFX_JUMP            0
@@ -180,16 +183,38 @@ extern const unsigned char room_tune[15];
 #define SFX_TECHNO_BASS_3   58
 #define SFX_TECHNO_LEAD_4   59
 #define SFX_TECHNO_BASS_4   60
-#define SFX_HURRY_LEAD_1    61
-#define SFX_HURRY_BASS_1    62
-#define SFX_HURRY_DRUMS_1   63
-#define SFX_HURRY_LEAD_2    64
-#define SFX_HURRY_BASS_2    65
-#define SFX_HURRY_LEAD_3    66
-#define SFX_HURRY_BASS_3    67
-#define SFX_HURRY_LEAD_4    68
-#define SFX_HURRY_BASS_4    69
-#define SFX_LETTER          70
-#define SFX_WORD            71
+#define SFX_THEME_DRUMS_2   61
+#define SFX_BOUNCE_DRUMS_2  62
+#define SFX_SLIDE_DRUMS_2   63
+#define SFX_CAROUSEL_BASS_1 64
+#define SFX_CAROUSEL_BASS_2 65
+#define SFX_CAROUSEL_BASS_3 66
+#define SFX_CAROUSEL_BASS_4 67
+#define SFX_CAROUSEL_BASS_5 68
+#define SFX_CAROUSEL_BASS_6 69
+#define SFX_CAROUSEL_BASS_7 70
+#define SFX_CAROUSEL_DRUMS  71
+#define SFX_CAROUSEL_LEAD_1 72
+#define SFX_CAROUSEL_LEAD_2 73
+#define SFX_CAROUSEL_LEAD_3 74
+#define SFX_CAROUSEL_LEAD_4 75
+#define SFX_CAROUSEL_LEAD_5 76
+#define SFX_CAROUSEL_LEAD_6 77
+#define SFX_CAROUSEL_LEAD_7 78
+#define SFX_CAROUSEL_LEAD_8 79
+#define SFX_TIPTOE_BASS_1   80
+#define SFX_TIPTOE_BASS_2   81
+#define SFX_TIPTOE_BASS_3   82
+#define SFX_TIPTOE_BASS_4   83
+#define SFX_TIPTOE_DRUMS_1  84
+#define SFX_TIPTOE_DRUMS_2  85
+#define SFX_TIPTOE_LEAD_1   86
+#define SFX_TIPTOE_LEAD_2   87
+#define SFX_TIPTOE_LEAD_3   88
+#define SFX_TIPTOE_LEAD_4   89
+#define SFX_LETTER          90
+#define SFX_WORD            91
+#define SFX_WHISPER         92
+#define SFX_WHISTLE         93
 
 #endif /* ASSETS_H */

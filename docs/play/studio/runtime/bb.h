@@ -175,10 +175,13 @@ void bb_spr_all_hide(void);
 void __fastcall__ bb_spr_color(unsigned char n, unsigned char color);
 /* Put the picture at `rows` (63 bytes, 3 for each of the 21 lines) into sprite image `img` while the game runs, for
  * more pictures than the 64 images hold. `mirror` turns it to look the other way: a table of 256 bytes with each byte's
- * pixels in reverse, or 0 to leave it. The sprites "loaded while playing" are such pictures: bb_pictures[PIC_...].
- * `color` is the image's own colour from now on. */
+ * pixels in reverse, or 0 to leave it. `color` is the image's own colour from now on. */
 void __fastcall__ bb_spr_load(unsigned char img, const unsigned char *rows,
                               const unsigned char *mirror, unsigned char color);
+/* The sprites "loaded while playing", packed: put the image at `from` (bb_pictures[PIC_...]) into bb_picture_rows, for
+ * bb_spr_load(). Returns where the drawing's next image is, for one of several. */
+const unsigned char *__fastcall__ bb_picture(const unsigned char *from);
+extern unsigned char bb_picture_rows[63];
 /* Set slot `n`'s hardware double-width (`dw`) and double-height (`dh`) flags. */
 void __fastcall__ bb_spr_size(unsigned char n, unsigned char dw,
                               unsigned char dh);
@@ -194,8 +197,8 @@ void __fastcall__ bb_room(unsigned char n);
 /* Room `n`'s 1000 tiles into memory at `to` (BB_SPARE has the room), row after row, 40 to each, and not on the screen:
  * for a game that reads its level from the MAP editor and draws it itself. */
 #define bb_room_get(n, to) bb_unpack(to, bb_rooms[n], 1000)
-/* Unpack `size` bytes to `to`: a byte is itself, but 255 is followed by a count and the byte to repeat (how the Studio
- * packs the rooms, sprites and tiles). */
+/* Unpack `size` bytes to `to`: a byte is itself, but 255 is followed by a count and the byte to repeat, or by 0, a
+ * distance and a count: that many bytes again from so far back (how the Studio packs the rooms, sprites and tiles). */
 void __fastcall__ bb_unpack(unsigned char *to, const unsigned char *from,
                             unsigned int size);
 extern const unsigned char *const bb_rooms[];
@@ -221,8 +224,6 @@ void __fastcall__ bb_tile_color_at(unsigned char cx, unsigned char cy,
 void __fastcall__ bb_scroll_down(unsigned char top, unsigned char bot);
 /* Charset animation: rotate tile `t`'s 8x8 pixels down by 1 pixel in-place (animates every copy on screen!). */
 void __fastcall__ bb_char_scroll_down(unsigned char t);
-/* Charset animation: rotate tile `t`'s 8x8 pixels left by 1 pixel in-place (animates every copy on screen!). */
-void __fastcall__ bb_char_scroll_left(unsigned char t);
 /* The flags of tile `t` (the FLAG_ bits ticked in the TILES editor). */
 #define bb_fget(t) (bb_tile_flags[(unsigned char)(t)])
 /* The flags of the tile under screen pixel x, y (0 off the screen). */
@@ -257,6 +258,10 @@ void __fastcall__ bb_sfx(unsigned char n);
 
 /* bb_music(BB_STOP) stops the music. */
 #define BB_STOP 0xff
+
+/* The music hurries: every step of a song is `n` frames shorter, until bb_hurry(0). */
+#define bb_hurry(n) (bb_hurry_by = (n))
+extern unsigned char bb_hurry_by;
 
 /* ── pixels: the bitmap mode ──────────────────────────────────────────── */
 

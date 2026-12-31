@@ -3,7 +3,7 @@
  *
  *   joystick left/right  move the bat (two quick taps: dash)      fire or up  serve the ball
  *
- * The rules are blip's (blip-spec's bouncer.spec). Break every brick to clear the level: steel takes two hits, a bomb
+ * The rules are blip's (blip-spec's bouncer). Break every brick to clear the level: steel takes two hits, a bomb
  * takes its neighbours along. Bricks broken before the ball is back on the bat pay up to five times. Prizes fall:
  * In the lane behind the wall a bell glides to and fro: each ring before the ball is back on the bat pays more.
  *   W a wide bat   N a narrow one   S a slower ball   M three balls   F fire: through the bricks   L a life

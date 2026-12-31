@@ -91,7 +91,10 @@ export function createPad(root, send, { port = 2, keys: some = true, sideways = 
     if (down) buzz(4);
   });
   const beside = matchMedia(sideways);
-  const layout = () => deck.setAttribute('layout', beside.matches ? 'landscape' : 'upright');
+  const layout = () => {
+    deck.setAttribute('layout', beside.matches ? 'landscape' : 'upright');
+    deck.setAttribute('reach', beside.matches ? 48 : 200); // a thumb lands without looking: upright the whole deck takes it
+  };
   layout();
   beside.addEventListener('change', layout);
 

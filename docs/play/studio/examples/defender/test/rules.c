@@ -1,4 +1,4 @@
-/* Defender's rules (blip-spec's defender.spec) played on the game. */
+/* Defender's rules (blip-spec's defender) played on the game. */
 #include <math.h>
 #include "spec.h"
 #include "game.h"

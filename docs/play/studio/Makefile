@@ -1,27 +1,27 @@
-# Native command-line builds for all 14 C64 games (without Breadbin Studio):
+# Native command-line builds for all 13 C64 games (without Breadbin Studio):
 #
-#   make               # build all 14 C64 .prg files (cc65)
+#   make               # build all 13 C64 .prg files (cc65)
 #   make <game>        # build examples/<game>/game.prg
-#   make native        # build all 14 native executables for this OS (SDL2, no emulator!)
-#   make mac           # build all 14 native macOS executables (examples/<game>/game-mac)
-#   make linux         # build all 14 native Linux executables (examples/<game>/game-linux)
+#   make native        # build all 13 native executables for this OS (SDL2, no emulator!)
+#   make mac           # build all 13 native macOS executables (examples/<game>/game-mac)
+#   make linux         # build all 13 native Linux executables (examples/<game>/game-linux)
 #   make run-<game>    # build and play <game> natively on Linux or macOS
 #   make install-<game>   # <game> among your desktop's applications (~/Applications on macOS, XDG on Linux; uninstall-<game> takes it out)
-#   make test-native   # headless smoke-test all 14 native builds (test-mac / test-linux also work)
-#   make playtest      # run automated C64 playtester across all 14 games
+#   make test-native   # headless smoke-test all 13 native builds (test-mac / test-linux also work)
+#   make playtest      # run automated C64 playtester across all 13 games
 #   make graphics      # how far each game's pictures are from Blip's, as numbers
 #   make look-<game>   # one game: its assets and program made again, its score and its sheet target/graphics/<game>.png
-#   make rules         # play every game's rules (<game>.spec in the blip-spec repository) on its C code
+#   make rules         # play every game's rules (games/<game> in the blip-spec repository) on its C code
 #   make rules-<game>  # one game's
 #   make players-<game> # the program blip-spec's players play the game through (test/players.mjs)
 #   make clean         # remove built binaries and object files
 
-GAMES = bubbler bouncer rally serpent adder defender meteors kubo warlock raider rounds orbit brawler coast
+GAMES = bubbler bouncer rally serpent adder defender meteors kubo warlock raider orbit brawler coast
 PIXEL_GAMES = adder meteors orbit
 
 BLIP      ?= ../../../../blip
 # The release of blip-spec the games keep, fetched the first time (BLIP_SPEC=<a checkout of it> plays the rules there).
-SPEC_VERSION = v1.4.0
+SPEC_VERSION = v2.1.0
 BLIP_SPEC ?= ../../../target/blip-spec/$(SPEC_VERSION)
 
 UNAME_S    := $(shell uname -s)
@@ -52,22 +52,22 @@ RT_PIXEL = $(RT_BASE) runtime/bbpixel.c runtime/bbdraw.s
 # made into a library, of which a game gets the files it calls
 PARTS = bbmath.c $(notdir $(wildcard runtime/ai/*.c))
 
-.PHONY: $(addprefix look-,bubbler bouncer rally serpent adder defender meteors kubo warlock raider rounds orbit brawler coast) all c64 native mac linux test-native test-mac test-linux playtest graphics rules clean $(GAMES) $(addprefix build-,$(GAMES)) $(addprefix rules-,$(GAMES)) $(addprefix players-,$(GAMES)) $(addprefix native-,$(GAMES)) $(addprefix mac-,$(GAMES)) $(addprefix linux-,$(GAMES)) $(addprefix run-,$(GAMES)) $(addprefix install-,$(GAMES)) $(addprefix uninstall-,$(GAMES))
+.PHONY: $(addprefix look-,$(GAMES)) all c64 native mac linux test-native test-mac test-linux playtest graphics rules clean $(GAMES) $(addprefix build-,$(GAMES)) $(addprefix rules-,$(GAMES)) $(addprefix players-,$(GAMES)) $(addprefix native-,$(GAMES)) $(addprefix mac-,$(GAMES)) $(addprefix linux-,$(GAMES)) $(addprefix run-,$(GAMES)) $(addprefix install-,$(GAMES)) $(addprefix uninstall-,$(GAMES))
 
 all: c64
 c64: $(GAMES)
 
 ifneq ($(filter rules%,$(MAKECMDGOALS)),)
-ifeq ($(origin BLIP_SPEC)$(wildcard $(BLIP_SPEC)/*.spec),file)
+ifeq ($(origin BLIP_SPEC)$(wildcard $(BLIP_SPEC)/games),file)
 $(shell git -c advice.detachedHead=false clone -q --depth 1 -b $(SPEC_VERSION) https://github.com/jacobandresen/blip-spec $(BLIP_SPEC))
 endif
-ifeq ($(wildcard $(BLIP_SPEC)/*.spec),)
+ifeq ($(wildcard $(BLIP_SPEC)/games),)
 $(error no specs in $(BLIP_SPEC))
 endif
 endif
 
-# The shared rules a game's spec names.
-shared_specs = $(patsubst %,$(BLIP_SPEC)/shared/%.spec,$(shell sed -n 's/^shares *//p' $(BLIP_SPEC)/$1.spec 2>/dev/null | sed 's/ *\#.*//; s/ /-/g'))
+# A game's own pages, and those that all may share.
+spec_of = $(wildcard $(BLIP_SPEC)/games/$1/*.md $(BLIP_SPEC)/shared/*.md)
 # What a game is made of; a program is built again when one of them is newer.
 RUNTIME = $(wildcard runtime/*.[chs] runtime/ai/*.[ch])
 AI = -I runtime/ai $(wildcard runtime/ai/*.c)
@@ -85,7 +85,7 @@ $(addprefix build-,$(GAMES)): build-%:
 	rm -rf $(OBJ)/$* && mkdir -p $(OBJ)/$* && cp examples/$*/src/*.[chs] examples/$*/gen/*.[chs] $(RUNTIME) $(OBJ)/$* 2>/dev/null; \
 	OUT=$$PWD/examples/$*; export CC65_HOME=$(CC65_H); cd $(OBJ)/$* && $(CL65ABS) -t c64 -Oirs -Cl -c $(PARTS) && $(CC65_H)/bin/ar65 r parts.lib $(PARTS:.c=.o) && \
 	$(CL65ABS) -t c64 -Oirs -Cl \
-	  -Wl -D,__HIMEM__=0xC000,-D,__STACKSIZE__=0x400 -m $$OUT/game.map -o $$OUT/game.prg $$(basename -a $$C64_SRCS $$RT_SRCS) parts.lib
+	  -Wl -D,__HIMEM__=0xC000,-D,__STACKSIZE__=0x100 -m $$OUT/game.map -o $$OUT/game.prg $$(basename -a $$C64_SRCS $$RT_SRCS) parts.lib
 	@echo "C64   examples/$*/game.prg ($$(wc -c < examples/$*/game.prg) bytes)"
 
 define build_native
@@ -147,6 +147,7 @@ $(addprefix look-,$(GAMES)): look-%:
 
 # Every game that has its rules connected is played, also after one that breaks a rule; the others are named. A game that
 # kept its rules is played again only when its code, its rules.c, the runner, the runtime or its spec is newer (all: make -B rules).
+# Its assets/levels.md is the spec's (BLIP_SPEC=... node tools/studio/make-examples.mjs takes it from there).
 RULED = $(patsubst examples/%/test/rules.c,%,$(wildcard examples/*/test/rules.c))
 rules:
 	@$(MAKE) -s -k $(addprefix rules-,$(RULED))
@@ -167,10 +168,11 @@ $(patsubst %,$(RULES)/%-play,$(GAMES)): $(RULES)/%-play: $$(call stage_src,$$*) 
 $(addprefix rules-,$(GAMES)): rules-%: $(KEPT)/%.kept
 
 $(patsubst %,$(KEPT)/%.kept,$(GAMES)): $(KEPT)/%.kept: $$(call stage_src,$$*) test/spec.c \
-  $(BLIP_SPEC)/%.spec $$(call shared_specs,$$*)
+  $$(call spec_of,$$*)
 	@mkdir -p $(KEPT)
 	@$(call staged,$*) test/spec.c -o $(RULES)/$* $(SDL_LD) -lm
-	@$(RULES)/$* $(BLIP_SPEC)/$*.spec
+	@$(RULES)/$* $(BLIP_SPEC)/games/$*
+	@$(if $(wildcard examples/$*/assets/levels.md),cmp $(BLIP_SPEC)/games/$*/levels.md examples/$*/assets/levels.md)
 	@touch $@
 
 clean:

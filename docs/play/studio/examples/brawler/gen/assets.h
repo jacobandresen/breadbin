@@ -33,41 +33,93 @@
 #define SPR_CAR_FRONT       26
 #define SPR_COUNT           27
 
-/* assets/sprites.json: pictures, for bb_spr_load(): bb_pictures[PIC_...] */
-#define PIC_GI_STAND    0
-#define PIC_GI_WALK     4
-#define PIC_GI_CROUCH   8
-#define PIC_GI_GUARD    12
-#define PIC_GI_HURT     16
-#define PIC_GI_DOWN     20
-#define PIC_GI_PUNCH    24
-#define PIC_GI_KICK     28
-#define PIC_GI_UPPER    32
-#define PIC_GI_SWEEP    36
-#define PIC_GI_JUMP     40
-#define PIC_BARE_STAND  44
-#define PIC_BARE_WALK   48
-#define PIC_BARE_CROUCH 52
-#define PIC_BARE_GUARD  56
-#define PIC_BARE_HURT   60
-#define PIC_BARE_DOWN   64
-#define PIC_BARE_PUNCH  68
-#define PIC_BARE_KICK   72
-#define PIC_BARE_UPPER  76
-#define PIC_BARE_SWEEP  80
-#define PIC_BARE_JUMP   84
-#define PIC_SUIT_STAND  88
-#define PIC_SUIT_WALK   92
-#define PIC_SUIT_CROUCH 96
-#define PIC_SUIT_GUARD  100
-#define PIC_SUIT_HURT   104
-#define PIC_SUIT_DOWN   108
-#define PIC_SUIT_PUNCH  112
-#define PIC_SUIT_KICK   116
-#define PIC_SUIT_UPPER  120
-#define PIC_SUIT_SWEEP  124
-#define PIC_SUIT_JUMP   128
-extern const unsigned char bb_pictures[132][63];
+/* assets/sprites.json: pictures, for bb_picture(): bb_pictures[PIC_...] */
+#define PIC_GI_STAND       0
+#define PIC_GI_WALK        1
+#define PIC_GI_CROUCH      2
+#define PIC_GI_GUARD       3
+#define PIC_GI_HURT        4
+#define PIC_GI_REEL        5
+#define PIC_GI_FALL        6
+#define PIC_GI_DOWN        7
+#define PIC_GI_PUNCH       8
+#define PIC_GI_HOOK        9
+#define PIC_GI_UPPER       10
+#define PIC_GI_CHAMBER     11
+#define PIC_GI_KICK        12
+#define PIC_GI_HIKICK      13
+#define PIC_GI_SWEEP       14
+#define PIC_GI_JUMP        15
+#define PIC_GI_FLYKICK     16
+#define PIC_GIANT_STAND    17
+#define PIC_GIANT_WALK     18
+#define PIC_GIANT_CROUCH   19
+#define PIC_GIANT_GUARD    20
+#define PIC_GIANT_HURT     21
+#define PIC_GIANT_REEL     22
+#define PIC_GIANT_FALL     23
+#define PIC_GIANT_DOWN     24
+#define PIC_GIANT_PUNCH    25
+#define PIC_GIANT_HOOK     26
+#define PIC_GIANT_UPPER    27
+#define PIC_GIANT_CHAMBER  28
+#define PIC_GIANT_KICK     29
+#define PIC_GIANT_HIKICK   30
+#define PIC_GIANT_SWEEP    31
+#define PIC_GIANT_JUMP     32
+#define PIC_GIANT_FLYKICK  33
+#define PIC_RANGER_STAND   34
+#define PIC_RANGER_WALK    35
+#define PIC_RANGER_CROUCH  36
+#define PIC_RANGER_GUARD   37
+#define PIC_RANGER_HURT    38
+#define PIC_RANGER_REEL    39
+#define PIC_RANGER_FALL    40
+#define PIC_RANGER_DOWN    41
+#define PIC_RANGER_PUNCH   42
+#define PIC_RANGER_HOOK    43
+#define PIC_RANGER_UPPER   44
+#define PIC_RANGER_CHAMBER 45
+#define PIC_RANGER_KICK    46
+#define PIC_RANGER_HIKICK  47
+#define PIC_RANGER_SWEEP   48
+#define PIC_RANGER_JUMP    49
+#define PIC_RANGER_FLYKICK 50
+#define PIC_SUIT_STAND     51
+#define PIC_SUIT_WALK      52
+#define PIC_SUIT_CROUCH    53
+#define PIC_SUIT_GUARD     54
+#define PIC_SUIT_HURT      55
+#define PIC_SUIT_REEL      56
+#define PIC_SUIT_FALL      57
+#define PIC_SUIT_DOWN      58
+#define PIC_SUIT_PUNCH     59
+#define PIC_SUIT_HOOK      60
+#define PIC_SUIT_UPPER     61
+#define PIC_SUIT_CHAMBER   62
+#define PIC_SUIT_KICK      63
+#define PIC_SUIT_HIKICK    64
+#define PIC_SUIT_SWEEP     65
+#define PIC_SUIT_JUMP      66
+#define PIC_SUIT_FLYKICK   67
+#define PIC_LADY_STAND     68
+#define PIC_LADY_WALK      69
+#define PIC_LADY_CROUCH    70
+#define PIC_LADY_GUARD     71
+#define PIC_LADY_HURT      72
+#define PIC_LADY_REEL      73
+#define PIC_LADY_FALL      74
+#define PIC_LADY_DOWN      75
+#define PIC_LADY_PUNCH     76
+#define PIC_LADY_HOOK      77
+#define PIC_LADY_UPPER     78
+#define PIC_LADY_CHAMBER   79
+#define PIC_LADY_KICK      80
+#define PIC_LADY_HIKICK    81
+#define PIC_LADY_SWEEP     82
+#define PIC_LADY_JUMP      83
+#define PIC_LADY_FLYKICK   84
+extern const unsigned char *const bb_pictures[85];
 
 /* assets/tiles.json: tiles (0..63 are the font, in screen-code order), for bb_set_tile() */
 #define TILE_HP          64
@@ -82,6 +134,8 @@ extern const unsigned char bb_pictures[132][63];
 #define TILE_JET         80
 #define TILE_LOGO        95
 #define TILE_DIGIT       96
+#define TILE_CONCRETE    215
+#define TILE_COLUMN      217
 #define TILE_SOLID       236
 #define TILE_SLOPE_UP    237
 #define TILE_SLOPE_DOWN  238
@@ -98,6 +152,8 @@ extern const unsigned char bb_pictures[132][63];
 #define TILE_JET_WINDOW  249
 #define TILE_JET_NOSE    250
 #define TILE_JET_FIN     251
+#define TILE_CRATES      252
+#define TILE_POST        254
 
 /* assets/tiles.json: tile flags, for bb_fget() and bb_flags_at() */
 #define FLAG_SOLID 0x01
@@ -113,115 +169,113 @@ extern const unsigned char bb_pictures[132][63];
 #define MORE_FACE_RYUKA  0
 #define MORE_FACE_BRUTUS 2
 #define MORE_FACE_KESTRL 4
-#define MORE_FACE_GIOTTO 6
-#define MORE_FACE_WEBBER 8
-#define MORE_FACE_GAMMA  10
-#define MORE_FACE_ZENITH 12
-#define MORE_FACE_JADE   14
-#define MORE_FACE_REGENT 32
-#define MORE_FACE_KITE   34
-#define MORE_FACE_AURELA 36
-#define MORE_FACE_MACK   38
-#define MORE_FACE_DRAKE  40
-#define MORE_FACE_LANCER 42
-extern const unsigned char bb_more_tiles[64][8], bb_more_color[64];
+#define MORE_FACE_JADE   6
+#define MORE_FACE_REGENT 8
+#define MORE_FACE_KITE   10
+#define MORE_FACE_AURELA 12
+#define MORE_FACE_MACK   14
+#define MORE_FACE_DRAKE  32
+#define MORE_FACE_LANCER 34
+extern const unsigned char bb_more_tiles[52][8], bb_more_color[52];
 
 /* assets/map.json: rooms, for bb_room() */
 #define ROOM_ARENA      0
 #define ROOM_THE_ISLAND 1
 #define ROOM_THE_DOCKS  2
 #define ROOM_AIR_BASE   3
-#define ROOM_BATH_HOUSE 4
-#define ROOM_ROOFTOP    5
-#define ROOM_RIVER_VLG  6
-#define ROOM_FORTRESS   7
-#define ROOM_TEMPLE     8
-#define ROOM_THE_STREET 9
-#define ROOM_PAGODA     10
-#define ROOM_COLOSSEUM  11
-#define ROOM_COUNT      12
+#define ROOM_ROOFTOP    4
+#define ROOM_TEMPLE     5
+#define ROOM_THE_STREET 6
+#define ROOM_PAGODA     7
+#define ROOM_COLOSSEUM  8
+#define ROOM_COUNT      9
 
 /* assets/map.json: the rooms' own values, by room */
-extern const unsigned char room_sky_high[12];
-extern const unsigned char room_sky_middle[12];
-extern const unsigned char room_sky_low[12];
-extern const unsigned char room_ground[12];
-extern const unsigned char room_people[12];
-extern const unsigned char room_top[12];
-extern const unsigned char room_front[12];
-extern const unsigned char room_hills[12];
-extern const unsigned char room_tune[12];
+extern const unsigned char room_sky_high[9];
+extern const unsigned char room_sky_middle[9];
+extern const unsigned char room_sky_low[9];
+extern const unsigned char room_ground[9];
+extern const unsigned char room_people[9];
+extern const unsigned char room_top[9];
+extern const unsigned char room_front[9];
+extern const unsigned char room_hills[9];
+extern const unsigned char room_end[9];
+extern const unsigned char room_tune[9];
 
 /* assets/music.json: songs, for bb_music() */
 #define SONG_DOCKS      0
-#define SONG_AIR_BASE   1
-#define SONG_BATH_HOUSE 2
+#define SONG_THE_ISLAND 1
+#define SONG_AIR_BASE   2
 #define SONG_ROOFTOP    3
-#define SONG_VILLAGE    4
-#define SONG_FORTRESS   5
-#define SONG_TEMPLE     6
-#define SONG_HOOD       7
-#define SONG_PAGODA     8
-#define SONG_COLOSSEUM  9
-#define SONG_WALKOUT    10
+#define SONG_TEMPLE     4
+#define SONG_HOOD       5
+#define SONG_PAGODA     6
+#define SONG_COLOSSEUM  7
+#define SONG_WALKOUT    8
 
 /* assets/music.json: patterns, for bb_sfx() */
-#define SFX_HIT                0
-#define SFX_BLOCK              1
-#define SFX_SPEC               2
-#define SFX_KO                 3
-#define SFX_DOCKS_1            4
-#define SFX_DOCKS_BASS_1       5
-#define SFX_RIM_5              6
-#define SFX_DOCKS_2            7
-#define SFX_DOCKS_BASS_2       8
-#define SFX_AIR_BASE_1         9
-#define SFX_AIR_BASE_BASS_1    10
-#define SFX_MARCH_5            11
-#define SFX_AIR_BASE_2         12
-#define SFX_AIR_BASE_BASS_2    13
-#define SFX_BATH_HOUSE_1       14
-#define SFX_BATH_HOUSE_BASS_1  15
-#define SFX_RIM_6              16
-#define SFX_BATH_HOUSE_2       17
-#define SFX_BATH_HOUSE_BASS_2  18
-#define SFX_ROOFTOP_1          19
-#define SFX_ROOFTOP_BASS_1     20
-#define SFX_PUSH_5             21
-#define SFX_ROOFTOP_2          22
-#define SFX_ROOFTOP_BASS_2     23
-#define SFX_VILLAGE_1          24
-#define SFX_VILLAGE_BASS_1     25
-#define SFX_VILLAGE_2          26
-#define SFX_VILLAGE_BASS_2     27
-#define SFX_FORTRESS_1         28
-#define SFX_FORTRESS_BASS_1    29
-#define SFX_CHIME_6            30
-#define SFX_FORTRESS_2         31
-#define SFX_FORTRESS_BASS_2    32
-#define SFX_TEMPLE_1           33
-#define SFX_TEMPLE_BASS_1      34
-#define SFX_TEMPLE_2           35
-#define SFX_TEMPLE_BASS_2      36
-#define SFX_HOOD_1             37
-#define SFX_HOOD_BASS_1        38
-#define SFX_HIPHOP_8           39
-#define SFX_HOOD_2             40
-#define SFX_HOOD_BASS_2        41
-#define SFX_PAGODA_1           42
-#define SFX_PAGODA_BASS_1      43
-#define SFX_FUNK_7             44
-#define SFX_PAGODA_2           45
-#define SFX_PAGODA_BASS_2      46
-#define SFX_COLOSSEUM_1        47
-#define SFX_COLOSSEUM_BASS_1   48
-#define SFX_MARCH_8            49
-#define SFX_COLOSSEUM_2        50
-#define SFX_COLOSSEUM_BASS_2   51
-#define SFX_WALKOUT_1          52
-#define SFX_WALKOUT_BASS_38_38 53
-#define SFX_WALKOUT_DRUMS      54
-#define SFX_WALKOUT_BASS_36_41 55
-#define SFX_WALKOUT_2          56
+#define SFX_HIT               0
+#define SFX_BLOCK             1
+#define SFX_SPEC              2
+#define SFX_KO                3
+#define SFX_GROAN             4
+#define SFX_CRACK             5
+#define SFX_CRASH             6
+#define SFX_YELL              7
+#define SFX_YELL_LOW          8
+#define SFX_YELL_HIGH         9
+#define SFX_SHRIEK            10
+#define SFX_DOCKS_1           11
+#define SFX_DOCKS_2           12
+#define SFX_DOCKS_RIFF_1      13
+#define SFX_DOCKS_RIFF_2      14
+#define SFX_DOCKS_KIT         15
+#define SFX_THE_ISLAND_1      16
+#define SFX_THE_ISLAND_2      17
+#define SFX_THE_ISLAND_RIFF_1 18
+#define SFX_THE_ISLAND_RIFF_2 19
+#define SFX_THE_ISLAND_DRUMS  20
+#define SFX_THE_ISLAND_KIT    21
+#define SFX_AIR_BASE_1        22
+#define SFX_AIR_BASE_2        23
+#define SFX_AIR_BASE_RIFF_1   24
+#define SFX_AIR_BASE_RIFF_2   25
+#define SFX_AIR_BASE_MARCH    26
+#define SFX_AIR_BASE_KIT      27
+#define SFX_ROOFTOP_1         28
+#define SFX_ROOFTOP_2         29
+#define SFX_ROOFTOP_RIFF_1    30
+#define SFX_ROOFTOP_RIFF_2    31
+#define SFX_ROOFTOP_KIT       32
+#define SFX_TEMPLE_1          33
+#define SFX_TEMPLE_2          34
+#define SFX_TEMPLE_RIFF_1     35
+#define SFX_TEMPLE_RIFF_2     36
+#define SFX_TEMPLE_WOOD       37
+#define SFX_TEMPLE_KIT        38
+#define SFX_HOOD_1            39
+#define SFX_HOOD_2            40
+#define SFX_HOOD_RIFF_1       41
+#define SFX_HOOD_RIFF_2       42
+#define SFX_HOOD_KIT          43
+#define SFX_HOOD_CUT          44
+#define SFX_PAGODA_1          45
+#define SFX_PAGODA_2          46
+#define SFX_PAGODA_RIFF_1     47
+#define SFX_PAGODA_RIFF_2     48
+#define SFX_PAGODA_HANDS      49
+#define SFX_PAGODA_KIT        50
+#define SFX_COLOSSEUM_1       51
+#define SFX_COLOSSEUM_2       52
+#define SFX_COLOSSEUM_RIFF_1  53
+#define SFX_COLOSSEUM_RIFF_2  54
+#define SFX_COLOSSEUM_HORSE   55
+#define SFX_COLOSSEUM_KIT     56
+#define SFX_WALKOUT_1         57
+#define SFX_WALKOUT_RIFF_1    58
+#define SFX_WALKOUT_RIFF_2    59
+#define SFX_WALKOUT_STAMP     60
+#define SFX_WALKOUT_KIT       61
+#define SFX_SILENCE_9         62
 
 #endif /* ASSETS_H */

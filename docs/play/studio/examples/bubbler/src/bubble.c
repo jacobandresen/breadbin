@@ -2,7 +2,7 @@
 #include "bubbler.h"
 #include <string.h>
 
-unsigned char bstate[MAX_BUBBLES], bub_cap;
+unsigned char bstate[MAX_BUBBLES], bub_cap, flyer;
 int bx[MAX_BUBBLES], by[MAX_BUBBLES];
 signed char bdir[MAX_BUBBLES];
 unsigned int btime[MAX_BUBBLES];
@@ -11,6 +11,7 @@ unsigned char bmon[MAX_BUBBLES]; /* the kind of monster in it */
 void bubbles_clear(void) {
   memset(bstate, B_NONE, sizeof bstate);
   bub_cap = 0;
+  flyer = MAX_BUBBLES;
 }
 
 /* Returns which one it is; MAX_BUBBLES if there are that many already. */
@@ -144,6 +145,7 @@ static void bubble_float(void) {
 /* Those that float go every second frame, twice as far: half of them in each. */
 void bubble_update(void) {
   static unsigned char flies;
+  flyer = MAX_BUBBLES;
   for (bi = 0; bi < bub_cap; ++bi) {
     if (!bstate[bi]) continue;
     flies = bstate[bi] == B_FLY;
@@ -152,6 +154,7 @@ void bubble_update(void) {
     by_ = by[bi];
     ++btime[bi];
     if (flies) {
+      flyer = bi;
       bubble_fly();
     } else {
       ++btime[bi];

@@ -1,4 +1,4 @@
-/* Kubo's rules (blip-spec's kubo.spec) played on the game. */
+/* Kubo's rules (blip-spec's kubo) played on the game. */
 #include "spec.h"
 #include "game.h"
 

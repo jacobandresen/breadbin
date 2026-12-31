@@ -241,8 +241,9 @@ const showMore = (on) => {
 };
 $('#emu-more').addEventListener('click', () => showMore(!$('.emu-bar').classList.contains('all')));
 
-// a call, another app: a game on a phone waits, and goes on when you say so
+// a call, another app, the phone turned round: a game on a phone waits, and goes on when you say so
 let leftAt = 0;
+const canWait = () => TOUCH.matches && playing?.kind === 'game' && session?.started && !tools.stop && $('#emu-paused').hidden;
 function setPaused(on) {
   $('#emu-paused').hidden = !on;
   session?.pause(on);
@@ -252,11 +253,17 @@ function setPaused(on) {
 $('#emu-paused').addEventListener('click', () => setPaused(false));
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
-    if (!TOUCH.matches || playing?.kind !== 'game' || !session?.started || tools.stop || !$('#emu-paused').hidden) return;
+    if (!canWait()) return;
     leftAt = Date.now();
     setPaused(true);
   } else if (Date.now() - leftAt < 1000 && !$('#emu-paused').hidden) setPaused(false); // (an iPad is "away" for a moment as it goes fullscreen)
 });
+
+matchMedia('(orientation: landscape)').addEventListener('change', () => canWait() && setPaused(true));
+// a long press or two quick taps on the player are play, not a menu, a selection or a zoom
+for (const type of ['contextmenu', 'selectstart', 'dblclick', 'gesturestart']) {
+  $('#emu').addEventListener(type, (e) => TOUCH.matches && !e.target.closest('input, textarea, .emu-tools') && e.preventDefault());
+}
 
 /** Stop the session and hide the player. */
 function closeEmu() {

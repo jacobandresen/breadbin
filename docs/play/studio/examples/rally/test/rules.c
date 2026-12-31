@@ -1,4 +1,4 @@
-/* Rally's rules (blip-spec's rally.spec) played on the game. */
+/* Rally's rules (blip-spec's rally) played on the game. */
 #include <math.h>
 #include "spec.h"
 #include "game.h"

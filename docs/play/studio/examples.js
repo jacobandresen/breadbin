@@ -52,10 +52,6 @@ export const EXAMPLES = [
     about: 'Carrier fighter sweep with bosses and wingman.',
   },
   {
-    id: 'rounds', title: 'Rounds', group: 'blip', lang: 'c', template: true,
-    about: 'Dawn paper round on a cargo bike, 1P or 2P.',
-  },
-  {
     id: 'orbit', title: 'Orbit', group: 'blip', lang: 'c', template: true,
     about: 'Fly the rim of a star tunnel home, 1P or 2P.',
   },

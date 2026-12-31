@@ -431,15 +431,16 @@ export async function readImage(file) {
   return { rgba: ctx.getImageData(0, 0, c.width, c.height).data, width: c.width, height: c.height };
 }
 
-/** Let the user pick an image file; resolves to it, or null. */
-export function pickImage() {
+/** Let the user pick a file; resolves to it, or null. */
+export function pickFile(accept) {
   return new Promise((resolve) => {
-    const input = h('input', { type: 'file', accept: 'image/png,image/gif,image/bmp,image/webp' });
+    const input = h('input', { type: 'file', accept });
     input.addEventListener('change', () => resolve(input.files[0] || null));
     input.addEventListener('cancel', () => resolve(null));
     input.click();
   });
 }
+export const pickImage = () => pickFile('image/png,image/gif,image/bmp,image/webp');
 
 /**
  * A PNG of `items` (each { rows, multi, colors, outline (over it, black) }) in a grid of `perRow`,

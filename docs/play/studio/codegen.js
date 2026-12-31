@@ -3,7 +3,7 @@
 //
 //   gen/assets.h   SPR_, TILE_, FLAG_, ROOM_, SONG_ and SFX_ names for the code
 //   gen/assets.c   the sprite images, the character set, tile colours and
-//                  flags, and the rooms, run-length coded
+//                  flags, and the rooms, packed
 //   gen/music.s    the instruments, patterns and songs for the player
 //   gen/bb.h ...   the runtime (bb.h, bb.c, bbfast.s, bbirq.s, bbsound.s; the points
 //                  that rise, bbpop.h, and the screens' common parts, bbgame.h, for a game that includes them; and the pixels,
@@ -13,9 +13,10 @@
 // It is written to the project folder too, so `make` with a native cc65
 // builds the same program.
 
-import { images, pictures, encodeSprite } from './assets/sprites.js';
+import { images, pictures, packPicture, encodeSprite } from './assets/sprites.js';
 import { encodeCharset, encodeTile, tileColor, tileColors, tileFlags, moreTiles, FONT, COUNT } from './assets/tiles.js';
-import { roomTiles, rle, propTable, propValues } from './assets/map.js';
+import { roomTiles, pack, propTable, propValues } from './assets/map.js';
+import { withLevels } from './assets/levels.js';
 import { musicSource } from './assets/music.js';
 import { resourceText } from './resource.js';
 
@@ -32,7 +33,9 @@ const PARTS = {
   'ai/ai_dice.c': /\bai_(dice|plan|learn|pick|tune_\w+)\b/,
   'ai/ai_way.c': /\b(ai_way|bb_atan2)\b/,
   'ai/ai_steer.c': /\bai_steer\b/,
-  'ai/ai_map.c': /\bai_map_\w+/,
+  'ai/ai_map.c': /\bai_(map_\w+|beside|out|share)\b/,
+  'ai/ai_floor.c': /\bai_(floors|floor_to|ledge)\b/,
+  'ai/ai_trap.c': /\bai_(out|share)\b/,
   'ai/ai_plan.c': /\bai_plan\b/,
   'ai/ai_learn.c': /\bai_(learn|pick)\b/,
   'ai/ai_draw.c': /\bai_draw\b/,
@@ -82,6 +85,16 @@ const alignDefines = (pairs) => {
 const nameds = (imgs, prefix, taken) => imgs.flatMap((s, i) => (s.constName ? [[constName(prefix, s.constName, taken), i]] : []));
 const comment = (s) => String(s ?? '').replace(/\*\//g, '* /').replace(/[^\x20-\x7e]/g, '?');
 
+/** The pictures' bytes as the game has them, and where each drawing's begin (and the last ends). */
+function packPictures(pics) {
+  const data = [], at = [];
+  for (const s of pics) {
+    if (s.constName) at.push(data.length);
+    data.push(...packPicture(encodeSprite(s)));
+  }
+  return { data: Uint8Array.from(data), at: [...at, data.length] };
+}
+
 function emitSprites(sprites, taken, h, c) {
   const imgs = images(sprites);
   if (imgs.length > 64) throw new Error(`${imgs.length} sprite images: the runtime has room for 64 (at $D000)`);
@@ -91,12 +104,12 @@ function emitSprites(sprites, taken, h, c) {
   const data = new Uint8Array(Math.max(1, imgs.length) * 64);
   imgs.forEach((s, i) => data.set(encodeSprite(s), i * 64));
   if (imgs.length) {
-    c.push('/* assets/sprites.json: the sprites\' images, 64 bytes each before they are run-length coded:');
+    c.push('/* assets/sprites.json: the sprites\' images, 64 bytes each before they are packed:');
     imgs.forEach((s, i) => c.push(` *   [${i}] ${comment(s.constName || s.name) || '(the one before, more of it)'}`));
     c.push(' */');
   }
   c.push(`const unsigned char bb_sprite_count = ${imgs.length};`);
-  c.push('const unsigned char bb_sprite_rle[] = {', cbytes(rle(data)), '};');
+  c.push('const unsigned char bb_sprite_packed[] = {', cbytes(pack(data)), '};');
   c.push('/* assets/sprites.json: each image\'s own colour, and if it is multicolour */');
   c.push(`const unsigned char bb_sprite_color[${Math.max(1, imgs.length)}] = {${cnums(imgs.map((s) => s.color & 15))}};`);
   c.push(`const unsigned char bb_sprite_multi[${Math.max(1, imgs.length)}] = {${cnums(imgs.map((s) => (s.multi ? 1 : 0)))}};`);
@@ -105,11 +118,13 @@ function emitSprites(sprites, taken, h, c) {
 
   const pics = pictures(sprites);
   if (!pics.length) return;
-  h.push('/* assets/sprites.json: pictures, for bb_spr_load(): bb_pictures[PIC_...] */', ...alignDefines(nameds(pics, 'PIC', taken)));
-  h.push(`extern const unsigned char bb_pictures[${pics.length}][63];`, '');
-  c.push('/* assets/sprites.json: the images loaded while the game runs ("load"), 63 bytes each */', `const unsigned char bb_pictures[${pics.length}][63] = {`);
-  pics.forEach((s, i) => c.push(`/* [${i}] ${comment(s.name)} */ {`, cbytes(encodeSprite(s).subarray(0, 63)), '},'));
-  c.push('};', '');
+  const { data: packed, at } = packPictures(pics), drawn = pics.filter((s) => s.constName);
+  h.push('/* assets/sprites.json: pictures, for bb_picture(): bb_pictures[PIC_...] */', ...alignDefines(nameds(drawn, 'PIC', taken)));
+  h.push(`extern const unsigned char *const bb_pictures[${drawn.length}];`, '');
+  c.push('/* assets/sprites.json: the drawings loaded while the game runs ("load"), their images packed one after another */');
+  c.push('const unsigned char bb_picture_bytes[] = {');
+  drawn.forEach((s, i) => c.push(`/* [${i}] ${comment(s.name)} */`, cbytes(packed.subarray(at[i], at[i + 1]))));
+  c.push('};', `const unsigned char *const bb_pictures[${drawn.length}] = {${at.slice(0, -1).map((n) => `bb_picture_bytes + ${n}`).join(', ')}};`, '');
 }
 
 function emitTiles(tiles, taken, h, c, flags) {
@@ -124,8 +139,8 @@ function emitTiles(tiles, taken, h, c, flags) {
   c.push('/* assets/tiles.json: the screen\'s colours, border, background, mc1 and mc2 */');
   c.push(`const unsigned char bb_screen_colors[4] = {${col.border & 15}, ${col.bg & 15}, ${col.mc1 & 15}, ${col.mc2 & 15}};`);
   c.push(`const unsigned char bb_multicolor_tiles = ${tiles.tiles.some((t) => t?.multi) ? 1 : 0};`);
-  c.push('/* assets/tiles.json: the 256 tiles\' pixels, 8 bytes each before they are run-length coded */');
-  c.push('const unsigned char bb_charset_rle[] = {', cbytes(rle(encodeCharset(tiles))), '};');
+  c.push('/* assets/tiles.json: the 256 tiles\' pixels, 8 bytes each before they are packed */');
+  c.push('const unsigned char bb_charset_packed[] = {', cbytes(pack(encodeCharset(tiles))), '};');
   c.push('/* assets/tiles.json: each tile\'s colour (+8: multicolour) */');
   c.push('const unsigned char bb_tile_color[256] = {', cbytes(Uint8Array.from(tileColors(tiles))), '};');
   if (flags) {
@@ -147,8 +162,8 @@ function emitRooms(map, music, taken, h, c) {
   const rooms = map.rooms || [];
   h.push('/* assets/map.json: rooms, for bb_room() */', ...alignDefines([...rooms.map((r, i) => [constName('ROOM', r.name, taken), i]), ['ROOM_COUNT', rooms.length]]), '');
   rooms.forEach((r, i) => {
-    c.push(`/* assets/map.json: room ${i}, "${comment(r.name)}", its 1000 tiles run-length coded */`,
-      `static const unsigned char room${i}[] = {`, cbytes(rle(roomTiles(map, r))), '};');
+    c.push(`/* assets/map.json: room ${i}, "${comment(r.name)}", its 1000 tiles packed */`,
+      `static const unsigned char room${i}[] = {`, cbytes(pack(roomTiles(map, r))), '};');
   });
   c.push('/* assets/map.json: all the rooms */', `const unsigned char bb_room_count = ${rooms.length};`);
   c.push(`const unsigned char *const bb_rooms[${Math.max(1, rooms.length)}] = {${cnums(rooms.map((_, i) => `room${i}`), 8)}};`, '');
@@ -190,9 +205,9 @@ export function generateAssets({ sprites, tiles, map, music }, flags = true) {
     '/* gen/assets.c - written by the Breadbin Studio, again on every build: change the',
     ' * assets in its editors, not here. What is made from which file:',
     ' *',
-    ' *   assets/sprites.json (SPRITES)  bb_sprite_..., bb_pictures',
-    ' *   assets/tiles.json   (TILES)    bb_screen_colors, bb_multicolor_tiles, bb_charset_rle, bb_tile_..., bb_more_...',
-    ' *   assets/map.json     (MAP)      the rooms, bb_room..., room_...',
+    ' *   assets/sprites.json (SPRITES)  bb_sprite_..., bb_picture_bytes, bb_pictures',
+    ' *   assets/tiles.json   (TILES)    bb_screen_colors, bb_multicolor_tiles, bb_charset_packed, bb_tile_..., bb_more_...',
+    ` *   assets/map.json     (MAP)      the rooms${map.levels ? ' with the levels of assets/levels.md' : ''}, bb_room..., room_...`,
     ' *',
     ' * assets/music.json (MUSIC) becomes gen/music.s. */',
     '',
@@ -219,14 +234,12 @@ export function assetBytes({ sprites, tiles }) {
   const spriteData = new Uint8Array(Math.max(1, imgs.length) * 64);
   imgs.forEach((s, i) => spriteData.set(encodeSprite(s), i * 64));
   const pics = pictures(sprites);
-  const pictureData = new Uint8Array(pics.length * 63);
-  pics.forEach((s, i) => pictureData.set(encodeSprite(s).subarray(0, 63), i * 63));
   const more = moreTiles(tiles);
   return {
     count: `${imgs.length} ${pics.length} ${more.length}`,
     moreData: more.flatMap((t) => [...encodeTile(t)]),
     moreColor: more.map(tileColor),
-    pictureData,
+    pictures: packPictures(pics),
     spriteData,
     spriteColor: imgs.map((s) => s.color & 15),
     spriteMulti: imgs.map((s) => (s.multi ? 1 : 0)),
@@ -254,8 +267,8 @@ async function runtimeFiles(pixels, parts) {
   return out;
 }
 
-/** Parse a project's asset files (path -> text); a missing or broken one is reported by name. */
-function readAssets(files) {
+/** Parse a project's asset files (path -> text), the levels in their rooms; a missing or broken one is reported by name. */
+export function readAssets(files) {
   const out = {};
   for (const path of ASSET_FILES) {
     const key = path.replace(/^assets\/|\.json$/g, '');
@@ -266,6 +279,7 @@ function readAssets(files) {
       throw new Error(`${path}: ${e.message}`);
     }
   }
+  out.map = withLevels(out.map, files, out.tiles);
   return out;
 }
 

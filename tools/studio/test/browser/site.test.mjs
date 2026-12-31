@@ -19,16 +19,18 @@ const state = (page) => page.evaluate(() => ({
   hash: location.hash,
 }));
 
+const GAMES = 13;
+
 test('the boot screen gives way to the Games shelf, which has breadbin\'s own games, each with its card and a Hack button', async () => {
   const page = await openSite(browser, server.url);
   await page.waitForSelector('#boot.done', { timeout: 6000 });
   await page.waitForSelector('#games .card', { visible: true, timeout: 10000 });
   const titles = await page.$$eval('#games .card .card-title', (l) => l.map((e) => e.textContent));
-  assert.equal(titles.length, 14, titles.join(' '));
+  assert.equal(titles.length, GAMES, titles.join(' '));
   assert.equal(await page.$eval('#games .card[title="Defender"]', (c) => c.innerText.trim().split(/\n+/).at(-1)), '2026 · Blip');
-  assert.equal((await page.$$('#games .game-hack')).length, 14);
+  assert.equal((await page.$$('#games .game-hack')).length, GAMES);
   assert.equal(await page.$eval('#games .blip-link a', (a) => a.href), 'https://jacobandresen.github.io/blip/', 'and the way to the Blip games under them');
-  await page.waitForFunction(() => document.querySelectorAll('#games .art img.loaded').length === 14);
+  await page.waitForFunction((n) => document.querySelectorAll('#games .art img.loaded').length === n, {}, GAMES);
   assert.deepEqual(page.blocked.filter((u) => /archive\.org|libretro/.test(u)), [], 'nothing from outside');
   assert.deepEqual((await state(page)).shown, ['games']);
   assert.deepEqual(page.errors, []);

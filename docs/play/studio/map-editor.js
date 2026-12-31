@@ -1,6 +1,8 @@
 // map-editor - the MAP mode: paint rooms, 40x25 screens of tiles, with the
 // tiles from the TILES mode in their real colours. bb_room(ROOM_X) puts a room
-// on the C64's screen. Saves to assets/map.json (map.js).
+// on the C64's screen. Saves to assets/map.json (map.js), and the levels that
+// rooms show to the version of assets/levels.md in play (levels.js), or to a
+// levels.md that was opened from your disk, such as blip-spec's.
 //
 // Left button paints the chosen tile, right button paints a space. Keys:
 // P pen, R box, F fill, I pick, T type, G grid, [ ] the previous / next room.
@@ -8,13 +10,15 @@
 // line, where this one began) and Backspace work, Esc is done.
 
 import { h, toast } from '../ui.js';
-import { Editor, button, group, undos, listTools, colorPicker, drawRows, flood, line, rect } from './pixels.js';
+import { Editor, button, group, undos, listTools, colorPicker, drawRows, flood, line, rect, pickFile } from './pixels.js';
 import { roomTiles, charFor, blankRoom, propTable, PROP_KINDS, COLS, ROWS } from './assets/map.js';
+import { levelsPath, levelVersions, readLevels, signTiles, useVersion } from './assets/levels.js';
 import { FONT, COUNT } from './assets/tiles.js';
 import { screenChar } from './assets/font.js';
 import { PALETTE } from './assets/palette.js';
 import { nextName } from './sprite-editor.js';
 import { constName } from './codegen.js';
+import { pretty } from './project.js';
 
 const SPACE = 32;
 const TOOLS = [
@@ -31,6 +35,9 @@ const ZOOMS = [1, 2, 3, 4];
 // a tint per flag bit, for the flags overlay
 const FLAG_TINT = ['#ff5d73', '#7ab8ff', '#ffd36b', '#5fd3a6', '#d3869b', '#fe8019', '#8ec07c', '#ebdbb2'];
 
+/** The level a new room shows: its own, by its name. */
+const levelName = ({ name }) => name[0].toUpperCase() + name.slice(1);
+
 export class MapEditor extends Editor {
   constructor(studio) {
     super(studio, 60);
@@ -45,9 +52,12 @@ export class MapEditor extends Editor {
     this.cells = null; // the room being edited, as 1000 tile numbers
     this.caret = null; // where the Type tool writes: { x, y, from: the line's first column, fresh: nothing typed yet }
     this.cache = new Map(); // tile -> its 8x8 image
+    this.signs = new Map(); // what a level is drawn with: tile -> what it means; empty in a room that shows none
+    this.disk = null; // the levels.md on the disk that a version is: { path, handle, text: what it holds }
 
     const u = (this.ui = {});
     u.list = h('div.studio-assetitems');
+    u.levels = h('div.studio-listtools.studio-levels');
     u.listTools = h('div.studio-listtools', {},
       ...listTools('room', { add: () => this.addRoom(), copy: () => this.copyRoom(), move: (d) => this.moveRoom(d), remove: () => this.removeRoom() }));
     u.name = h('input.studio-input', { type: 'text', spellcheck: false, onchange: (e) => this.rename(e.target.value) });
@@ -68,7 +78,7 @@ export class MapEditor extends Editor {
     u.valuesBox = h('details.studio-valuesbox', {}, h('summary'), u.values);
 
     this.el = h('div.studio-map.studio-editor', { tabIndex: -1 },
-      h('aside.studio-assetlist', {}, h('div.studio-listhead', {}, 'Rooms', h('span.studio-count')), u.list, u.listTools),
+      h('aside.studio-assetlist', {}, h('div.studio-listhead', {}, 'Rooms', h('span.studio-count')), u.list, u.listTools, u.levels),
       h('div.studio-canvasarea', {},
         h('div.studio-canvasbar', {}, u.tools, h('label.studio-field.inline', {}, h('span', {}, 'Name'), u.name), u.const),
         h('div.studio-canvasbox.studio-roombox', {}, u.canvas, u.where),
@@ -105,6 +115,7 @@ export class MapEditor extends Editor {
     this.cells = null; // what was being edited belongs to the old map
     this.cache.clear(); // the tiles may have changed
     this.renderList();
+    this.renderLevels();
     this.renderPalette();
     this.selectRoom(this.room);
   }
@@ -119,12 +130,84 @@ export class MapEditor extends Editor {
     r.rows = [...Array(ROWS)].map((_, y) => [...Array(COLS)].map((_, x) => charFor(this.map, this.cells[y * COLS + x])).join(''));
     this.prune();
     this.studio.commit('map', this.map);
+    this.toDisk();
   }
 
   /** Drop legend entries no room uses any more. */
   prune() {
     const used = new Set(this.map.rooms.flatMap((r) => r.rows.join('').split('')));
     for (const ch of Object.keys(this.map.legend)) if (!used.has(ch) && ch !== ' ') delete this.map.legend[ch];
+  }
+
+  // ── the levels the rooms show (levels.js) ─────────────────────────────────
+
+  /** Which version of the levels is played, and what can be done with it. */
+  renderLevels() {
+    const version = this.map.levels?.version ?? '', versions = levelVersions(this.studio.files);
+    const shown = this.map.levels ? [
+      h('select.studio-select', { 'aria-label': 'Levels', title: 'The levels that are painted here and played', onchange: (e) => this.useLevels(e.target.value) },
+        ...['', ...versions].map((v) => h('option', { value: v, selected: v === version }, v ? `Levels: ${v}` : 'Original levels'))),
+      group(button('+ version', 'Keep these levels as a version of your own, and paint that', () => this.keepLevels()),
+        button('save…', 'These levels as a file, levels.md', () => this.studio.download('levels.md', this.studio.files[levelsPath(version)])))] : [];
+    this.ui.levels.replaceChildren(...shown,
+      button('open levels…', 'Levels from a file on your disk, such as a levels.md of blip-spec: where the browser can, what you paint is written there', () => this.openLevels()),
+      ...(version ? [button('×', `Delete the version ${version}`, () => this.dropLevels(version), '.danger')] : []));
+  }
+
+  /** Paint and play version `version`; `files`: what is new for it. */
+  useLevels(version, files = {}) {
+    const all = { ...this.studio.files, ...files };
+    this.studio.applyFiles({ ...files, 'assets/map.json': `${pretty(useVersion(JSON.parse(all['assets/map.json']), all, version))}\n` });
+    this.load(this.studio.asset('map'));
+  }
+
+  /** A name for a version that there is none of yet, or null. */
+  versionName(ask, name) {
+    const versions = levelVersions(this.studio.files);
+    const said = prompt(ask, versions.includes(name) ? nextName(name, versions) : name)?.trim().replace(/[^\w-]+/g, '-');
+    if (said && versions.includes(said)) toast(`There is a version ${said} already.`);
+    return said && !versions.includes(said) ? said : null;  }
+
+  keepLevels() {
+    const name = this.versionName('A name for your version of the levels:', 'mine');
+    if (name) this.useLevels(name, { [levelsPath(name)]: this.studio.files[levelsPath(this.map.levels.version)] });
+  }
+
+  dropLevels(version) {
+    if (!confirm(`Delete your version ${version} of the levels?`)) return;
+    this.useLevels('');
+    this.studio.applyFiles({ [levelsPath(version)]: null });
+    this.renderLevels();
+  }
+
+  /** Levels from the disk: a version that, where the browser can, is written there as it is painted. */
+  async openLevels() {
+    let file, handle;
+    if (globalThis.showOpenFilePicker) {
+      [handle] = await showOpenFilePicker({ types: [{ description: 'Levels', accept: { 'text/markdown': ['.md'] } }] }).catch(() => []);
+      file = await handle?.getFile();
+    } else file = await pickFile('.md');
+    const text = await file?.text();
+    if (!text) return;
+    if (!readLevels(text).drawings.size) return toast(`${file.name} has no levels: a level is a "### name" with a drawing between two lines of \`\`\` under it.`);
+    const name = this.map.levels ? this.versionName('A name for these levels:', file.name.replace(/\.md$/, '').replace(/^levels$/, 'disk')) : '';
+    if (name === null) return;
+    const path = levelsPath(name);
+    this.disk = handle && (await handle.requestPermission({ mode: 'readwrite' })) === 'granted' ? { path, handle, text } : null;
+    this.useLevels(name, { [path]: text });
+    toast(this.disk ? `What you paint is written to ${file.name} on your disk.` : `${file.name} is in the project now; save… gives it back as a file.`);
+  }
+
+  /** The opened levels.md on the disk is as they are painted. */
+  toDisk() {
+    const { disk } = this, text = this.studio.files[disk?.path];
+    if (!text || text === disk.text) return;
+    disk.text = text;
+    disk.written = Promise.resolve(disk.written).then(async () => {
+      const out = await disk.handle.createWritable();
+      await out.write(text);
+      await out.close();
+    }).catch((e) => toast(`Couldn't write the levels to your disk: ${e.message}`));
   }
 
   // ── rooms ─────────────────────────────────────────────────────────────────
@@ -147,7 +230,8 @@ export class MapEditor extends Editor {
     this.caret = null;
     for (const [k, el] of [...this.ui.list.children].entries()) el.setAttribute('aria-selected', String(k === this.room));
     this.ui.name.value = r.name;
-    this.ui.const.textContent = `${constName('ROOM', r.name, new Set())} = ${this.room}`;
+    this.ui.const.textContent = `${constName('ROOM', r.name, new Set())} = ${this.room}${r.level ? ` · ${r.level}` : ''}`;
+    if (!r.level === this.signs.size > 0) this.renderPalette();
     this.history.clear();
     this.renderValues();
     this.draw();
@@ -229,6 +313,7 @@ export class MapEditor extends Editor {
     this.rooms((rs) => {
       const { name, props } = rs[this.room]; // the next in its line, with its values: after "round 3", "round 4"
       const room = blankRoom(this.map, nextName(/\d$/.test(name) ? name : 'room 1', rs.map((r) => r.name)));
+      if (rs[this.room].level) room.level = levelName(room);
       rs.splice(this.room + 1, 0, props ? { ...room, props: { ...props } } : room);
       return this.room + 1;
     });
@@ -238,6 +323,7 @@ export class MapEditor extends Editor {
     this.rooms((rs) => {
       const copy = structuredClone(rs[this.room]);
       copy.name = nextName(copy.name, rs.map((r) => r.name));
+      if (copy.level) copy.level = levelName(copy);
       rs.splice(this.room + 1, 0, copy);
       return this.room + 1;
     });
@@ -250,13 +336,15 @@ export class MapEditor extends Editor {
 
   removeRoom() {
     if (this.map.rooms.length === 1) return toast('A project keeps at least one room.');
-    if (!confirm(`Delete the room ${this.map.rooms[this.room].name}?`)) return;
+    const { name, level } = this.map.rooms[this.room];
+    if (!confirm(`Delete the room ${name}${level ? ', and its level' : ''}?`)) return;
     this.map.rooms.splice(this.room, 1);
     this.cells = null;
     this.renderList();
     this.selectRoom(Math.min(this.room, this.map.rooms.length - 1));
     this.prune();
     this.studio.commit('map', this.map);
+    this.toDisk();
   }
 
   rename(name) {
@@ -276,17 +364,23 @@ export class MapEditor extends Editor {
 
   // ── the tile palette ──────────────────────────────────────────────────────
 
+  /** First what a level is drawn with, by what it means, then the tiles. */
   renderPalette() {
     const set = this.tiles;
-    const items = [];
-    for (let i = this.showFont ? 0 : FONT; i < COUNT; i++) {
-      const t = set.tiles[i];
-      if (!t && i !== SPACE) continue;
+    const { signs } = readLevels(this.map.rooms[this.room]?.level && this.studio.files[levelsPath(this.map.levels?.version)]);
+    const tileOf = signTiles(signs, set);
+    this.signs = new Map(signs.map(([sign, means]) => [tileOf.get(sign), means]));
+    const item = (i, name, sign) => {
       const c = h('canvas', { width: 24, height: 24 });
       const ctx = c.getContext('2d');
       ctx.imageSmoothingEnabled = false;
       ctx.drawImage(this.image(i), 0, 0, 24, 24);
-      items.push(h('button.studio-paltile', { 'aria-pressed': String(i === this.tile), title: `${i}${t?.name ? ` · ${t.name}` : ''}`, onclick: () => this.pickTile(i) }, c));
+      return h(`button.studio-paltile${sign ? '.studio-sign' : ''}`, { 'aria-pressed': String(i === this.tile), title: `${i}${name ? ` · ${name}` : ''}`, onclick: () => this.pickTile(i) }, c, sign && h('span', {}, name));
+    };
+    const items = this.signs.size ? [h('div.studio-signs', {}, ...[...this.signs].map(([i, means]) => item(i, means, true)))] : [];
+    for (let i = this.showFont ? 0 : FONT; i < COUNT; i++) {
+      const t = set.tiles[i];
+      if ((t || i === SPACE) && !this.signs.has(i)) items.push(item(i, t?.name));
     }
     if (!this.showFont && !items.length) items.push(h('p.studio-small', {}, 'No tiles of your own yet: draw some in TILES (tiles 64 and up).'));
     this.ui.palette.replaceChildren(...items);
@@ -300,9 +394,9 @@ export class MapEditor extends Editor {
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(this.image(this.tile), 0, 0, 40, 40);
     const flags = (this.tiles.flags || []).filter((_, b) => (t?.flags ?? 0) & (1 << b));
-    this.ui.picked.replaceChildren(c, h('div', {}, h('b', {}, t?.name || (this.tile === SPACE ? 'space' : `tile ${this.tile}`)), h('span', {}, ` #${this.tile}`),
+    this.ui.picked.replaceChildren(c, h('div', {}, h('b', {}, this.signs.get(this.tile) || t?.name || (this.tile === SPACE ? 'space' : `tile ${this.tile}`)), h('span', {}, ` #${this.tile}`),
       h('div.studio-small', {}, flags.length ? flags.join(', ') : 'no flags')));
-    for (const b of this.ui.palette.children) b.setAttribute?.('aria-pressed', String(b.title.split(' ')[0] === String(this.tile)));
+    for (const b of this.ui.palette.querySelectorAll('.studio-paltile')) b.setAttribute('aria-pressed', String(b.title.split(' ')[0] === String(this.tile)));
     this.ui.legend.replaceChildren(h('span.studio-small', {}, 'Right button paints a space.'));
   }
 

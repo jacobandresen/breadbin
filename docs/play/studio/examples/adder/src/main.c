@@ -4,7 +4,7 @@
  *   left/right  curve your viper (the first player: port 2)
  *   fire        start; on the other joystick, at any time: a second player joins
  *
- * The rules are blip's (blip-spec's adder.spec). A viper never stops, and its whole way stays behind it as a body with
+ * The rules are blip's (blip-spec's adder). A viper never stops, and its whole way stays behind it as a body with
  * gaps in it. A wall or a body puts it out, and pays whoever's body it was 100. Through a gap: 50 a round, once. The
  * last one in has 250. An egg lies in the open: the first there has 100 a round, and more for each. A person who outlasts a rival keeps the life. */
 

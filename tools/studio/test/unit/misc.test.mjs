@@ -89,7 +89,7 @@ test('generated assets name everything the code uses', () => {
     assert.match(h, new RegExp(`#define ${k}\\s+${v}`), `${k} ${v}`);
   }
   assert.ok(!/#define TILE_FONT/.test(h), 'the font tiles get no names');
-  assert.match(g['gen/assets.c'], /bb_sprite_rle\[\] = \{\n {2}0xff, 0x80, 0x00,?\n/);
+  assert.match(g['gen/assets.c'], /bb_sprite_packed\[\] = \{\n {2}0xff, 0x80, 0x00,?\n/);
   assert.match(g['gen/assets.c'], /room0\[\] = \{\n {2}0xff, 0x28, 0x40,/);
   assert.throws(() => generateAssets({ sprites: { sprites: Array(65).fill({ rows: [] }) }, tiles, map: { legend: {}, rooms: [] }, music: newMusic() }), /64/);
 });

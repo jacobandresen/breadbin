@@ -23,9 +23,9 @@ bbs_ins_slide:
 bbs_ins_flags:
         .byte $00, $00, $00, $00, $00, $00, $00, $00, $00, $01, $00, $01
 bbs_pat_lo:
-        .lobytes pat0, pat1, pat2, pat3, pat4, pat5, pat6, pat7, pat8, pat9, pat10, pat11, pat12, pat13, pat14, pat15, pat16, pat17, pat18, pat19, pat20, pat21, pat22, pat23, pat24, pat25, pat26, pat27, pat28, pat29, pat30, pat31, pat32, pat33, pat34, pat35, pat36, pat37, pat38, pat39, pat40, pat41, pat42, pat43, pat44, pat45, pat46, pat47, pat48, pat49, pat50, pat51, pat52, pat53, pat54, pat55, pat56, pat57, pat58, pat59, pat60, pat61, pat62, pat63, pat64, pat65, pat66, pat67, pat68, pat69, pat70, pat71, pat72, pat73, pat74, pat75, pat76, pat77, pat78, pat79, pat80, pat81, pat82, pat83, pat84, pat85, pat86, pat87, pat88, pat89, pat90, pat91, pat92, pat93, pat94, pat95, pat96, pat97, pat98
+        .lobytes pat0, pat1, pat2, pat3, pat4, pat5, pat6, pat7, pat8, pat9, pat10, pat11, pat12, pat13, pat14, pat15, pat16, pat17, pat18, pat19, pat20, pat21, pat22, pat23, pat24, pat25, pat26, pat27, pat28, pat29, pat30, pat31, pat32, pat33, pat34, pat35, pat36, pat37, pat38, pat39, pat40, pat41, pat42, pat43, pat44, pat45, pat46, pat47, pat48, pat49, pat50, pat51, pat52, pat53, pat54, pat55, pat56, pat57, pat58, pat59, pat60, pat61, pat62, pat63, pat64, pat65, pat66, pat67, pat68, pat69, pat70, pat71, pat72, pat73, pat74, pat75, pat76, pat77, pat78, pat79, pat80, pat81, pat82, pat83, pat84, pat85, pat86, pat87, pat88, pat89, pat90, pat91, pat92, pat93, pat94, pat95, pat96, pat97, pat98, pat99, pat100
 bbs_pat_hi:
-        .hibytes pat0, pat1, pat2, pat3, pat4, pat5, pat6, pat7, pat8, pat9, pat10, pat11, pat12, pat13, pat14, pat15, pat16, pat17, pat18, pat19, pat20, pat21, pat22, pat23, pat24, pat25, pat26, pat27, pat28, pat29, pat30, pat31, pat32, pat33, pat34, pat35, pat36, pat37, pat38, pat39, pat40, pat41, pat42, pat43, pat44, pat45, pat46, pat47, pat48, pat49, pat50, pat51, pat52, pat53, pat54, pat55, pat56, pat57, pat58, pat59, pat60, pat61, pat62, pat63, pat64, pat65, pat66, pat67, pat68, pat69, pat70, pat71, pat72, pat73, pat74, pat75, pat76, pat77, pat78, pat79, pat80, pat81, pat82, pat83, pat84, pat85, pat86, pat87, pat88, pat89, pat90, pat91, pat92, pat93, pat94, pat95, pat96, pat97, pat98
+        .hibytes pat0, pat1, pat2, pat3, pat4, pat5, pat6, pat7, pat8, pat9, pat10, pat11, pat12, pat13, pat14, pat15, pat16, pat17, pat18, pat19, pat20, pat21, pat22, pat23, pat24, pat25, pat26, pat27, pat28, pat29, pat30, pat31, pat32, pat33, pat34, pat35, pat36, pat37, pat38, pat39, pat40, pat41, pat42, pat43, pat44, pat45, pat46, pat47, pat48, pat49, pat50, pat51, pat52, pat53, pat54, pat55, pat56, pat57, pat58, pat59, pat60, pat61, pat62, pat63, pat64, pat65, pat66, pat67, pat68, pat69, pat70, pat71, pat72, pat73, pat74, pat75, pat76, pat77, pat78, pat79, pat80, pat81, pat82, pat83, pat84, pat85, pat86, pat87, pat88, pat89, pat90, pat91, pat92, pat93, pat94, pat95, pat96, pat97, pat98, pat99, pat100
 bbs_song_count:
         .byte 4
 bbs_song_lo:
@@ -238,6 +238,10 @@ pat97:   ; depths bass 13
         .byte $0a, $0c, $61, $1d, $1d, $1e, $1d, $1d, $24, $1d, $1e, $1d, $29, $24, $1e
 pat98:   ; depths bass 15
         .byte $0a, $0c, $61, $19, $19, $1a, $19, $19, $20, $19, $1a, $19, $25, $20, $1a
+pat99:   ; light
+        .byte $03, $05, $65, $45, $4a, $80, $ff, $80
+pat100:   ; open
+        .byte $04, $0b, $65, $32, $39, $3e, $40, $42, $45, $4a, $81, $ff, $80
 song0:  ; theme
         .byte $18, $00, $04, $05, $06, $07, $08, $09, $0a, $0b, $09, $0c, $0d, $0e, $0f, $05
         .byte $09, $10, $08, $09, $11, $12, $09, $13, $0d, $0e, $14, $08, $06, $15, $16, $17

@@ -193,7 +193,7 @@
     },
     {
       "name": "the island",
-      "props": { "sky high": 3, "sky middle": 3, "sky low": 3, "ground": 8, "people": 8, "top": 6, "front": 9, "hills": 5, "tune": "docks" },
+      "props": { "sky high": 3, "sky middle": 3, "sky low": 3, "ground": 8, "people": 8, "top": 6, "front": 9, "hills": 5, "end": 254, "tune": "docks" },
       "rows": [
         "                                        ",
         "                                        ",
@@ -224,7 +224,7 @@
     },
     {
       "name": "the docks",
-      "props": { "sky high": 2, "sky middle": 10, "sky low": 10, "ground": 2, "people": 6, "top": 4, "front": 9, "tune": "docks" },
+      "props": { "sky high": 2, "sky middle": 10, "sky low": 10, "ground": 2, "people": 6, "top": 4, "front": 9, "end": 252, "tune": "docks" },
       "rows": [
         "                                        ",
         "                                        ",
@@ -255,7 +255,18 @@
     },
     {
       "name": "air base",
-      "props": { "sky high": 14, "sky middle": 14, "sky low": 3, "ground": 12, "people": 12, "top": 6, "front": 11, "hills": 5, "tune": "air base" },
+      "props": {
+        "sky high": 14,
+        "sky middle": 14,
+        "sky low": 3,
+        "ground": 12,
+        "people": 12,
+        "top": 6,
+        "front": 11,
+        "hills": 5,
+        "end": 215,
+        "tune": "air base"
+      },
       "rows": [
         "                                        ",
         "                                        ",
@@ -285,39 +296,8 @@
       ]
     },
     {
-      "name": "bath house",
-      "props": { "sky high": 3, "sky middle": 3, "sky low": 3, "ground": 8, "people": 8, "top": 6, "front": 9, "hills": 6, "tune": "bath house" },
-      "rows": [
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "               ÛÔÎÏ Ï×ÜÒÐ               ",
-        "                                        ",
-        "                 ½¼¼¼¼¾                 ",
-        "                ½¼¼¼¼¼¼¾                ",
-        "               ½¼¼¼¼¼¼¼¼¾               ",
-        "             ½¼¼¼¼¼¼¼¼¼¼¼¼¾             ",
-        "           ½¼¼¼¼¼¼¼¼¼¼¼¼¼¼¼¼¾           ",
-        "         ½¼¼¼¼¼¼¼¼¼¼¼¼¼¼¼¼¼¼¼¼¾         ",
-        "¼¼¼¼¼¼¼¼¼¼¼¼¼¼¼¼¼¼¼¼¼¼¼¼¼¼¼¼¼¼¼¼¼¼¼¼¼¼¼¼",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        "
-      ]
-    },
-    {
       "name": "rooftop",
-      "props": { "sky high": 4, "sky middle": 4, "sky low": 2, "ground": 11, "people": 2, "top": 4, "front": 11, "tune": "rooftop" },
+      "props": { "sky high": 4, "sky middle": 4, "sky low": 2, "ground": 11, "people": 2, "top": 4, "front": 11, "end": 252, "tune": "rooftop" },
       "rows": [
         "                                        ",
         "                                        ",
@@ -347,70 +327,19 @@
       ]
     },
     {
-      "name": "river vlg",
-      "props": { "sky high": 13, "sky middle": 13, "sky low": 13, "ground": 8, "people": 6, "top": 9, "front": 9, "hills": 5, "tune": "village" },
-      "rows": [
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "               ÚÑßÐÚ ßÓà                ",
-        "                                        ",
-        " ¿ÀÁ                         ¿ÀÁ        ",
-        "  Â    ¿ÀÁ                    Â    ¿ÀÁ  ",
-        "  Â     Â                     Â     Â   ",
-        "  Â     Â                     Â     Â   ",
-        " ½¼¾    ½¼¾                  ½¼¾    ½¼¾ ",
-        "¼¼¼¼¾  ½¼¼¼¼¾   ½¼¼¼¼¼¼¾   ½¼¼¼¼¾  ½¼¼¼¼",
-        "¼¼¼¼¼¼¼¼¼¼¼¼¼¼¼¼¼¼¼¼¼¼¼¼¼¼¼¼¼¼¼¼¼¼¼¼¼¼¼¼",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        "
-      ]
-    },
-    {
-      "name": "fortress",
-      "props": { "sky high": 6, "sky middle": 14, "sky low": 14, "ground": 3, "people": 14, "top": 6, "front": 14, "hills": 1, "tune": "fortress" },
-      "rows": [
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                Ý×ÚÎÚÐÒÒ                ",
-        "                                        ",
-        "      ½                          ¾      ",
-        "¾     ¼      ½            ¾      ¼     ½",
-        "¼    ½¼¾     ¼     ½¾     ¼     ½¼¾    ¼",
-        "¼¾   ¼¼¼    ½¼¾    ¼¼    ½¼¾    ¼¼¼   ½¼",
-        "¼¼  ½¼¼¼¾   ¼¼¼   ½¼¼¾   ¼¼¼   ½¼¼¼¾  ¼¼",
-        "¼¼¾ ¼¼¼¼¼  ½¼¼¼¾ ½¼¼¼¼¾ ½¼¼¼¾  ¼¼¼¼¼ ½¼¼",
-        "¼¼¼¼¼¼¼¼¼¼¼¼¼¼¼¼¼¼¼¼¼¼¼¼¼¼¼¼¼¼¼¼¼¼¼¼¼¼¼¼",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        ",
-        "                                        "
-      ]
-    },
-    {
       "name": "temple",
-      "props": { "sky high": 0, "sky middle": 6, "sky low": 14, "ground": 12, "people": 11, "top": 6, "front": 11, "hills": 0, "tune": "temple" },
+      "props": {
+        "sky high": 0,
+        "sky middle": 6,
+        "sky low": 14,
+        "ground": 12,
+        "people": 11,
+        "top": 6,
+        "front": 11,
+        "hills": 0,
+        "end": 254,
+        "tune": "temple"
+      },
       "rows": [
         "                                        ",
         "                                        ",
@@ -441,7 +370,7 @@
     },
     {
       "name": "the street",
-      "props": { "sky high": 4, "sky middle": 2, "sky low": 8, "ground": 11, "people": 11, "top": 4, "front": 11, "tune": "hood" },
+      "props": { "sky high": 4, "sky middle": 2, "sky low": 8, "ground": 11, "people": 11, "top": 4, "front": 11, "end": 215, "tune": "hood" },
       "rows": [
         "                                        ",
         "                                        ",
@@ -472,7 +401,7 @@
     },
     {
       "name": "pagoda",
-      "props": { "sky high": 6, "sky middle": 4, "sky low": 4, "ground": 8, "people": 9, "top": 4, "front": 11, "hills": 0, "tune": "pagoda" },
+      "props": { "sky high": 6, "sky middle": 4, "sky low": 4, "ground": 8, "people": 9, "top": 4, "front": 11, "hills": 0, "end": 254, "tune": "pagoda" },
       "rows": [
         "                                        ",
         "                                        ",
@@ -503,7 +432,7 @@
     },
     {
       "name": "colosseum",
-      "props": { "sky high": 7, "sky middle": 7, "sky low": 7, "ground": 12, "people": 8, "top": 2, "front": 11, "tune": "colosseum" },
+      "props": { "sky high": 7, "sky middle": 7, "sky low": 7, "ground": 12, "people": 8, "top": 2, "front": 11, "end": 217, "tune": "colosseum" },
       "rows": [
         "                                        ",
         "                                        ",
@@ -542,6 +471,7 @@
     { "name": "top", "kind": "color" },
     { "name": "front", "kind": "color" },
     { "name": "hills", "kind": "color" },
+    { "name": "end", "kind": "number" },
     { "name": "tune", "kind": "song" }
   ]
 }

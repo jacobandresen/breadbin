@@ -1,4 +1,4 @@
-/* Meteors' rules (blip-spec's meteors.spec) played on the game. */
+/* Meteors' rules (blip-spec's meteors) played on the game. */
 #include <math.h>
 #include "spec.h"
 #include "game.h"

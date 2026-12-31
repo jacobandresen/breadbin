@@ -1,4 +1,4 @@
-/* Adder's rules (blip-spec's adder.spec) played on the game. */
+/* Adder's rules (blip-spec's adder) played on the game. */
 #include <math.h>
 #include "spec.h"
 #include "game.h"

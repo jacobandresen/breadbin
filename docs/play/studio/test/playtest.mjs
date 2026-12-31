@@ -14,9 +14,9 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, '../../../..');
 const GAMES = [
   'bubbler', 'bouncer', 'rally', 'serpent', 'adder', 'defender', 'meteors',
-  'kubo', 'warlock', 'raider', 'rounds', 'orbit', 'brawler', 'coast',
+  'kubo', 'warlock', 'raider', 'orbit', 'brawler', 'coast',
 ];
-const TWO_P = new Set(['rally', 'adder', 'kubo', 'warlock', 'raider', 'rounds', 'orbit', 'brawler']);
+const TWO_P = new Set(['rally', 'adder', 'kubo', 'warlock', 'raider', 'orbit', 'brawler']);
 
 const { w, boot } = await loadC64();
 
@@ -385,17 +385,6 @@ const BOTS = {
     return { info: `thrust=ok` };
   },
 
-  rounds(prg, syms) {
-    let papers = 0;
-    const err = runClosedLoop(prg, syms, 220, (f, p) => {
-      for (let s = 1; s < 8; s++) if (p.sprite(s).en) papers++;
-      return UP | (f % 30 < 15 ? RIGHT : LEFT) | (f % 18 === 0 ? FIRE : 0);
-    });
-    if (err) return { err };
-    if (papers < 5) return { err: `no active traffic/papers (${papers})` };
-    return { info: `route=ok` };
-  },
-
   coast(prg, syms) {
     let score = 0;
     const err = runClosedLoop(prg, syms, 320, (f, p) => {
@@ -428,9 +417,14 @@ for (const id of list) {
   let p2Ok = true;
   let phantom = 0;
   let uninvited = 0;
-  // Lines of the picture that differ (a player stays: one moment alone is a picture caught half drawn, and a line or two
-  // is where a colour changes)
-  const apart = (a, b) => a.moments.map((px, k) => new Set([...px.keys()].filter((i) => px[i] !== b.moments[k][i]).map((i) => (i / 384) | 0)).size).sort((x, y) => y - x)[1];
+  // Lines of the picture with eight dots or more that differ, as another player makes: a star or a shot that is caught half
+  // drawn has fewer, a line or two is where a colour changes, and one moment alone is a picture caught half drawn
+  const lines = (px, other) => {
+    const dots = new Uint16Array(272);
+    px.forEach((v, i) => { if (v !== other[i]) dots[(i / 384) | 0]++; });
+    return dots.filter((n) => n >= 8).length;
+  };
+  const apart = (a, b) => a.moments.map((px, k) => lines(px, b.moments[k])).sort((x, y) => y - x)[1];
   if (TWO_P.has(id)) {
     // A lone player may have the joystick in either port: the same moves give the same game, and no player 2 in it
     // (but for a few lines caught while they are drawn)

@@ -1,4 +1,4 @@
-/* Bouncer's rules (blip-spec's bouncer.spec) played on the game. */
+/* Bouncer's rules (blip-spec's bouncer) played on the game. */
 #include <math.h>
 #include "spec.h"
 #include "game.h"

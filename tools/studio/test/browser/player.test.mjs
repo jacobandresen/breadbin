@@ -184,6 +184,8 @@ test('on a phone the on-screen pad is there from the start (Pad on): the deck al
   await page.waitForFunction(() => document.querySelector('#emu blip-deck').getAttribute('layout') === 'landscape');
   assert.ok(await fits(), 'and sideways');
   assert.ok(await page.$eval('.emu-frame', (f) => f.getBoundingClientRect().height > 330), 'where the picture is as high as the phone');
+  const [stick, fire, picture] = await page.evaluate(() => [...['.stick', '.cap'].map((s) => document.querySelector('#emu blip-deck').shadowRoot.querySelector(s)), document.querySelector('.emu-frame')].map((e) => e.getBoundingClientRect().toJSON()));
+  assert.ok(stick.right <= picture.left && fire.left >= picture.right, `the stick at its left, FIRE at its right: ${JSON.stringify([stick, picture, fire])}`);
 });
 
 test('a gamepad is the joystick: its stick and button reach the C64 (its CIA, the joystick port\'s bits)', { skip: offline, timeout: 90000 }, async () => {

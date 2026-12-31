@@ -1,5 +1,5 @@
 /* Orbit - fly the rim of a star tunnel firing inward (1P or 2P co-op).
- * Implements blip-spec/orbit.spec on C64 with breadbin runtime.
+ * Implements blip-spec's orbit on C64 with breadbin runtime.
  *
  *   stick       fly to that place on the rim (8-way; hold at ship to orbit)
  *   fire        shoot inward (hold >1s when charged, or up+down, for cannon)

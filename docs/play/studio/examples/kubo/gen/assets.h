@@ -23,25 +23,25 @@
 #define SPR_COUNT   19
 
 /* assets/tiles.json: tiles (0..63 are the font, in screen-code order), for bb_set_tile() */
-#define TILE_STAR           64
-#define TILE_STAR_2         65
-#define TILE_GLOW           66
-#define TILE_FRAME          67
-#define TILE_BALLOON        77
-#define TILE_BALLOON_R      78
-#define TILE_BALLOON_STRING 79
-#define TILE_BALLOON_END    80
-#define TILE_COIN           81
-#define TILE_HEART          82
-#define TILE_BAR            83
-#define TILE_LOGO           99
-#define TILE_CUBE           100
-#define TILE_MAP_CUBE       204
-#define TILE_MAP_START      205
-#define TILE_MAP_LAMP       206
-#define TILE_MAP_CRACKED    207
-#define TILE_MAP_SWITCH     208
-#define TILE_MAP_SPRING     209
+#define TILE_STAR             64
+#define TILE_STAR_2           65
+#define TILE_GLOW             66
+#define TILE_FRAME            67
+#define TILE_BALLOON          77
+#define TILE_BALLOON_R        78
+#define TILE_BALLOON_STRING   79
+#define TILE_BALLOON_END      80
+#define TILE_COIN             81
+#define TILE_HEART            82
+#define TILE_BAR              83
+#define TILE_LOGO             99
+#define TILE_CUBE             100
+#define TILE_MAP_CUBE         204
+#define TILE_MAP_START        205
+#define TILE_MAP_LAMP         206
+#define TILE_MAP_CRACKED_CUBE 207
+#define TILE_MAP_SWITCH       208
+#define TILE_MAP_SPRING       209
 
 /* assets/tiles.json: tile flags, for bb_fget() and bb_flags_at() */
 #define FLAG_SOLID 0x01

@@ -79,6 +79,8 @@ const CREDITS = [
   ['EasyFlash', 'https://skoe.de/easyflash/', 'by Thomas Giesel (skoe): the cartridge and EasySplit formats.'],
   ['blip-deck', 'https://github.com/jacobandresen/blip-deck', 'the control deck of the touch pad: its arcade stick and button (MIT).'],
   ['ACME', 'https://github.com/meonwax/acme', 'by Marco Baye: the cross-assembler of the Studio tab (GPL-2.0).'],
+  ['CMU Graphics Lab', 'https://mocap.cs.cmu.edu/', 'the recorded karate, boxing and falls that Brawler\'s poses were drawn after (funded by NSF EIA-0196217).'],
+  ['ACCAD, Ohio State', 'https://accad.osu.edu/research/motion-lab/mocap-system-and-data', 'the recorded martial arts of its Open Motion Project, for Brawler too (CC BY 3.0).'],
   ['Internet Archive', 'https://archive.org/details/softwarelibrary_c64', 'the demos and the HVSC copy breadbin downloads.'],
   ['CSDb', 'https://csdb.dk/', 'the scene database: ratings, groups and parties.'],
   ['High Voltage SID Collection', 'https://www.hvsc.de/', 'the music.'],

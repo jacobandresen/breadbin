@@ -4,8 +4,7 @@
 //   { "legend": { " ": 32, "#": 64, "=": 65 },
 //     "rooms": [ { "name": "round 1", "rows": ["########...", ...25 rows] } ] }
 //
-// The game gets each room run-length coded (bb_room in bb.c): a byte is a
-// tile, except $FF, which is followed by a count and the tile to repeat.
+// The game gets each room packed (pack, below), and bb_room unpacks it.
 
 // Each room can carry values of its own, for the game to look up: its wall's
 // colour, its song, how many monsters...
@@ -68,31 +67,45 @@ export const propValues = (map, prop, songs) => map.rooms.map((r) => {
   return prop.kind === 'song' ? Math.max(0, songs.findIndex((s) => s.name === v)) : (v ?? 0) & 65535;
 });
 
-/** Run-length code 1000 tiles (runs of 4 or more, and any $FF, become $FF, count, tile). */
-export function rle(tiles) {
-  const out = [];
-  for (let i = 0; i < tiles.length; ) {
-    let n = 1;
-    while (i + n < tiles.length && tiles[i + n] === tiles[i] && n < 255) n++;
-    if (n >= 4 || tiles[i] === 0xff) {
-      out.push(0xff, n, tiles[i]);
-      i += n;
-    } else {
-      out.push(tiles[i]);
-      i += 1;
+/** Pack rooms, characters or sprites, as small as bb_unpack can read them: a byte is itself, but $FF is followed by a
+ * count and the byte to repeat, or by 0, a distance and a count: that many bytes again from so far back. */
+export function pack(bytes) {
+  const size = bytes.length;
+  const cost = new Uint32Array(size + 1); // from here to the end
+  const step = []; // what to write here
+  const same = new Uint8Array(256); // how far the bytes ahead repeat those `distance` back; 1: a run, from the next byte
+  for (let i = size - 1; i >= 0; i--) {
+    const lone = bytes[i] === 0xff;
+    cost[i] = cost[i + 1] + (lone ? 3 : 1);
+    step[i] = { n: 1, out: lone ? [0xff, 1, 0xff] : [bytes[i]] };
+    const take = (n, out) => {
+      if (cost[i + n] + out.length >= cost[i]) return;
+      cost[i] = cost[i + n] + out.length;
+      step[i] = { n, out };
+    };
+    take(Math.min(255, same[1] + 1), [0xff, Math.min(255, same[1] + 1), bytes[i]]);
+    for (let back = 1; back < 256; back++) {
+      same[back] = back <= i && bytes[i] === bytes[i - back] ? Math.min(255, same[back] + 1) : 0;
+      if (same[back] > 3) take(same[back], [0xff, 0, back, same[back]]);
     }
   }
+  const out = [];
+  for (let i = 0; i < size; i += step[i].n) out.push(...step[i].out);
   return Uint8Array.from(out);
 }
 
-/** The inverse of rle() (what bb_room does on the C64), for the tests. */
-export function unrle(bytes, n = COLS * ROWS) {
+/** The inverse of pack() (what bb_unpack does on the C64), for the tests. */
+export function unpack(bytes, size = COLS * ROWS) {
   const out = [];
-  for (let i = 0; out.length < n && i < bytes.length; ) {
-    if (bytes[i] === 0xff) {
+  for (let i = 0; out.length < size; ) {
+    if (bytes[i] !== 0xff) out.push(bytes[i++]);
+    else if (bytes[i + 1]) {
       for (let k = 0; k < bytes[i + 1]; k++) out.push(bytes[i + 2]);
       i += 3;
-    } else out.push(bytes[i++]);
+    } else {
+      for (let k = 0; k < bytes[i + 3]; k++) out.push(out[out.length - bytes[i + 2]]);
+      i += 4;
+    }
   }
-  return Uint8Array.from(out.slice(0, n));
+  return Uint8Array.from(out);
 }

@@ -26,6 +26,7 @@ void player_init(unsigned char p) {
 void player_hit(unsigned char p) {
   if (pinvul[p] || pdying[p]) return;
   bb_sfx(SFX_OUCH);
+  gang_over(ACT_CHEER);
   if (!phat[p]) {
     pdying[p] = DYING_FRAMES;
     return;

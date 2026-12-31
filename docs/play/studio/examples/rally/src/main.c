@@ -4,7 +4,7 @@
  *   1P vs CPU: either joystick up/down moves the left bat, fire serves
  *   2P local:  port 2 (P1) left bat, port 1 (P2) right bat
  *
- * The rules are blip's (blip-spec's rally.spec). First to 7 points wins. Every return speeds the ball up; hit near a
+ * The rules are blip's (blip-spec's rally). First to 7 points wins. Every return speeds the ball up; hit near a
  * bat's ends for a sharper angle, or with a moving bat to bend the ball its way.
  *
  * The game is worked out on a court of 480 x 512 units, in 32nds of a unit, and drawn at 2/3 across and 3/8 down. */

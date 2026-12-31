@@ -150,19 +150,64 @@ test('TILES: ticking a flag and renaming it changes tiles.json and the constant'
   assert.match(await page.evaluate(() => window.breadbinStudio.files['gen/assets.h']), /#define FLAG_SLIPPERY 0x04/);
 });
 
-test('MAP: painting a cell changes that room\'s row in map.json', async () => {
+test('MAP: a level is painted by what things mean, in levels.md; a version of your own leaves the first as it was', async () => {
   const page = await openStudio(browser, server.url);
+  const files = () => page.evaluate(() => window.breadbinStudio.files);
+  const paint = async (x, y) => {
+    const box = await page.$eval('.studio-room', (c) => { const r = c.getBoundingClientRect(); return { x: r.x + c.clientLeft, y: r.y + c.clientTop, w: c.clientWidth, h: c.clientHeight }; });
+    await page.mouse.click(box.x + ((x + 0.5) / 40) * box.w, box.y + ((y + 0.5) / 25) * box.h);
+    await sleep(100);
+  };
+  const row = (text, y) => text.split('### Round 1:')[1].split('```')[1].split('\n')[1 + y];
   await page.click('.studio-mode[data-mode=map]');
   await page.waitForSelector('.studio-room');
   await page.$$eval('.studio-roomitem', (els) => els[1].click()); // round 1
-  await page.$$eval('.studio-paltile', (els) => els[1].click()); // block a
-  // the screen inside the canvas's border
-  const box = await page.$eval('.studio-room', (c) => { const r = c.getBoundingClientRect(); return { x: r.x + c.clientLeft, y: r.y + c.clientTop, w: c.clientWidth, h: c.clientHeight }; });
-  // cell 20, 5: empty in round 1
-  await page.mouse.click(box.x + (20.5 / 40) * box.w, box.y + (5.5 / 25) * box.h);
-  await sleep(100);
-  const map = JSON.parse(await page.evaluate(() => window.breadbinStudio.files['assets/map.json']));
-  assert.equal(map.legend[map.rooms[1].rows[5][20]], 65);
+  await page.$$eval('.studio-sign', (els) => els.find((e) => e.textContent === 'platform').click());
+  const first = await files();
+  await paint(20, 5); // empty in round 1, whose drawing begins in the second row
+  let now = await files();
+  assert.equal(row(now['assets/levels.md'], 4), `#${' '.repeat(19)}=${' '.repeat(4)}#`);
+  assert.equal(now['assets/map.json'], first['assets/map.json']);
+
+  page.once('dialog', (d) => d.accept('mine'));
+  await page.$$eval('.studio-levels button', (els) => els.find((e) => e.textContent === '+ version').click());
+  await page.waitForFunction(() => window.breadbinStudio.files['assets/levels-mine.md']);
+  await paint(21, 5);
+  now = await files();
+  assert.match(row(now['assets/levels-mine.md'], 4), /^# {19}==/);
+  assert.match(row(now['assets/levels.md'], 4), /^# {19}= /);
+  assert.equal(JSON.parse(now['assets/map.json']).levels.version, 'mine', 'and it is the one that is played');
+  assert.deepEqual(page.errors, []);
+});
+
+test("MAP: a levels.md opened from the disk is written there as it is painted", async () => {
+  const page = await openStudio(browser, server.url);
+  await page.click('.studio-mode[data-mode=map]');
+  await page.waitForSelector('.studio-room');
+  await page.evaluate(() => {
+    const text = window.breadbinStudio.files['assets/levels.md'].replace('### Round 14: Grand Plushie Finale', '### Round 14: Another');
+    window.disk = [text];
+    const handle = { getFile: async () => new File([window.disk[0]], 'levels.md'), requestPermission: async () => 'granted', createWritable: async () => ({ write: async (t) => window.disk.push(t), close: async () => {} }) };
+    window.showOpenFilePicker = async () => [handle];
+  });
+  // no name: nothing is opened, and the first version is as it was
+  const open = () => page.$$eval('.studio-levels button', (els) => els.find((e) => e.textContent === 'open levels…').click());
+  const first = await page.evaluate(() => window.breadbinStudio.files['assets/levels.md']);
+  page.once('dialog', (d) => d.accept(''));
+  await open();
+  await sleep(300);
+  assert.equal(await page.evaluate(() => window.breadbinStudio.files['assets/levels.md']), first);
+  page.once('dialog', (d) => d.accept(d.defaultValue()));
+  await open();
+  await page.waitForFunction(() => window.breadbinStudio.files['assets/levels-disk.md']);
+  assert.equal(await page.$$eval('.studio-roomitem', (els) => els.at(-1).title), 'round 14', 'a room for the level that is new');
+  await page.$$eval('.studio-roomitem', (els) => els[1].click());
+  await page.$$eval('.studio-sign', (els) => els.find((e) => e.textContent === 'pins').click());
+  const box = await (await page.$('.studio-room')).boundingBox();
+  await page.mouse.click(box.x + box.width / 4, box.y + box.height / 4);
+  await page.waitForFunction(() => window.disk.length === 2);
+  assert.deepEqual(await page.evaluate(() => [window.disk[1] === window.breadbinStudio.files['assets/levels-disk.md'], window.disk[1].split('^').length - window.disk[0].split('^').length]), [true, 1]);
+  assert.deepEqual(page.errors, []);
 });
 
 test('MAP: the Type tool writes in the font; a value\'s swatch opens its palette', async () => {

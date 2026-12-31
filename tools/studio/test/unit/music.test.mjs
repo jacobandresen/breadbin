@@ -1,6 +1,7 @@
 // The tracker notation and the player's data format.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import {
   parseNote, noteName, parseStep, formatStep, patternBytes, songBytes, instrumentTables,
   musicSource, newMusic, songFrames, EMPTY,
@@ -19,6 +20,15 @@ test('note names', () => {
 test('steps parse and print the same', () => {
   for (const s of ['C-4 1 ...', 'A#3 F V04', '=== . ...', EMPTY, '--- 2 C10', 'G-5 . U03']) assert.equal(formatStep(parseStep(s)), s);
   assert.deepEqual(parseStep('A-4 2 D1F'), { note: 57, release: false, ins: 2, fx: 2, param: 0x1f });
+});
+
+test('every step of every example is one that the player knows', () => {
+  const examples = new URL('../../../../docs/play/studio/examples/', import.meta.url);
+  for (const game of fs.readdirSync(examples)) {
+    const file = new URL(`${game}/assets/music.json`, examples);
+    if (!fs.existsSync(file)) continue;
+    for (const { name, steps } of JSON.parse(fs.readFileSync(file)).patterns) for (const s of steps) assert.equal(formatStep(parseStep(s)), s, `${game}, ${name}`);
+  }
 });
 
 test('a step is its note or $FF, an instrument and an effect before it when they change, and quiet steps are counted', () => {
