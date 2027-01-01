@@ -4,6 +4,7 @@
  * overlaps) are in assembly, in bbfast.s; the music player and the frame
  * interrupt are in bbsound.s and bbirq.s. */
 
+#include <string.h>
 #include "bb.h"
 
 #define CHARSET ((unsigned char *)0xc800)
@@ -25,7 +26,6 @@ extern unsigned char bb_split_line[BB_SPLITS], bb_split_bg[BB_SPLITS],
   bb_split_bd[BB_SPLITS];
 extern unsigned char bb_split_mc1[BB_SPLITS], bb_split_mc2[BB_SPLITS],
   bb_split_mode[BB_SPLITS];
-extern unsigned char bb_split_n, bb_split_i;
 
 /* $D016: multicolour characters when any tile uses them, 40 columns. */
 #define TILE_MODE (bb_multicolor_tiles ? 0x18 : 0x08)
@@ -48,13 +48,14 @@ unsigned int bb_tape_pos = 0;   /* replaying: the next pair */
 unsigned char bb_tape_left = 0; /* replaying: frames left of that pair */
 unsigned int bb_tape_seed = 0;
 unsigned int bb_tape_frames = 0; /* bb_frame()s since bb_init */
-unsigned char bb_tape[BB_TAPE_SIZE] = {0};
+extern unsigned char bb_tape[];
+extern const unsigned int bb_tape_size;
 
 static unsigned char tape_rec(unsigned char live) {
   if (bb_tape_len >= 2 && bb_tape[bb_tape_len - 2] == live &&
       bb_tape[bb_tape_len - 1] < 255)
     ++bb_tape[bb_tape_len - 1];
-  else if (bb_tape_len + 2 <= BB_TAPE_SIZE) {
+  else if (bb_tape_len < bb_tape_size) {
     bb_tape[bb_tape_len] = live;
     bb_tape[bb_tape_len + 1] = 1;
     bb_tape_len += 2;
@@ -102,49 +103,41 @@ void bb_splits_clear(void) {
   VIC[0x16] = TILE_MODE;
 }
 
-void __fastcall__ bb_split(unsigned char i, unsigned char cy, unsigned char bg,
-                           unsigned char border) {
-  if (i >= BB_SPLITS || cy >= 25) return;
-  bb_split_line[i] = (unsigned char)(50 + cy * 8);
-  bb_split_bg[i] = bg & 15;
-  bb_split_bd[i] = border & 15;
-  bb_split_mc1[i] = 0xff;
-  bb_split_mode[i] = TILE_MODE;
-}
-
-void __fastcall__ bb_split_text(unsigned char i, unsigned char cy,
-                                unsigned char bg, unsigned char border) {
-  if (i >= BB_SPLITS) return;
-  bb_split(i, cy, bg, border);
-  bb_split_mode[i] = 0x08;
-}
-
+/* (The interrupt may come between any two of these lines: no value is written that is not meant.) */
 void __fastcall__ bb_split_mc(unsigned char i, unsigned char cy,
                               unsigned char bg, unsigned char border,
                               unsigned char mc1, unsigned char mc2) {
   if (i >= BB_SPLITS || cy >= 25) return;
-  bb_split(i, cy, bg, border);
-  bb_split_mc1[i] = mc1 & 15;
-  bb_split_mc2[i] = mc2 & 15;
+  /* (the first in good time, behind the border: an interrupt held back for a line showed in one frame of fifty) */
+  bb_split_line[i] = cy ? (unsigned char)(50 + cy * 8) : 46;
+  bb_split_bg[i] = bg;
+  bb_split_bd[i] = border;
+  bb_split_mc2[i] = mc2;
+  bb_split_mc1[i] = mc1;
+  bb_split_mode[i] = mc2 == 0xff ? 0x08 : TILE_MODE;
+}
+
+/* (0xff for the first multicolour leaves both alone; for the second, it is a split for text) */
+void __fastcall__ bb_split(unsigned char i, unsigned char cy, unsigned char bg,
+                           unsigned char border) {
+  bb_split_mc(i, cy, bg, border, 0xff, 0);
+}
+
+void __fastcall__ bb_split_text(unsigned char i, unsigned char cy,
+                                unsigned char bg, unsigned char border) {
+  bb_split_mc(i, cy, bg, border, 0xff, 0xff);
 }
 
 void __fastcall__ bb_split_x(unsigned char i, unsigned char x) {
   bb_split_mode[i] = (bb_split_mode[i] & 0x10) | x; /* and 38 columns */
 }
 
-void __fastcall__ bb_splits_on(unsigned char n) {
-  unsigned char k = n > BB_SPLITS ? BB_SPLITS : n;
-  __asm__("sei");
-  bb_split_i = k;
-  bb_split_n = k;
-  VIC[0x12] = 250;
-  __asm__("cli");
-}
-
 void bb_init(void) {
   /* Bank out BASIC ROM ($A000-$BFFF -> RAM, keeping I/O and KERNAL: $01 = $36)
    * so programs and cc65's stack can use the full $0801-$BFFF range. */
   bb_poke(1, (bb_peek(1) & 0xf8) | 0x06);
+  memset((void *)0x1c, 0, 0x74);   /* BB_FAST_BEGIN's */
+  memset((void *)0x334, 0, 0x4cc); /* CASSETTE (bb.cfg) and BB_SPARE */
   /* VIC bank 3 ($C000-$FFFF): CIA2 port A bits 0-1 = %00 */
   bb_poke(0xdd02, bb_peek(0xdd02) | 3);
   bb_poke(0xdd00, bb_peek(0xdd00) & 0xfc);

@@ -13,15 +13,12 @@
 ; runtime routine may use. The music interrupt uses only $FB/$FC.
 
         .export _bb_spr, _bb_spr_hide, _bb_spr_all_hide, _bb_spr_color, _bb_spr_size, _bb_spr_load
-        .export _bb_picture, _bb_picture_rows
-        .export _bb_overlap, _bb_hits, _bb_hits_n
+        .export image, ram, rom         ; (for bbpicture.s)
         .export _bb_tile, _bb_set_tile, _bb_set_tile_col, _bb_tile_color_at
         .export _bb_unpack, _bb_room_colors
-        .export rowlo, rowhi            ; (for bbflags.s)
-        .export _bb_scroll_down, _bb_char_scroll_down, _bb_sin, _bb_cos, _bb_sinr
-        .import _bb_sprite_color, _bb_sprite_multi, _bb_tile_color
+        .export rowlo, rowhi            ; (for bbflags.s and bbscroll.s)
+        .import _bb_sprite_color, _bb_sprite_multi, _bb_sprite_count, _bb_tile_color
         .import addysp, popa, popax
-        .import _bb_frames
         .import done_on, spr_xy, spr_msb, spr_on, spr_dh, spr_mc, spr_dw, spr_col, spr_ptr
         .importzp c_sp, tmp1, tmp2, tmp3, tmp4, ptr1, ptr2, ptr3, ptr4
 
@@ -39,24 +36,6 @@ rowlo:  .repeat 25, r
 rowhi:  .repeat 25, r
         .byte >(r * 40)
         .endrepeat
-
-; 256-entry sine table: round(127 * sin(2 * pi * i / 256)) as signed bytes.
-sintab: .byte   0,   3,   6,   9,  12,  16,  19,  22,  25,  28,  31,  34,  37,  40,  43,  46
-        .byte  49,  51,  54,  57,  60,  63,  65,  68,  71,  73,  76,  78,  81,  83,  85,  88
-        .byte  90,  92,  94,  96,  98, 100, 102, 104, 106, 107, 109, 111, 112, 113, 115, 116
-        .byte 117, 118, 120, 121, 122, 122, 123, 124, 125, 125, 126, 126, 126, 127, 127, 127
-        .byte 127, 127, 127, 127, 126, 126, 126, 125, 125, 124, 123, 122, 122, 121, 120, 118
-        .byte 117, 116, 115, 113, 112, 111, 109, 107, 106, 104, 102, 100,  98,  96,  94,  92
-        .byte  90,  88,  85,  83,  81,  78,  76,  73,  71,  68,  65,  63,  60,  57,  54,  51
-        .byte  49,  46,  43,  40,  37,  34,  31,  28,  25,  22,  19,  16,  12,   9,   6,   3
-        .byte   0, 253, 250, 247, 244, 240, 237, 234, 231, 228, 225, 222, 219, 216, 213, 210
-        .byte 207, 205, 202, 199, 196, 193, 191, 188, 185, 183, 180, 178, 175, 173, 171, 168
-        .byte 166, 164, 162, 160, 158, 156, 154, 152, 150, 149, 147, 145, 144, 143, 141, 140
-        .byte 139, 138, 136, 135, 134, 134, 133, 132, 131, 131, 130, 130, 130, 129, 129, 129
-        .byte 129, 129, 129, 129, 130, 130, 130, 131, 131, 132, 133, 134, 134, 135, 136, 138
-        .byte 139, 140, 141, 143, 144, 145, 147, 149, 150, 152, 154, 156, 158, 160, 162, 164
-        .byte 166, 168, 171, 173, 175, 178, 180, 183, 185, 188, 191, 193, 196, 199, 202, 205
-        .byte 207, 210, 213, 216, 219, 222, 225, 228, 231, 234, 237, 240, 244, 247, 250, 253
 
         .segment "DATA"
 mlook:  lda $ffff,x             ; bb_spr_load puts its mirror table here
@@ -106,15 +85,34 @@ _bb_spr:
         tax
         dey
         lda (c_sp),y              ; img
-        sta tmp4
+        tay
         clc
         adc #$40                ; images from $D000: pointer ($D000 - $C000) / 64 + img
         sta spr_ptr,x
-        ldy tmp4
+        cpy _bb_sprite_count
+        bcs @loaded
         lda _bb_sprite_color,y
         sta spr_col,x
         lda _bb_sprite_multi,y
-        ldy #<(spr_mc-spr_msb)
+        jmp @multi
+@loaded:
+        tya
+        jsr image               ; one of bb_spr_load's keeps them behind its rows
+        stx tmp4
+        ldy #63
+        lda $01
+        tax
+        and #$f8
+        ora #$04                ; (as ram: below, but without a call: interrupts wait for 13 cycles instead of 50)
+        sei
+        sta $01
+        lda (ptr2),y
+        stx $01
+        cli
+        ldx tmp4
+        sta spr_col,x
+        and #$80
+@multi: ldy #<(spr_mc-spr_msb)
         jsr sprbit
         txa
         asl
@@ -176,11 +174,42 @@ _bb_spr_color:
         sta spr_col,x
         rts
 
+; ptr2: where sprite image A is. (Keeps X.)
+image:  pha
+        lsr
+        lsr
+        clc
+        adc #$d0                ; $D000 + A * 64
+        sta ptr2+1
+        pla
+        lsr
+        ror
+        ror
+        and #$c0
+        sta ptr2
+        rts
+
+; The images are in the RAM under the I/O chips and the KERNAL: in between these two it is there to read and write, and
+; no interrupt comes. Short enough (some 40 cycles) not to upset the raster splits. Both keep A, X and Y.
+ram:    pha
+        lda $01
+        sta port
+        and #$f8
+        ora #$04
+        sei
+        sta $01
+        pla
+        rts
+rom:    pha
+        lda port
+        sta $01
+        cli
+        pla
+        rts
+
 ; void __fastcall__ bb_spr_load(unsigned char img, const unsigned char *rows, const unsigned char *mirror,
 ;                                   unsigned char color)
 ; Stack: mirror at +0/1, rows at +2/3, img at +4; color in A.
-; The images are in the RAM under the I/O chips, so each line's 3 bytes are read first and stored with the I/O out
-; and interrupts off: short enough (some 50 cycles) not to upset the raster splits.
 _bb_spr_load:
         pha
         ldy #0
@@ -197,21 +226,17 @@ _bb_spr_load:
         lda (c_sp),y
         sta ptr1+1
         iny
-        lda (c_sp),y            ; $D000 + img * 64
+        lda (c_sp),y
         tax
+        jsr image
         pla
+        cpx _bb_sprite_count
+        bcs @own
         sta _bb_sprite_color,x
-        txa
-        lsr
-        lsr
-        ora #$d0
-        sta ptr2+1
-        txa
-        lsr
-        ror
-        ror
-        and #$c0
-        sta ptr2
+@own:   ldy #63                 ; (see bb_spr)
+        jsr ram
+        sta (ptr2),y
+        jsr rom
         ldy #0
 @line:  lda (ptr1),y
         sta tmp1
@@ -236,12 +261,7 @@ _bb_spr_load:
         sta tmp3
 @store: dey
         dey
-        sei
-        lda $01
-        pha
-        and #$f8
-        ora #$04                ; RAM everywhere
-        sta $01
+        jsr ram
         lda tmp1
         sta (ptr2),y
         iny
@@ -250,46 +270,12 @@ _bb_spr_load:
         iny
         lda tmp3
         sta (ptr2),y
-        pla
-        sta $01
-        cli
+        jsr rom
         iny
         cpy #63
         bne @line
         ldy #5
         jmp addysp
-
-; const unsigned char *__fastcall__ bb_picture(const unsigned char *from)
-; For each 8 bytes a byte of flags, lowest first: 1, the next byte; 0, as the one above (3 back). About 30 cycles a byte.
-_bb_picture:
-        sta ptr1
-        stx ptr1+1
-        ldx #0
-        ldy #0
-@flags: lda (ptr1),y
-        iny
-        sec                     ; (a 1 behind the last: nothing left is time for the next)
-        ror a
-        sta tmp1
-        bne @one                ; (always)
-@next:  lsr tmp1
-        beq @flags
-@one:   bcc @above
-        lda (ptr1),y
-        iny
-        bne @put                ; (always)
-@above: lda _bb_picture_rows-3,x
-@put:   sta _bb_picture_rows,x
-        inx
-        cpx #63
-        bne @next
-        tya
-        ldx ptr1+1
-        clc
-        adc ptr1
-        bcc @end
-        inx
-@end:   rts
 
 ; void __fastcall__ bb_spr_size(unsigned char n, unsigned char dw, unsigned char dh)
 ; Stack: dw at +0, n at +1; dh in A.
@@ -307,143 +293,6 @@ _bb_spr_size:
         jsr sprbit
         ldy #2
         jmp addysp
-
-; unsigned char __fastcall__ bb_overlap(int ax, int ay, unsigned char aw, unsigned char ah,
-;                                       int bx, int by, unsigned char bw, unsigned char bh)
-; Stack: bw +0, by +1/2, bx +3/4, ah +5, aw +6, ay +7/8, ax +9/10; bh in A.
-; True when ax < bx+bw, bx < ax+aw, ay < by+bh and by < ay+ah.
-;
-; Each call's two boxes are kept first, for the Studio's boxes overlay (the
-; ▢ button over the C64), which draws the boxes the game really tests, not
-; the sprites' pictures: a ring of 8 slots of 16 bytes in bb_hits, bb_hits_n
-; the next slot. A slot is the 11 bytes of arguments as they lie on the C
-; stack (bw, by, bx, ah, aw, ay, ax, as above), then bh, then the low byte of
-; bb_frames, so the overlay can leave out boxes from long ago. About 150
-; cycles a call; X is free here (the test below only uses A, Y and tmp1-4).
-_bb_overlap:
-        sta tmp4                ; bh
-        lda _bb_hits_n          ; the slot's offset: n * 16 (n < 8: no carry out)
-        asl
-        asl
-        asl
-        asl
-        tax
-        ldy #0
-@keep:  lda (c_sp),y            ; the 11 argument bytes, as they are
-        sta _bb_hits,x
-        inx
-        iny
-        cpy #11
-        bne @keep
-        lda tmp4                ; then bh
-        sta _bb_hits,x
-        lda _bb_frames          ; then the frame (low byte)
-        sta _bb_hits+1,x
-        lda _bb_hits_n          ; the next slot, round the ring
-        clc
-        adc #1
-        and #7
-        sta _bb_hits_n
-        ; by + bh - ay > 0 ?
-        ldy #1
-        lda (c_sp),y
-        clc
-        adc tmp4
-        sta tmp1
-        iny
-        lda (c_sp),y
-        adc #0
-        sta tmp2
-        ldy #7
-        lda tmp1
-        sec
-        sbc (c_sp),y
-        sta tmp1
-        iny
-        lda tmp2
-        sbc (c_sp),y
-        jsr positive
-        bcc @no
-        ; ay + ah - by > 0 ?
-        ldy #5
-        lda (c_sp),y              ; ah
-        ldy #7
-        clc
-        adc (c_sp),y
-        sta tmp1
-        iny
-        lda (c_sp),y
-        adc #0
-        sta tmp2
-        ldy #1
-        lda tmp1
-        sec
-        sbc (c_sp),y
-        sta tmp1
-        iny
-        lda tmp2
-        sbc (c_sp),y
-        jsr positive
-        bcc @no
-        ; bx + bw - ax > 0 ?
-        ldy #0
-        lda (c_sp),y              ; bw
-        ldy #3
-        clc
-        adc (c_sp),y
-        sta tmp1
-        iny
-        lda (c_sp),y
-        adc #0
-        sta tmp2
-        ldy #9
-        lda tmp1
-        sec
-        sbc (c_sp),y
-        sta tmp1
-        iny
-        lda tmp2
-        sbc (c_sp),y
-        jsr positive
-        bcc @no
-        ; ax + aw - bx > 0 ?
-        ldy #6
-        lda (c_sp),y              ; aw
-        ldy #9
-        clc
-        adc (c_sp),y
-        sta tmp1
-        iny
-        lda (c_sp),y
-        adc #0
-        sta tmp2
-        ldy #3
-        lda tmp1
-        sec
-        sbc (c_sp),y
-        sta tmp1
-        iny
-        lda tmp2
-        sbc (c_sp),y
-        jsr positive
-        bcc @no
-        lda #1
-        .byte $2c               ; BIT abs: skips the LDA #0
-@no:    lda #0
-        ldx #0
-        ldy #11
-        jmp addysp
-
-; Carry set if the 16-bit value (A = high byte, tmp1 = low byte) is > 0.
-positive:
-        bmi @neg
-        bne @pos
-        lda tmp1
-        beq @neg
-@pos:   sec
-        rts
-@neg:   clc
-        rts
 
 ; Point ptr1 at screen cell (tmp1, A) = (cx, cy); carry set if off the screen.
 cell:   cmp #25
@@ -644,162 +493,5 @@ _bb_room_colors:
         bne @cell
         rts
 
-; void __fastcall__ bb_scroll_down(unsigned char top, unsigned char bot)
-; Copies tile and colour rows r -> r+1 for r = bot-1 down to top (0..24).
-;
-; C64 Trick: Self-Modifying Code (SMC) — classic 6502 demoscene optimization
-; (documented on Codebase64 & C64-Wiki). Patching the absolute operand bytes
-; of LDA/STA directly in RAM uses `LDA abs,X` (4 cycles) + `STA abs,X` (5 cycles)
-; instead of indirect `(zp),Y` (5+6 cycles) and eliminates zero-page pointer
-; updates inside the 40-column inner loop (~30% faster on a 1 MHz 6502).
-; Stack: top at +0; bot in A.
-_bb_scroll_down:
-        cmp #25
-        bcc @ok
-        lda #24
-@ok:    sta tmp2                ; dst row (bot down to top+1)
-        ldy #0
-        lda (c_sp),y            ; top
-        sta tmp1
-@row:   ldx tmp2
-        cpx tmp1
-        beq @done
-        bcc @done
-        ; patch dst = SCREEN + row[x]
-        lda rowlo,x
-        sta @st_s+1
-        sta @st_c+1
-        lda rowhi,x
-        clc
-        adc #>SCREEN
-        sta @st_s+2
-        adc #>(COLOR - SCREEN)
-        sta @st_c+2
-        dex
-        stx tmp2
-        ; patch src = SCREEN + row[x-1]
-        lda rowlo,x
-        sta @ld_s+1
-        sta @ld_c+1
-        lda rowhi,x
-        clc
-        adc #>SCREEN
-        sta @ld_s+2
-        adc #>(COLOR - SCREEN)
-        sta @ld_c+2
-        ldx #39
-@cp:
-@ld_s:  lda SCREEN,x            ; self-modified address
-@st_s:  sta SCREEN,x            ; self-modified address
-@ld_c:  lda COLOR,x             ; self-modified address
-@st_c:  sta COLOR,x             ; self-modified address
-        dex
-        bpl @cp
-        jmp @row
-@done:  ldy #1
-        jmp addysp
-
-; Point ptr1 at tile A's 8 bytes in CHARSET ($C800 + A * 8).
-charptr:
-        ldx #0
-        stx ptr1+1
-        asl                     ; * 2
-        rol ptr1+1
-        asl                     ; * 4
-        rol ptr1+1
-        asl                     ; * 8
-        rol ptr1+1
-        sta ptr1
-        lda ptr1+1
-        clc
-        adc #$c8
-        sta ptr1+1
-        rts
-
-; void __fastcall__ bb_char_scroll_down(unsigned char t)
-; C64 Trick: Charset Animation (classic C64 game technique used in Defender,
-; Uridium, and 1980s scrollers; documented on C64-Wiki & Codebase64).
-; Rotates the 8 pixel rows of tile `t` directly in Charset RAM ($C800 + t*8)
-; in ~65 cycles — animating every copy of that tile across all 1,000 screen
-; cells simultaneously with zero Screen RAM writes.
-_bb_char_scroll_down:
-        jsr charptr
-        ldy #7
-        lda (ptr1),y
-        sta tmp1                ; save bottom row
-@loop:  dey
-        lda (ptr1),y
-        iny
-        sta (ptr1),y
-        dey
-        bne @loop
-        lda tmp1
-        sta (ptr1),y            ; wrap bottom row to top (Y=0)
-        rts
-
-; signed char __fastcall__ bb_cos(unsigned char a)
-; signed char __fastcall__ bb_sin(unsigned char a)
-; C64 Trick: Lookup-Table (LUT) Trigonometry — classic 6502 optimization
-; (C64-Wiki / Codebase64). A single 256-byte table indexed by angle 0..255
-; computes sin(a) or cos(a) = sin(a + 64) in 16 cycles with zero multiplies
-; or floating-point math.
-_bb_cos:
-        clc
-        adc #64
-_bb_sin:
-        tax
-        lda sintab,x
-        ldx #0
-        cmp #$80
-        bcc @pos
-        dex                     ; sign-extend negative byte into X ($FF)
-@pos:   rts
-
-; int __fastcall__ bb_sinr(unsigned char a, unsigned char r)
-; r * sin(a), with sin(a) from -1 to 1: |sintab[a]| * r, 8 x 8 bits by shift and add, then / 128 and the sign back.
-; About 220 cycles; in C, cc65 takes 900 for it. Orbit places 8 sprites a frame round its rim with this.
-; Stack: a at +0; r in A.
-_bb_sinr:
-        sta tmp1                ; r
-        jsr popa
-        tax
-        lda sintab,x
-        sta tmp2                ; the sign, for the end
-        bpl :+
-        eor #$ff                ; |sin|
-        clc
-        adc #1
-:       sta tmp3
-        lda #0                  ; A:tmp3 becomes the product, high:low
-        ldx #8
-        lsr tmp3
-@bit:   bcc :+
-        clc
-        adc tmp1
-:       ror a
-        ror tmp3
-        dex
-        bne @bit
-        asl tmp3                ; / 128 is * 2 and the high byte (at most 253)
-        rol a
-        ldx tmp2
-        bmi @neg
-        ldx #0
-        rts
-@neg:   eor #$ff
-        ldx #$ff
-        clc
-        adc #1
-        bne :+
-        inx                     ; -0 is 0
-:       rts
-
-; The boxes overlay's ring (see bb_overlap): 8 slots of 16 bytes, and the next slot.
         .segment "BSS"
-        .res 3                  ; (0: above the picture)
-_bb_picture_rows:
-        .res 63
-_bb_hits:
-        .res 128
-_bb_hits_n:
-        .res 1
+port:   .res 1                  ; $01 as it was

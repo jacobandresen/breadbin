@@ -44,7 +44,7 @@ import { DebugInfo } from './debuginfo.js';
 import { Graphs, sampler } from './graphs.js';
 import { TuningPanel, tunables, setKnob } from './tuning.js';
 import { BoxOverlay } from './boxes.js';
-import { assetBytes } from './codegen.js';
+import { assetBytes, PICTURES } from './codegen.js';
 import { GameTools } from '../tools.js';
 import { LESSONS, LessonCard } from './lessons.js';
 import { startBridge } from './vscode-bridge.js';
@@ -882,7 +882,7 @@ export class Studio {
       this.liveWarned = true;
       return;
     }
-    if (b.pictures.data.length > this.livePictures) {
+    if (this.livePictures && PICTURES.some((k) => b.pictures[k].length > this.livePictures[k].length)) {
       toast('More in the pictures than the game has room for: ▶ Run to see them');
       return;
     }
@@ -908,8 +908,8 @@ export class Studio {
       wasm_poke(1, (port & 0xf8) | 4); // RAM at $D000 for the sprite images
       for (const [a, image] of ${JSON.stringify(images)}) put(a, image);
       wasm_poke(1, port);
-      ${l._bb_pictures === undefined ? '' : `put(${l._bb_picture_bytes}, ${JSON.stringify([...b.pictures.data])});
-      put(${l._bb_pictures}, ${JSON.stringify(b.pictures.at.slice(0, -1).flatMap((n) => [(l._bb_picture_bytes + n) & 255, (l._bb_picture_bytes + n) >> 8]))});`}
+      ${l._bb_pictures === undefined ? '' : `for (const [a, bytes] of ${JSON.stringify(PICTURES.filter((k) => b.pictures[k].length).map((k) => [l[`_bb_picture_${k}`], b.pictures[k]]))}) put(a, bytes); // (the RAM under the KERNAL as well)
+      put(${l._bb_pictures}, ${JSON.stringify(b.pictures.at.map(([k, n]) => l[`_bb_picture_${k}`] + n).flatMap((a) => [a & 255, a >> 8]))});`}
       put(${l._bb_sprite_color}, ${JSON.stringify(b.spriteColor)});
       put(${l._bb_sprite_multi}, ${JSON.stringify(b.spriteMulti)});
       put(0xd025, ${JSON.stringify(b.mc)});
@@ -1074,7 +1074,7 @@ export class Studio {
   seedLiveAssets() {
     try {
       const b = assetBytes({ sprites: this.asset('sprites'), tiles: this.asset('tiles') });
-      [this.liveCount, this.livePictures, this.liveTileColor, this.liveSprites, this.liveCharset, this.liveWarned] = [b.count, b.pictures.data.length, b.tileColor, b.spriteData, b.charset, false];
+      [this.liveCount, this.livePictures, this.liveTileColor, this.liveSprites, this.liveCharset, this.liveWarned] = [b.count, b.pictures, b.tileColor, b.spriteData, b.charset, false];
     } catch {
       this.liveCount = undefined;
     }

@@ -17,6 +17,8 @@
 //                       sharp lines over the double-wide pixels
 //   "load": true        not one of the 64 images: kept in the program, for the
 //                       game to put into an image while it runs (bb_spr_load)
+//   "load": "more"      loaded as well, and always after the one before it: it
+//                       has no PIC_ of its own
 //
 // Its images follow each other, SPR_<NAME> (or PIC_<NAME>, loaded) being the
 // first: the outline's, then the drawing's, each left to right, top to bottom.
@@ -119,26 +121,125 @@ export function convert(s, multi) {
   return { ...s, multi, rows };
 }
 
-/** The images of `sprites`, in order: each sprite's, then its mirror's if flipped. The first of each has its name. */
+/** The images of `sprites`, in order: each sprite's, then its mirror's if flipped. The first of each has its name, but not
+ * of one that only goes on from the one before. */
 const imagesOf = (sprites) => sprites.flatMap((s) => (s.flip ? [s, { ...mirror(s), name: `${s.name}_flip` }] : [s])
-  .flatMap((f) => parts(f).map((p, i) => ({ ...p, constName: i ? null : f.name }))));
+  .flatMap((f) => parts(f).map((p, i) => ({ ...p, constName: i || f.load === 'more' ? null : f.name }))));
 
 /** The images in the C64's sprite memory, for bb_spr(). */
 export const images = (sheet) => imagesOf(sheet.sprites.filter((s) => !s.load));
 /** Those kept in the program, for bb_spr_load(). */
 export const pictures = (sheet) => imagesOf(sheet.sprites.filter((s) => s.load));
 
-/** Pack an image's 63 bytes for bb_picture(): for each 8, a byte with a bit for each that is not as the one above it (in
- * the line before; above the first is 0), and then those. A drawing's lines are much alike: Brawler's take 5/9. */
-export function packPicture(bytes) {
-  const out = [];
-  for (let i = 0; i < 63; i += 8) {
-    const flags = out.push(0) - 1;
-    for (let k = i; k < Math.min(63, i + 8); k++) {
-      if (bytes[k] === (k < 3 ? 0 : bytes[k - 3])) continue;
-      out[flags] |= 1 << (k - i);
-      out.push(bytes[k]);
-    }
+/* Loaded pictures, packed for bb_picture(). An image goes line by line: which of its 3 bytes are not as the line above has
+ * them (3 bits), then those bytes, each in two halves. What comes is a Huffman code from the tree for what was there: for
+ * the 3 bits the line above's, for half a byte the half above it, and outlines (hires) have trees of their own, so there are
+ * 2 x (8 + 16). Those much alike share one. Brawler's pictures take a third of their size. */
+const PLACES = 48;
+/** A tree's node is a byte: from here on a leaf, its symbol after it, and below it where its two nodes are. */
+const LEAF = 240;
+
+/** Call `use(place, symbol)` for everything that is packed of an image. */
+function walk(bytes, multi, use) {
+  const base = multi ? 24 : 0;
+  let mask = 0;
+  for (let i = 0; i < 63; i += 3) {
+    const above = [0, 1, 2].map((k) => (i ? bytes[i + k - 3] : 0));
+    const was = base + mask;
+    mask = above.reduce((m, v, k) => m | (bytes[i + k] !== v ? 1 << k : 0), 0);
+    use(was, mask);
+    above.forEach((v, k) => {
+      if (!(mask >> k & 1)) return;
+      use(base + 8 + (v >> 4), bytes[i + k] >> 4);
+      use(base + 8 + (v & 15), bytes[i + k] & 15);
+    });
   }
-  return out;
+}
+
+/** The Huffman tree for how often each of 16 symbols comes, its size and that of what it packs, in bits. */
+function huffman(counts) {
+  let list = [...counts].flatMap((n, symbol) => (n ? [{ n, symbol }] : []));
+  if (!list.length) list = [{ n: 0, symbol: 0 }];
+  let bits = 0, nodes = 0;
+  while (list.length > 1) {
+    list.sort((a, b) => a.n - b.n);
+    const [a, b] = list.splice(0, 2);
+    bits += a.n + b.n;
+    nodes++;
+    list.push({ n: a.n + b.n, kids: [a, b] });
+  }
+  return { counts, root: list[0], nodes, cost: bits + nodes * 16 };
+}
+
+/** One tree for several places where that makes all smaller, and until they fit: [{ places, root }] */
+function shareTrees(counts) {
+  let trees = counts.map((c, place) => ({ ...huffman(c), places: [place] }));
+  const kind = (t) => t.places[0] % 24 < 8; // 3 bits or 4
+  const known = new Map();
+  const together = (a, b) => {
+    const key = `${a.places}+${b.places}`;
+    if (!known.has(key)) known.set(key, { ...huffman(a.counts.map((n, i) => n + b.counts[i])), places: [...a.places, ...b.places] });
+    return known.get(key);
+  };
+  for (;;) {
+    let best = null;
+    trees.forEach((a, i) => trees.slice(i + 1).forEach((b) => {
+      if (kind(a) !== kind(b)) return;
+      const c = together(a, b), gain = a.cost + b.cost - c.cost;
+      if (!best || gain > best.gain) best = { a, b, c, gain };
+    }));
+    if (!best || (best.gain < 0 && trees.reduce((n, t) => n + t.nodes, 0) <= LEAF)) return trees;
+    trees = [...trees.filter((t) => t !== best.a && t !== best.b), best.c];
+  }
+}
+
+/** Pack `pics`, the images of pictures(): { trees: where each place's tree begins, left, right: its nodes, drawings: the
+ * bytes of each that has a name, with what goes on from it }. */
+export function packPictures(pics) {
+  const images = pics.map((p) => ({ ...p, bytes: encodeSprite(p) }));
+  const counts = Array.from({ length: PLACES }, () => Array(16).fill(0));
+  for (const p of images) walk(p.bytes, p.multi, (place, symbol) => counts[place][symbol]++);
+  const trees = Array(PLACES).fill(LEAF), left = [], right = [], codes = [];
+  const lay = (node, code, table) => {
+    if (!node.kids) {
+      table[node.symbol] = code;
+      return LEAF + node.symbol;
+    }
+    const at = left.push(0) - 1;
+    right.push(0);
+    left[at] = lay(node.kids[0], `${code}0`, table);
+    right[at] = lay(node.kids[1], `${code}1`, table);
+    return at;
+  };
+  for (const { root, places } of shareTrees(counts)) {
+    const table = [], at = lay(root, '', table);
+    for (const p of places) [trees[p], codes[p]] = [at, table];
+  }
+  const drawings = []; // (as bits)
+  for (const p of images) {
+    if (p.constName) drawings.push('');
+    walk(p.bytes, p.multi, (place, symbol) => { drawings[drawings.length - 1] += codes[place][symbol]; });
+  }
+  return { trees, left, right, drawings: drawings.map((bits) => (bits.match(/.{1,8}/g) || []).map((b) => parseInt(b.padEnd(8, '0'), 2))) };
+}
+
+/** The bytes of `kinds.length` images (true for a multicolour one) out of a drawing, as bb_picture() gets them. */
+export function unpackPicture({ trees, left, right }, drawing, kinds) {
+  let at = 0;
+  const symbol = (place) => {
+    let node = trees[place];
+    for (; node < LEAF; at++) node = (drawing[at >> 3] >> (7 - (at & 7)) & 1 ? right : left)[node];
+    return node - LEAF;
+  };
+  return kinds.map((multi) => {
+    const out = [], base = multi ? 24 : 0;
+    for (let i = 0, mask = 0; i < 63; i += 3) {
+      mask = symbol(base + mask);
+      for (let k = 0; k < 3; k++) {
+        const above = i ? out[i + k - 3] : 0;
+        out.push(mask >> k & 1 ? symbol(base + 8 + (above >> 4)) << 4 | symbol(base + 8 + (above & 15)) : above);
+      }
+    }
+    return out;
+  });
 }

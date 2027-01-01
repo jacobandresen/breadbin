@@ -3,6 +3,7 @@
 // these tests skip when they can't be reached. A robot reads the C64's screen and sprites and works the joystick.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { unpackPicture } from '../../../../docs/play/studio/assets/sprites.js';
 import { serve, launch, openStudio, run, c64, online, sleep, sharedLink } from './harness.mjs';
 
 const skip = !(await online()) && 'the Open ROMs (on the internet) are not reachable';
@@ -639,21 +640,25 @@ test('live editing: a figure and a face that Brawler loads while it plays, repai
   const { labels, pic, tile } = await page.evaluate(() => {
     const s = window.breadbinStudio;
     const number = (name) => Number(s.files['gen/assets.h'].match(new RegExp(`${name} +(\\d+)`))[1]);
-    return { labels: s.lastBuild.labels, pic: number('PIC_GI_KICK'), tile: number('MORE_FACE_JADE') };
+    return { labels: s.lastBuild.labels, pic: number('PIC_RYUKA_STAND_TOP'), tile: number('MORE_FACE_JADE') };
   });
   const loaded = await c.peek(0xc800 + 69 * 8, 32); // the faces' own tiles, as the game has them
   await page.evaluate(() => {
     const s = window.breadbinStudio;
     const sheet = JSON.parse(s.files['assets/sprites.json']);
-    const kick = sheet.sprites.find((x) => x.name === 'gi kick');
-    kick.outline = kick.outline.map((row) => '.'.repeat(row.length));
+    // (all of a drawing: the new one is packed smaller, so the game has room for it)
+    const all = sheet.sprites, from = all.findIndex((x) => x.name === 'ryuka stand top');
+    for (let i = from; i === from || all[i].load === 'more'; i++) all[i].outline = all[i].outline.map((row) => '.'.repeat(row.length));
     s.commit('sprites', sheet);
     const set = JSON.parse(s.files['assets/tiles.json']);
     set.tiles.find((t) => t?.name === 'face jade').rows[0] = '1111';
     s.commit('tiles', set);
   });
-  const blank = '0,'.repeat(16).slice(0, -1); // (the outline's two images, nothing in them)
-  await c.until(async () => { const [low, high] = await c.peek(labels._bb_pictures + pic * 2, 2); return (await c.peek(low + high * 256, 16)).join() === blank; }, 5000);
+  await c.until(async () => {
+    const [low, high] = await c.peek(labels._bb_pictures + pic * 2, 2);
+    const [trees, left, right] = await Promise.all([['trees', 48], ['left', 240], ['right', 240]].map(([k, n]) => c.peek(labels[`_bb_picture_${k}`], n)));
+    return unpackPicture({ trees, left, right }, await c.peek(low + high * 256, 64), [false])[0].every((b) => b === 0);
+  }, 5000);
   await c.until(async () => (await c.peek(labels._bb_more_tiles + tile * 8))[0] === 255, 5000);
   assert.deepEqual(await c.peek(0xc800 + 69 * 8, 32), loaded, 'the tiles the game filled itself are left alone');
   assert.deepEqual(page.errors, []);

@@ -413,7 +413,9 @@ int main(void) {
 | `bb_sinr(a, r)`, `bb_cosr(a, r)` | the point at angle `a`, distance `r` |
 | `bb_room_get(n, to)` | a room's tiles into memory, for a game that draws its levels itself |
 | `bb_spr_load(img, ...)` | another picture (63 bytes) into a sprite image while the game runs |
-| `bb_picture(from)` | one of the sprites *Loaded while playing*, `bb_pictures[PIC_...]`, unpacked into `bb_picture_rows` for `bb_spr_load`; returns where the drawing's next image is |
+| `bb_spr_turn(to, from, mirror)` | an image mirrored into another |
+| `bb_picture(&at, multi)` | the next image of a sprite *Loaded while playing* (at first `at` is `{bb_pictures[PIC_...], 0}`), unpacked into `bb_picture_rows` for `bb_spr_load` |
+| `bb_picture_edge(ink)` | a contour round the multicolour picture in `bb_picture_rows`, into the 63 bytes of an outline |
 | `bb_tile_load(t, more, n)` | `n` of the tiles beyond the 256 (`MORE_...`) into tile `t` and on |
 
 F1 in the Studio shows all of it with each call's description, read from
@@ -428,10 +430,16 @@ mirror a sprite, so the Studio stores the mirror); a tile named `brick` is
 for the picture: the screen at $C000 (in bitmap mode, the cells' colours),
 the 256 tiles at $C800, up to 64 sprite images at $D000 (in the RAM under the
 I/O chips) and the 320x200 bitmap at $E000 (under the KERNAL ROM); the VIC
-reads all of it. A game that is short of memory has the 1024 bytes of
-`BB_SPARE` as well (the C64's own text screen). The pixel code (`gen/bbpixel.c`, `gen/bbdraw.s`) comes with
+reads all of it. A game without a bitmap can load 128 sprite images more there
+(64 to 191); one with more than 4 KB of pictures *Loaded while playing* has the
+last 3.8 KB of them there, over the images from 132 on. A game that is short of
+memory has the 1024 bytes of `BB_SPARE` as well (the C64's own text screen), for
+the variables between `BB_SPARE_BEGIN` and `BB_SPARE_END`. The pixel code (`gen/bbpixel.c`, `gen/bbdraw.s`) comes with
 a project only when its code calls a pixel function: a game of tiles and
-sprites stays 4 KB smaller. So do the square root, the angle and long numbers (`gen/bbmath.c`).
+sprites stays 4 KB smaller. So do the square root, the angle and long numbers (`gen/bbmath.c`), sine and cosine
+(`gen/bbsin.s`), scrolling down (`gen/bbscroll.s`) and boxes that overlap (`gen/bboverlap.s`).
+The tape behind **Keep my place** takes 768 bytes (`gen/bbtape.c`); `BB_TAPE(256);` in
+the game's code is a shorter one.
 
 **Pixels and blits.** In bitmap mode a plot costs a few hundred cycles; a blit
 moves a byte, 8 pixels, for a few dozen. The **Pixels** example races them:
@@ -453,7 +461,8 @@ pixel rows one per line, as text.
 its colour, `2` and `3` the shared `mc1` and `mc2`).
 A bigger figure has `"size": [across, down]` and as many more pixels;
 `"outline"` holds the rows of its hires black layer; `"load": true` keeps it
-out of the 64 images. Its images follow each other from `SPR_<NAME>` (or
+out of the 64 images, and `"load": "more"` has it follow the one before without
+a name of its own. Its images follow each other from `SPR_<NAME>` (or
 `PIC_<NAME>` in `bb_pictures`, when loaded) on: the outline's, then the
 drawing's, each left to right, top to bottom.
 
@@ -546,7 +555,7 @@ monsters, first ran at 17 frames a second; these got it to 50:
   variables at fixed addresses instead of on cc65's software stack. The one
   catch: a function can't call itself.
 - **The busy calls in assembly**: `bb_spr`, `bb_flags_at`, `bb_overlap`,
-  `bb_tile` and `bb_set_tile` are in `runtime/bbfast.s`. Arguments on cc65's
+  `bb_tile` and `bb_set_tile` are in `runtime/*.s`. Arguments on cc65's
   stack cost hundreds of cycles; these read them directly.
 - **Fewer calls**: Bubbler checks touches with a macro (`NEAR` in `game.h`):
   two unsigned compares instead of a function with eight arguments.
@@ -596,7 +605,7 @@ docs/play/studio/
   examples.js       the examples (and the ACME intros, fetched); resource.js: the Studio's own files
   tar.js            .tar.gz reading: the cc65 sysroot travels as one
   assets/           the formats: sprites.js tiles.js map.js music.js font.js palette.js card.js, image.js (PNG import), png.js
-  runtime/          bb.h bb.c bbfast.s bbirq.s bbsound.s: what every game links; bbpixel.c bbdraw.s: the pixels; bbmath.c: square root, angle, long numbers; bbpop.h: points that rise; bbgame.h: the score, lives, best score and PRESS FIRE of most games; ai/: a release of blip-ai, unaltered (there: make give)
+  runtime/          bb.h bb.c bbfast.s bbirq.s bbsound.s: what every game links; bbpixel.c bbdraw.s: the pixels; bbmath.c: square root, angle, long numbers; bbsin.s, bbscroll.s, bboverlap.s: sine, scrolling, boxes that overlap; bbtape.c: the joystick's record; bbpop.h: points that rise; bbgame.h: the score, lives, best score and PRESS FIRE of most games; ai/: a release of blip-ai, unaltered (there: make give)
   examples/         the example projects (their gen/ and lists: tools/studio/make-examples.mjs)
   cc65/             cc65.wasm, ca65.wasm, ld65.wasm and the sysroot (built by tools/studio/cc65.sh)
 ```

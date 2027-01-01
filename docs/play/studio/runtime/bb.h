@@ -21,7 +21,10 @@
  * itself: the screen at $C000 (the bitmap's colours in bitmap mode), the
  * tiles (a 256-character set) at $C800, up to 64 sprite images from $D000
  * (in the RAM under the I/O chips) and the 320x200 bitmap at $E000 (in the
- * RAM under the KERNAL ROM). A game short of memory has BB_SPARE, too.
+ * RAM under the KERNAL ROM). A game that draws no bitmap can put 128 images
+ * more there, 64 to 191 (bb_spr_load); with more than 4 KB of loaded pictures
+ * the last 3.8 KB there, from image 132 on, are theirs. A game short of memory
+ * has BB_SPARE, too.
  *
  * Coordinates are screen pixels: x 0..319, y 0..199, for sprites too
  * (a sprite at 0,0 has its top-left corner at the screen's). Cells are the
@@ -112,11 +115,13 @@ unsigned char bb_again(void);
 /* Frames since bb_init(), counting up 50 times a second (wraps at 65535). */
 extern volatile unsigned int bb_frames;
 /* The tape (bb.c): the joystick frame by frame, which the Studio plays back
- * for "Keep my place" and "Replay". Its size in bytes (2 per change of the
- * stick: 768 is some minutes of play). */
-#ifndef BB_TAPE_SIZE
-#define BB_TAPE_SIZE 768
-#endif
+ * for "Keep my place" and "Replay", two bytes for each change of the stick.
+ * Every game has one of 768 bytes, some minutes of play (bbtape.c); one that
+ * needs the memory brings a shorter one: `BB_TAPE(256);` outside its
+ * functions. */
+#define BB_TAPE(size)                                                          \
+  unsigned char bb_tape[size] = {0};                                           \
+  const unsigned int bb_tape_size = size
 
 /* Border, background and the two shared multicolours of the tiles. */
 void bb_colors(unsigned char border, unsigned char bg, unsigned char mc1,
@@ -139,7 +144,8 @@ void __fastcall__ bb_split_text(unsigned char i, unsigned char cy,
 /* Enable `n` (0..20) raster colour splits configured with bb_split()/bb_split_mc() (ordered by increasing row). */
 void __fastcall__ bb_splits_on(unsigned char n);
 /* From split `i` on (set it up first), move the picture `x` (0..7) pixels to the right, with the border over the
- * outer 7..9 pixels to hide the edge. Cheap: call it on every frame for roads and parallax. */
+ * outer 7..9 pixels to hide the edge. Cheap: call it on every frame for roads and parallax. 8 + `x`: without the border,
+ * to shake the picture (8 puts it back). */
 void __fastcall__ bb_split_x(unsigned char i, unsigned char x);
 
 /* C64 colours. */
@@ -175,13 +181,28 @@ void bb_spr_all_hide(void);
 void __fastcall__ bb_spr_color(unsigned char n, unsigned char color);
 /* Put the picture at `rows` (63 bytes, 3 for each of the 21 lines) into sprite image `img` while the game runs, for
  * more pictures than the 64 images hold. `mirror` turns it to look the other way: a table of 256 bytes with each byte's
- * pixels in reverse, or 0 to leave it. `color` is the image's own colour from now on. */
+ * pixels in reverse, or 0 to leave it. `color` is the image's own colour from now on; for an image after the project's own
+ * (SPR_COUNT and on) with BB_MULTI if it is a multicolour one. */
+#define BB_MULTI 0x80
 void __fastcall__ bb_spr_load(unsigned char img, const unsigned char *rows,
                               const unsigned char *mirror, unsigned char color);
-/* The sprites "loaded while playing", packed: put the image at `from` (bb_pictures[PIC_...]) into bb_picture_rows, for
- * bb_spr_load(). Returns where the drawing's next image is, for one of several. */
-const unsigned char *__fastcall__ bb_picture(const unsigned char *from);
+/* The sprites "loaded while playing", packed: put the next image of a drawing into bb_picture_rows, for bb_spr_load().
+ * `from` is where you are in it: at first {bb_pictures[PIC_...], 0}. `multi`: is it a multicolour one (the outline's are
+ * not)? */
+typedef struct {
+  const unsigned char *at;
+  unsigned char bits;
+} BBPicture;
+void __fastcall__ bb_picture(BBPicture *from, unsigned char multi);
 extern unsigned char bb_picture_rows[63];
+/* Draw a contour: in the rows `ink`, of an outline, every pixel beside one of the multicolour picture in bb_picture_rows
+ * (used up by this). So a line all around costs a project's pictures nothing. */
+void __fastcall__ bb_picture_edge(unsigned char *ink);
+/* The image `from` into another, `to`, turned to look the other way by `mirror` (see bb_spr_load): in a tenth of the time
+ * it takes to unpack it again. Both after SPR_COUNT; or both the project's own, alike in colour: an empty one costs less than
+ * its "flip", if the mirror is there anyway. */
+void __fastcall__ bb_spr_turn(unsigned char to, unsigned char from,
+                              const unsigned char *mirror);
 /* Set slot `n`'s hardware double-width (`dw`) and double-height (`dh`) flags. */
 void __fastcall__ bb_spr_size(unsigned char n, unsigned char dw,
                               unsigned char dh);
@@ -347,6 +368,14 @@ void __fastcall__ bb_grab(int x, int y, unsigned char *dst, unsigned char wb,
 /* 1024 bytes more for the program, not cleared: the C64's own text screen,
  * which the runtime has no use for. */
 #define BB_SPARE ((unsigned char *)0x0400)
+/* Variables between these two are in there, the first of them at BB_SPARE. */
+#define BB_SPARE_BEGIN _Pragma("bss_name(push, \"SPARE\")")
+#define BB_SPARE_END   _Pragma("bss_name(pop)")
+/* And these in the zero page, where code that uses them is shorter and faster:
+ * 116 bytes, for the few single ones (not arrays) a game uses most, outside
+ * its functions. bb_init() sets both kinds to 0. */
+#define BB_FAST_BEGIN _Pragma("bss_name(push, \"FAST\", \"zp\")")
+#define BB_FAST_END   _Pragma("bss_name(pop)")
 /* And 1024 more, between the screen and the tiles. */
 #define BB_SPARE_2 ((unsigned char *)0xc400)
 /* The byte at `addr` in the C64's memory or its chips (bb_peek(0xd012): the raster line). */

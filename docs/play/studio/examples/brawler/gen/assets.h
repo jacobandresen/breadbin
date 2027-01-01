@@ -4,122 +4,52 @@
 #define ASSETS_H
 
 /* assets/sprites.json: sprite images, for bb_spr() */
-#define SPR_P1_OVER         0
-#define SPR_P1_OVER_2       1
-#define SPR_P1_UNDER        2
-#define SPR_P1_UNDER_2      3
-#define SPR_P1B_OVER        4
-#define SPR_P1B_OVER_2      5
-#define SPR_P1B_UNDER       6
-#define SPR_P1B_UNDER_2     7
-#define SPR_P2_OVER         8
-#define SPR_P2_OVER_2       9
-#define SPR_P2_UNDER        10
-#define SPR_P2_UNDER_2      11
-#define SPR_P2B_OVER        12
-#define SPR_P2B_OVER_2      13
-#define SPR_P2B_UNDER       14
-#define SPR_P2B_UNDER_2     15
-#define SPR_FIREBALL        16
-#define SPR_FIREBALL_FLIP   17
-#define SPR_FIREBALL_2      18
-#define SPR_FIREBALL_2_FLIP 19
-#define SPR_STAR            20
-#define SPR_STAR_2          21
-#define SPR_BARREL          22
-#define SPR_APPLE           23
-#define SPR_CAR_BACK        24
-#define SPR_CAR_MIDDLE      25
-#define SPR_CAR_FRONT       26
-#define SPR_COUNT           27
+#define SPR_FIREBALL        0
+#define SPR_FIREBALL_TURNED 1
+#define SPR_NUNCHAKU        2
+#define SPR_NUNCHAKU_TURNED 3
+#define SPR_STAR            4
+#define SPR_STAR_2          5
+#define SPR_BARREL          6
+#define SPR_CAR_BACK        7
+#define SPR_CAR_MIDDLE      8
+#define SPR_CAR_FRONT       9
+#define SPR_CAR_HALF        10
+#define SPR_CAR_HALF_TURNED 11
+#define SPR_COUNT           12
 
 /* assets/sprites.json: pictures, for bb_picture(): bb_pictures[PIC_...] */
-#define PIC_GI_STAND       0
-#define PIC_GI_WALK        1
-#define PIC_GI_CROUCH      2
-#define PIC_GI_GUARD       3
-#define PIC_GI_HURT        4
-#define PIC_GI_REEL        5
-#define PIC_GI_FALL        6
-#define PIC_GI_DOWN        7
-#define PIC_GI_PUNCH       8
-#define PIC_GI_HOOK        9
-#define PIC_GI_UPPER       10
-#define PIC_GI_CHAMBER     11
-#define PIC_GI_KICK        12
-#define PIC_GI_HIKICK      13
-#define PIC_GI_SWEEP       14
-#define PIC_GI_JUMP        15
-#define PIC_GI_FLYKICK     16
-#define PIC_GIANT_STAND    17
-#define PIC_GIANT_WALK     18
-#define PIC_GIANT_CROUCH   19
-#define PIC_GIANT_GUARD    20
-#define PIC_GIANT_HURT     21
-#define PIC_GIANT_REEL     22
-#define PIC_GIANT_FALL     23
-#define PIC_GIANT_DOWN     24
-#define PIC_GIANT_PUNCH    25
-#define PIC_GIANT_HOOK     26
-#define PIC_GIANT_UPPER    27
-#define PIC_GIANT_CHAMBER  28
-#define PIC_GIANT_KICK     29
-#define PIC_GIANT_HIKICK   30
-#define PIC_GIANT_SWEEP    31
-#define PIC_GIANT_JUMP     32
-#define PIC_GIANT_FLYKICK  33
-#define PIC_RANGER_STAND   34
-#define PIC_RANGER_WALK    35
-#define PIC_RANGER_CROUCH  36
-#define PIC_RANGER_GUARD   37
-#define PIC_RANGER_HURT    38
-#define PIC_RANGER_REEL    39
-#define PIC_RANGER_FALL    40
-#define PIC_RANGER_DOWN    41
-#define PIC_RANGER_PUNCH   42
-#define PIC_RANGER_HOOK    43
-#define PIC_RANGER_UPPER   44
-#define PIC_RANGER_CHAMBER 45
-#define PIC_RANGER_KICK    46
-#define PIC_RANGER_HIKICK  47
-#define PIC_RANGER_SWEEP   48
-#define PIC_RANGER_JUMP    49
-#define PIC_RANGER_FLYKICK 50
-#define PIC_SUIT_STAND     51
-#define PIC_SUIT_WALK      52
-#define PIC_SUIT_CROUCH    53
-#define PIC_SUIT_GUARD     54
-#define PIC_SUIT_HURT      55
-#define PIC_SUIT_REEL      56
-#define PIC_SUIT_FALL      57
-#define PIC_SUIT_DOWN      58
-#define PIC_SUIT_PUNCH     59
-#define PIC_SUIT_HOOK      60
-#define PIC_SUIT_UPPER     61
-#define PIC_SUIT_CHAMBER   62
-#define PIC_SUIT_KICK      63
-#define PIC_SUIT_HIKICK    64
-#define PIC_SUIT_SWEEP     65
-#define PIC_SUIT_JUMP      66
-#define PIC_SUIT_FLYKICK   67
-#define PIC_LADY_STAND     68
-#define PIC_LADY_WALK      69
-#define PIC_LADY_CROUCH    70
-#define PIC_LADY_GUARD     71
-#define PIC_LADY_HURT      72
-#define PIC_LADY_REEL      73
-#define PIC_LADY_FALL      74
-#define PIC_LADY_DOWN      75
-#define PIC_LADY_PUNCH     76
-#define PIC_LADY_HOOK      77
-#define PIC_LADY_UPPER     78
-#define PIC_LADY_CHAMBER   79
-#define PIC_LADY_KICK      80
-#define PIC_LADY_HIKICK    81
-#define PIC_LADY_SWEEP     82
-#define PIC_LADY_JUMP      83
-#define PIC_LADY_FLYKICK   84
-extern const unsigned char *const bb_pictures[85];
+#define PIC_RYUKA_STAND_TOP       0
+#define PIC_RYUKA_HURT_TOP        1
+#define PIC_RYUKA_HIGH_KICK_TOP   2
+#define PIC_BRUTUS_STAND_TOP      3
+#define PIC_BRUTUS_HURT_TOP       4
+#define PIC_BRUTUS_HIGH_KICK_TOP  5
+#define PIC_KESTREL_STAND_TOP     6
+#define PIC_KESTREL_HURT_TOP      7
+#define PIC_KESTREL_HIGH_KICK_TOP 8
+#define PIC_JADE_STAND_TOP        9
+#define PIC_JADE_HURT_TOP         10
+#define PIC_JADE_HIGH_KICK_TOP    11
+#define PIC_REGENT_STAND_TOP      12
+#define PIC_REGENT_HURT_TOP       13
+#define PIC_REGENT_HIGH_KICK_TOP  14
+#define PIC_KITE_STAND_TOP        15
+#define PIC_KITE_HURT_TOP         16
+#define PIC_KITE_HIGH_KICK_TOP    17
+#define PIC_AURELIA_STAND_TOP     18
+#define PIC_AURELIA_HURT_TOP      19
+#define PIC_AURELIA_HIGH_KICK_TOP 20
+#define PIC_MACK_STAND_TOP        21
+#define PIC_MACK_HURT_TOP         22
+#define PIC_MACK_HIGH_KICK_TOP    23
+#define PIC_DRAKE_STAND_TOP       24
+#define PIC_DRAKE_HURT_TOP        25
+#define PIC_DRAKE_HIGH_KICK_TOP   26
+#define PIC_LANCER_STAND_TOP      27
+#define PIC_LANCER_HURT_TOP       28
+#define PIC_LANCER_HIGH_KICK_TOP  29
+extern const unsigned char *const bb_pictures[30];
 
 /* assets/tiles.json: tiles (0..63 are the font, in screen-code order), for bb_set_tile() */
 #define TILE_HP          64
@@ -134,6 +64,8 @@ extern const unsigned char *const bb_pictures[85];
 #define TILE_JET         80
 #define TILE_LOGO        95
 #define TILE_DIGIT       96
+#define TILE_HEADS       179
+#define TILE_FAN         195
 #define TILE_CONCRETE    215
 #define TILE_COLUMN      217
 #define TILE_SOLID       236
@@ -148,10 +80,7 @@ extern const unsigned char *const bb_pictures[85];
 #define TILE_EAVE_RIGHT  245
 #define TILE_ARCH_LEFT   246
 #define TILE_ARCH_RIGHT  247
-#define TILE_BRICK       248
-#define TILE_JET_WINDOW  249
-#define TILE_JET_NOSE    250
-#define TILE_JET_FIN     251
+#define TILE_APPLE       248
 #define TILE_CRATES      252
 #define TILE_POST        254
 
@@ -167,16 +96,16 @@ extern const unsigned char *const bb_pictures[85];
 
 /* assets/tiles.json: more tiles than the 256, for bb_tile_load(): bb_more_tiles[MORE_...], bb_more_color[MORE_...] */
 #define MORE_FACE_RYUKA  0
-#define MORE_FACE_BRUTUS 2
-#define MORE_FACE_KESTRL 4
-#define MORE_FACE_JADE   6
-#define MORE_FACE_REGENT 8
-#define MORE_FACE_KITE   10
-#define MORE_FACE_AURELA 12
-#define MORE_FACE_MACK   14
+#define MORE_FACE_BRUTUS 4
+#define MORE_FACE_KESTRL 8
+#define MORE_FACE_JADE   12
+#define MORE_FACE_REGENT 16
+#define MORE_FACE_KITE   20
+#define MORE_FACE_AURELA 24
+#define MORE_FACE_MACK   28
 #define MORE_FACE_DRAKE  32
-#define MORE_FACE_LANCER 34
-extern const unsigned char bb_more_tiles[52][8], bb_more_color[52];
+#define MORE_FACE_LANCER 36
+extern const unsigned char bb_more_tiles[40][8], bb_more_color[40];
 
 /* assets/map.json: rooms, for bb_room() */
 #define ROOM_ARENA      0
@@ -277,5 +206,6 @@ extern const unsigned char room_tune[9];
 #define SFX_WALKOUT_STAMP     60
 #define SFX_WALKOUT_KIT       61
 #define SFX_SILENCE_9         62
+#define SFX_SWISH             63
 
 #endif /* ASSETS_H */

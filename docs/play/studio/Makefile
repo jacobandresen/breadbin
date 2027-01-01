@@ -50,7 +50,7 @@ KEPT    = $(RULES)/$(notdir $(BLIP_SPEC))
 RT_BASE  = runtime/bb.c runtime/bbfast.s runtime/bbirq.s runtime/bbsound.s
 RT_PIXEL = $(RT_BASE) runtime/bbpixel.c runtime/bbdraw.s
 # made into a library, of which a game gets the files it calls
-PARTS = bbmath.c $(notdir $(wildcard runtime/ai/*.c))
+PARTS = bbtape.c bbmath.c bbpicture.s bbsin.s bbscroll.s bboverlap.s $(notdir $(wildcard runtime/ai/*.c))
 
 .PHONY: $(addprefix look-,$(GAMES)) all c64 native mac linux test-native test-mac test-linux playtest graphics rules clean $(GAMES) $(addprefix build-,$(GAMES)) $(addprefix rules-,$(GAMES)) $(addprefix players-,$(GAMES)) $(addprefix native-,$(GAMES)) $(addprefix mac-,$(GAMES)) $(addprefix linux-,$(GAMES)) $(addprefix run-,$(GAMES)) $(addprefix install-,$(GAMES)) $(addprefix uninstall-,$(GAMES))
 
@@ -69,7 +69,7 @@ endif
 # A game's own pages, and those that all may share.
 spec_of = $(wildcard $(BLIP_SPEC)/games/$1/*.md $(BLIP_SPEC)/shared/*.md)
 # What a game is made of; a program is built again when one of them is newer.
-RUNTIME = $(wildcard runtime/*.[chs] runtime/ai/*.[ch])
+RUNTIME = $(wildcard runtime/*.[chs] runtime/bb.cfg runtime/ai/*.[ch])
 AI = -I runtime/ai $(wildcard runtime/ai/*.c)
 game_src = $(wildcard examples/$1/src/*.[chs] examples/$1/gen/*.[chs])
 
@@ -83,9 +83,9 @@ $(addprefix build-,$(GAMES)): build-%:
 	@RT_SRCS="$(if $(filter $*,$(PIXEL_GAMES)),$(RT_PIXEL),$(RT_BASE))"; \
 	C64_SRCS=$$(ls examples/$*/src/*.c examples/$*/src/*.s examples/$*/gen/*.s examples/$*/gen/*.c 2>/dev/null | grep -v 'linux\.c$$' | sort); \
 	rm -rf $(OBJ)/$* && mkdir -p $(OBJ)/$* && cp examples/$*/src/*.[chs] examples/$*/gen/*.[chs] $(RUNTIME) $(OBJ)/$* 2>/dev/null; \
-	OUT=$$PWD/examples/$*; export CC65_HOME=$(CC65_H); cd $(OBJ)/$* && $(CL65ABS) -t c64 -Oirs -Cl -c $(PARTS) && $(CC65_H)/bin/ar65 r parts.lib $(PARTS:.c=.o) && \
-	$(CL65ABS) -t c64 -Oirs -Cl \
-	  -Wl -D,__HIMEM__=0xC000,-D,__STACKSIZE__=0x100 -m $$OUT/game.map -o $$OUT/game.prg $$(basename -a $$C64_SRCS $$RT_SRCS) parts.lib
+	OUT=$$PWD/examples/$*; export CC65_HOME=$(CC65_H); cd $(OBJ)/$* && $(CL65ABS) -t c64 -Oirs -Cl -c $(PARTS) && $(CC65_H)/bin/ar65 r parts.lib $(addsuffix .o,$(basename $(PARTS))) && \
+	$(CL65ABS) -t c64 -C bb.cfg -Oirs -Cl \
+	  -m $$OUT/game.map -o $$OUT/game.prg $$(basename -a $$C64_SRCS $$RT_SRCS) parts.lib
 	@echo "C64   examples/$*/game.prg ($$(wc -c < examples/$*/game.prg) bytes)"
 
 define build_native
