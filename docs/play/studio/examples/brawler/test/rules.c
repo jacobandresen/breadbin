@@ -107,6 +107,12 @@ static void set_fighter(unsigned char id) {
   keep_ai_quiet();
 }
 
+static void other_strikes(unsigned char blow) {
+  p = 1;
+  opp = 0;
+  start_attack(blow, 0);
+}
+
 /* Measure an attack from P1: startup, recovery on miss, and damage dealt. */
 static void do_attack_bits(unsigned char bits) {
   unsigned int hp_before = fhp[1];
@@ -127,11 +133,11 @@ static void do_attack_bits(unsigned char bits) {
   atk_id = fatk[0];
   if (other_bolt_pending) {
     other_bolt_pending = 0;
-    start_attack(1, ATK_TRICK1, 0);
+    other_strikes(ATK_TRICK1);
   }
   if (other_strikes_too) {
     other_strikes_too = 0;
-    start_attack(1, atk_id, 0);
+    other_strikes(atk_id);
   }
 
   for (n = 1; n <= 120; ++n) {
@@ -203,7 +209,7 @@ static void do_motion_trick(int which) {
 
   if (other_bolt_pending) {
     other_bolt_pending = 0;
-    start_attack(1, ATK_TRICK1, 0);
+    other_strikes(ATK_TRICK1);
   }
 
   /* If it's a counter, stop immediately so the next step can throw opponent's blow into it */
@@ -448,6 +454,7 @@ int spec_when(const char *words, double v) {
     while (air < 100) {
       keep_ai_quiet();
       frames(1);
+      if (squat_t[0]) continue; /* still in its knees */
       ++air;
       if (fy[0] == FLOOR_SUB) break;
     }
@@ -485,7 +492,7 @@ int spec_when(const char *words, double v) {
     int delay_f = (int)lround(parry_delay * 50.0);
     int tap_at = su - delay_f;
     int k;
-    start_attack(1, ATK_HKICK, 0);
+    other_strikes(ATK_HKICK);
     for (k = 0; k < su + 3; ++k) {
       if (parry_pending && k == tap_at) {
         hold(1, facing[0] ? BB_LEFT : BB_RIGHT);
@@ -609,13 +616,13 @@ int spec_when(const char *words, double v) {
   } else if (IS("break the last barrel with ten seconds left")) {
     int i;
     points = 0;
-    for (i = 0; i < bonus_n - 1; ++i) {
+    for (i = 1; i < bonus_n; ++i) {
       bar_st[i] = 0;
       bar_hp[i] = 0;
     }
     barrels_broken = (unsigned char)(bonus_n - 1);
     barrels_left = 1;
-    fx[0] = bar_x[bonus_n - 1] - 256;
+    fx[0] = bar_x[0] - 256;
     do_attack_bits(BB_UP | BTN_KICK);
     round_timer = 10 * 50 + 25;
     do_attack_bits(BB_UP | BTN_KICK);

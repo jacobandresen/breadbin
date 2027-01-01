@@ -24,7 +24,8 @@
 
 /* From gen/assets.c */
 extern const unsigned char bb_sprite_packed[];
-static unsigned char sprite_ram[64 * 64];
+static unsigned char sprite_ram[256][64]; /* as the C64's: 63 bytes of rows */
+static unsigned char image_color[256];    /* ... and here BB_MULTI with it */
 extern const unsigned char bb_sprite_count;
 extern const unsigned char bb_sprite_color[];
 extern const unsigned char bb_sprite_multi[];
@@ -61,7 +62,7 @@ static unsigned char bmp[8000];
 static unsigned char spr_mc[2];
 
 /* How a row of cells looks, and from which row on each split does. */
-#define FULL_WIDTH 8    /* an x: 40 columns, not moved */
+#define FULL_WIDTH 8    /* in an x: 40 columns */
 #define SAME       0xff /* a split's mc1: both multicolours as they were */
 typedef struct {
   unsigned char bg, bd, mc1, mc2, hires, x;
@@ -434,36 +435,66 @@ extern unsigned int bb_test_seed;
 void bb_test_frame(void);
 #endif
 
-/* The images bb_spr_load has put in place of the project's. */
-static unsigned char loaded_rows[64][63];
-static unsigned char is_loaded[64], loaded_color[64];
-
-static const unsigned char *sprite_rows(unsigned char img) {
-  return is_loaded[img] ? loaded_rows[img]
-                        : sprite_ram + (unsigned int)img * 64;
-}
-
 void bb_spr_load(unsigned char img, const unsigned char *rows,
                  const unsigned char *mirror, unsigned char color) {
   int i;
-  is_loaded[img] = 1;
-  loaded_color[img] = color;
+  if (img < bb_sprite_count) color |= image_color[img] & BB_MULTI;
+  image_color[img] = color;
   for (i = 0; i < 63; ++i)
-    loaded_rows[img][i] =
-      mirror ? mirror[rows[i / 3 * 3 + 2 - i % 3]] : rows[i];
+    sprite_ram[img][i] = mirror ? mirror[rows[i / 3 * 3 + 2 - i % 3]] : rows[i];
 }
 
+void bb_spr_turn(unsigned char to, unsigned char from,
+                 const unsigned char *mirror) {
+  bb_spr_load(to, sprite_ram[from], mirror, image_color[from]);
+}
+
+/* Only in a game that has loaded pictures (gen/assets.c). */
+extern const unsigned char bb_picture_trees[] __attribute__((weak));
+extern const unsigned char bb_picture_left[] __attribute__((weak));
+extern const unsigned char bb_picture_right[] __attribute__((weak));
 unsigned char bb_picture_rows[63];
 
-const unsigned char *bb_picture(const unsigned char *from) {
-  int i, flags = 0;
-  for (i = 0; i < 63; ++i, flags >>= 1) {
-    if (i % 8 == 0) flags = *from++;
-    bb_picture_rows[i] = flags & 1 ? *from++
-                         : i < 3   ? 0
-                                   : bb_picture_rows[i - 3];
+/* (`bits`: how many of the byte at `at` are used) */
+static unsigned char picture_symbol(BBPicture *from, unsigned char place) {
+  unsigned char node = bb_picture_trees[place];
+  while (node < 240) {
+    node = *from->at << from->bits & 0x80 ? bb_picture_right[node]
+                                          : bb_picture_left[node];
+    if (++from->bits == 8) from->bits = 0, ++from->at;
   }
-  return from;
+  return node - 240;
+}
+
+void bb_picture(BBPicture *from, unsigned char multi) {
+  unsigned char base = multi ? 24 : 0, mask = 0, above, high;
+  int i;
+  for (i = 0; i < 63; ++i) {
+    if (i % 3 == 0) mask = picture_symbol(from, base + mask);
+    above = i < 3 ? 0 : bb_picture_rows[i - 3];
+    if (mask >> i % 3 & 1) {
+      high = picture_symbol(from, base + 8 + (above >> 4));
+      above = high << 4 | picture_symbol(from, base + 8 + (above & 15));
+    }
+    bb_picture_rows[i] = above;
+  }
+}
+
+void bb_picture_edge(unsigned char *ink) {
+  unsigned char *b = bb_picture_rows, c, near;
+  int i;
+  for (i = 0; i < 63; ++i) {
+    c = b[i] | (b[i] >> 1 & 0x55);
+    b[i] = c | (c << 1 & 0xaa);
+  }
+  for (i = 0; i < 63; ++i) {
+    near = b[i] >> 1 | b[i] << 1;
+    if (i % 3) near |= b[i - 1] << 7;
+    if (i % 3 < 2) near |= b[i + 1] >> 7;
+    if (i > 2) near |= b[i - 3];
+    if (i < 60) near |= b[i + 3];
+    ink[i] |= near & ~b[i];
+  }
 }
 
 void bb_unpack(unsigned char *to, const unsigned char *from,
@@ -559,7 +590,10 @@ void bb_init(void) {
   }
 #endif
 
-  bb_unpack(sprite_ram, bb_sprite_packed, (unsigned int)bb_sprite_count * 64);
+  bb_unpack(sprite_ram[0], bb_sprite_packed,
+            (unsigned int)bb_sprite_count * 64);
+  for (int i = 0; i < bb_sprite_count; ++i)
+    image_color[i] = bb_sprite_color[i] | (bb_sprite_multi[i] ? BB_MULTI : 0);
   bb_unpack(charset_ram, bb_charset_packed,
             2048); /* in RAM, so that tiles can be animated */
   bb_colors(bb_screen_colors[0], bb_screen_colors[1], bb_screen_colors[2],
@@ -592,12 +626,12 @@ static void four(uint32_t *to, unsigned char bits, const uint32_t c[4]) {
 }
 
 static void draw_sprite(const Spr *s) {
-  const unsigned char *data = sprite_rows(s->img);
+  const unsigned char *data = sprite_ram[s->img];
   int row, px, dx, dy, x, y, w = 1 + s->dw, h = 1 + s->dh;
   for (row = 0; row < 21; ++row)
     for (px = 0; px < 24; ++px) {
       unsigned char byte = data[row * 3 + (px >> 3)], pair, ink = s->color;
-      if (bb_sprite_multi[s->img]) {
+      if (image_color[s->img] & BB_MULTI) {
         pair = byte >> (6 - (px & 6)) & 3;
         if (!pair) continue;
         if (pair != 2) ink = spr_mc[pair >> 1];
@@ -652,10 +686,10 @@ static void render_frame(void) {
   }
 
   for (i = 7; i >= 0; --i) /* slot 0 is in front, as on the VIC-II */
-    if (sprs[i].on && sprs[i].img < bb_sprite_count) draw_sprite(&sprs[i]);
+    if (sprs[i].on) draw_sprite(&sprs[i]);
 
   for (py = 0; py < 200; ++py) /* 38 columns: the border is wider */
-    if (rows[py >> 3].x != FULL_WIDTH) {
+    if (rows[py >> 3].x < FULL_WIDTH) {
       uint32_t *line = &fb[(BY + py) * FB_W + BX], bd = PAL[rows[py >> 3].bd];
       for (px = 0; px < 7; ++px) line[px] = bd;
       for (px = 311; px < 328; ++px) line[px] = bd;
@@ -760,9 +794,7 @@ void bb_spr(unsigned char n, unsigned char img, int x, int y) {
   sprs[n].img = img;
   sprs[n].x = x;
   sprs[n].y = y;
-  sprs[n].color = is_loaded[img]          ? loaded_color[img]
-                  : img < bb_sprite_count ? bb_sprite_color[img]
-                                          : BB_WHITE;
+  sprs[n].color = image_color[img] & 15;
 }
 void bb_spr_hide(unsigned char n) {
   if (n < 8) sprs[n].on = 0;

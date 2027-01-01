@@ -57,7 +57,7 @@ export const EXAMPLES = [
   },
   {
     id: 'brawler', title: 'Brawler', group: 'blip', lang: 'c', template: true,
-    about: '6-fighter martial arts: ladder, training & 2P VS.',
+    about: '10-fighter martial arts: ladder, training & 2P VS.',
   },
   {
     id: 'coast', title: 'Coast', group: 'blip', lang: 'c', template: true,

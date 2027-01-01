@@ -2,7 +2,7 @@
 import test from 'node:test';
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
-import { encodeSprite, decodeSprite, mirror, convert, images, pictures, packPicture, parts, resize, withOutline, blankSprite } from '../../../../docs/play/studio/assets/sprites.js';
+import { encodeSprite, decodeSprite, mirror, convert, images, pictures, packPictures, unpackPicture, parts, resize, withOutline, blankSprite } from '../../../../docs/play/studio/assets/sprites.js';
 import { encodeTile, decodeTile, encodeCharset, tileColors, tileFlags, newTileset, blankTile, FONT } from '../../../../docs/play/studio/assets/tiles.js';
 import { glyph, screenChar, fontTiles } from '../../../../docs/play/studio/assets/font.js';
 import { newMusic } from '../../../../docs/play/studio/assets/music.js';
@@ -134,22 +134,18 @@ test('a figure of several images with an outline: the outline\'s images, then th
   assert.deepEqual(resize(s, 1, 1).rows.length, 21);
 });
 
-test('a loaded picture is kept as what differs from the line above, and comes out the same', () => {
-  const unpack = (packed) => {
-    const out = [];
-    let at = 0;
-    for (let i = 0, flags = 0; i < 63; i++, flags >>= 1) {
-      if (i % 8 === 0) flags = packed[at++];
-      out.push(flags & 1 ? packed[at++] : (out[i - 3] ?? 0));
-    }
-    assert.equal(at, packed.length);
-    return out;
-  };
-  const noise = Uint8Array.from({ length: 64 }, (_, i) => (i < 63 ? (i * 73) & 255 : 0));
-  assert.deepEqual(unpack(packPicture(noise)), [...noise.subarray(0, 63)]);
-  const column = Uint8Array.from({ length: 64 }, (_, i) => (i % 3 === 1 ? 0x3c : 0));
-  assert.deepEqual(unpack(packPicture(column)), [...column.subarray(0, 63)]);
-  assert.equal(packPicture(column).length, 8 + 1);
+test('loaded pictures come out of their packing as they were, also one that goes on from the one before', () => {
+  const rows = (of) => Array.from({ length: 21 }, (_, y) => Array.from({ length: 12 }, (_, x) => of(x, y)).join(''));
+  const noise = { ...blankSprite('noise'), load: true, rows: rows((x, y) => '.123'[(x * 7 + y * y * 5) % 4]) };
+  const more = { ...blankSprite('more', false), load: 'more', rows: rows((x) => (x === 5 ? '11' : '..')) };
+  const column = { ...more, name: 'column', load: true };
+  const pics = pictures({ sprites: [noise, more, column] });
+  assert.deepEqual(pics.map((p) => p.constName), ['noise', null, 'column']);
+  const packed = packPictures(pics), [first, last] = packed.drawings;
+  const bytes = (p) => [...encodeSprite(p).subarray(0, 63)];
+  assert.deepEqual(unpackPicture(packed, first, [true, false]), [bytes(noise), bytes(more)]);
+  assert.deepEqual(unpackPicture(packed, last, [false]), [bytes(column)]);
+  assert.ok(last.length < 6, 'a line like the one above takes a bit');
 });
 
 test('loaded sprites and tiles after the 256th are kept in the program, by name, out of the 64 images and the tile set', () => {

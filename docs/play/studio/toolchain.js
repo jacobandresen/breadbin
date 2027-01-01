@@ -9,9 +9,9 @@
 // too) is assembled, and the objects are linked with the C64 runtime library
 // into a PRG that starts with `RUN`. The program may use $0801-$BFFF: the Studio's
 // runtime keeps the screen, the tiles and the sprites at $C000-$FFFF (VIC bank 3),
-// so the linker is told RAM ends at $C000.
+// so the linker is told RAM ends at $C000 (runtime/bb.cfg).
 
-import { resource } from './resource.js';
+import { resource, resourceText } from './resource.js';
 import { gunzip, untar } from './tar.js';
 import { parseDiagnostics } from './diagnostics.js';
 
@@ -138,9 +138,9 @@ export class Toolchain {
   }
 
   async linkObjects(objects, { config, himem, sources }, ctx) {
-    if (config) objects[`${WORK}/.build/link.cfg`] = enc.encode(config);
-    const cfg = config ? `${WORK}/.build/link.cfg` : `${SYS}/cfg/c64.cfg`;
-    const ldArgs = ['--color', 'off', '-C', cfg, ...(config ? [] : ['-D', `__HIMEM__=$${himem.toString(16)}`, '-D', '__STACKSIZE__=$100']),
+    const cfg = `${WORK}/.build/link.cfg`;
+    objects[cfg] = enc.encode(config || await resourceText('runtime/bb.cfg'));
+    const ldArgs = ['--color', 'off', '-C', cfg, ...(config ? [] : ['-D', `__HIMEM__=$${himem.toString(16)}`]),
       '-m', 'game.map', '-Ln', 'game.lbl', '--dbgfile', 'game.dbg', '-o', 'game.prg',
       ...Object.keys(objects).filter((p) => p.endsWith('.o')), `${SYS}/lib/c64.lib`];
     const r = await this.run('ld65', ldArgs, { ...this.sys('cfg'), ...this.sys('lib'), ...objects });
@@ -227,7 +227,8 @@ export function memoryUse(map, prg, himem = 0xc000) {
   }
   const start = 0x0801;
   const total = himem - start;
-  const end = segments.reduce((e, s) => Math.max(e, s.start + s.size), prg ? start + prg.length - 2 : start);
+  const below = segments.filter((s) => s.start < himem); // (not the pictures that go under the KERNAL: runtime/bb.cfg)
+  const end = below.reduce((e, s) => Math.max(e, s.start + s.size), prg && !below.length ? start + prg.length - 2 : start);
   const used = Math.min(total, end - start);
   return { segments, used, free: total - used, total };
 }

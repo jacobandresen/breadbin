@@ -64,6 +64,7 @@ export class SpriteEditor extends Editor {
     u.outline = h('input', { type: 'checkbox', onchange: (e) => this.change((s) => withOutline(s, e.target.checked), e.target.checked ? 'outline' : 'rows') });
     u.layer = either('Colours', 'Outline', (i) => this.setLayer(i ? 'outline' : 'rows'));
     u.load = h('input', { type: 'checkbox', onchange: (e) => this.setLoad(e.target.checked) });
+    u.more = h('input', { type: 'checkbox', onchange: (e) => this.setLoad(e.target.checked ? 'more' : true) });
     u.flip = h('input', { type: 'checkbox', onchange: (e) => (this.history.push(this.sheet), (this.sprite.flip = e.target.checked), this.save()) });
     u.own = colorPicker(1, (c) => this.setColor('color', c));
     u.mc1 = colorPicker(1, (c) => this.setColor('mc1', c));
@@ -89,6 +90,8 @@ export class SpriteEditor extends Editor {
         h('label.studio-check', { title: 'A second drawing over the colours, black and always hires: sharp lines over the double-wide pixels' }, u.outline, ' Black outline over it'),
         h('label.studio-check', { title: 'Not one of the 64 images the C64 shows from: kept in the program, and put into one of them by bb_spr_load(). For more pictures than 64.' },
           u.load, ' Loaded while playing'),
+        h('label.studio-check', { title: 'Without a PIC_ name of its own: bb_picture() comes to it after the sprite above it in the list. It takes two bytes less.' },
+          u.more, ' after the one before'),
         h('div.studio-field', {}, h('span', {}, 'Its colour'), u.own),
         h('div.studio-field.studio-mconly', {}, h('span', {}, 'Shared multicolour 2 (all sprites)'), u.mc1),
         h('div.studio-field.studio-mconly', {}, h('span', {}, 'Shared multicolour 3 (all sprites)'), u.mc2),
@@ -186,6 +189,8 @@ export class SpriteEditor extends Editor {
     [this.ui.across.value, this.ui.down.value] = size(s);
     this.ui.outline.checked = !!s.outline;
     this.ui.load.checked = !!s.load;
+    this.ui.more.checked = s.load === 'more';
+    this.ui.more.parentElement.hidden = !s.load;
     this.ui.layer.hidden = !s.outline;
     this.ui.layer.setValue(outlined);
     this.ui.name.value = s.name;
@@ -306,7 +311,7 @@ export class SpriteEditor extends Editor {
   }
 
   setLoad(on) {
-    this.change(({ load: _, ...s }) => (on ? { ...s, load: true } : s));
+    this.change(({ load: _, ...s }) => (on ? { ...s, load: on } : s));
   }
 
   setColor(which, c) {
@@ -334,7 +339,7 @@ export class SpriteEditor extends Editor {
     this.sprites((list) => {
       // like the one before it: its size, colour and layers
       const s = this.sprite;
-      const blank = { ...blankSprite(`sprite ${list.length}`, s?.multi ?? true), color: s?.color ?? 1, ...(s?.load && { load: true }) };
+      const blank = { ...blankSprite(`sprite ${list.length}`, s?.multi ?? true), color: s?.color ?? 1, ...(s?.load && { load: s.load }) };
       list.splice(this.index + 1, 0, s ? withOutline(resize(blank, ...size(s)), !!s.outline) : blank);
       if (!tooMany(this.sheet)) return this.index + 1;
       list.splice(this.index + 1, 1);
@@ -378,7 +383,7 @@ export class SpriteEditor extends Editor {
       const room = like.load ? Infinity : Math.max(0, Math.floor((MAX_IMAGES - imageCount(this.sheet)) / each));
       const base = file.name.replace(/\.\w+$/, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim() || 'sprite';
       const added = found.slice(0, room).map((c, i) => spriteFromCell(c.rgba, { mc1: this.sheet.mc1 ?? 0, mc2: this.sheet.mc2 ?? 1 }, found.length > 1 ? `${base} ${i + 1}` : base, { size: size(like), outline: !!like.outline }))
-        .map((s) => (like.load ? { ...s, load: true } : s));
+        .map((s) => (like.load ? { ...s, load: like.load } : s));
       this.history.push(this.sheet);
       this.sheet.sprites.splice(this.index + 1, 0, ...added);
       this.renderList();

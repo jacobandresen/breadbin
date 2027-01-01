@@ -6,8 +6,7 @@
 ; (border) mid-frame in ~28 cycles per split — enabling multi-band sunset
 ; skies (Coast, Brawler) and crisp HUD bars on stock C64 hardware.
 ;
-; Race-free arming: bb_splits_on(n) sets _bb_split_i = n under SEI so the
-; next line-250 frame IRQ cleanly resets _bb_split_i = 0 and arms split 0.
+; bb_splits_on(n) makes the frame's interrupt the next one, and that one makes split 0 ready: none is left half set.
 ;
 ; At raster line 250 (bottom border, 50 Hz PAL): increments bb_frames and
 ; runs the SID music player (bbsound.s). The KERNAL's 60 Hz timer IRQ is off.
@@ -15,11 +14,12 @@
 
         .export _bb_irq_on, _bb_frames, _bb_busy_line, _bb_busy_late
         .export _bb_split_line, _bb_split_bg, _bb_split_bd
-        .export _bb_split_mc1, _bb_split_mc2, _bb_split_mode, _bb_split_n, _bb_split_i
+        .export _bb_split_mc1, _bb_split_mc2, _bb_split_mode, _bb_split_n, _bb_split_i, _bb_splits_on
         .export _bb_spr_done, done_on, spr_xy, spr_msb, spr_on, spr_dh, spr_mc, spr_dw, spr_col, spr_ptr
         .import bbs_play, bbs_init
+        .importzp tmp1
 
-        .segment "BSS"
+        .segment "CASSETTE"
 _bb_frames:
         .res 2                  ; bb_frames (bb.h), counted by the interrupt
 _bb_busy_line:
@@ -72,12 +72,7 @@ _bb_irq_on:
         lda #$7f
         sta $dc0d               ; CIA 1: no timer interrupts
         lda $dc0d               ; ...and none still pending
-        lda #<irq
-        sta $0314
-        lda #>irq
-        sta $0315
-        lda #250                ; the bottom border
-        sta $d012
+        jsr arm                 ; the bottom border
         lda $d011
         and #$7f                ; raster line bit 8 clear
         sta $d011
@@ -102,37 +97,44 @@ _bb_spr_done:
         inc ready
         rts
 
-irq:    lda #$01
-        sta $d019               ; acknowledge the raster interrupt
-        lda _bb_split_n
-        beq @frame              ; no splits active: always the line-250 frame IRQ
-        ldx _bb_split_i
-        cpx _bb_split_n
-        bcs @frame              ; past last split: this is the line-250 frame IRQ
-        ; Raster colour split: switch background, border, and optional multicolours
-        lda _bb_split_bg,x
-        sta $d021
-        lda _bb_split_bd,x
-        sta $d020
-        lda _bb_split_mode,x
+; The next split's background and mode stand ready in the code itself, so that even with sprites on the line both are
+; written in the few cycles between the next line's start and its bad line, and no edge moves up and down by a line.
+; (Brawler's title: a line late in 1 to 2 frames of 100, 14 when it read the tables here.)
+irq:    lda #0
+next_bg = * - 1
+        ldy #0
+next_line = * - 1
+        .repeat 3               ; (sprites may have taken the rest of this line)
+        cpy $d012
+        bne @next
+        .endrepeat
+        nop                     ; without any, the line ends here
+        bit tmp1
+@next:  sta $d021
+        lda #0
+next_mode = * - 1
         sta $d016
-        lda _bb_split_mc1,x
+        ldy _bb_split_i
+        lda _bb_split_bd,y
+        sta $d020
+        lda _bb_split_mc1,y
         bmi @nomc
         sta $d022
-        lda _bb_split_mc2,x
+        lda _bb_split_mc2,y
         sta $d023
-@nomc:  inx
-        stx _bb_split_i
-        lda #250                ; done with splits this frame -> arm line 250
-        cpx _bb_split_n
-        bcs @arm
-        lda _bb_split_line,x
-@arm:   sta $d012
+@nomc:  iny
+        sty _bb_split_i
+        lda #$01
+        sta $d019               ; acknowledge the interrupt
+        jsr arm
         cmp $d012               ; gone by, as the drawing held the interrupts back: at once, or a frame is lost
-        bcc irq
-        beq irq
-        jmp @done
-@frame: inc _bb_frames
+        bcc @late
+        bne irq_done
+@late:  jmp ($0314)
+
+frame:  lda #$01
+        sta $d019
+        inc _bb_frames
         bne @sprites
         inc _bb_frames+1
 ; C64 Trick: shadow registers (classic; on Codebase64). A drawing that is
@@ -165,15 +167,46 @@ irq:    lda #$01
         lda done_on
         sta $d015
 @play:  jsr bbs_play
-        lda _bb_split_n
-        beq @done
-        lda #0
-        sta _bb_split_i
-        lda _bb_split_line
-        sta $d012               ; arm first raster split for the next frame
-@done:  pla                     ; Y, X, A, as the KERNAL pushed them
+        ldy #0
+        sty _bb_split_i
+        jsr arm                 ; the first split of the next frame
+irq_done:
+        pla                     ; Y, X, A, as the KERNAL pushed them
         tay
         pla
         tax
         pla
         rti
+
+; void __fastcall__ bb_splits_on(unsigned char n): the next interrupt is the frame's, and it makes the first ready.
+_bb_splits_on:
+        cmp #21
+        bcc @n
+        lda #20
+@n:     sei
+        sta _bb_split_n
+        sta _bb_split_i
+        tay
+        jsr arm
+        cli
+        rts
+
+; Make split Y ready, or the frame's interrupt after the last one; returns its line in A.
+arm:    cpy _bb_split_n
+        bcs @frame
+        lda _bb_split_bg,y
+        sta next_bg
+        lda _bb_split_mode,y
+        sta next_mode
+        lda _bb_split_line,y
+        sta next_line
+        ldx #<irq
+        ldy #>irq
+        bne @set                ; (always)
+@frame: lda #250
+        ldx #<frame
+        ldy #>frame
+@set:   stx $0314
+        sty $0315
+        sta $d012
+        rts

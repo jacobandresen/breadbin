@@ -113,8 +113,9 @@ test('the pixel code comes only with projects that draw pixels', async () => {
   assert.equal(drawsPixels({ 'src/draw.h': '#define X bb_blit' }), true);
   assert.equal(drawsPixels({ 'gen/bb.h': 'void bb_plot(int x, int y);', 'src/a.c': '' }), false, 'gen/ (bb.h itself) does not count');
   assert.equal(drawsPixels({ 'src/a.c': 'int bb_platform;' }), false, 'whole names only');
-  assert.deepEqual(usedParts({ 'src/a.c': 'a = bb_atan2(y, x);' }), ['ai/ai_way.c']);
-  assert.deepEqual(usedParts({ 'src/a.c': 'ai_map_clear(&way);' }), ['ai/ai_map.c']);
-  assert.deepEqual(usedParts({ 'src/a.c': 'move = ai_plan(&p, worth, 0);' }), ['ai/ai_dice.c', 'ai/ai_plan.c'], 'the planner throws dice');
-  assert.deepEqual(usedParts({ 'src/a.c': 'a = bb_abs(x);' }), []);
+  assert.deepEqual(usedParts({ 'src/a.c': 'a = bb_atan2(y, x);' }), ['bbtape.c', 'ai/ai_way.c']);
+  assert.deepEqual(usedParts({ 'src/a.c': 'ai_map_clear(&way);' }), ['bbtape.c', 'ai/ai_map.c']);
+  assert.deepEqual(usedParts({ 'src/a.c': 'move = ai_plan(&p, worth, 0);' }), ['bbtape.c', 'ai/ai_dice.c', 'ai/ai_plan.c'], 'the planner throws dice');
+  assert.deepEqual(usedParts({ 'src/a.c': 'a = bb_abs(x);' }), ['bbtape.c']);
+  assert.deepEqual(usedParts({ 'src/a.c': '#include "bb.h"\nBB_TAPE(256);', 'src/b.c': '' }), [], 'a tape of its own');
 });

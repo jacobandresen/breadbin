@@ -19,17 +19,32 @@ https://jacobandresen.github.io/breadbin/play/#studio, or build it here with
 
 ## Playing
 
-Back guards high, down+back guards low, fire punches, down+fire kicks low,
-up+fire kicks high; down, forward and fire is the first trick. A blow unlike the last
-fills the gauge under your health: full, that trick is a super, at double strength.
+Back guards high, down+back guards low. With fire, the stick says which blow it is:
+
+| Stick | Blow |
+|---|---|
+| none | quick punch; close by, a throw |
+| toward | high kick; from afar, a flying kick |
+| back | roundhouse |
+| down | low kick |
+| down+back | sweep |
+| up | hard punch |
+| up+toward | uppercut |
+| in the air | punch; with the stick to a side, a kick |
+| down, toward | the first trick |
+| down, back | the second |
+| back, down, toward | the third |
+
+A blow unlike the last fills the gauge under your health: full, that trick is a super, at double strength.
 On the title screen up and down choose 1P Ladder, 2P Versus, Training or Survival, left and
-right the AI: CHILL, SHARP or WICKED. The first opponent is easy on all three.
+right the AI: CHILL, SHARP or WICKED. The first opponent is easy on all three. Training shows the
+fighter's three tricks and run of blows one after the other, and goes on as each is done.
 
 ## Stages
 
 The rooms after `arena` in MAP are the stages. Paint a stage's name in row 3 and
-what stands before its sky in rows 4 to 11; the rest is the arena's, and so is
-the harbour on the docks. Its values are the colours of the sky (`sky high`,
+what stands before its sky in rows 4 to 11; the rest is the arena's, which is also
+all of the docks. Its values are the colours of the sky (`sky high`,
 `sky middle`, `sky low`), the ground, the water or ground behind the people,
 what is behind the gauges (`top`), the ground in front and the hills, the
 tile that stands at both ends to be thrown against (`end`), and its tune.

@@ -46,7 +46,7 @@ function runGame(prg, mode, scriptFn, frames = 160, id = '', syms = null, port =
   // In Brawler, confirm the fighter on the select screen, or both
   if (id === 'brawler') {
     hold(m, FIRE, 4, port, ...(mode === '2p' ? [1] : []));
-    run(m, mode === '2p' ? 115 : 30); // past 2.1s round bow
+    run(m, 115); // past 2.1s round bow, in which the fighters are unpacked
   }
   // In Raider, carrier take-off takes 4.4s holding fire before flight controls unlock
   if (mode === '2p' && id === 'raider') hold(m, FIRE, 280, port);
@@ -336,11 +336,10 @@ const BOTS = {
       if (n < 4) return FIRE; // this fighter
       const f = n - 34;
       if (f < 85) return 0; // wait past 2.1s round-start bow
-      const s = p.sprite(5);
-      if (s.en) {
-        if (x0 < 0) x0 = s.x;
-        else if (Math.abs(s.x - x0) > 6) moved++;
-      }
+      // (who strikes is drawn in front, so which sprites are whose changes)
+      const x = Math.min(...[0, 1, 2, 3, 4, 5, 6, 7].map((i) => p.sprite(i)).filter((s) => s.en).map((s) => s.x));
+      if (x0 < 0) x0 = x;
+      else if (Math.abs(x - x0) > 6) moved++;
       return f < 130 ? RIGHT : ((f % 24 < 16 ? RIGHT : LEFT) | (f % 10 < 2 ? FIRE : 0));
     });
     if (err) return { err };

@@ -7,28 +7,37 @@
 //   gen/music.s    the instruments, patterns and songs for the player
 //   gen/bb.h ...   the runtime (bb.h, bb.c, bbfast.s, bbirq.s, bbsound.s; the points
 //                  that rise, bbpop.h, and the screens' common parts, bbgame.h, for a game that includes them; and the pixels,
-//                  bbpixel.c and bbdraw.s, and square root and angle, bbmath.c, the tiles' flags, bbflags.s, and the parts of blip-ai, ai_*.c, for a project that calls them)
+//                  bbpixel.c and bbdraw.s, and the single files of PARTS, for a project that calls them)
 //
 // gen/ is output, like a build folder: the editors are where assets change.
 // It is written to the project folder too, so `make` with a native cc65
 // builds the same program.
 
-import { images, pictures, packPicture, encodeSprite } from './assets/sprites.js';
+import { images, pictures, packPictures, encodeSprite } from './assets/sprites.js';
 import { encodeCharset, encodeTile, tileColor, tileColors, tileFlags, moreTiles, FONT, COUNT } from './assets/tiles.js';
 import { roomTiles, pack, propTable, propValues } from './assets/map.js';
 import { withLevels } from './assets/levels.js';
 import { musicSource } from './assets/music.js';
 import { resourceText } from './resource.js';
 
-const RUNTIME = ['bb.h', 'bbshared.h', 'bbdigits.h', 'bbpop.h', 'bbgame.h', 'ai/ai.h', 'bb.c', 'bbfast.s', 'bbirq.s', 'bbsound.s'];
+const RUNTIME = ['bb.cfg', 'bb.h', 'bbshared.h', 'bbdigits.h', 'bbpop.h', 'bbgame.h', 'ai/ai.h', 'bb.c', 'bbfast.s', 'bbirq.s', 'bbsound.s'];
 /** The pixel code: in gen/ for a project that draws pixels, else empty stand-ins (see generate). */
 export const PIXELS = ['bbpixel.c', 'bbdraw.s'];
 /** The flags of the tiles: this file, and their table in assets.c. */
 const FLAGS = 'bbflags.s';
-/** Single files that come only with a project that calls them: what calculates in 32 bits, the tiles' flags, and the parts of blip-ai
- * (runtime/ai/ is a release of it, unaltered; those that throw its dice need them). */
+/** The record of the joystick: for a project that does not bring its own. */
+const TAPE = 'bbtape.c';
+const PIXEL_CALLS = /\bbb_(bitmap|textmode|plot|pget|ray|line|rect|fill|circle|disc|ink|btext|bnum|blit|grab|pen)\b/;
+/** Single files that come only with a project that calls them: what calculates in 32 bits, loaded pictures, sine (the pixels' circles
+ * call it too), scrolling, boxes that overlap, the tiles' flags, and the parts of blip-ai (runtime/ai/ is a release of it, unaltered;
+ * those that throw its dice need them). */
 const PARTS = {
+  [TAPE]: /\bBB_TAPE\b/,
   'bbmath.c': /\bbb_(isqrt|num32)\b/,
+  'bbpicture.s': /\bbb_picture\b/,
+  'bbsin.s': new RegExp(`\\bbb_(sinr?|cos)\\b|${PIXEL_CALLS.source}`),
+  'bbscroll.s': /\bbb_(char_)?scroll_down\b/,
+  'bboverlap.s': /\bbb_overlap\b/,
   [FLAGS]: /\bbb_(flags_at|fget)\b/,
   'ai/ai_dice.c': /\bai_(dice|plan|learn|pick|tune_\w+)\b/,
   'ai/ai_way.c': /\b(ai_way|bb_atan2)\b/,
@@ -44,13 +53,12 @@ const PARTS = {
 };
 /** Where a runtime file goes in a project: gen/ has no folders. */
 const inGen = (file) => `gen/${file.replace('ai/', '')}`;
-const PIXEL_CALLS = /\bbb_(bitmap|textmode|plot|pget|ray|line|rect|fill|circle|disc|ink|btext|bnum|blit|grab|pen)\b/;
 
 /** Does the project's code (not gen/) use the pixel functions? */
 const calls = (files, names) => Object.entries(files).some(([p, t]) => /\.(c|h)$/.test(p) && !/^gen\//.test(p) && typeof t === 'string' && names.test(t));
 export const drawsPixels = (files) => calls(files, PIXEL_CALLS);
 /** Which of PARTS it calls. */
-export const usedParts = (files) => Object.keys(PARTS).filter((part) => calls(files, PARTS[part]));
+export const usedParts = (files) => Object.keys(PARTS).filter((part) => calls(files, PARTS[part]) !== (part === TAPE));
 export { ASSET_PATHS as ASSET_FILES } from './project.js';
 import { ASSET_PATHS as ASSET_FILES } from './project.js';
 
@@ -66,7 +74,7 @@ export function constName(prefix, name, taken) {
 const cbytes = (b, cols = 12) => {
   const out = [];
   for (let i = 0; i < b.length; i += cols) {
-    out.push(`  ${[...b.subarray(i, i + cols)].map((v) => `0x${v.toString(16).padStart(2, '0')}`).join(', ')},`);
+    out.push(`  ${[...b.slice(i, i + cols)].map((v) => `0x${v.toString(16).padStart(2, '0')}`).join(', ')},`);
   }
   return out.join('\n');
 };
@@ -85,14 +93,29 @@ const alignDefines = (pairs) => {
 const nameds = (imgs, prefix, taken) => imgs.flatMap((s, i) => (s.constName ? [[constName(prefix, s.constName, taken), i]] : []));
 const comment = (s) => String(s ?? '').replace(/\*\//g, '* /').replace(/[^\x20-\x7e]/g, '?');
 
-/** The pictures' bytes as the game has them, and where each drawing's begin (and the last ends). */
-function packPictures(pics) {
-  const data = [], at = [];
-  for (const s of pics) {
-    if (s.constName) at.push(data.length);
-    data.push(...packPicture(encodeSprite(s)));
+/** The runtime's room for pictures in the RAM under the KERNAL (bb.cfg), used by a game with more than this in all. */
+const HIGH = 0xfffa - 0xf100, MANY = 0x1000;
+
+/** The tables of the pictures in the program, bb_picture_<name>: what they are packed with (packPictures), and the packed
+ * bytes, in the program itself and under the KERNAL. */
+export const PICTURES = ['trees', 'left', 'right', 'bytes', 'high'];
+
+/** The pictures as the game has them: those tables, `high` as full as it gets, and where each drawing begins: [the table,
+ * where]. */
+function layPictures(pics) {
+  const { drawings, ...trees } = packPictures(pics);
+  const upTo = [[]]; // drawings that take so many bytes
+  if (drawings.flat().length > MANY) {
+    drawings.forEach((d, i) => {
+      for (let n = HIGH; n >= d.length; n--) if (!upTo[n] && upTo[n - d.length]) upTo[n] = [...upTo[n - d.length], i];
+    });
   }
-  return { data: Uint8Array.from(data), at: [...at, data.length] };
+  const packed = { bytes: [], high: [] };
+  const at = drawings.map((d, i) => {
+    const to = upTo.at(-1).includes(i) ? 'high' : 'bytes';
+    return [to, packed[to].push(...d) - d.length];
+  });
+  return { ...trees, ...packed, at };
 }
 
 function emitSprites(sprites, taken, h, c) {
@@ -118,13 +141,18 @@ function emitSprites(sprites, taken, h, c) {
 
   const pics = pictures(sprites);
   if (!pics.length) return;
-  const { data: packed, at } = packPictures(pics), drawn = pics.filter((s) => s.constName);
+  const laid = layPictures(pics), drawn = pics.filter((s) => s.constName);
   h.push('/* assets/sprites.json: pictures, for bb_picture(): bb_pictures[PIC_...] */', ...alignDefines(nameds(drawn, 'PIC', taken)));
   h.push(`extern const unsigned char *const bb_pictures[${drawn.length}];`, '');
   c.push('/* assets/sprites.json: the drawings loaded while the game runs ("load"), their images packed one after another */');
-  c.push('const unsigned char bb_picture_bytes[] = {');
-  drawn.forEach((s, i) => c.push(`/* [${i}] ${comment(s.name)} */`, cbytes(packed.subarray(at[i], at[i + 1]))));
-  c.push('};', `const unsigned char *const bb_pictures[${drawn.length}] = {${at.slice(0, -1).map((n) => `bb_picture_bytes + ${n}`).join(', ')}};`, '');
+  for (const name of PICTURES) {
+    const b = laid[name], high = name === 'high';
+    if (high && !b.length) continue;
+    if (high) c.push('/* (in the RAM under the KERNAL: bbpicture.s) */', '#ifdef __CC65__', '#pragma rodata_name(push, "PICTURES")', '#endif');
+    c.push(`const unsigned char bb_picture_${name}[] = {`, cbytes(b.length ? b : [0]), '};');
+    if (high) c.push('#ifdef __CC65__', '#pragma rodata_name(pop)', '#endif');
+  }
+  c.push(`const unsigned char *const bb_pictures[${drawn.length}] = {`, ...drawn.map((s, i) => `  bb_picture_${laid.at[i].join(' + ')}, /* ${comment(s.name)} */`), '};', '');
 }
 
 function emitTiles(tiles, taken, h, c, flags) {
@@ -239,7 +267,7 @@ export function assetBytes({ sprites, tiles }) {
     count: `${imgs.length} ${pics.length} ${more.length}`,
     moreData: more.flatMap((t) => [...encodeTile(t)]),
     moreColor: more.map(tileColor),
-    pictures: packPictures(pics),
+    pictures: layPictures(pics),
     spriteData,
     spriteColor: imgs.map((s) => s.color & 15),
     spriteMulti: imgs.map((s) => (s.multi ? 1 : 0)),

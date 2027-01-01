@@ -1,5 +1,5 @@
 // The collision-boxes overlay (boxes.js): sprites from the VIC's registers,
-// the game's bb_overlap tests from the runtime's ring (bbfast.s).
+// the game's bb_overlap tests from the runtime's ring (bboverlap.s).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { boxes } from '../../../../docs/play/studio/boxes.js';

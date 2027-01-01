@@ -1,6 +1,6 @@
 // boxes - the ▢ overlay over the C64: each sprite's box, and the boxes the
 // game tests with bb_overlap() (the runtime keeps the last 8 calls' boxes in
-// bb_hits, bbfast.s), red where two of them overlap. "Why did that hit me?"
+// bb_hits, bboverlap.s), red where two of them overlap. "Why did that hit me?"
 // answered on the screen.
 //
 // Where a VIC pixel lands: vc64web draws the C64's picture into a 384x270
